@@ -15,20 +15,43 @@ from opensearchpy import AsyncOpenSearch
 from lancy.config import settings
 
 LANGUAGES = {"de": "german", "en": "english", "fr": "french", "it": "italian"}
-TEXT_FIELDS = ["content", *(f"content.{lang}" for lang in LANGUAGES)]
 
-# Every chunk is indexed under each language analyzer, so a query matches in
-# whichever language the chunk is written in without per-chunk detection.
+
+def _fields(name: str) -> list[str]:
+    return [name, *(f"{name}.{lang}" for lang in LANGUAGES)]
+
+
+def _multilingual(similarity: str | None = None) -> dict[str, Any]:
+    """A text field indexed under each language analyzer, so a query matches in
+    whichever language the chunk is written in without per-chunk detection."""
+    extra = {"similarity": similarity} if similarity else {}
+    return {
+        "type": "text",
+        "analyzer": "standard",
+        **extra,
+        "fields": {lang: {"type": "text", "analyzer": analyzer, **extra} for lang, analyzer in LANGUAGES.items()},
+    }
+
+
+SETTINGS: dict[str, Any] = {
+    "index.knn": True,
+    "similarity": {"lancy_bm25": {"type": "BM25", "b": settings().bm25_b}},
+}
+
+# Keyword search reads two fields: `content` (the chunk with its heading path,
+# as shown and cited) with the lowered BM25 `b`, and `doc_title` (the file
+# name as words) with its own boost, so a question naming a product finds its
+# sheet even where the section never says the name.
 MAPPINGS: dict[str, Any] = {
     "dynamic_templates": [
         {"strings": {"match_mapping_type": "string", "mapping": {"type": "keyword"}}},
     ],
     "properties": {
-        "content": {
-            "type": "text",
-            "analyzer": "standard",
-            "fields": {lang: {"type": "text", "analyzer": analyzer} for lang, analyzer in LANGUAGES.items()},
-        },
+        "content": _multilingual(similarity="lancy_bm25"),
+        "doc_title": _multilingual(),
+        "part": {"type": "keyword"},
+        "tokens": {"type": "integer"},
+        "chars": {"type": "integer"},
         "embedding": {
             "type": "knn_vector",
             "dimension": settings().embed_dim,
@@ -68,7 +91,7 @@ CANDIDATES = 100
 def document_store() -> OpenSearchDocumentStore:
     s = settings()
     return OpenSearchDocumentStore(
-        hosts=s.opensearch_url, index=s.index, embedding_dim=s.embed_dim, mappings=MAPPINGS
+        hosts=s.opensearch_url, index=s.index, embedding_dim=s.embed_dim, mappings=MAPPINGS, settings=SETTINGS
     )
 
 
@@ -91,12 +114,14 @@ class HybridRetriever:
         self.search_pipeline = search_pipeline
 
     @component.output_types(documents=list[Document])
-    def run(self, query: str, query_embedding: list[float], kb: str, top_k: int = 20) -> dict[str, list[Document]]:
+    def run(
+        self, query: str, query_embedding: list[float], kb: str, top_k: int = 20, title_boost: float = 1.0
+    ) -> dict[str, list[Document]]:
         raise NotImplementedError("HybridRetriever is async only; use run_async")
 
     @component.output_types(documents=list[Document])
     async def run_async(
-        self, query: str, query_embedding: list[float], kb: str, top_k: int = 20
+        self, query: str, query_embedding: list[float], kb: str, top_k: int = 20, title_boost: float = 1.0
     ) -> dict[str, list[Document]]:
         kb_filter = {"term": {"kb": kb}}
         body = {
@@ -107,7 +132,20 @@ class HybridRetriever:
                     "queries": [
                         {
                             "bool": {
-                                "must": {"multi_match": {"query": query, "fields": TEXT_FIELDS, "type": "best_fields"}},
+                                # Content and title scores add up; each field takes
+                                # its best-matching language analyzer.
+                                "should": [
+                                    {"multi_match": {"query": query, "fields": _fields("content"), "type": "best_fields"}},
+                                    {
+                                        "multi_match": {
+                                            "query": query,
+                                            "fields": _fields("doc_title"),
+                                            "type": "best_fields",
+                                            "boost": title_boost,
+                                        }
+                                    },
+                                ],
+                                "minimum_should_match": 1,
                                 "filter": [kb_filter],
                             }
                         },

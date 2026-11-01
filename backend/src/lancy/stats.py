@@ -1,0 +1,116 @@
+"""Knowledge base statistics, computed on demand by OpenSearch aggregations."""
+
+from statistics import median
+from typing import Any
+
+from opensearchpy import AsyncOpenSearch
+from pydantic import BaseModel
+
+from lancy.config import settings
+
+# Chunks below this many tokens are counted as short: a heading or a caption
+# on its own, which ranks badly and says little. Counted, never dropped.
+SHORT_CHUNK_TOKENS = 32
+HISTOGRAM_INTERVAL = 64
+PERCENTILES = [5, 25, 50, 75, 95, 99]
+# Bounded so that the aggregation stays cheap on large KBs; a KB with more
+# documents reports chunks per document over the first this many.
+MAX_DOCUMENTS = 10_000
+LONGEST = 5
+
+
+class TokenStats(BaseModel):
+    min: int
+    max: int
+    avg: float
+    percentiles: dict[str, float]
+    histogram: list[tuple[int, int]]  # (lower bound in tokens, chunks)
+
+
+class ChunksPerDocument(BaseModel):
+    min: int
+    median: float
+    max: int
+
+
+class SizeFlags(BaseModel):
+    short: int  # under SHORT_CHUNK_TOKENS
+    over_chunk_limit: int  # over chunk_max_tokens
+    over_rerank_budget: int  # would leave too little room for query and prompt in the reranker
+
+
+class LongChunk(BaseModel):
+    doc: str
+    part: str
+    chunk_index: int
+    tokens: int
+
+
+class KbStats(BaseModel):
+    kb: str
+    chunks: int
+    documents: int
+    tokens: TokenStats | None
+    chunks_per_document: ChunksPerDocument | None
+    flags: SizeFlags
+    longest: list[LongChunk]
+
+
+async def kb_stats(os_client: AsyncOpenSearch, index: str, kb: str) -> KbStats:
+    s = settings()
+    rerank_budget = s.rerank_max_tokens - s.rerank_reserve_tokens
+    body: dict[str, Any] = {
+        "size": LONGEST,
+        "track_total_hits": True,
+        "_source": ["doc", "part", "chunk_index", "tokens"],
+        "sort": [{"tokens": "desc"}],
+        "query": {"bool": {"filter": [{"term": {"kb": kb}}]}},
+        "aggs": {
+            "documents": {"cardinality": {"field": "doc"}},
+            "tokens": {"stats": {"field": "tokens"}},
+            "percentiles": {"percentiles": {"field": "tokens", "percents": PERCENTILES}},
+            "histogram": {"histogram": {"field": "tokens", "interval": HISTOGRAM_INTERVAL, "min_doc_count": 1}},
+            "per_document": {"terms": {"field": "doc", "size": MAX_DOCUMENTS}},
+            "short": {"filter": {"range": {"tokens": {"lt": SHORT_CHUNK_TOKENS}}}},
+            "over_chunk_limit": {"filter": {"range": {"tokens": {"gt": s.chunk_max_tokens}}}},
+            "over_rerank_budget": {"filter": {"range": {"tokens": {"gt": rerank_budget}}}},
+        },
+    }
+    response = await os_client.search(index=index, body=body)
+    aggs = response["aggregations"]
+    chunks = response["hits"]["total"]["value"]
+
+    tokens = None
+    if chunks:
+        t = aggs["tokens"]
+        tokens = TokenStats(
+            min=int(t["min"]),
+            max=int(t["max"]),
+            avg=round(t["avg"], 1),
+            percentiles={k: round(v, 1) for k, v in aggs["percentiles"]["values"].items()},
+            histogram=[(int(b["key"]), b["doc_count"]) for b in aggs["histogram"]["buckets"]],
+        )
+    per_doc = [b["doc_count"] for b in aggs["per_document"]["buckets"]]
+    return KbStats(
+        kb=kb,
+        chunks=chunks,
+        documents=aggs["documents"]["value"],
+        tokens=tokens,
+        chunks_per_document=ChunksPerDocument(min=min(per_doc), median=median(per_doc), max=max(per_doc))
+        if per_doc
+        else None,
+        flags=SizeFlags(
+            short=aggs["short"]["doc_count"],
+            over_chunk_limit=aggs["over_chunk_limit"]["doc_count"],
+            over_rerank_budget=aggs["over_rerank_budget"]["doc_count"],
+        ),
+        longest=[
+            LongChunk(
+                doc=h["_source"]["doc"],
+                part=h["_source"].get("part", ""),
+                chunk_index=h["_source"]["chunk_index"],
+                tokens=h["_source"]["tokens"],
+            )
+            for h in response["hits"]["hits"]
+        ],
+    )

@@ -11,9 +11,17 @@ The backend runs locally against the services on the Spark
 ([deploy/spark/](deploy/spark/)):
 
 ```
-cd backend && uv sync
+cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images use --extra cuda
 .venv/bin/python -m lancy.ingest --corpus-root ../eval/corpus --subset dms --kb dms --reset
 .venv/bin/uvicorn lancy.api:app --port 8090 --reload
+```
+
+The private corpus is ingested on the Spark by the `ingest` service, from a
+copy of `backend/` at `~/lancy-next/backend`:
+
+```
+cd ~/lancy-next/spark
+docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
 ```
 
 ## Name

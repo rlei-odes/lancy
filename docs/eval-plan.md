@@ -274,6 +274,20 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   The SDS corpus is too small and too clean to separate systems on recall:
   Lancy 0.x already finds every evidence group in the top 5. It stays as a smoke
   test.
+- New stack, P0 core on `sds` (KB `sds`, same settings as on `dms` below):
+
+  | Run | R@1 | R@5 | R@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|
+  | hybrid, RRF | 0.22 | 0.63 | 0.82 | 0.51 | 0.54 |
+  | hybrid, min-max | 0.33 | 0.63 | 0.94 | 0.55 | 0.62 |
+  | hybrid, RRF + Qwen3 reranking | 0.33 | 0.94 | 1.00 | 0.65 | 0.73 |
+  | hybrid, min-max + Qwen3 reranking | 0.33 | 0.94 | 1.00 | 0.64 | 0.72 |
+
+  With reranking, recall reaches Lancy 0.x's (R@10 1.00), but ranking is well
+  below it: R@1 0.33 against 0.48 (hybrid) and 0.72 (Gemma reranking). The
+  right sheet is always retrieved (Doc@10 1.00); the evidence passage is often
+  not first. HTML-escaped chunk text ("&gt; 13") cost R@10 0.12 here before
+  `escape_html` was switched off.
 - `eval/golden/dms.yaml`: 48 questions over the DMS corpus (46 with evidence),
   104 quotes verified; every type, including 6 `multi_hop` and 4 `conflict`.
 - Lancy 0.x baseline on `dms` (KB `eval-dms`, same settings):
@@ -320,6 +334,31 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   Tables are serialized as Markdown rows: HybridChunker's default
   ("row, column = value" triplets) scores R@10 0.61 with otherwise identical
   settings, because a quoted row no longer appears as contiguous text.
+- New stack with the Lancy 0.x keyword-search lessons (file name and heading
+  path in a `search_text` field, BM25 `b = 0.6`) and the document title in the
+  embedding text, hybrid only, against Lancy 0.x hybrid. The runs above used
+  512-token chunks and content-only keyword search.
+
+  | Corpus, run | R@1 | R@5 | R@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|
+  | `dms`, Lancy 0.x hybrid | 0.40 | 0.67 | 0.79 | 0.56 | 0.60 |
+  | `dms`, 512 tokens, min-max | 0.36 | 0.74 | 0.82 | 0.54 | 0.59 |
+  | `dms`, 1024 tokens, min-max | 0.39 | 0.73 | 0.86 | 0.57 | 0.63 |
+  | `dms`, 2048 tokens, min-max | 0.40 | 0.74 | 0.86 | 0.57 | 0.63 |
+  | `dms`, 1024 tokens, RRF | 0.38 | 0.64 | 0.82 | 0.55 | 0.60 |
+  | `sds`, Lancy 0.x hybrid | 0.48 | 0.97 | 1.00 | 0.77 | 0.80 |
+  | `sds`, 1024 tokens, min-max | 0.61 | 0.88 | 0.91 | 0.78 | 0.82 |
+  | `sds`, 1024 tokens, RRF | 0.49 | 0.84 | 0.91 | 0.74 | 0.76 |
+
+  Without the title in the embedding text, `dms` at 1024 tokens with min-max
+  scores R@1 0.34 / nDCG@10 0.60 and `sds` R@1 0.39 / nDCG@10 0.71. Chunk size
+  does not change `sds` (16 section chunks per sheet at every size: HybridChunker
+  merges small chunks only under the same heading). The two `sds` questions
+  still incomplete at k=10 ask for products by a property ("which products are
+  dangerous goods of class 3"), answered by one row in one small section.
+  With Qwen3 reranking (RRF, 1024 tokens, title embedded) `dms` reaches R@10
+  0.93 and nDCG@10 0.80 (Lancy 0.x with Gemma reranking: 0.93 / 0.91).
+  Defaults: 1024 tokens, title embedded, min-max fusion.
 - Private golden set `~/.local/share/lancy-eval/private/wb.yaml`: 34 questions
   over 22 documents (ISO 27001, HSLU regulations in German and English, a course
   schedule, case studies, ITIL glossary, own module reports, MIT course material,

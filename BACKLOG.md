@@ -63,10 +63,11 @@ From [docs/build-vs-use.md](docs/build-vs-use.md):
       `__children_ids` and `__level`, which Haystack's own splitter produces
       from plain text; with Docling, Lancy writes the parent sections itself
       from the heading structure.
-- [ ] Chunk metadata for neighbour expansion: `chunk_index` restarts per email
+- [x] Chunk metadata for neighbour expansion: `chunk_index` restarts per email
       attachment, so grouping by `doc` alone mixes message and attachment
       chunks, and grouping by `doc` + `attachment` skips message chunks (their
-      `attachment` is null). Give every chunk a non-null part key.
+      `attachment` is null). Every chunk now has `part` (the attachment name,
+      "" for the message); group by `doc` + `part`.
 - [ ] `LLMMetadataExtractor` for contextual blurbs: can it carry the document as
       a shared prefix for vLLM prefix caching; otherwise a small custom component
 - [x] A Haystack ranker that speaks vLLM's `/v1/rerank` (Cohere or Jina ranker
@@ -85,6 +86,117 @@ From [docs/build-vs-use.md](docs/build-vs-use.md):
       leads on R@5 (0.73 vs 0.59), after reranking they are equal (R@10 0.88).
       RRF stays the default; SDS and the private set still to measure.
 
+## Lancy 0.x heuristics: check before adopting
+
+Lancy 0.x accumulated retrieval and chunking heuristics, each added to fix one
+observed case, several of them fixed again later. None is ported by default.
+Each one is either replaced by a component capability or adopted only after it
+wins on the golden sets. The list comes from Lancy 0.x's changelog and commit
+history.
+
+**Keyword search**
+
+- [ ] **Title and filename in the keyword index** (0.3.9). Every chunk carried its
+      document title, filename and section title into BM25, so a query could
+      match a document whose chunk text lacks the term. On table-heavy documents
+      the section title was wrong (the previous heading), so BM25 matched content
+      against the wrong section; and a title term lifts every chunk of its
+      document alike. Recurred in the 1.0 spike. In 1.0: title and heading path
+      go into their own fields with their own boost, or only into the contextual
+      blurb; measured either way.
+- [ ] **Stop words, stemming and cross-language stems** (0.5.0, 0.5.1). Snowball
+      stemming for four languages, plus each word's English stem indexed inside
+      German, French and Italian chunks so English plurals match; a question
+      word scores once by its best form. In 1.0: OpenSearch language analyzers
+      per field; the cross-language stem trick is not ported, cross-language
+      matching is the dense retriever's job.
+- [x] **BM25 length normalisation lowered** (`b` 0.6 instead of 0.75, 0.5.1), so
+      one mention in an 8,000-character chunk is not outranked by short chunks.
+      Adopted in 1.0 (`BM25_B`, on the chunk-text field only): a long table cell
+      holding the answer was ranked out in Lancy 0.x without it.
+- [ ] `b` as an admin setting (P1 admin RAG settings, each backed by an eval
+      result). `b` is an index-level similarity setting in OpenSearch: changing
+      it means closing the index briefly or reindexing, which the setting has to
+      handle.
+- [ ] **LLM keyword extraction** (0.5.1, then two fixes: "keeps to the question's
+      own concepts", "tame extra terms"). The utility LLM wrote synonyms,
+      inflections and translations; they fed BM25 at half weight, counted once
+      per chunk by their best match, and a common extra term was dropped when the
+      question's own words already hit. Every extra term lifts the chunks that
+      contain it, so precision depended on prompt wording. In 1.0: the agent
+      writes its own queries; a keyword-expansion step only if it wins on the
+      `cross_lingual` questions.
+- [ ] **Query expansion and HyDE** (0.2.x–0.5.1). Expansion once returned 204
+      queries instead of one (now deduplicated and capped); each variant was
+      reranked separately until variants were fused and reranked once against
+      the user's question; HyDE feeds semantic search only and writes in the
+      corpus language. In 1.0: replaced by the agent loop; kept only as measured
+      candidates, with a hard cap on generated queries.
+- [ ] **Corpus languages by a 10 % threshold** (0.5.1): a language counts once it
+      holds 10 % of a KB's documents, and generated queries are written in it.
+      In 1.0: language per chunk picks the analyzer field; any language-dependent
+      query generation is measured.
+
+**Reranking and context budgets**
+
+- [x] **LLM reranking budget rules** (0.5.0, 0.5.1): whole chunks within half the
+      context; when the pool exceeds the budget, each candidate is cut to the
+      passage with the most query terms; the output parser salvages malformed
+      rankings. In 1.0 the cross-encoder scores each chunk on its own, whole:
+      vLLM rejects an input over `--max-model-len` (HTTP 400) instead of
+      truncating it, and a fact at the end of a 4,000-token passage scores
+      0.9986 (0.09 without it). Chunks are capped at 1024 tokens against the
+      reranker's 4096; the KB statistics count chunks over the reranker budget
+      (`RERANK_MAX_TOKENS` minus `RERANK_RESERVE_TOKENS` for query and prompt).
+- [ ] **Token budgets estimated from characters** (`chars / 3.5`, 60 % of
+      `num_ctx` for expand-context and batch analysis, half for reranking). Table
+      padding and other markup made the estimate wrong. In 1.0: real token
+      counts from the tokenizer (vLLM's `/tokenize`), budgets per model profile.
+- [ ] **Follow-ups answered from the previous answer's citations** (0.5.1
+      follow-up fix). In 1.0 the agent decides whether to search again; the
+      conversation's evidence pool stays available.
+
+**Chunking and ingestion**
+
+- [ ] **Chunk sizes per embedding model** (`max_chunk_tokens`, presets 256 / 512 /
+      480 / 1024 from 0.3.5, aligned to each embedder's context; tokens estimated from
+      characters, so padding used up the budget). In 1.0: HybridChunker counts
+      with the embedder's tokenizer; chunk size is one of the measured settings
+      in the chunking strategy comparison, not a per-model preset.
+- [ ] **Chunk quality filter** (0.3.3): chunks with fewer than 50 non-markup
+      characters were merged forward into the next chunk as a heading prefix; a
+      trailing one was dropped; after captioning, chunks below the threshold
+      were dropped. Content disappeared silently and headings attached to the
+      wrong chunk. In 1.0: structure-aware chunks carry their heading path, and
+      the ingest quality checks flag short chunks instead of dropping them.
+- [ ] **Newline reflow and table flattening** (`_normalize_newlines`, 0.3.10): wrapped
+      lines were joined, and an earlier version flattened every table to one
+      line; the UI still rebuilds flattened tables at display time. In 1.0:
+      paragraphs and tables come from Docling's structure; nothing reflows text.
+- [ ] **Table padding** (0.5.0 compacted it at prompt time only; the index kept
+      the padding, up to 66 % of a chunk). In 1.0 tables are compact at ingest
+      (serializer provider in `parsing.py`); keep it that way.
+- [ ] **Image captioning thresholds** (0.2.34): images under 100,000 px² skipped
+      (calibrated on Lancy's documents: a 68k px² logo out, a 145k px² diagram
+      in), identical images captioned once, low-value captions filtered. In 1.0:
+      re-calibrate on the DMS corpus (defect photos in 8D reports) if captioning
+      is adopted.
+- [ ] **Deduplication by file hash skips re-chunking** (noted with the Docling 2.132
+      upgrade in 0.4.0): after a parser or
+      chunker change, unchanged files kept their old chunks until a full reset,
+      so a KB mixed two chunking versions. In 1.0: the index records parser,
+      chunker and settings versions; a change triggers re-chunking, and the
+      index is swapped blue/green.
+- [ ] **Query instruction prefix for the embedder** (0.3.9 auto-enabled the
+      Qwen3-Embedding and nomic prefixes): asymmetric embedders need an
+      instruction on the query side only. Check that 1.0 sends Qwen3-Embedding's
+      query instruction and no instruction on documents; measure with and
+      without.
+- [ ] **Neighbour and full-document expansion** (`ContextWindowRetriever`,
+      expand-context, reading in passes). In 1.0: `SentenceWindowRetriever`,
+      `AutoMergingRetriever` and the `read_document` tool; the part-key issue
+      above applies.
+
 ## Retrieval
 
 - [ ] German decompounding: OpenSearch's `hyphenation_decompounder` needs a
@@ -92,12 +204,26 @@ From [docs/build-vs-use.md](docs/build-vs-use.md):
       use the built-in `german` analyzer (stemming, ß/ss folding); decompounding
       is added as a measured change.
 - [ ] Qwen3-Embedding-8B against the 4B on all golden sets (quality ceiling)
-- [ ] Ranking gap to Lancy 0.x + Gemma reranking on DMS (R@10 0.88 vs 0.93,
-      nDCG@10 0.77 vs 0.91). Remaining misses are split hits in `table` and
-      `metadata` (fact cut by a chunk boundary, e.g. a wide FMEA row) and
-      `multi_hop` passages that are indexed intact but reranked below 10.
-      Candidates: larger chunks or table rows kept whole, more rerank
-      candidates than 50, a reranker instruction for this domain.
+- [x] Lancy 0.x retrieval lessons applied: keyword search on a `search_text`
+      field of file name (underscores as spaces) + heading path + text, BM25
+      `b = 0.6` on it. Hybrid against Lancy 0.x hybrid, see
+      [docs/eval-plan.md](docs/eval-plan.md): DMS now above on every metric,
+      SDS above on R@1, MRR and nDCG@10, below on R@5/R@10.
+- [ ] SDS recall gap to Lancy 0.x hybrid (R@5 0.88 vs 0.97, R@10 0.91 vs
+      1.00): the misses are aggregation and table questions without a product
+      name, answered by one row in one small section. HybridChunker merges
+      small chunks only under the same heading, so an SDS sheet stays at 16
+      section chunks at any `max_tokens`. Next: merge small chunks across
+      headings up to a minimum size (Lancy 0.x merged chunks under 50
+      characters forward).
+- [ ] Ranking gap to Lancy 0.x + Gemma reranking on DMS: with 1024-token
+      chunks R@10 0.93 vs 0.93, nDCG@10 0.80 vs 0.91. Candidates: more rerank
+      candidates than 50, a reranker instruction for this domain, the agent
+      loop for multi-hop.
+- [ ] Reranker timeout: `JinaRanker` uses httpx's default 5 s timeout and does
+      not expose it; one request of 50 candidates of 1024 tokens exceeded it on
+      the Spark. Needs a longer timeout (a small subclass, or a client of our
+      own) and latency per query recorded in the eval runs.
 
 ## Parsing and chunking
 
@@ -110,14 +236,22 @@ From [docs/build-vs-use.md](docs/build-vs-use.md):
       promoted to headings.
 - [ ] Chunking with Docling's `HybridChunker`: chunks follow the structure,
       carry their heading path and a pointer to the parent section. In place
-      (`backend/src/lancy/parsing.py`, 512 tokens, tables as compact Markdown
-      via a serializer provider) except the parent pointer.
+      (`backend/src/lancy/parsing.py`, 1024 tokens, tables as compact Markdown
+      via a serializer provider, table header repeated on split) except the
+      parent pointer.
+- [x] Parse cache: Docling's lossless JSON per file content and Docling
+      version (`PARSE_CACHE_DIR`), so a chunking or indexing change re-chunks
+      and re-embeds without re-parsing.
 - [ ] Parser comparison for hard PDFs (tables, scans, rotated slides), scored by
       the golden sets' `table` questions: first Docling standard vs Docling's
       VLM pipeline; PaddleOCR-VL only if both fail.
 - [ ] Chunking strategy comparison: two or three settings (chunk size, table
       handling, with and without parent expansion) on all golden sets; keep the
-      best.
+      best. Chunk size measured on SDS and DMS: 1024 ≈ 2048 > 512 on DMS
+      (hybrid min-max R@10 0.88 / 0.88 / 0.84); no effect on SDS. Document
+      title in the embedding text helps ranking on both (DMS R@1 0.34 → 0.39,
+      SDS 0.39 → 0.61). Default now 1024 tokens with the title embedded;
+      private set and cross-heading merging still open.
 - [ ] Ingest quality checks per document, results stored in the intake record
       so that problems are visible instead of silently lost:
   - text coverage: the chunks contain all text the parser produced
@@ -127,6 +261,17 @@ From [docs/build-vs-use.md](docs/build-vs-use.md):
   - empty or oversized chunks flagged
 - [ ] Parser upgrade check: script that chunks a fixed sample before and after
       an upgrade and diffs chunk counts, sizes and content hashes.
+- [x] Per-file limit for PDF conversion: Docling's `document_timeout`
+      (`PARSE_TIMEOUT_S`, default 45 min). A file over it fails with Docling's
+      `partial_success` status and is not indexed in part. The largest private
+      file (63 MB) converts and embeds in about 11 minutes on the Spark.
+- [x] Chunk text not HTML-escaped: Docling's Markdown serializer defaults to
+      `escape_html`, which indexed "> 13" as "&gt; 13" (20 chunks over SDS and
+      DMS). Switched off; on SDS reranked R@10 0.88 → 1.00, DMS unchanged.
+      The UI escapes when it renders.
+- [ ] Oversized chunks: a chunk of 4,663 characters at the 512-token limit in
+      the private corpus; check what it contains (code, a table, repeated
+      characters) as part of the ingest quality checks.
 
 ## Development environment
 
@@ -165,8 +310,15 @@ it. Docling models (~3 GB) run on the dev machine for the dev corpora.
       time.
 - [ ] Backend and frontend run locally against the Spark services
       (`OPENSEARCH_URL`, vLLM base URLs, Langfuse host in `.env`).
-- [ ] Docling on the local CPU for the dev corpora (SDS, DMS); the ingest
+- [x] Docling on the local CPU for the dev corpora (SDS, DMS); the ingest
       worker as a container on the Spark for the private corpus (509 files).
+      The worker is the backend image (`backend/Dockerfile`, CUDA torch,
+      Docling models baked in) run as the compose service `ingest`; Docling
+      runs on the GB10 (about 2.6 GB). The private corpus has 542 files in the
+      supported formats (Lancy 0.x indexed 509).
+- [ ] Base images and the uv image pinned by digest (now pinned by tag), and
+      a multi-arch build (`docker buildx`, `linux/arm64` + `linux/amd64`); the
+      image is built on the Spark for arm64 only so far.
 - [ ] Optional: edit directly on the Spark with VSCodium's "Open Remote – SSH"
       extension (Microsoft's Remote-SSH is not available in VSCodium).
 

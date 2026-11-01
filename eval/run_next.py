@@ -27,6 +27,7 @@ def main() -> None:
     ap.add_argument("--top-k", type=int, default=20)
     ap.add_argument("--pipeline", default="lancy-rrf", choices=["lancy-rrf", "lancy-minmax"])
     ap.add_argument("--rerank", action="store_true", help="cross-encoder over the hybrid candidates")
+    ap.add_argument("--title-boost", type=float, help="document-title weight in keyword search (default: server's)")
     ap.add_argument("--label", default="", help="appended to the system name, e.g. the embedder")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -38,7 +39,7 @@ def main() -> None:
             resp = client.post(
                 "/retrieve",
                 json={"query": q["question"], "kb": args.kb, "top_k": args.top_k, "search_pipeline": args.pipeline,
-                      "rerank": args.rerank},
+                      "rerank": args.rerank, "title_boost": args.title_boost},
             ).raise_for_status().json()
             results[q["id"]] = [{"doc": p["doc"], "text": p["text"]} for p in resp["passages"]]
             print(f"{q['id']}: {len(results[q['id']])} passages")
@@ -46,7 +47,8 @@ def main() -> None:
     out = {
         "system": f"lancy-next-{args.pipeline.removeprefix('lancy-')}{'-rerank' if args.rerank else ''}"
         f"{'-' + args.label if args.label else ''}",
-        "config": {"kb": args.kb, "top_k": args.top_k, "search_pipeline": args.pipeline, "rerank": args.rerank},
+        "config": {"kb": args.kb, "top_k": args.top_k, "search_pipeline": args.pipeline, "rerank": args.rerank,
+                   "title_boost": args.title_boost},
         "results": results,
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

@@ -6,18 +6,21 @@ documents of the message (see docs/build-vs-use.md).
 """
 
 import hashlib
+import json
 import logging
 import tempfile
 from dataclasses import dataclass, field
 from email import message_from_bytes, policy
 from email.message import EmailMessage
 from functools import lru_cache
+from importlib.metadata import version
 from pathlib import Path
 
 from docling.chunking import HybridChunker
 from docling.datamodel.backend_options import EmailBackendOptions
-from docling.datamodel.base_models import InputFormat
-from docling.document_converter import DocumentConverter, EmailFormatOption
+from docling.datamodel.base_models import ConversionStatus, InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.document_converter import DocumentConverter, EmailFormatOption, PdfFormatOption
 from docling_core.transforms.chunker.hierarchical_chunker import ChunkingDocSerializer, ChunkingSerializerProvider
 from docling_core.transforms.chunker.tokenizer.huggingface import HuggingFaceTokenizer
 from docling_core.transforms.serializer.markdown import MarkdownParams, MarkdownTableSerializer
@@ -53,18 +56,27 @@ class ParseResult:
 def _converter() -> DocumentConverter:
     return DocumentConverter(
         format_options={
+            # The timeout applies to the page pipeline (PDF); DOCX, XLSX and
+            # email convert without a layout model and finish in seconds.
+            InputFormat.PDF: PdfFormatOption(
+                pipeline_options=PdfPipelineOptions(document_timeout=settings().parse_timeout_s)
+            ),
             InputFormat.EMAIL: EmailFormatOption(backend_options=EmailBackendOptions(list_attachments=True)),
         }
     )
 
 
-class _MarkdownTables(ChunkingSerializerProvider):
+class _ChunkSerializer(ChunkingSerializerProvider):
     """Tables as compact Markdown rows instead of HybridChunker's default
-    "row, column = value" triplets, which pull a row's cells apart."""
+    "row, column = value" triplets, which pull a row's cells apart. Text stays
+    unescaped: the default `escape_html` turns "> 13" into "&gt; 13" in the
+    indexed text; escaping is the renderer's job."""
 
     def get_serializer(self, doc: DoclingDocument) -> ChunkingDocSerializer:
         return ChunkingDocSerializer(
-            doc=doc, table_serializer=MarkdownTableSerializer(), params=MarkdownParams(compact_tables=True)
+            doc=doc,
+            table_serializer=MarkdownTableSerializer(),
+            params=MarkdownParams(compact_tables=True, escape_html=False),
         )
 
 
@@ -74,13 +86,16 @@ def _chunker() -> HybridChunker:
     tokenizer = HuggingFaceTokenizer(
         tokenizer=AutoTokenizer.from_pretrained(s.tokenizer), max_tokens=s.chunk_max_tokens
     )
-    return HybridChunker(tokenizer=tokenizer, serializer_provider=_MarkdownTables())
+    return HybridChunker(tokenizer=tokenizer, serializer_provider=_ChunkSerializer())
 
 
 def _convert(path: Path) -> DoclingDocument:
-    result = _converter().convert(path)
-    if result.errors:
-        raise RuntimeError(f"{path.name}: Docling reported {len(result.errors)} errors: {result.errors[0]}")
+    # raises_on_error=False so that a partial result (timeout) arrives here
+    # with its status and errors, and is refused rather than indexed in part.
+    result = _converter().convert(path, raises_on_error=False)
+    if result.status != ConversionStatus.SUCCESS or result.errors:
+        detail = result.errors[0].error_message if result.errors else "no error recorded"
+        raise RuntimeError(f"{path.name}: Docling conversion {result.status.value}: {detail}")
     return result.document
 
 
@@ -95,7 +110,43 @@ def _envelope(msg: EmailMessage, attachment: str) -> str:
 
 
 def parse(path: Path) -> ParseResult:
-    """Convert a file into one or more Docling documents. Blocking."""
+    """Convert a file into one or more Docling documents, through the parse
+    cache when one is configured. Blocking.
+
+    The cache holds Docling's lossless JSON per file content and Docling
+    version, so changing chunking or indexing settings re-chunks without
+    re-parsing.
+    """
+    cache_dir = settings().parse_cache_dir
+    if cache_dir is None:
+        return _parse(path)
+    key = hashlib.sha256(path.read_bytes() + version("docling").encode()).hexdigest()
+    cached = cache_dir / f"{key}.json"
+    if cached.exists():
+        data = json.loads(cached.read_text())
+        return ParseResult(
+            parts=[
+                Part(DoclingDocument.model_validate(p["doc"]), attachment=p["attachment"], envelope=p["envelope"])
+                for p in data["parts"]
+            ],
+            skipped=data["skipped"],
+        )
+    result = _parse(path)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    data = {
+        "parts": [
+            {"doc": p.doc.export_to_dict(), "attachment": p.attachment, "envelope": p.envelope} for p in result.parts
+        ],
+        "skipped": result.skipped,
+    }
+    # Written whole, then renamed, so an interrupted run leaves no partial entry.
+    tmp = cached.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data))
+    tmp.replace(cached)
+    return result
+
+
+def _parse(path: Path) -> ParseResult:
     if path.suffix.lower() != ".eml":
         return ParseResult([Part(_convert(path))])
 
@@ -121,9 +172,16 @@ def _pages(chunk) -> tuple[int | None, int | None]:
     return (min(pages), max(pages)) if pages else (None, None)
 
 
+def doc_title(doc: str) -> str:
+    """The file name as words: underscores split the parts of DMS file names,
+    and keyword search should match each of them."""
+    return Path(doc).stem.replace("_", " ")
+
+
 def chunk(result: ParseResult, kb: str, doc: str) -> list[Document]:
     """Chunk every part; `doc` is the corpus-relative path of the source file. Blocking."""
     chunker = _chunker()
+    title = doc_title(doc)
     documents = []
     for part in result.parts:
         for i, c in enumerate(chunker.chunk(part.doc)):
@@ -141,8 +199,17 @@ def chunk(result: ParseResult, kb: str, doc: str) -> list[Document]:
                     meta={
                         "kb": kb,
                         "doc": doc,
+                        "doc_title": title,
                         "attachment": part.attachment,
+                        # Groups chunks for neighbour expansion: chunk_index
+                        # restarts per attachment, and the message's part is "".
+                        "part": part.attachment or "",
                         "chunk_index": i,
+                        # Counted with the embedder's tokenizer (the reranker is
+                        # the same Qwen3 family); feeds the KB statistics and the
+                        # size checks.
+                        "tokens": chunker.tokenizer.count_tokens(text),
+                        "chars": len(text),
                         "headings": c.meta.headings or [],
                         "page_start": page_start,
                         "page_end": page_end,

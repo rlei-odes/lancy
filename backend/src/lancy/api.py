@@ -11,7 +11,7 @@ from haystack.utils import Secret
 from haystack_integrations.components.rankers.jina import JinaRanker
 from pydantic import BaseModel, Field
 
-from lancy import search
+from lancy import search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -38,6 +38,8 @@ class RetrieveRequest(BaseModel):
     top_k: int = Field(default=20, ge=1, le=200)
     # Defaults to the configured pipeline; the alternative exists for the eval.
     search_pipeline: Literal["lancy-rrf", "lancy-minmax"] | None = None
+    # Defaults to the configured boost; the alternative exists for the eval.
+    title_boost: float | None = Field(default=None, ge=0)
     # Cross-encoder over the hybrid candidates.
     rerank: bool = False
 
@@ -66,7 +68,13 @@ async def retrieve(request: RetrieveRequest) -> RetrieveResponse:
     )
     candidates = max(request.top_k, settings().rerank_candidates) if request.rerank else request.top_k
     documents = (
-        await retriever.run_async(query=request.query, query_embedding=embedding, kb=request.kb, top_k=candidates)
+        await retriever.run_async(
+            query=request.query,
+            query_embedding=embedding,
+            kb=request.kb,
+            top_k=candidates,
+            title_boost=settings().title_boost if request.title_boost is None else request.title_boost,
+        )
     )["documents"]
     if request.rerank and documents:
         documents = (await app.state.ranker.run_async(query=request.query, documents=documents, top_k=request.top_k))[
@@ -87,3 +95,9 @@ async def retrieve(request: RetrieveRequest) -> RetrieveResponse:
             for d in documents
         ]
     )
+
+
+@app.get("/api/v1/kbs/{kb}/stats")
+async def kb_stats(kb: str) -> stats.KbStats:
+    """Chunk counts and size distribution of a knowledge base."""
+    return await stats.kb_stats(app.state.os_client, settings().index, kb)

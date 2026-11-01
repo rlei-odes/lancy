@@ -39,7 +39,12 @@ citations, the eval harness, the UI.
   provenance (page number, bounding box, character span). The provenance is what
   the citation viewer needs to jump to and highlight a cited passage.
 - `HybridChunker`: structure-aware chunking refined to the embedder's token
-  limit, with the heading path of each chunk as metadata. This is the base of
+  limit, with the heading path of each chunk as metadata. It cuts at document
+  items (paragraphs, list items, tables), splits an oversized item at sentence
+  boundaries, merges consecutive small chunks under the same heading up to the
+  limit, and repeats a table's header row when it splits the table. It does
+  not merge across headings, so documents of many small sections (safety data
+  sheets) stay at one chunk per section at any limit. This is the base of
   structure-aware chunking; Lancy does not write a chunker.
 - Table structure model and OCR for pages without a text layer.
 - Lossless JSON export: the parsed document is stored once and re-chunked
@@ -48,7 +53,13 @@ citations, the eval harness, the UI.
 **Configure:** HybridChunker's table serializer: its default writes each cell
 as a "row, column = value" triplet, which pulls a row apart, so tables are
 serialized as compact Markdown rows through a serializer provider (on the DMS
-golden set R@10 0.61 → 0.80). OCR engine for scanned pages; table mode; which
+golden set R@10 0.61 → 0.80). The same serializer's `escape_html` is off:
+its default writes "> 13" as "&gt; 13" into the indexed text, and escaping is
+the renderer's job. Docling's `document_timeout` limits PDF conversion per file
+(45 min by default); a file that hits it fails instead of being indexed in
+part. Docling's models (layout, table structure, RapidOCR) are baked into the
+backend image, so ingest downloads nothing at runtime. OCR engine for scanned
+pages; table mode; which
 formats go to a VLM backend (PaddleOCR-VL or Docling's VLM pipeline) if the parser comparison
 shows a gap on tables or scans.
 
@@ -93,7 +104,11 @@ shows a gap on tables or scans.
 - Index aliases: blue/green swap when the embedding model changes.
 
 **Configure:** analyzers per language field, the hybrid search pipeline, index
-templates, aliases.
+templates, aliases. Keyword search runs on a `search_text` field (file name with
+underscores as spaces, heading path, chunk text), indexed under each language
+analyzer and not stored; the displayed chunk is `content`. BM25 `b = 0.6` on
+that field, because chunk lengths vary from a few lines to a whole section.
+Both carry over from Lancy 0.x's keyword search.
 
 **Not used:** the rerank processor (it needs the model inside ML Commons;
 reranking runs on vLLM next to the other models instead), and document-level

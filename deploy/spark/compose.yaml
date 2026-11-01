@@ -63,6 +63,31 @@ services:
       - --kv-cache-memory-bytes=${VLLM_RERANK_KV_BYTES:?}
     healthcheck: *vllm-health
 
+  # Ingest worker, run on demand (not started by `up`):
+  #   docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
+  # BACKEND_DIR is a copy of the repo's backend/ on the Spark.
+  ingest:
+    build: ${BACKEND_DIR:?}
+    image: lancy-backend:dev
+    profiles: [tools]
+    entrypoint: ["python", "-m", "lancy.ingest"]
+    depends_on:
+      opensearch: { condition: service_healthy }
+      vllm-embed: { condition: service_healthy }
+    environment:
+      OPENSEARCH_URL: http://opensearch:9200
+      EMBED_BASE_URL: http://vllm-embed:8000/v1
+    volumes:
+      - ${HF_CACHE:?}:/root/.cache/huggingface:ro
+      - ${CORPUS_DIR:?}:/corpus:ro
+      # Ingest reports (data/ingest-<kb>.json)
+      - ./data:/app/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - capabilities: [gpu]
+
   opensearch:
     image: opensearchproject/opensearch:3.9.0
     restart: unless-stopped
