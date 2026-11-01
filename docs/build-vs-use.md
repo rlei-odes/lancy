@@ -104,11 +104,16 @@ shows a gap on tables or scans.
 - Index aliases: blue/green swap when the embedding model changes.
 
 **Configure:** analyzers per language field, the hybrid search pipeline, index
-templates, aliases. Keyword search runs on a `search_text` field (file name with
-underscores as spaces, heading path, chunk text), indexed under each language
-analyzer and not stored; the displayed chunk is `content`. BM25 `b = 0.6` on
-that field, because chunk lengths vary from a few lines to a whole section.
-Both carry over from Lancy 0.x's keyword search.
+templates, aliases. Keyword search runs one `cross_fields` query over two
+fields, each indexed under every language analyzer: `content` (heading path and
+chunk text, as displayed) and `doc_title` (the file name, underscores as
+spaces) with its own boost. `cross_fields` scores each term by its best field,
+so a product name in both the text and the title counts once; summing the
+fields would rank chunks that merely name the product above the one that
+answers. BM25 `b = 0.6` on `content`, because chunk lengths vary from a line to
+a full table, and one mention in a long table cell must still rank. Title and
+`b` carry over from Lancy 0.x's keyword search. Aggregations on per-chunk
+token counts give the KB statistics (`/api/v1/kbs/{kb}/stats`).
 
 **Not used:** the rerank processor (it needs the model inside ML Commons;
 reranking runs on vLLM next to the other models instead), and document-level

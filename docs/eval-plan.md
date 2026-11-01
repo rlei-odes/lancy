@@ -358,7 +358,12 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   dangerous goods of class 3"), answered by one row in one small section.
   With Qwen3 reranking (RRF, 1024 tokens, title embedded) `dms` reaches R@10
   0.93 and nDCG@10 0.80 (Lancy 0.x with Gemma reranking: 0.93 / 0.91).
-  Defaults: 1024 tokens, title embedded, min-max fusion.
+  With the title in its own keyword field scored by `cross_fields` (boost 1)
+  instead of mixed into the chunk text: `sds` R@1 0.67, R@5 0.88, R@10 0.91,
+  MRR 0.82, nDCG@10 0.85; `dms` R@1 0.37, R@5 0.73, R@10 0.86, MRR 0.56,
+  nDCG@10 0.62 (hybrid min-max).
+  Defaults: 1024 tokens, title embedded and in its own keyword field, min-max
+  fusion.
 - Private golden set `~/.local/share/lancy-eval/private/wb.yaml`: 34 questions
   over 22 documents (ISO 27001, HSLU regulations in German and English, a course
   schedule, case studies, ITIL glossary, own module reports, MIT course material,

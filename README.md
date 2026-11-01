@@ -16,6 +16,10 @@ cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images 
 .venv/bin/uvicorn lancy.api:app --port 8090 --reload
 ```
 
+`POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
+`GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
+KB.
+
 The private corpus is ingested on the Spark by the `ingest` service, from a
 copy of `backend/` at `~/lancy-next/backend`:
 

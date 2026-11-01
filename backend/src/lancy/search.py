@@ -132,20 +132,20 @@ class HybridRetriever:
                     "queries": [
                         {
                             "bool": {
-                                # Content and title scores add up; each field takes
-                                # its best-matching language analyzer.
-                                "should": [
-                                    {"multi_match": {"query": query, "fields": _fields("content"), "type": "best_fields"}},
-                                    {
-                                        "multi_match": {
-                                            "query": query,
-                                            "fields": _fields("doc_title"),
-                                            "type": "best_fields",
-                                            "boost": title_boost,
-                                        }
-                                    },
-                                ],
-                                "minimum_should_match": 1,
+                                # cross_fields scores each term by its best field,
+                                # so a product name in both the text and the title
+                                # counts once, as in one combined field. Summing
+                                # the fields would count it twice and rank chunks
+                                # that merely name the product first.
+                                # Fields are grouped by analyzer, so each language
+                                # scores on its own and the best one wins.
+                                "must": {
+                                    "multi_match": {
+                                        "query": query,
+                                        "type": "cross_fields",
+                                        "fields": [*_fields("content"), *(f"{f}^{title_boost}" for f in _fields("doc_title"))],
+                                    }
+                                },
                                 "filter": [kb_filter],
                             }
                         },

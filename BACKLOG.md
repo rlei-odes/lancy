@@ -96,14 +96,19 @@ history.
 
 **Keyword search**
 
-- [ ] **Title and filename in the keyword index** (0.3.9). Every chunk carried its
+- [x] **Title and filename in the keyword index** (0.3.9). Every chunk carried its
       document title, filename and section title into BM25, so a query could
       match a document whose chunk text lacks the term. On table-heavy documents
       the section title was wrong (the previous heading), so BM25 matched content
       against the wrong section; and a title term lifts every chunk of its
-      document alike. Recurred in the 1.0 spike. In 1.0: title and heading path
-      go into their own fields with their own boost, or only into the contextual
-      blurb; measured either way.
+      document alike. Recurred in the 1.0 spike. In 1.0: the file name as words
+      in its own field `doc_title` (boost `TITLE_BOOST`, 1), the heading path
+      with the chunk text, both scored with `cross_fields` so a name in text and
+      title counts once. Hybrid min-max, against the title mixed into one field:
+      SDS R@1 0.61 → 0.67, nDCG@10 0.82 → 0.85; DMS equal (0.39 → 0.37 R@1,
+      one question). Summing the two fields instead scored SDS R@1 0.43.
+      Boost 2 equals 1, 0.5 is worse. The document title is also prepended to
+      the embedding text (`EMBED_DOC_TITLE`).
 - [ ] **Stop words, stemming and cross-language stems** (0.5.0, 0.5.1). Snowball
       stemming for four languages, plus each word's English stem indexed inside
       German, French and Italian chunks so English plurals match; a question
@@ -252,6 +257,14 @@ history.
       title in the embedding text helps ranking on both (DMS R@1 0.34 → 0.39,
       SDS 0.39 → 0.61). Default now 1024 tokens with the title embedded;
       private set and cross-heading merging still open.
+- [x] Basis for KB statistics: each chunk stores its token count (embedder's
+      tokenizer) and length; `GET /api/v1/kbs/{kb}/stats` aggregates in
+      OpenSearch: chunks, documents, chunks per document, token percentiles and
+      histogram, counts of short (< 32 tokens), over-limit and
+      over-reranker-budget chunks, and the longest chunks. SDS: median 51
+      tokens, 47 of 320 chunks short; DMS: median 111, max 1022 (tables at the
+      limit); none over the reranker budget. Structure, not `max_tokens`, sets
+      most chunk sizes.
 - [ ] Ingest quality checks per document, results stored in the intake record
       so that problems are visible instead of silently lost:
   - text coverage: the chunks contain all text the parser produced
