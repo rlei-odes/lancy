@@ -1,0 +1,25 @@
+out: dms/complaints/QC-2026-047_Ecran_bloque_Montbrun.eml
+doc_no: QC-2026-047-M1
+title: Écran HMI bloqué sur la trancheuse KS 350
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: fr
+date: 2026-09-22
+from: Luc Favre <l.favre@charcuterie-montbrun.example>
+to: Claire Dubois <claire.dubois@kandria-foodtec.example>
+subject: "Trancheuse KS 350 KS350-25-0233 : l'écran se bloque plusieurs fois par semaine"
+sent: "2026-09-22T13:22:00+02:00"
+message_id: "<qc047-m1@charcuterie-montbrun.example>"
+body: |
+  Bonjour Madame Dubois,
+
+  depuis environ trois semaines, l'écran de commande de notre trancheuse KS 350 (KS350-25-0233) se fige deux à trois fois par semaine pendant la production. La machine s'arrête alors en sécurité. Parfois le message E07 s'affiche avant le blocage, parfois l'écran reste simplement figé. Après un arrêt et un redémarrage complet, tout fonctionne à nouveau.
+
+  Nous n'avons rien changé à la trancheuse. Le seul changement dans l'atelier est le nouveau poussoir de saucisses avec variateur de fréquence, installé fin août à côté de la trancheuse et raccordé au même tableau électrique.
+
+  Pouvez-vous passer pour analyser le problème ?
+
+  Meilleures salutations
+  Luc Favre
+  Chef de production, Charcuterie Montbrun SA

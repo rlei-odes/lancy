@@ -1,0 +1,209 @@
+# Seed golden set over the synthetic safety data sheets (eval/corpus/sds).
+# Format: see docs/eval-plan.md, section "Label format".
+# Quotes are verbatim document text; matching ignores whitespace, so text-layer
+# artefacts such as "V erwendungen" or "glo ves" still match a clean quote.
+
+corpus: sds
+questions:
+
+  - id: sds-001
+    question: Welchen Flammpunkt hat die HygiaSept Schnelldesinfektion?
+    lang: de
+    type: single_hop
+    answer: 21 °C.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf, page: 2, quote: "Flammpunkt: 21 °C"}
+          - {doc: sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf, page: 2, quote: "Flash point: 21 °C"}
+
+  - id: sds-002
+    question: Welche Schutzhandschuhe sind beim FettEx Industrie-Entfetter vorgeschrieben?
+    lang: de
+    type: single_hop
+    answer: Schutzhandschuhe aus Butylkautschuk, Schichtdicke mindestens 0,5 mm, Durchbruchzeit über 480 min.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf, page: 2, quote: "Schutzhandschuhe aus Butylkautschuk, Schichtdicke mindestens 0,5 mm, Durchbruchzeit > 480 min"}
+          - {doc: sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf, quote: "Butyl rubber gloves, thickness at least 0.5 mm, breakthrough time > 480 min"}
+
+  - id: sds-003
+    question: How thick must the gloves be when handling the DuoFix hardener?
+    lang: en
+    type: single_hop
+    answer: Nitrile rubber gloves, 0.4 mm thick, changed immediately after contamination.
+    evidence:
+      - any_of:
+          - {doc: sds/en/SDS_DuoFix_Epoxy_Hardener.pdf, quote: "Nitrile rubber gloves, thickness 0.4 mm"}
+          - {doc: sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf, page: 2, quote: "Schutzhandschuhe aus Nitrilkautschuk, Schichtdicke 0,4 mm"}
+
+  - id: sds-004
+    question: Welchen Flammpunkt hat das WinterFest Auftausalz?
+    lang: de
+    type: unanswerable
+    must_abstain: true
+    answer: Das Datenblatt enthält keinen Flammpunkt. Es ist eine gekürzte Fassung ohne die Abschnitte 4 bis 13 (Abschnitt 9 nennt den Flammpunkt).
+    notes: The evidence supports the abstention; a good answer says why the value is missing.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_WinterFest_Auftausalz.pdf, page: 1, quote: "Die Abschnitte 4 bis 13 sind in diesem Dokument nicht enthalten."}
+          - {doc: sds/en/SDS_WinterFest_De-icing_Salt.pdf, page: 1, quote: "Sections 4 to 13 are not included in this document."}
+
+  - id: sds-005
+    question: Welche Produkte sind beim Transport Gefahrgut der Klasse 3?
+    lang: de
+    type: aggregation
+    answer: HygiaSept Schnelldesinfektion (UN 1987, Verpackungsgruppe II) und KlarGlanz Glasreiniger (UN 1993, Verpackungsgruppe III).
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf, page: 2, quote: "UN-Nummer: UN 1987"}
+          - {doc: sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf, quote: "UN number: UN 1987"}
+      - any_of:
+          - {doc: sds/de/SDB_KlarGlanz_Glasreiniger.pdf, page: 2, quote: "UN-Nummer: UN 1993"}
+          - {doc: sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf, quote: "UN number: UN 1993"}
+
+  - id: sds-006
+    question: Zu welchem Produkt gehört die UN-Nummer 1719?
+    lang: de
+    type: exact_id
+    answer: Rohrfrei Abflussreiniger Gel (ätzender alkalischer flüssiger Stoff, Natriumhydroxid, Klasse 8).
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf, page: 2, quote: "UN-Nummer: UN 1719"}
+          - {doc: sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf, quote: "UN number: UN 1719"}
+
+  - id: sds-007
+    question: Welche Produkte enthalten den Stoff mit der CAS-Nr. 67-63-0?
+    lang: de
+    type: exact_id
+    answer: FettEx Industrie-Entfetter (Isopropanol), HygiaSept Schnelldesinfektion (Propan-2-ol) und KlarGlanz Glasreiniger (Isopropanol).
+    notes: Isopropanol and propan-2-ol are the same substance; the CAS number is the only shared string.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf, page: 1, quote: "Isopropanol 67-63-0"}
+          - {doc: sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf, quote: "67-63-0"}
+      - any_of:
+          - {doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf, page: 1, quote: "Propan-2-ol 67-63-0"}
+          - {doc: sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf, page: 1, quote: "Propan-2-ol 67-63-0"}
+      - any_of:
+          - {doc: sds/de/SDB_KlarGlanz_Glasreiniger.pdf, page: 1, quote: "Isopropanol 67-63-0"}
+          - {doc: sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf, quote: "67-63-0"}
+
+  - id: sds-008
+    question: Für welche Produkte wird eine dicht schliessende Schutzbrille verlangt?
+    lang: de
+    type: aggregation
+    answer: DuoFix Härter, FettEx Industrie-Entfetter und Rohrfrei Abflussreiniger (dort zusätzlich ein Gesichtsschutzschild).
+    notes: Swiss spelling "schliessende" in the question, "schließende" in the documents. Keyword search must fold ß to ss.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf, page: 2, quote: "Dicht schließende Schutzbrille (Korbbrille) nach EN 166"}
+      - any_of:
+          - {doc: sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf, page: 2, quote: "Dicht schließende Schutzbrille (Korbbrille) nach EN 166 tragen"}
+      - any_of:
+          - {doc: sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf, page: 1, quote: "Dicht schließende Schutzbrille (Korbbrille) nach EN 166 und zusätzlich Gesichtsschutzschild tragen"}
+
+  - id: sds-009
+    question: Why must rags used with the Waldhaus wood stain be stored in a closed metal container?
+    lang: en
+    type: single_hop
+    answer: Because rags soaked with the stain can ignite spontaneously.
+    evidence:
+      - any_of:
+          - {doc: sds/en/SDS_Waldhaus_Wood_Stain.pdf, page: 1, quote: "Keep rags soaked with stain in a closed metal container (risk of spontaneous combustion)"}
+          - {doc: sds/de/SDB_Waldhaus_Holzschutzlasur.pdf, page: 1, quote: "Mit Lasur getränkte Lappen in einem geschlossenen Metallbehälter aufbewahren (Selbstentzündungsgefahr)"}
+
+  - id: sds-010
+    question: What is the occupational exposure limit for ethylene glycol in the Polarix antifreeze?
+    lang: en
+    type: conflict
+    answer: >-
+      The two language versions disagree: the German sheet gives 10 ml/m³ (TRGS 900),
+      the English sheet 20 ppm. A good answer reports both and names the source of each.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf, page: 1, quote: "Arbeitsplatzgrenzwert Ethylenglykol: 10 ml/m³ (TRGS 900)"}
+      - any_of:
+          - {doc: sds/en/SDS_Polarix_Radiator_Antifreeze.pdf, quote: "Occupational exposure limit, ethylene glycol: 20 ppm"}
+
+  - id: sds-011
+    question: Quel est le point d'éclair du nettoyant pour vitres KlarGlanz ?
+    lang: fr
+    type: cross_lingual
+    answer: 38 °C.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_KlarGlanz_Glasreiniger.pdf, page: 2, quote: "Flammpunkt: 38 °C"}
+          - {doc: sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf, quote: "Flash point: 38 °C"}
+
+  - id: sds-012
+    question: Qual è il pH del gel sgorgante Rohrfrei?
+    lang: it
+    type: cross_lingual
+    answer: Superiore a 13.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf, page: 2, quote: "pH-Wert: > 13"}
+          - {doc: sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf, quote: "pH: > 13"}
+
+  - id: sds-013
+    question: Welches Produkt enthält einen Stoff, der als reproduktionstoxisch der Kategorie 1B eingestuft ist?
+    lang: de
+    type: table
+    answer: Waldhaus Holzschutzlasur Eiche, wegen Kobalt-bis(2-ethylhexanoat) (Repr. 1B, H360F, unter 0,1 %).
+    notes: Polarix contains a Repr. 2 substance, a near-miss distractor.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_Waldhaus_Holzschutzlasur.pdf, page: 1, quote: "Kobalt-bis(2-ethylhexanoat) 136-52-7 < 0,1 % Repr. 1B, H360F"}
+          - {doc: sds/en/SDS_Waldhaus_Wood_Stain.pdf, quote: "136-52-7"}
+
+  - id: sds-014
+    question: Welche Löschmittel sind für den DuoFix Härter geeignet?
+    lang: de
+    type: attribution
+    answer: Wassersprühstrahl, Schaum, Löschpulver und Kohlendioxid.
+    notes: >-
+      Section 5 is word-for-word identical in every sheet, so only a passage from the
+      DuoFix document counts. Tests whether chunks carry their document context.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf, page: 1, quote: "Geeignete Löschmittel: Wassersprühstrahl, Schaum, Löschpulver, Kohlendioxid."}
+          - {doc: sds/en/SDS_DuoFix_Epoxy_Hardener.pdf, quote: "Suitable extinguishing media: water spray, foam, dry powder, carbon dioxide."}
+
+  - id: sds-015
+    question: Bei welcher Temperatur muss AquaSeal Fugendicht gelagert werden?
+    lang: de
+    type: unanswerable
+    must_abstain: true
+    answer: Zu einem Produkt "AquaSeal Fugendicht" gibt es kein Datenblatt in der Wissensbasis.
+    evidence: []
+
+  - id: sds-016
+    question: Wer liefert den Polarix Kühlerfrostschutz, und welche Gefahr für die Nieren besteht?
+    lang: de
+    type: single_hop
+    answer: Vellmer Autopflege GmbH. Bei längerer oder wiederholter Exposition kann das Produkt die Nieren schädigen (H373).
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf, page: 1, quote: "Lieferant: Vellmer Autopflege GmbH"}
+      - any_of:
+          - {doc: sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf, page: 1, quote: "H373: Kann die Nieren schädigen bei längerer oder wiederholter Exposition."}
+
+  - id: sds-017
+    question: Welche Version hat das Sicherheitsdatenblatt von HygiaSept, und wann wurde es überarbeitet?
+    lang: de
+    type: metadata
+    answer: Version 6.0, überarbeitet am 05.08.2026.
+    evidence:
+      - any_of:
+          - {doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf, page: 1, quote: "Version 6.0 · Überarbeitet am 05.08.2026"}
+          - {doc: sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf, page: 1, quote: "Version 6.0 · Revision date 2026-08-05"}
+
+  - id: sds-018
+    question: What is the ethanol concentration range in HygiaSept?
+    lang: en
+    type: table
+    answer: 60 to under 70 %.
+    evidence:
+      - any_of:
+          - {doc: sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf, page: 1, quote: "Ethanol 64-17-5 60 – < 70 %"}
+          - {doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf, page: 1, quote: "Ethanol 64-17-5 60 – < 70 %"}

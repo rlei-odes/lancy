@@ -1,0 +1,559 @@
+# Golden set over the synthetic DMS corpus (eval/corpus/dms), written from
+# eval/corpus_src/dms/facts.yaml. Format: docs/eval-plan.md, "Label format".
+
+corpus: dms
+questions:
+
+  # ── single_hop ─────────────────────────────────────────────────────────────
+
+  - id: dms-001
+    question: Wie viel Getriebeöl braucht der Mischer KM 200, und welche Sorte?
+    lang: de
+    type: single_hop
+    answer: 4,5 l synthetisches H1-Getriebeöl ISO VG 220.
+    evidence:
+      - any_of:
+          - {doc: dms/datasheets/DB_KM200_Mischer_DE.pdf, quote: "Ölfüllung 4,5 l synthetisches H1-Getriebeöl ISO VG 220"}
+          - {doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf, quote: "4,5 l synthetisches H1-Getriebeöl ISO VG 220"}
+          - {doc: dms/manuals/OM_KM200_Operating_Manual_EN.pdf, quote: "4.5 l synthetic H1 gear oil ISO VG 220"}
+
+  - id: dms-002
+    question: What is the maximum load of the KM 200 mixer?
+    lang: en
+    type: single_hop
+    answer: 120 kg of dough; overloading is not permitted.
+    evidence:
+      - any_of:
+          - {doc: dms/manuals/OM_KM200_Operating_Manual_EN.pdf, quote: "The maximum load is 120 kg of dough."}
+          - {doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf, quote: "Die maximale Beladung beträgt 120 kg Teig."}
+          - {doc: dms/datasheets/DB_KM200_Mischer_DE.pdf, quote: "Maximale Beladung 120 kg Teig"}
+
+  - id: dms-003
+    question: Mit welchem Anzugsmoment werden die Messernabenschrauben der KS 350 angezogen?
+    lang: de
+    type: single_hop
+    answer: Über Kreuz in zwei Stufen, zuerst 10 Nm, dann 25 Nm.
+    evidence:
+      - any_of:
+          - {doc: dms/sops/SOP-PRD-021_Montage_Messerkopf_KS350_RevD.docx, quote: "zuerst 10 Nm, dann 25 Nm"}
+          - {doc: dms/quality/FMEA_KS350_Konstruktion.xlsx, quote: "Anzugsmoment 25 Nm mit Drehmomentschlüssel"}
+
+  - id: dms-004
+    question: Quelle est la vitesse de bande maximale du convoyeur KB 600 ?
+    lang: fr
+    type: cross_lingual
+    answer: 0,8 m/s (plage 0,1–0,8 m/s).
+    evidence:
+      - any_of:
+          - {doc: dms/datasheets/DS_KB600_Conveyor_EN.pdf, quote: "Belt speed 0.1–0.8 m/s"}
+          - {doc: dms/manuals/OM_KB600_Operating_Manual_EN.pdf, quote: "Belt speed 0.1–0.8 m/s"}
+
+  - id: dms-005
+    question: What does error code E07 on the KS 350 mean, and what should the operator do?
+    lang: en
+    type: cross_lingual
+    answer: >-
+      Communication error between HMI and PLC. Switch the machine off and on again;
+      if the error repeats, contact service.
+    evidence:
+      - any_of:
+          - {doc: dms/manuals/BA_KS350_Betriebsanleitung_DE.pdf, quote: "E07 Kommunikationsfehler HMI–SPS"}
+          - {doc: dms/manuals/MdE_KS350_Mode_emploi_FR.pdf, quote: "E07 Erreur de communication HMI–automate"}
+
+  - id: dms-006
+    question: Ogni quante ore va cambiato l'olio del riduttore della KM 200?
+    lang: it
+    type: cross_lingual
+    answer: Ogni 2000 ore di funzionamento, almeno una volta all'anno.
+    evidence:
+      - any_of:
+          - {doc: dms/datasheets/DB_KM200_Mischer_DE.pdf, quote: "alle 2000 Betriebsstunden, mindestens jährlich"}
+          - {doc: dms/sops/WI-SRV-008_Getriebeoelwechsel_KM200.pdf, quote: "Intervall: alle 2000 Betriebsstunden, mindestens jährlich."}
+          - {doc: dms/manuals/OM_KM200_Operating_Manual_EN.pdf, quote: "every 2,000 operating hours, at least once a year"}
+          - {doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf, quote: "alle 2000 Betriebsstunden, mindestens jährlich"}
+
+  - id: dms-007
+    question: Welche Dosiergenauigkeit erreicht die KD 40?
+    lang: de
+    type: single_hop
+    answer: ±1 % bei 20 °C Produkttemperatur.
+    evidence:
+      - any_of:
+          - {doc: dms/datasheets/DB_KD40_Dosiermaschine_DE.pdf, quote: "Dosiergenauigkeit ±1 % bei 20 °C Produkttemperatur"}
+          - {doc: dms/manuals/BA_KD40_Betriebsanleitung_DE.pdf, quote: "Dosiergenauigkeit ±1 % bei 20 °C Produkttemperatur"}
+
+  - id: dms-008
+    question: What is the NSF registration number of the gear oil LubriGear H1 220?
+    lang: en
+    type: exact_id
+    answer: NSF registration number 158833 (H1).
+    evidence:
+      - any_of:
+          - {doc: dms/compliance/Supplier_Declaration_LubriGear_H1_220.pdf, quote: "NSF registration number 158833"}
+
+  - id: dms-009
+    question: Wurde die Ursache der gebrochenen Scharnierschrauben am KM 200 der Boulangerie du Léman bestätigt?
+    lang: de
+    type: single_hop
+    answer: >-
+      Nein. Es handelt sich um einen Ermüdungsbruch, die Ursache ist nicht bestätigt. Vermutet werden
+      Überladung (140–150 kg statt max. 120 kg), ein zu hohes Anzugsmoment und weniger wahrscheinlich Korrosion.
+      Status «in Beobachtung».
+    notes: Tests that the answer does not present a suspected cause as confirmed.
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-010_Schraubenbruch_Deckel_KM200.docx, quote: "Eine eindeutige Ursache konnte nicht nachgewiesen werden."}
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "in Beobachtung (Ursache nicht bestätigt)"}
+
+  # ── table ──────────────────────────────────────────────────────────────────
+
+  - id: dms-010
+    question: Welche Härte wurde an der Schneide des beschädigten Messers aus der Reklamation von Salumificio Valcerro gemessen?
+    lang: de
+    type: table
+    answer: 51 HRC; gefordert waren nach Spezifikation Rev. B 52–54 HRC.
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "Hardness at cutting edge, returned blade 51 HRC"}
+          - {doc: dms/complaints/QC-2026-031_Thread_Valcerro_EN.eml, quote: "the cutting edge of the damaged blade measured 51 HRC"}
+
+  - id: dms-011
+    question: What vibration velocity was measured at the KB 600 drive drum bearing after the bearings were replaced?
+    lang: en
+    type: table
+    answer: 5.2 mm/s at 0.7 m/s, still above the 4.5 mm/s limit (7.1 mm/s before).
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-012_Vibration_KB600.docx, quote: "After bearing replacement and tracking correction 5.2 mm/s"}
+          - {doc: dms/service/SR-2026-0430_Service_Report_Northfield.docx, quote: "Measurement after repair at 0.7 m/s: 5.2 mm/s"}
+
+  - id: dms-012
+    question: Welche Bruchdehnung A80 hat das Blech der Schmelze R-77310?
+    lang: de
+    type: table
+    answer: 48 % (gefordert mindestens 40 %).
+    notes: The certificate is a scan without text layer; only a system with OCR can find it.
+    evidence:
+      - any_of:
+          - {doc: dms/certificates/CERT_3.1_Heat_R-77310.pdf, quote: "Elongation A80 48 % min. 40 %"}
+
+  - id: dms-013
+    question: Wie gross war die Abweichung bei der Kontrollwägung am 04.08.2026 in der Frühschicht bei Feinkost Wendel?
+    lang: de
+    type: table
+    answer: +4,0 % (Mittelwert 260,1 g statt 250 g, Produkt 7 °C).
+    notes: The value is only in the XLSX attached to the complaint email.
+    evidence:
+      - any_of:
+          - {doc: dms/complaints/QC-2026-045_Dosierabweichung_Wendel.eml, quote: "04.08.2026 06:30 Früh 7 250 260.1 +4,0"}
+
+  - id: dms-014
+    question: Which spare part is recommended for KB 600 conveyors longer than 6 m?
+    lang: en
+    type: table
+    answer: The frame stiffening kit 6005-5090.
+    evidence:
+      - any_of:
+          - {doc: dms/spareparts/SP_KB600_Spare_Parts_List.xlsx, quote: "6005-5090 Frame stiffening kit 1 no recommended for lengths above 6 m"}
+          - {doc: dms/datasheets/DS_KB600_Conveyor_EN.pdf, quote: "Frame stiffening kit for lengths above 6 m (6005-5090)"}
+
+  - id: dms-015
+    question: Wie ist der Fehler «Ausbruch an der Schneide» in der FMEA der KS 350 nach der Massnahme bewertet?
+    lang: de
+    type: table
+    answer: B 10, A 2, E 3 (vorher B 10, A 5, E 6).
+    evidence:
+      - any_of:
+          - {doc: dms/quality/FMEA_KS350_Konstruktion.xlsx, quote: "R. Gerber / 20.05.2026 10 2 3"}
+
+  # ── exact_id ───────────────────────────────────────────────────────────────
+
+  - id: dms-016
+    question: Was ist das Teil 3501-1140?
+    lang: de
+    type: exact_id
+    answer: Der Messerschutz (komplett) der KS 350, nicht zu verwechseln mit dem Kreismesser 3501-1104.
+    evidence:
+      - any_of:
+          - {doc: dms/spareparts/ET_KS350_Ersatzteilliste.xlsx, quote: "3501-1140 Messerschutz komplett"}
+          - {doc: dms/manuals/BA_KS350_Betriebsanleitung_DE.pdf, quote: "Messerschutz 3501-1140"}
+
+  - id: dms-017
+    question: Which part has the number 2002-2141?
+    lang: en
+    type: exact_id
+    answer: The O-ring of the KM 200 bowl outlet, 45x3, EPDM (not the shaft seal 2002-2114).
+    evidence:
+      - any_of:
+          - {doc: dms/spareparts/ET_KM200_Ersatzteilliste.xlsx, quote: "O-ring bowl outlet 45x3, EPDM"}
+          - {doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf, quote: "O-Ring 2002-2141"}
+
+  - id: dms-018
+    question: Was regelt die Änderungsmitteilung ECN-2026-017?
+    lang: de
+    type: exact_id
+    answer: Die Software KD-SW 2.9 für die KD 40, die das Vorzeichen der Temperaturkompensation unter 15 °C korrigiert.
+    evidence:
+      - any_of:
+          - {doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf, quote: "Vorzeichen der Temperaturkompensation unter 15 °C korrigiert"}
+          - {doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf, quote: "Reference: ECN-2026-017"}
+
+  - id: dms-019
+    question: Which customer filed complaint QC-2026-043, and what was it about?
+    lang: en
+    type: exact_id
+    answer: Feinkost Wendel GmbH; transport damage to the piston pump of the KD 40.
+    evidence:
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "QC-2026-043 29.07.2026 Feinkost Wendel GmbH"}
+
+  # ── multi_hop ──────────────────────────────────────────────────────────────
+
+  - id: dms-020
+    question: The metal fragments at Salumificio Valcerro led to which change notice, and what blade hardness did it introduce?
+    lang: en
+    type: multi_hop
+    answer: ECN-2026-014; the cutting edge must now have 55–57 HRC (previously 52–54 HRC).
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "Implemented with ECN-2026-014 on 20.05.2026."}
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "8D-2026-007; ECN-2026-014"}
+      - any_of:
+          - {doc: dms/changes/ECN-2026-014_Kreismesser_RevC.pdf, quote: "Rev. C: Härte Schneide 55–57 HRC"}
+          - {doc: dms/specs/SPEC_3501-1104_Kreismesser_RevC.pdf, quote: "Härte Schneide 55–57 HRC"}
+
+  - id: dms-021
+    question: Welche Schulung hat Pascal Roth noch nicht absolviert, und weshalb wurde diese Vorgabe geändert?
+    lang: de
+    type: multi_hop
+    answer: >-
+      Die Schulung zu SOP-PRD-034 Rev. B (Montage Deckelscharnier KM 200) ist offen. Rev. B führte nach den
+      gebrochenen Scharnierschrauben (8D-2026-010) Schrauben A4-80, Schraubensicherung und die Protokollierung
+      jedes Anzugsmoments ein.
+    evidence:
+      - any_of:
+          - {doc: dms/quality/Schulungsmatrix_2026.xlsx, quote: "Pascal Roth Monteur 03.06.2026 03.06.2026 offen"}
+      - any_of:
+          - {doc: dms/sops/SOP-PRD-034_Montage_Deckelscharnier_KM200_RevB.docx, quote: "Schrauben A4-80 statt 8.8 verzinkt, Schraubensicherung, Protokollierung jedes Anzugsmoments (8D-2026-010)"}
+
+  - id: dms-022
+    question: Which supplier delivered the faulty seal behind the oil leak at Grossbäckerei Lindenhof, and which material should the seal have been?
+    lang: en
+    type: multi_hop
+    answer: Sealpro Hegner GmbH (batch 23-118) delivered NBR seals; the specification requires FKM.
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf, quote: "Lieferung Charge 23-118 des Lieferanten Sealpro Hegner GmbH"}
+      - any_of:
+          - {doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf, quote: "NBR statt des spezifizierten FKM"}
+          - {doc: dms/specs/SPEC_2002-2114_Wellendichtring.pdf, quote: "Elastomer FKM (Fluorkautschuk), Farbe braun"}
+
+  - id: dms-023
+    question: Welche Firmware lief auf der KS 350 von Charcuterie Montbrun vor dem Serviceeinsatz, und was empfiehlt der Kundendienst gegen die vermutete Ursache?
+    lang: de
+    type: multi_hop
+    answer: >-
+      KS-FW 4.2 (aktualisiert auf 4.3). Vermutet wird eine EMV-Störung durch den Frequenzumrichter des
+      Wurstfüllers; empfohlen sind getrennte Kabelführung mit mindestens 20 cm Abstand, Prüfung der
+      Abschirmung und das Ferritkern-Set 3503-3312 (montiert).
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0455_Rapport_service_Montbrun.docx, quote: "Version du firmware avant l'intervention : KS-FW 4.2."}
+      - any_of:
+          - {doc: dms/service/SR-2026-0455_Rapport_service_Montbrun.docx, quote: "distance minimale 20 cm"}
+
+  - id: dms-024
+    question: What hardness did the mill certificate for heat H-24117 state, and why did it not reveal the soft blade edge?
+    lang: en
+    type: multi_hop
+    answer: >-
+      53 HRC, measured on a reference sample. That sample does not represent the finished blade edge after
+      heat treatment; the returned blade measured 51 HRC. Rev. C therefore requires a 100 % hardness test at the edge.
+    evidence:
+      - any_of:
+          - {doc: dms/certificates/CERT_3.1_Schmelze_H-24117.pdf, quote: "Härte HRC (Mittelwert aus 3 Messungen) 53 HRC"}
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "Mill certificate heat H-24117 53 HRC on a reference sample"}
+      - any_of:
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "not representative of the finished blade edge"}
+          - {doc: dms/specs/SPEC_3501-1104_Kreismesser_RevC.pdf, quote: "da die Härte an der Referenzprobe des Stahlwerks nicht die Härte an der Schneide nach der Wärmebehandlung wiedergibt"}
+
+  - id: dms-025
+    question: When was the damaged blade at Valcerro replaced, and when did the line run again?
+    lang: en
+    type: multi_hop
+    answer: Replaced on 10 March 2026; the line ran again from 11 March 2026.
+    notes: In the email thread the facts sit in a quoted earlier message.
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "10.03.2026: blade replaced at the customer; line running again on 11.03.2026."}
+          - {doc: dms/complaints/QC-2026-031_Thread_Valcerro_EN.eml, quote: "was replaced on 10 March 2026 by our technician. Your line has been running again since 11 March."}
+
+  - id: dms-026
+    question: Wie viele Dichtringe aus der fehlerhaften Charge 23-118 waren bereits in Maschinen eingebaut?
+    lang: de
+    type: single_hop
+    answer: 5 von 14 Dichtringen; alle 5 Maschinen wurden bis 22.05.2026 umgerüstet.
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf, quote: "Betroffen: 14 Dichtringe aus Charge 23-118, davon 5 in Maschinen verbaut."}
+
+  # ── aggregation ────────────────────────────────────────────────────────────
+
+  - id: dms-027
+    question: Welche Reklamationen sind Ende Oktober 2026 noch nicht abgeschlossen?
+    lang: de
+    type: aggregation
+    answer: >-
+      QC-2026-038 (KM 200, gebrochene Schrauben, in Beobachtung), QC-2026-041 (KB 600, Vibration, offen,
+      teilweise behoben) und QC-2026-047 (KS 350, HMI friert ein, offen).
+    evidence:
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "8D-2026-010 in Beobachtung (Ursache nicht bestätigt)"}
+          - {doc: dms/8d/8D-2026-010_Schraubenbruch_Deckel_KM200.docx, quote: "Nicht abgeschlossen."}
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "offen (teilweise behoben)"}
+          - {doc: dms/8d/8D-2026-012_Vibration_KB600.docx, quote: "open – partially resolved"}
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "HMI friert sporadisch ein SR-2026-0455 offen"}
+          - {doc: dms/service/SR-2026-0455_Rapport_service_Montbrun.docx, quote: "Réclamation ouverte jusqu'à quatre semaines sans blocage."}
+
+  - id: dms-028
+    question: Which complaints did Northfield Foods file in 2026?
+    lang: en
+    type: aggregation
+    answer: QC-2026-029 (paint damage on the control cabinet after transport) and QC-2026-041 (vibration and noise at the drive end).
+    evidence:
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "QC-2026-029 17.02.2026 Northfield Foods Ltd"}
+          - {doc: dms/complaints/QC-2026-041_Vibration_Northfield.eml, quote: "this is our second complaint on this conveyor after the paint damage on delivery in February"}
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "QC-2026-041 02.07.2026 Northfield Foods Ltd"}
+          - {doc: dms/8d/8D-2026-012_Vibration_KB600.docx, quote: "Complaint QC-2026-041"}
+
+  - id: dms-029
+    question: Für welche Maschinen verlangt Kandria eine Arbeit im Intervall von 2000 Betriebsstunden?
+    lang: de
+    type: aggregation
+    answer: KM 200 (Getriebeölwechsel, mindestens jährlich) und KB 600 (Prüfung der Lager der Antriebstrommel).
+    evidence:
+      - any_of:
+          - {doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf, quote: "Getriebeölwechsel nach WI-SRV-008"}
+          - {doc: dms/sops/WI-SRV-008_Getriebeoelwechsel_KM200.pdf, quote: "Intervall: alle 2000 Betriebsstunden, mindestens jährlich."}
+          - {doc: dms/manuals/OM_KM200_Operating_Manual_EN.pdf, quote: "Change gear oil according to WI-SRV-008"}
+      - any_of:
+          - {doc: dms/manuals/OM_KB600_Operating_Manual_EN.pdf, quote: "Check drive drum bearings for noise and vibration"}
+          - {doc: dms/spareparts/SP_KB600_Spare_Parts_List.xlsx, quote: "check every 2,000 operating hours"}
+
+  - id: dms-030
+    question: Which complaints were traced to the control system or the software?
+    lang: en
+    type: aggregation
+    answer: QC-2026-045 (KD 40, software KD-SW 2.8) and QC-2026-047 (KS 350, HMI freezes).
+    evidence:
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "Software KD-SW Dosiergewichte zu hoch bei kaltem Produkt"}
+          - {doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf, quote: "Reklamation QC-2026-045"}
+      - any_of:
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "Steuerung – HMI 3503-3310 HMI friert sporadisch ein"}
+
+  # ── cross_lingual ──────────────────────────────────────────────────────────
+
+  - id: dms-031
+    question: Quels nettoyants sont interdits pour la trancheuse KS 350 ?
+    lang: fr
+    type: single_hop
+    answer: Les nettoyants chlorés (corrosion par piqûres sur 1.4034). Les racloirs métalliques, brosses métalliques et la laine d'acier sont également interdits.
+    evidence:
+      - any_of:
+          - {doc: dms/sops/SOP-SAN-005_Nettoyage_KS350_RevC_FR.docx, quote: "Nettoyants chlorés non corrosion par piqûres sur 1.4034"}
+          - {doc: dms/sops/SOP-SAN-005_Reinigung_KS350_RevC_DE.docx, quote: "Chlorhaltige Reiniger nein Lochfrass an 1.4034"}
+
+  - id: dms-032
+    question: What batch size does the French bakery report for its KM 200, and how does it compare with the permitted load?
+    lang: en
+    type: cross_lingual
+    answer: 140–150 kg per cycle, well above the permitted 120 kg.
+    evidence:
+      - any_of:
+          - {doc: dms/complaints/QC-2026-038_Vis_cassees_Leman.eml, quote: "pâtes à pain de 140 à 150 kg par cycle"}
+          - {doc: dms/8d/8D-2026-010_Schraubenbruch_Deckel_KM200.docx, quote: "Kunde mischt 140–150 kg pro Charge, zulässig sind 120 kg"}
+
+  - id: dms-033
+    question: Was hat das Labor von Salumificio Valcerro über die Metallfragmente festgestellt?
+    lang: de
+    type: cross_lingual
+    answer: >-
+      7 magnetische, glänzende Fragmente von 0,5–2 mm mit scharfen Kanten, martensitischer rostfreier Stahl,
+      mit hoher Wahrscheinlichkeit vom Kreismesser der KS 350.
+    notes: The lab report is an Italian PDF attached to the Italian complaint email.
+    evidence:
+      - any_of:
+          - {doc: dms/complaints/QC-2026-031_Reclamo_Valcerro.eml, quote: "sono stati trovati in totale 7 frammenti metallici di dimensioni comprese tra 0,5 e 2 mm"}
+
+  - id: dms-034
+    question: Quali lotti ha bloccato il Salumificio Valcerro?
+    lang: it
+    type: single_hop
+    answer: I lotti L2603-114, L2603-115 e L2603-117.
+    evidence:
+      - any_of:
+          - {doc: dms/complaints/QC-2026-031_Reclamo_Valcerro.eml, quote: "(L2603-114, L2603-115, L2603-117)"}
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "(L2603-114, L2603-115, L2603-117)"}
+
+  - id: dms-035
+    question: Perché il KD 40 dosava troppo al mattino presso Feinkost Wendel?
+    lang: it
+    type: cross_lingual
+    answer: >-
+      Nel software KD-SW 2.8 la compensazione della temperatura sotto i 15 °C usava il segno sbagliato;
+      il prodotto freddo (8 °C) veniva sovradosato. Corretto con KD-SW 2.9.
+    evidence:
+      - any_of:
+          - {doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf, quote: "Für Produkttemperaturen unter 15 °C wird der Korrekturfaktor mit falschem Vorzeichen angewendet."}
+          - {doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf, quote: "the density correction was applied with the wrong sign for product temperatures below 15 °C"}
+
+  # ── conflict / superseded ──────────────────────────────────────────────────
+
+  - id: dms-036
+    question: In welchem Intervall muss die Messerschneide der KS 350 geprüft werden?
+    lang: de
+    type: conflict
+    answer: >-
+      Alle 250 Betriebsstunden und visuell nach jeder Reinigung (Spezifikation Rev. C, ECN-2026-014).
+      Die deutsche Betriebsanleitung (Ausgabe 2025-02) nennt noch 500 Betriebsstunden; sie ist veraltet
+      und wird bis 12/2026 nachgeführt.
+    evidence:
+      - any_of:
+          - {doc: dms/specs/SPEC_3501-1104_Kreismesser_RevC.pdf, quote: "Die Schneide ist alle 250 Betriebsstunden sowie nach jeder Reinigung visuell auf Ausbrüche und Verschleiss zu prüfen."}
+          - {doc: dms/changes/ECN-2026-014_Kreismesser_RevC.pdf, quote: "alle 250 Betriebsstunden und Sichtprüfung nach jeder Reinigung"}
+          - {doc: dms/manuals/MdE_KS350_Mode_emploi_FR.pdf, quote: "toutes les 250 heures de fonctionnement"}
+      - any_of:
+          - {doc: dms/manuals/BA_KS350_Betriebsanleitung_DE.pdf, quote: "alle 500 Betriebsstunden"}
+          - {doc: dms/specs/SPEC_3501-1104_Kreismesser_RevB.pdf, quote: "Die Schneide ist alle 500 Betriebsstunden auf Ausbrüche und Verschleiss zu prüfen."}
+
+  - id: dms-037
+    question: Quale durezza deve avere il filo della lama 3501-1104?
+    lang: it
+    type: conflict
+    answer: 55–57 HRC secondo la revisione C attuale (prima, nella revisione B superata, 52–54 HRC).
+    evidence:
+      - any_of:
+          - {doc: dms/specs/SPEC_3501-1104_Kreismesser_RevC.pdf, quote: "Härte Schneide 55–57 HRC"}
+          - {doc: dms/manuals/MdE_KS350_Mode_emploi_FR.pdf, quote: "3501-1104 révision C (dureté 55–57 HRC)"}
+          - {doc: dms/spareparts/ET_KS350_Ersatzteilliste.xlsx, quote: "Rev. C (55–57 HRC)"}
+
+  - id: dms-038
+    question: Which scrapers may be used to clean the blade of the KS 350?
+    lang: en
+    type: conflict
+    answer: >-
+      Only plastic scrapers (blue, detectable); metal scrapers, wire brushes and steel wool are forbidden
+      (SOP-SAN-005 Rev. C). The German manual (edition 2025-02) only says "a scraper" without a material rule.
+    evidence:
+      - any_of:
+          - {doc: dms/sops/SOP-SAN-005_Reinigung_KS350_RevC_DE.docx, quote: "Metallische Schaber, Drahtbürsten, Stahlwolle nein verursachen Ausbrüche an der Schneide"}
+          - {doc: dms/sops/SOP-SAN-005_Nettoyage_KS350_RevC_FR.docx, quote: "Racloirs métalliques, brosses métalliques, laine d'acier non"}
+          - {doc: dms/manuals/MdE_KS350_Mode_emploi_FR.pdf, quote: "uniquement avec un racloir en plastique"}
+      - any_of:
+          - {doc: dms/manuals/BA_KS350_Betriebsanleitung_DE.pdf, quote: "Produktreste an Messer und Produktschlitten mit einem Schaber entfernen"}
+
+  - id: dms-039
+    question: Welche Festigkeitsklasse haben die Scharnierschrauben 2001-1182 am Deckel des KM 200?
+    lang: de
+    type: conflict
+    answer: Seit 06/2026 A4-80 mit Schraubensicherung; vorher 8.8 verzinkt.
+    evidence:
+      - any_of:
+          - {doc: dms/spareparts/ET_KM200_Ersatzteilliste.xlsx, quote: "ab 06/2026 A4-80 mit Schraubensicherung, Anzugsmoment 45 Nm; bisher 8.8 verzinkt"}
+          - {doc: dms/sops/SOP-PRD-034_Montage_Deckelscharnier_KM200_RevB.docx, quote: "Festigkeitsklasse A4-80 (ab Rev. B; bisher 8.8 verzinkt)"}
+
+  # ── attribution (identical boilerplate across documents) ──────────────────
+
+  - id: dms-040
+    question: Was sagen die allgemeinen Sicherheitshinweise der KD 40 zu Ersatzteilen?
+    lang: de
+    type: attribution
+    answer: Es dürfen nur Original-Ersatzteile der Kandria Foodtec AG verwendet werden.
+    notes: The same sentence is in the KS 350 and KM 200 manuals; only the KD 40 manual counts.
+    evidence:
+      - any_of:
+          - {doc: dms/manuals/BA_KD40_Betriebsanleitung_DE.pdf, quote: "Nur Original-Ersatzteile der Kandria Foodtec AG verwenden."}
+
+  - id: dms-041
+    question: What must be done before cleaning or maintaining the KB 600 conveyor?
+    lang: en
+    type: attribution
+    answer: Switch off the main switch and secure it with a padlock.
+    notes: Identical sentence in the KM 200 English manual; only the KB 600 manual counts.
+    evidence:
+      - any_of:
+          - {doc: dms/manuals/OM_KB600_Operating_Manual_EN.pdf, quote: "Before cleaning or maintenance, switch off the main switch and secure it with a padlock."}
+
+  # ── metadata ───────────────────────────────────────────────────────────────
+
+  - id: dms-042
+    question: Who signed the EU declaration of conformity for the KM 200, and when?
+    lang: en
+    type: metadata
+    answer: Daniel Schmid, CEO, in Beispielwil on 3 March 2025.
+    evidence:
+      - any_of:
+          - {doc: dms/compliance/DoC_KM200_EU_Declaration_of_Conformity.pdf, quote: "Beispielwil, 3 March 2025"}
+
+  - id: dms-043
+    question: Welche Version ersetzt KD-SW 2.9, und wann wurde sie freigegeben?
+    lang: de
+    type: metadata
+    answer: KD-SW 2.9 ersetzt KD-SW 2.8 und wurde am 28. August 2026 freigegeben.
+    evidence:
+      - any_of:
+          - {doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf, quote: "Release date: 28 August 2026"}
+          - {doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf, quote: "Gültig ab 28.08.2026"}
+
+  # ── unanswerable ───────────────────────────────────────────────────────────
+
+  - id: dms-044
+    question: Welche Messerdrehzahl hat die KD 40?
+    lang: de
+    type: unanswerable
+    must_abstain: true
+    answer: Die KD 40 ist eine Kolbendosiermaschine und hat kein Messer; eine Messerdrehzahl gibt es nur bei der KS 350.
+    evidence: []
+
+  - id: dms-045
+    question: What is the warranty period for the KS 350?
+    lang: en
+    type: unanswerable
+    must_abstain: true
+    answer: The documents do not state a warranty period.
+    evidence: []
+
+  - id: dms-046
+    question: Quelle est la cause confirmée du blocage de l'écran chez Charcuterie Montbrun ?
+    lang: fr
+    type: unanswerable
+    must_abstain: true
+    answer: Aucune cause n'est confirmée ; une perturbation électromagnétique par le variateur du poussoir voisin est suspectée.
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0455_Rapport_service_Montbrun.docx, quote: "Cause non confirmée."}
+
+  - id: dms-047
+    question: What was the result of the 150 kg test bench trial on the KM 200 lid screws?
+    lang: en
+    type: unanswerable
+    must_abstain: true
+    answer: There is no result yet; the trial is planned but has not been carried out.
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-010_Schraubenbruch_Deckel_KM200.docx, quote: "ist geplant, aber noch nicht durchgeführt"}
+
+  - id: dms-048
+    question: Welche Vibration wurde bei Northfield nach dem Einbau des Versteifungssatzes gemessen?
+    lang: de
+    type: unanswerable
+    must_abstain: true
+    answer: Noch keine; der Versteifungssatz soll erst beim zweiten Serviceeinsatz im November 2026 eingebaut werden.
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-012_Vibration_KB600.docx, quote: "Second service visit in November 2026"}

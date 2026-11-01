@@ -1,0 +1,55 @@
+out: dms/complaints/QC-2026-031_Thread_Valcerro_EN.eml
+doc_no: QC-2026-031-M4
+title: "RE: QC-2026-031 metal fragments – interim results"
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: en
+date: 2026-03-20
+from: Lukas Brunner <lukas.brunner@kandria-foodtec.example>
+to: Giorgio Ferri <g.ferri@valcerro.example>
+cc: Martina Keller <martina.keller@kandria-foodtec.example>, Nadia Rossi <nadia.rossi@kandria-foodtec.example>
+subject: "RE: RE: QC-2026-031 metal fragments – interim results"
+sent: "2026-03-20T16:05:00+01:00"
+message_id: "<qc031-m4@kandria-foodtec.example>"
+in_reply_to: "<qc031-m3@valcerro.example>"
+body: |
+  Dear Mr Ferri,
+
+  thank you for your question about the cleaning. Our technician observed on 10 March that your night shift removes product residues from the blade with a steel scraper. A steel scraper can chip the cutting edge, especially on a blade that is softer than specified. This is now part of our root cause analysis in 8D-2026-007.
+
+  Please use only the blue plastic scrapers supplied with the machine. We will send you 10 additional scrapers free of charge this week, together with the updated cleaning instruction once it is released.
+
+  The complete 8D report will follow by 8 April.
+
+  Best regards
+  Lukas Brunner
+  Quality Engineer, Kandria Foodtec AG
+
+  -----Original Message-----
+  From: Giorgio Ferri <g.ferri@valcerro.example>
+  Sent: Thursday, 19 March 2026 11:20
+  Subject: RE: QC-2026-031 metal fragments – interim results
+
+  Dear Mr Brunner,
+
+  thank you for the quick results. Does the cleaning procedure play a role? Our operators clean the slicer after every shift as described in the manual.
+
+  Kind regards
+  Giorgio Ferri
+
+  > -----Original Message-----
+  > From: Lukas Brunner
+  > Sent: Wednesday, 18 March 2026 17:45
+  > Subject: QC-2026-031 metal fragments – interim results
+  >
+  > Dear Mr Ferri,
+  >
+  > here are the interim results of our investigation (D3/D4):
+  >
+  > - The damaged blade 3501-1104 from your machine KS350-24-0187 was replaced on 10 March 2026 by our technician. Your line has been running again since 11 March.
+  > - In our laboratory the cutting edge of the damaged blade measured 51 HRC. The specification (revision B) requires 52–54 HRC. The steel mill certificate for heat H-24117 states 53 HRC, measured on a reference sample.
+  > - As a precaution we are replacing all blades from heat H-24117 at four customers, including the spare blade we delivered to you in January.
+  >
+  > Best regards
+  > Lukas Brunner

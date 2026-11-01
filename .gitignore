@@ -1,0 +1,43 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+
+# Local configuration and secrets (commit a .example template instead)
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.yaml
+
+# Runtime data: databases, search indexes, model caches, logs
+data/
+*.db
+*.db-wal
+*.db-shm
+logs/
+*.log
+
+# Eval: runs are regenerated; the Lancy 0.x baselines are kept because Lancy
+# 0.x keeps changing and they cannot be reproduced later
+eval/runs/*
+!eval/runs/lancy-*.json
+
+# Guard against private data entering the repo. Private golden sets and runs
+# belong in ~/.local/share/lancy-eval/private/, never in this tree.
+private/
+*.private.*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+CLAUDE.local.md

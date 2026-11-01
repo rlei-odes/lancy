@@ -1,0 +1,27 @@
+out: dms/complaints/QC-2026-034_Oelleck_Lindenhof.eml
+doc_no: QC-2026-034-M1
+title: Ölleck am Mischer KM 200
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: de
+date: 2026-04-14
+from: Peter Stalder <p.stalder@lindenhof-baeckerei.example>
+to: Kundendienst Kandria <service@kandria-foodtec.example>
+subject: "Ölleck am Mischer KM 200, Seriennummer KM200-23-0091"
+sent: "2026-04-14T06:58:00+02:00"
+message_id: "<qc034-m1@lindenhof-baeckerei.example>"
+body: |
+  Guten Tag
+
+  An unserem Mischer KM 200 (Seriennummer KM200-23-0091) tritt seit etwa einer Woche Öl am Getriebe aus. Heute Morgen haben wir Öltropfen unter dem Kessel und eine ölige Spur an der Antriebswelle festgestellt. Das Öl sieht aus wie das Getriebeöl.
+
+  Wir haben die Maschine vorsorglich stillgelegt und die betroffene Charge Brotteig verworfen. Der letzte Ölwechsel wurde im Januar durch Ihren Kundendienst gemacht, die Maschine hat rund 5400 Betriebsstunden.
+
+  Bitte senden Sie so bald wie möglich einen Techniker. Ein Foto der Leckstelle ist angehängt.
+
+  Freundliche Grüsse
+  Peter Stalder
+  Leiter Technik, Grossbäckerei Lindenhof AG
+attachments:
+  - {photo: lindenhof-oil-leak, name: Oelleck_Getriebe_KM200.jpg}

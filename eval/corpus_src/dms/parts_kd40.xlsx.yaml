@@ -1,0 +1,27 @@
+out: dms/spareparts/ET_KD40_Ersatzteilliste.xlsx
+doc_no: ET-KD40
+title: Ersatzteilliste KD 40
+doc_type: Ersatzteilliste
+revision: "2025-04"
+status: released
+lang: de
+date: 2025-04-07
+sheets:
+  - name: Dosierkopf
+    title: Ersatzteilliste KD 40 – Dosierkopf
+    header: [Pos., Teilenummer, Bezeichnung, Menge, Verschleissteil]
+    widths: [6, 13, 45, 7, 14]
+    rows:
+      - [1, 4001-1205, Kolbenpumpe komplett, 1, nein]
+      - [2, 4001-1210, Kolben POM-C, 1, ja]
+      - [3, 4001-1218, "Ventildichtung EPDM", 2, ja]
+      - [4, 4001-1225, Drehschieberventil, 1, nein]
+  - name: Antrieb und Steuerung
+    title: Ersatzteilliste KD 40 – Antrieb und Steuerung
+    header: [Pos., Teilenummer, Bezeichnung, Menge, Verschleissteil]
+    widths: [6, 13, 45, 7, 14]
+    rows:
+      - [10, 4003-3330, Servomotor, 1, nein]
+      - [11, 4003-3340, Servoverstärker, 1, nein]
+      - [12, 4003-3350, Temperaturfühler Produkt PT100, 1, nein]
+      - [13, 4003-3360, Bedienpanel 10", 1, nein]

@@ -1,0 +1,27 @@
+out: dms/spareparts/SP_KB600_Spare_Parts_List.xlsx
+doc_no: ET-KB600
+title: Spare Parts List KB 600
+doc_type: Ersatzteilliste
+revision: "2025-01"
+status: released
+lang: en
+date: 2025-01-20
+sheets:
+  - name: Drive end
+    title: Spare Parts List KB 600 – drive end
+    header: [Item, Part no., Description, Qty, Wear part, Note]
+    widths: [6, 13, 45, 6, 11, 40]
+    rows:
+      - [1, 6002-2050, Drive drum complete, 1, "no", ""]
+      - [2, 6002-2051, "Drive drum bearing 6206-2RS, stainless", 2, "yes", "check every 2,000 operating hours"]
+      - [3, 6002-2060, "Geared motor 0.75 kW", 1, "no", ""]
+      - [4, 6002-2065, Torque arm geared motor, 1, "no", ""]
+  - name: Belt and frame
+    title: Spare Parts List KB 600 – belt and frame
+    header: [Item, Part no., Description, Qty, Wear part, Note]
+    widths: [6, 13, 45, 6, 11, 40]
+    rows:
+      - [10, 6001-1010, "Belt PU blue, food-grade, per metre", 1, "yes", length = 2 × conveyor length + 0.6 m]
+      - [11, 6001-1020, Return drum with tensioning device, 1, "no", ""]
+      - [12, 6005-5090, Frame stiffening kit, 1, "no", recommended for lengths above 6 m]
+      - [13, 6005-5095, Levelling foot M16, 4, "no", ""]

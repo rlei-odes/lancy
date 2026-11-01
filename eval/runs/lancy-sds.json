@@ -1,0 +1,915 @@
+{
+ "system": "lancy-0.x",
+ "config": {
+  "kb": "eval-sds",
+  "rerank": false,
+  "retriever_top_k": 8,
+  "rrf_k": 60,
+  "bm25_b": 0.6,
+  "reranking_candidate_pool": 18,
+  "llm_model": "gemma-4-26b",
+  "utility_llm_model": ""
+ },
+ "results": {
+  "sds-001": [
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n- 1.2 Relevante identifizierte Verwendungen: Alkoholisches Desinfektionsmittel für Oberflächen im medizinischen\n\n1.1 Produktidentifikator: HygiaSept Schnelldesinfektion für Flächen und gewerblichen Bereich. 1.3 Lieferant: Lorenz Medizinbedarf GmbH, Klinikweg 5, 04109 Beispielau\n\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: HygiaSept Schnelldesinfektion für Flächen Version 6.0 · Überarbeitet am 05.08.2026\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: farblos. Geruch: alkoholisch. Flammpunkt: 21 °C. Siedebeginn: 78 °C. Dichte: 0,87 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: gelförmig. Farbe: gelblich. pH-Wert: > 13. Flammpunkt: nicht anwendbar (wässrige Lösung, nicht entzündbar). Dichte: 1,15 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: blaugrün. Geruch: schwach süßlich. Flammpunkt: 111 °C (geschlossener Tiegel). Siedebeginn: 165 °C. Dichte: 1,12 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: HygiaSept Rapid Surface Disinfectant Version 6.0 · Revision date 2026-08-05\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: eichenbraun. Geruch: charakteristisch. Flammpunkt: 62 °C (DIN EN ISO 2719). Dichte: 0,86 g/cm³. Viskosität: 25 s (4-mm-Auslaufbecher).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig, milchig. Farbe: weiß. Geruch: mild. pH-Wert: 8,0. Dichte: 1,01 g/cm³. Flammpunkt: nicht bestimmt.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: blau. Geruch: alkoholisch. pH-Wert: 9,5. Flammpunkt: 38 °C. Dichte: 0,99 g/cm³ bei 20 °C. Löslichkeit in Wasser: vollständig mischbar.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: HygiaSept Rapid Surface Disinfectant 1.2 Relevant identified uses: Alcohol-based disinfectant for surfaces in medical and commercial settings. 1.3 Supplier: Lorenz Medical Supplies Ltd, 5 Clinic Lane, Sampleford\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: bernsteinfarben. Geruch: aminartig. Flammpunkt: > 100 °C (geschlossener Tiegel). Dichte: 1,01 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig, viskos. Farbe: perlweiß. Geruch: blumig. pH-Wert: 5,5. Flammpunkt: keine Daten verfügbar. Dichte: 1,02 g/cm³.\n\n"
+   }
+  ],
+  "sds-002": [
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n1.1 Produktidentifikator: FettEx Industrie-Entfetter Spray 1.2 Relevante identifizierte Verwendungen: Entfettung und Reinigung von Metalloberflächen, nur für gewerbliche Anwender. 1.3 Lieferant: Korvan Chemie AG, Am Hafenbecken 4, 20457 Beispielhafen 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: FettEx Industrie-Entfetter Spray Version 5.0 · Überarbeitet am 02.06.2026\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwerte: Isopropanol 200 ml/m³, Aceton 500 ml/m³ (TRGS 900). Augenschutz: Dicht schließende Schutzbrille (Korbbrille) nach EN 166 tragen. Handschutz: Schutzhandschuhe aus Butylkautschuk, Schichtdicke mindestens 0,5 mm, Durchbruchzeit > 480 min. Atemschutz: Bei unzureichender Belüftung Atemschutz mit Filter A2 (EN 14387).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: FettEx Industrial Degreaser Spray 1.2 Relevant identified uses: Degreasing and cleaning of metal surfaces, for professional users only. 1.3 Supplier: Korvan Chemicals plc, 4 Harbour Basin, Exampleport\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: FettEx Industrial Degreaser Spray Version 5.0 · Revision date 2026-06-02\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nAugenschutz: Dicht schließende Schutzbrille (Korbbrille) nach EN 166. Handschutz: Schutzhandschuhe aus Nitrilkautschuk, Schichtdicke 0,4 mm; Handschuhe nach Kontamination sofort wechseln. Körperschutz: Langärmelige Arbeitskleidung.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 15: Rechtsvorschriften\n\nDas Gemisch unterliegt keinen besonderen Beschränkungen nach Anhang XVII der REACH-Verordnung.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 10: Stabilität und Reaktivität\n\nBei bestimmungsgemäßer Lagerung und Handhabung stabil. Keine gefährlichen Reaktionen bekannt.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limits: ethanol 1000 ppm; propan-2-ol 400 ppm. Eye protection: Safety glasses with side shields (EN 166). Hand protection: For frequent contact, nitrile rubber gloves.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 11: Toxikologische Angaben\n\nFür das Gemisch liegen keine toxikologischen Prüfdaten vor. Die Einstufung erfolgte nach dem Berechnungsverfahren.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limits: isopropanol 200 ppm, acetone 500 ppm. Eye protection: Wear tightly fitting safety goggles (EN 166). Hand protection: Butyl rubber gloves, thickness at least 0.5 mm, breakthrough time > 480 min. Respiratory protection: If ventilation is insufficient, use a respirator with filter type A2 (EN 14387).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 12: Umweltbezogene Angaben\n\nFür das Gemisch liegen keine ökotoxikologischen Daten vor. Nicht unverdünnt in Gewässer gelangen lassen.\n\n"
+   }
+  ],
+  "sds-003": [
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nEye protection: Tightly fitting safety goggles (EN 166). Hand protection: Nitrile rubber gloves, thickness 0.4 mm; change gloves immediately after contamination. Body protection: Long-sleeved work clothing.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: DuoFix 2K Epoxy Adhesive, Component B (Hardener) 1.2 Relevant identified uses: Hardener component for two-component epoxy resin adhesives. 1.3 Supplier: Taubert Adhesive Technology Ltd, 7 Works Street, Samplehill\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: DuoFix 2K Epoxy Adhesive, Component B (Hardener) Version 4.2 · Revision date 2025-11-17\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limits: isopropanol 200 ppm, acetone 500 ppm. Eye protection: Wear tightly fitting safety goggles (EN 166). Hand protection: Butyl rubber gloves, thickness at least 0.5 mm, breakthrough time > 480 min. Respiratory protection: If ventilation is insufficient, use a respirator with filter type A2 (EN 14387).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep container tightly closed and protect from moisture. Storage temperature: 10 °C to 30 °C. Store separately from acids and oxidising agents.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n1.1 Produktidentifikator: DuoFix 2K-Epoxidkleber, Komponente B (Härter) 1.2 Relevante identifizierte Verwendungen: Härterkomponente für zweikomponentige Epoxidharz-Klebstoffe. 1.3 Lieferant: Taubert Klebetechnik GmbH, Werkstraße 7, 70173 Musterberg\n\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 10: Stability and reactivity\n\nStable under recommended storage and handling conditions. No hazardous reactions known.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: DuoFix 2K-Epoxidkleber, Komponente B (Härter) Version 4.2 · Überarbeitet am 17.11.2025\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwert Kohlenwasserstoffgemisch: 300 mg/m³ (RCP-Methode, TRGS 900). Augenschutz: Bei bestimmungsgemäßem Gebrauch nicht erforderlich. Handschutz: Schutzhandschuhe aus Nitrilkautschuk, Durchbruchzeit > 240 min. Atemschutz: Bei Spritzverarbeitung Kombinationsfilter A2/P2.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 13: Disposal considerations\n\nDispose of in accordance with local regulations. Completely emptied packaging can be recycled.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwerte: Isopropanol 200 ml/m³, Aceton 500 ml/m³ (TRGS 900). Augenschutz: Dicht schließende Schutzbrille (Korbbrille) nach EN 166 tragen. Handschutz: Schutzhandschuhe aus Butylkautschuk, Schichtdicke mindestens 0,5 mm, Durchbruchzeit > 480 min. Atemschutz: Bei unzureichender Belüftung Atemschutz mit Filter A2 (EN 14387).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 15: Regulatory information\n\nThe mixture is not subject to any specific restrictions under Annex XVII of the REACH Regulation.\n\n"
+   }
+  ],
+  "sds-004": [
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n1.1 Produktidentifikator: WinterFest Auftausalz 1.2 Relevante identifizierte Verwendungen: Streusalz zur Glättebekämpfung auf Verkehrsflächen. 1.3 Lieferant: Salinenwerk Nordheide GmbH, Solweg 1, 29525 Musterfeld\n\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: WinterFest Auftausalz Version 1.0 · Überarbeitet am 12.10.2025\n\nHinweis: Gekürzte Fassung. Die Abschnitte 4 bis 13 sind in diesem Dokument nicht enthalten.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_WinterFest_De-icing_Salt.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: WinterFest De-icing Salt Version 1.0 · Revision date 2025-10-12\n\nNote: Abridged version. Sections 4 to 13 are not included in this document.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: farblos. Geruch: alkoholisch. Flammpunkt: 21 °C. Siedebeginn: 78 °C. Dichte: 0,87 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: bernsteinfarben. Geruch: aminartig. Flammpunkt: > 100 °C (geschlossener Tiegel). Dichte: 1,01 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig, milchig. Farbe: weiß. Geruch: mild. pH-Wert: 8,0. Dichte: 1,01 g/cm³. Flammpunkt: nicht bestimmt.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: gelförmig. Farbe: gelblich. pH-Wert: > 13. Flammpunkt: nicht anwendbar (wässrige Lösung, nicht entzündbar). Dichte: 1,15 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 15: Rechtsvorschriften\n\nDas Gemisch unterliegt keinen besonderen Beschränkungen nach Anhang XVII der REACH-Verordnung.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_WinterFest_De-icing_Salt.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: WinterFest De-icing Salt 1.2 Relevant identified uses: Road salt for de-icing traffic areas. 1.3 Supplier: Nordheide Salt Works Ltd, 1 Brine Road, Samplefield\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nKein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: blau. Geruch: alkoholisch. pH-Wert: 9,5. Flammpunkt: 38 °C. Dichte: 0,99 g/cm³ bei 20 °C. Löslichkeit in Wasser: vollständig mischbar.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nDas Produkt ist nach Verordnung (EG) Nr. 1272/2008 nicht als gefährlich eingestuft.\n\n"
+   }
+  ],
+  "sds-005": [
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 1993. UN proper shipping name: Flammable liquid, n.o.s. (isopropanol). Transport hazard class: 3. Packing group: III. Limited quantity (LQ) possible.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1993. Ordnungsgemäße Versandbezeichnung: Entzündbarer flüssiger Stoff, n.a.g. (Isopropanol). Transportgefahrenklasse: 3. Verpackungsgruppe: III. Begrenzte Menge (LQ) möglich.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1987. Ordnungsgemäße Versandbezeichnung: Alkohole, n.a.g. (Ethanol, Propan-2-ol). Transportgefahrenklasse: 3. Verpackungsgruppe: II.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 1987. UN proper shipping name: Alcohols, n.o.s. (ethanol, propan-2-ol). Transport hazard class: 3. Packing group: II.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nKein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nKein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 2735. UN proper shipping name: Amines, liquid, corrosive, n.o.s. (isophorone diamine). Transport hazard class: 8. Packing group: III.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nKein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nKein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 2735. Ordnungsgemäße Versandbezeichnung: Amine, flüssig, ätzend, n.a.g. (Isophorondiamin). Transportgefahrenklasse: 8. Verpackungsgruppe: III.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nKein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1950. Ordnungsgemäße Versandbezeichnung: Druckgaspackungen, entzündbar. Transportgefahrenklasse: 2.1. Verpackungsgruppe: entfällt.\n\n"
+   }
+  ],
+  "sds-006": [
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1719. Ordnungsgemäße Versandbezeichnung: Ätzender alkalischer flüssiger Stoff, n.a.g. (Natriumhydroxid). Transportgefahrenklasse: 8. Verpackungsgruppe: II.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 1719. UN proper shipping name: Caustic alkali liquid, n.o.s. (sodium hydroxide). Transport hazard class: 8. Packing group: II.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1950. Ordnungsgemäße Versandbezeichnung: Druckgaspackungen, entzündbar. Transportgefahrenklasse: 2.1. Verpackungsgruppe: entfällt.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1987. Ordnungsgemäße Versandbezeichnung: Alkohole, n.a.g. (Ethanol, Propan-2-ol). Transportgefahrenklasse: 3. Verpackungsgruppe: II.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 2735. Ordnungsgemäße Versandbezeichnung: Amine, flüssig, ätzend, n.a.g. (Isophorondiamin). Transportgefahrenklasse: 8. Verpackungsgruppe: III.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1993. Ordnungsgemäße Versandbezeichnung: Entzündbarer flüssiger Stoff, n.a.g. (Isopropanol). Transportgefahrenklasse: 3. Verpackungsgruppe: III. Begrenzte Menge (LQ) möglich.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 1993. UN proper shipping name: Flammable liquid, n.o.s. (isopropanol). Transport hazard class: 3. Packing group: III. Limited quantity (LQ) possible.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nDas Produkt ist nach Verordnung (EG) Nr. 1272/2008 nicht als gefährlich eingestuft.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 2735. UN proper shipping name: Amines, liquid, corrosive, n.o.s. (isophorone diamine). Transport hazard class: 8. Packing group: III.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\nGemisch aus Tensiden, Glycerin, Duftstoffen und Wasser. Das Produkt enthält keine Inhaltsstoffe in kennzeichnungspflichtiger Konzentration.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 1950. UN proper shipping name: Aerosols, flammable. Transport hazard class: 2.1. Packing group: not applicable.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 1987. UN proper shipping name: Alcohols, n.o.s. (ethanol, propan-2-ol). Transport hazard class: 3. Packing group: II.\n\n"
+   }
+  ],
+  "sds-007": [
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung                 | CAS-Nr.   | Gehalt     | Einstufung (EG) 1272/2008                               |\n|-----------------------------|-----------|------------|---------------------------------------------------------|\n| Isopropanol                 | 67-63-0   | 5 - < 10 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Ethylenglykolmonobutylether | 111-76-2  | 1 - < 3 %  | Acute Tox. 4, H302, H312, H332                          |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n- 3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung             | CAS-Nr.    | Gehalt      | Einstufung (EG) 1272/2008                               |\n|-------------------------|------------|-------------|---------------------------------------------------------|\n| Isopropanol             | 67-63-0    | 30 - < 50 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Aceton                  | 67-64-1    | 10 - < 25 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Propan/Butan (Treibgas) | 68476-85-7 | 25 - < 50 % | Flam. Gas 1A, H220; Press. Gas                          |\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n- 3.2 Mixtures. Hazardous ingredients:\n\n| Name                        | CAS No.    | Content     | Classification (EC) 1272/2008                           |\n|-----------------------------|------------|-------------|---------------------------------------------------------|\n| Isopropanol                 | 67-63-0    | 30 - < 50 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Acetone                     | 67-64-1    | 10 - < 25 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Propane/butane (propellant) | 68476-85-7 | 25 - < 50 % | Flam. Gas 1A, H220; Press. Gas                          |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung   | CAS-Nr.   | Gehalt      | Einstufung (EG) 1272/2008                               |\n|---------------|-----------|-------------|---------------------------------------------------------|\n| Ethanol       | 64-17-5   | 60 - < 70 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319                  |\n| Propan-2-ol   | 67-63-0   | 10 - < 20 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name                            | CAS No.   | Content    | Classification (EC) 1272/2008                           |\n|---------------------------------|-----------|------------|---------------------------------------------------------|\n| Isopropanol                     | 67-63-0   | 5 - < 10 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Ethylene glycol monobutyl ether | 111-76-2  | 1 - < 3 %  | Acute Tox. 4, H302, H312, H332                          |\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name        | CAS No.   | Content     | Classification (EC) 1272/2008                           |\n|-------------|-----------|-------------|---------------------------------------------------------|\n| Ethanol     | 64-17-5   | 60 - < 70 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319                  |\n| Propan-2-ol | 67-63-0   | 10 - < 20 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung                                                               | CAS-Nr.    | Gehalt      | Einstufung (EG) 1272/2008            |\n|---------------------------------------------------------------------------|------------|-------------|--------------------------------------|\n| Kohlenwasserstoffe, C9-C11, n- Alkane, Isoalkane, Cyclene, < 2 % Aromaten | 64742-48-9 | 25 - < 50 % | Asp. Tox. 1, H304; EUH066            |\n| Kobalt-bis(2-ethylhexanoat)                                               | 136-52-7   | < 0,1 %     | Repr. 1B, H360F; Skin Sens. 1A, H317 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung                 | CAS-Nr.   | Gehalt   | Einstufung (EG) 1272/2008                                                     |\n|-----------------------------|-----------|----------|-------------------------------------------------------------------------------|\n| 1,2-Benzisothiazol-3(2H)-on | 2634-33-5 | < 0,05 % | Acute Tox. 4, H302; Skin Irrit. 2, H315; Eye Dam. 1, H318; Skin Sens. 1, H317 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\nGemisch aus Tensiden, Glycerin, Duftstoffen und Wasser. Das Produkt enthält keine Inhaltsstoffe in kennzeichnungspflichtiger Konzentration.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_WinterFest_De-icing_Salt.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n- 3.2 Mixtures. Hazardous ingredients:\n\n| Name                                      | CAS No.           | Content   | Classification (EC) 1272/2008   |\n|-------------------------------------------|-------------------|-----------|---------------------------------|\n| Sodium chloride                           | 7647-14-5         | > 98 %    | not classified                  |\n| Sodium hexacyanoferrate(II) caking agent) | 13601-19-9 (anti- | < 0.01 %  | not classified                  |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: WinterFest Auftausalz Version 1.0 · Überarbeitet am 12.10.2025\n\nHinweis: Gekürzte Fassung. Die Abschnitte 4 bis 13 sind in diesem Dokument nicht enthalten.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name                         | CAS No.   | Content   | Classification (EC) 1272/2008                                                 |\n|------------------------------|-----------|-----------|-------------------------------------------------------------------------------|\n| 1,2-Benzisothiazol-3(2H)-one | 2634-33-5 | < 0.05 %  | Acute Tox. 4, H302; Skin Irrit. 2, H315; Eye Dam. 1, H318; Skin Sens. 1, H317 |\n\n"
+   }
+  ],
+  "sds-008": [
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nAugenschutz: Dicht schließende Schutzbrille (Korbbrille) nach EN 166. Handschutz: Schutzhandschuhe aus Nitrilkautschuk, Schichtdicke 0,4 mm; Handschuhe nach Kontamination sofort wechseln. Körperschutz: Langärmelige Arbeitskleidung.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nAugenschutz: Dicht schließende Schutzbrille (Korbbrille) nach EN 166 und zusätzlich Gesichtsschutzschild tragen. Augenspülflasche mit reinem Wasser bereithalten. Handschutz: Chemikalienbeständige Schutzhandschuhe aus Nitrilkautschuk (EN 374). Körperschutz: Säure- und laugenbeständige Schutzkleidung.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwerte: Isopropanol 200 ml/m³, Aceton 500 ml/m³ (TRGS 900). Augenschutz: Dicht schließende Schutzbrille (Korbbrille) nach EN 166 tragen. Handschutz: Schutzhandschuhe aus Butylkautschuk, Schichtdicke mindestens 0,5 mm, Durchbruchzeit > 480 min. Atemschutz: Bei unzureichender Belüftung Atemschutz mit Filter A2 (EN 14387).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwert Ethylenglykol: 10 ml/m³ (TRGS 900). Augenschutz: Schutzbrille tragen. Handschutz: Schutzhandschuhe aus Nitrilkautschuk oder Butylkautschuk.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwert Isopropanol: 200 ml/m³ (TRGS 900). Augenschutz: Bei Spritzgefahr wird eine Schutzbrille empfohlen. Handschutz: Bei längerem Kontakt Schutzhandschuhe aus Nitrilkautschuk. Atemschutz: Bei bestimmungsgemäßer Verwendung nicht erforderlich.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nEye protection: Tightly fitting safety goggles (EN 166). Hand protection: Nitrile rubber gloves, thickness 0.4 mm; change gloves immediately after contamination. Body protection: Long-sleeved work clothing.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nEye protection: Wear tightly fitting safety goggles (EN 166) and, in addition, a face shield. Keep an eye-wash bottle with clean water at hand. Hand protection: Chemical-resistant nitrile rubber gloves (EN 374). Body protection: Acid- and alkali-resistant protective clothing.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nDas Produkt ist nach Verordnung (EG) Nr. 1272/2008 nicht als gefährlich eingestuft.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\nGemisch aus Tensiden, Glycerin, Duftstoffen und Wasser. Das Produkt enthält keine Inhaltsstoffe in kennzeichnungspflichtiger Konzentration.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limits: isopropanol 200 ppm, acetone 500 ppm. Eye protection: Wear tightly fitting safety goggles (EN 166). Hand protection: Butyl rubber gloves, thickness at least 0.5 mm, breakthrough time > 480 min. Respiratory protection: If ventilation is insufficient, use a respirator with filter type A2 (EN 14387).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limit, hydrocarbon mixture: 300 mg/m³. Eye protection: Not required under normal conditions of use. Hand protection: Nitrile rubber gloves, breakthrough time > 240 min. Respiratory protection: For spray application, combination filter A2/P2.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limit, ethylene glycol: 20 ppm. Eye protection: Wear safety glasses. Hand protection: Nitrile rubber or butyl rubber gloves.\n\n"
+   }
+  ],
+  "sds-009": [
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nStore in a well-ventilated place. Storage temperature: 5 °C to 25 °C. Keep rags soaked with stain in a closed metal container (risk of spontaneous combustion).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: Waldhaus Protective Wood Stain, Oak 1.2 Relevant identified uses: Stain for protecting and decorating exterior wood surfaces. 1.3 Supplier: Ostwind Paint Works LLP, 3 Tanner's Way, Sampleburgh\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep container tightly closed. Store between 5 °C and 30 °C. Protect from frost.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nStore frost-free and not above 30 °C. Close the container after use.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: Waldhaus Protective Wood Stain, Oak Version 1.7 · Revision date 2025-09-09\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep container tightly closed and protect from moisture. Storage temperature: 10 °C to 30 °C. Store separately from acids and oxidising agents.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep away from sources of ignition. No smoking. Store in a cool, well-ventilated place, at most 25 °C.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 11: Toxicological information\n\nNo toxicological test data are available for the mixture. Classification was derived using the calculation method.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 7: Handhabung und Lagerung\n\nBehälter an einem gut belüfteten Ort lagern. Lagertemperatur: 5 °C bis 25 °C. Mit Lasur getränkte Lappen in einem geschlossenen Metallbehälter aufbewahren (Selbstentzündungsgefahr).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 10: Stability and reactivity\n\nStable under recommended storage and handling conditions. No hazardous reactions known.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep only in the original container. Store away from food. Keep out of the reach of children.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 13: Disposal considerations\n\nDispose of in accordance with local regulations. Completely emptied packaging can be recycled.\n\n"
+   }
+  ],
+  "sds-010": [
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limit, ethylene glycol: 20 ppm. Eye protection: Wear safety glasses. Hand protection: Nitrile rubber or butyl rubber gloves.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limits: ethanol 1000 ppm; propan-2-ol 400 ppm. Eye protection: Safety glasses with side shields (EN 166). Hand protection: For frequent contact, nitrile rubber gloves.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limit, isopropanol: 200 ppm. Eye protection: Safety glasses are recommended where splashing is possible. Hand protection: For prolonged contact, nitrile rubber gloves. Respiratory protection: Not required under normal conditions of use.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limits: isopropanol 200 ppm, acetone 500 ppm. Eye protection: Wear tightly fitting safety goggles (EN 166). Hand protection: Butyl rubber gloves, thickness at least 0.5 mm, breakthrough time > 480 min. Respiratory protection: If ventilation is insufficient, use a respirator with filter type A2 (EN 14387).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: Polarix Radiator Antifreeze Concentrate 1.2 Relevant identified uses: Antifreeze and corrosion inhibitor for cooling systems of combustion engines. 1.3 Supplier: Vellmer Car Care Ltd, 19 Engine Street, Examplevillage\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limit, hydrocarbon mixture: 300 mg/m³. Eye protection: Not required under normal conditions of use. Hand protection: Nitrile rubber gloves, breakthrough time > 240 min. Respiratory protection: For spray application, combination filter A2/P2.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: Polarix Radiator Antifreeze Concentrate Version 2.0 · Revision date 2026-02-28\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwert Ethylenglykol: 10 ml/m³ (TRGS 900). Augenschutz: Schutzbrille tragen. Handschutz: Schutzhandschuhe aus Nitrilkautschuk oder Butylkautschuk.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name                              | CAS No.    | Content    | Classification (EC) 1272/2008       |\n|-----------------------------------|------------|------------|-------------------------------------|\n| Ethane-1,2-diol (ethylene glycol) | 107-21-1   | 90 - 100 % | Acute Tox. 4, H302; STOT RE 2, H373 |\n| Sodium 2-ethylhexanoate           | 19766-89-3 | 1 - < 3 %  | Repr. 2, H361d                      |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwerte: Ethanol 200 ml/m³; Propan-2-ol 200 ml/m³ (TRGS 900). Augenschutz: Schutzbrille mit Seitenschutz (EN 166). Handschutz: Bei häufigem Kontakt Schutzhandschuhe aus Nitrilkautschuk.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwert Isopropanol: 200 ml/m³ (TRGS 900). Augenschutz: Bei Spritzgefahr wird eine Schutzbrille empfohlen. Handschutz: Bei längerem Kontakt Schutzhandschuhe aus Nitrilkautschuk. Atemschutz: Bei bestimmungsgemäßer Verwendung nicht erforderlich.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 2: Hazards identification\n\nClassification: Acute Tox. 4, H302; STOT RE 2, H373. Signal word: Warning. H302: Harmful if swallowed. H373: May cause damage to the kidneys through prolonged or repeated exposure.\n\n"
+   }
+  ],
+  "sds-011": [
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: KlarGlanz Glasreiniger Version 3.1 · Überarbeitet am 14.03.2026\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n- 1.2 Relevante identifizierte Verwendungen: Reinigungsmittel für Glas- und Spiegelflächen, gewerbliche und private\n\n1.1 Produktidentifikator: KlarGlanz Glasreiniger Verwendung. 1.3 Lieferant: Brennwald Reinigungstechnik GmbH, Industriestraße 12, 79100 Musterstadt 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: KlarGlanz Glass Cleaner Version 3.1 · Revision date 2026-03-14\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: KlarGlanz Glass Cleaner 1.2 Relevant identified uses: Cleaning agent for glass and mirror surfaces, professional and consumer use. 1.3 Supplier: Brennwald Cleaning Technology Ltd, 12 Industrial Road, Sampletown\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: liquid. Colour: blue. Odour: alcoholic. pH: 9.5. Flash point: 38 °C. Density: 0.99 g/cm³ at 20 °C. Solubility in water: fully miscible.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: liquid. Colour: colourless. Odour: alcoholic. Flash point: 21 °C. Initial boiling point: 78 °C. Density: 0.87 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: liquid. Colour: blue-green. Odour: faintly sweet. Flash point: 111 °C (closed cup). Initial boiling point: 165 °C. Density: 1.12 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: liquid. Colour: amber. Odour: amine-like. Flash point: > 100 °C (closed cup). Density: 1.01 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: Rohrfrei Drain Cleaner Gel 1.2 Relevant identified uses: Drain cleaner for removing blockages in pipes. 1.3 Supplier: Hellmark Household Products Ltd, 88 Linden Avenue, Exampleton\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: gel. Colour: yellowish. pH: > 13. Flash point: not applicable (aqueous solution, not flammable). Density: 1.15 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n1.1 Produktidentifikator: GlanzBoden Pflegewachs seidenmatt 1.2 Relevante identifizierte Verwendungen: Wischpflege für versiegelte Holz-, Kork- und Kunststoffböden. 1.3 Lieferant: Ackermann & Sohn Bodenpflege GmbH, Parkettweg 2, 90402 Musterhausen\n\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: liquid, milky. Colour: white. Odour: mild. pH: 8.0. Density: 1.01 g/cm³. Flash point: not determined.\n\n"
+   }
+  ],
+  "sds-012": [
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: gelförmig. Farbe: gelblich. pH-Wert: > 13. Flammpunkt: nicht anwendbar (wässrige Lösung, nicht entzündbar). Dichte: 1,15 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: gel. Colour: yellowish. pH: > 13. Flash point: not applicable (aqueous solution, not flammable). Density: 1.15 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: Rohrfrei Drain Cleaner Gel Version 2.4 · Revision date 2026-01-21\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: Rohrfrei Abflussreiniger Gel Version 2.4 · Überarbeitet am 21.01.2026\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: Rohrfrei Drain Cleaner Gel 1.2 Relevant identified uses: Drain cleaner for removing blockages in pipes. 1.3 Supplier: Hellmark Household Products Ltd, 88 Linden Avenue, Exampleton\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: blau. Geruch: alkoholisch. pH-Wert: 9,5. Flammpunkt: 38 °C. Dichte: 0,99 g/cm³ bei 20 °C. Löslichkeit in Wasser: vollständig mischbar.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig, milchig. Farbe: weiß. Geruch: mild. pH-Wert: 8,0. Dichte: 1,01 g/cm³. Flammpunkt: nicht bestimmt.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig, viskos. Farbe: perlweiß. Geruch: blumig. pH-Wert: 5,5. Flammpunkt: keine Daten verfügbar. Dichte: 1,02 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: blaugrün. Geruch: schwach süßlich. Flammpunkt: 111 °C (geschlossener Tiegel). Siedebeginn: 165 °C. Dichte: 1,12 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n1.1 Produktidentifikator: Rohrfrei Abflussreiniger Gel 1.2 Relevante identifizierte Verwendungen: Abflussreiniger zur Beseitigung von Verstopfungen in Rohrleitungen. 1.3 Lieferant: Hellmark Haushaltsprodukte GmbH, Lindenallee 88, 50667 Beispielstadt\n\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: farblos. Geruch: alkoholisch. Flammpunkt: 21 °C. Siedebeginn: 78 °C. Dichte: 0,87 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 15: Rechtsvorschriften\n\nDas Gemisch unterliegt keinen besonderen Beschränkungen nach Anhang XVII der REACH-Verordnung.\n\n"
+   }
+  ],
+  "sds-013": [
+   {
+    "doc": "sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name                         | CAS No.   | Content   | Classification (EC) 1272/2008                                                 |\n|------------------------------|-----------|-----------|-------------------------------------------------------------------------------|\n| 1,2-Benzisothiazol-3(2H)-one | 2634-33-5 | < 0.05 %  | Acute Tox. 4, H302; Skin Irrit. 2, H315; Eye Dam. 1, H318; Skin Sens. 1, H317 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\nGemisch aus Tensiden, Glycerin, Duftstoffen und Wasser. Das Produkt enthält keine Inhaltsstoffe in kennzeichnungspflichtiger Konzentration.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name                                                                  | CAS No.    | Content     | Classification (EC) 1272/2008        |\n|-----------------------------------------------------------------------|------------|-------------|--------------------------------------|\n| Hydrocarbons, C9-C11, n-alkanes, isoalkanes, cyclics, < 2 % aromatics | 64742-48-9 | 25 - < 50 % | Asp. Tox. 1, H304; EUH066            |\n| Cobalt bis(2-ethylhexanoate)                                          | 136-52-7   | < 0.1 %     | Repr. 1B, H360F; Skin Sens. 1A, H317 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nDas Produkt ist nach Verordnung (EG) Nr. 1272/2008 nicht als gefährlich eingestuft.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung                                                               | CAS-Nr.    | Gehalt      | Einstufung (EG) 1272/2008            |\n|---------------------------------------------------------------------------|------------|-------------|--------------------------------------|\n| Kohlenwasserstoffe, C9-C11, n- Alkane, Isoalkane, Cyclene, < 2 % Aromaten | 64742-48-9 | 25 - < 50 % | Asp. Tox. 1, H304; EUH066            |\n| Kobalt-bis(2-ethylhexanoat)                                               | 136-52-7   | < 0,1 %     | Repr. 1B, H360F; Skin Sens. 1A, H317 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nDas Gemisch ist nicht als gefährlich eingestuft. EUH208: Enthält 1,2-Benzisothiazol-3(2H)-on. Kann allergische Reaktionen hervorrufen.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name                              | CAS No.    | Content    | Classification (EC) 1272/2008       |\n|-----------------------------------|------------|------------|-------------------------------------|\n| Ethane-1,2-diol (ethylene glycol) | 107-21-1   | 90 - 100 % | Acute Tox. 4, H302; STOT RE 2, H373 |\n| Sodium 2-ethylhexanoate           | 19766-89-3 | 1 - < 3 %  | Repr. 2, H361d                      |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n- 3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung                              | CAS-Nr.    | Gehalt   | Einstufung (EG) 1272/2008   |\n|------------------------------------------|------------|----------|-----------------------------|\n| Natriumchlorid                           | 7647-14-5  | > 98 %   | nicht eingestuft            |\n| Natriumhexacyanoferrat(II) (Rieselhilfe) | 13601-19-9 | < 0,01 % | nicht eingestuft            |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung               | CAS-Nr.   | Gehalt     | Einstufung (EG) 1272/2008                  |\n|---------------------------|-----------|------------|--------------------------------------------|\n| Natriumhydroxid           | 1310-73-2 | 5 - < 10 % | Skin Corr. 1A, H314; Met. Corr. 1, H290    |\n| Natriumhypochlorit-Lösung | 7681-52-9 | 1 - < 5 %  | Skin Corr. 1B, H314; Aquatic Acute 1, H400 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nDas Gemisch ist nach Verordnung (EG) Nr. 1272/2008 nicht als gefährlich eingestuft. Keine Kennzeichnung erforderlich.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nEinstufung: Asp. Tox. 1, H304. Signalwort: Gefahr. H304: Kann bei Verschlucken und Eindringen in die Atemwege tödlich sein. EUH066: Wiederholter Kontakt kann zu spröder oder rissiger Haut führen.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: WinterFest Auftausalz Version 1.0 · Überarbeitet am 12.10.2025\n\nHinweis: Gekürzte Fassung. Die Abschnitte 4 bis 13 sind in diesem Dokument nicht enthalten.\n\n"
+   }
+  ],
+  "sds-014": [
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: DuoFix 2K-Epoxidkleber, Komponente B (Härter) Version 4.2 · Überarbeitet am 17.11.2025\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n1.1 Produktidentifikator: DuoFix 2K-Epoxidkleber, Komponente B (Härter) 1.2 Relevante identifizierte Verwendungen: Härterkomponente für zweikomponentige Epoxidharz-Klebstoffe. 1.3 Lieferant: Taubert Klebetechnik GmbH, Werkstraße 7, 70173 Musterberg\n\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 5: Maßnahmen zur Brandbekämpfung\n\nGeeignete Löschmittel: Wassersprühstrahl, Schaum, Löschpulver, Kohlendioxid. Im Brandfall können Kohlenmonoxid und Kohlendioxid entstehen.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: DuoFix 2K Epoxy Adhesive, Component B (Hardener) 1.2 Relevant identified uses: Hardener component for two-component epoxy resin adhesives. 1.3 Supplier: Taubert Adhesive Technology Ltd, 7 Works Street, Samplehill\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 5: Maßnahmen zur Brandbekämpfung\n\nGeeignete Löschmittel: Wassersprühstrahl, Schaum, Löschpulver, Kohlendioxid. Im Brandfall können Kohlenmonoxid und Kohlendioxid entstehen.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: DuoFix 2K Epoxy Adhesive, Component B (Hardener) Version 4.2 · Revision date 2025-11-17\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## ABSCHNITT 5: Maßnahmen zur Brandbekämpfung\n\nGeeignete Löschmittel: Wassersprühstrahl, Schaum, Löschpulver, Kohlendioxid. Im Brandfall können Kohlenmonoxid und Kohlendioxid entstehen.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 5: Firefighting measures\n\nSuitable extinguishing media: water spray, foam, dry powder, carbon dioxide. In case of fire, carbon monoxide and carbon dioxide may be formed.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 5: Maßnahmen zur Brandbekämpfung\n\nGeeignete Löschmittel: Wassersprühstrahl, Schaum, Löschpulver, Kohlendioxid. Im Brandfall können Kohlenmonoxid und Kohlendioxid entstehen.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 5: Firefighting measures\n\nSuitable extinguishing media: water spray, foam, dry powder, carbon dioxide. In case of fire, carbon monoxide and carbon dioxide may be formed.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 5: Maßnahmen zur Brandbekämpfung\n\nGeeignete Löschmittel: Wassersprühstrahl, Schaum, Löschpulver, Kohlendioxid. Im Brandfall können Kohlenmonoxid und Kohlendioxid entstehen.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf",
+    "text": "## SECTION 5: Firefighting measures\n\nSuitable extinguishing media: water spray, foam, dry powder, carbon dioxide. In case of fire, carbon monoxide and carbon dioxide may be formed.\n\n"
+   }
+  ],
+  "sds-015": [
+   {
+    "doc": "sds/en/SDS_DuoFix_Epoxy_Hardener.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep container tightly closed and protect from moisture. Storage temperature: 10 °C to 30 °C. Store separately from acids and oxidising agents.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 7: Handhabung und Lagerung\n\nBehälter dicht geschlossen halten. Bei Temperaturen zwischen 5 °C und 30 °C lagern. Vor Frost schützen.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_SanftPur_Hand_Soap.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nStore at room temperature. Protect from direct sunlight.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Waldhaus_Wood_Stain.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nStore in a well-ventilated place. Storage temperature: 5 °C to 25 °C. Keep rags soaked with stain in a closed metal container (risk of spontaneous combustion).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf",
+    "text": "## ABSCHNITT 7: Handhabung und Lagerung\n\nBehälter dicht geschlossen halten, vor Feuchtigkeit schützen. Lagertemperatur: 10 °C bis 30 °C. Getrennt von Säuren und Oxidationsmitteln lagern.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep container tightly closed. Store between 5 °C and 30 °C. Protect from frost.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 7: Handhabung und Lagerung\n\nNicht gegen offene Flamme oder glühende Gegenstände sprühen. Vor Sonnenbestrahlung und Temperaturen über 50 °C schützen. Druckbehälter auch nach Gebrauch nicht gewaltsam öffnen oder verbrennen.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: blaugrün. Geruch: schwach süßlich. Flammpunkt: 111 °C (geschlossener Tiegel). Siedebeginn: 165 °C. Dichte: 1,12 g/cm³.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nDo not spray on an open flame or other ignition source. Protect from sunlight and temperatures above 50 °C. Do not pierce or burn the pressurised container, even after use.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## ABSCHNITT 7: Handhabung und Lagerung\n\nBehälter an einem gut belüfteten Ort lagern. Lagertemperatur: 5 °C bis 25 °C. Mit Lasur getränkte Lappen in einem geschlossenen Metallbehälter aufbewahren (Selbstentzündungsgefahr).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nStore frost-free and not above 30 °C. Close the container after use.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf",
+    "text": "## SECTION 9: Physical and chemical properties\n\nPhysical state: aerosol. Colour: colourless. Odour: solvent-like. Flash point: < 0 °C (active ingredient). Auto-ignition temperature: 365 °C. Density: 0.72 g/cm³ at 20 °C.\n\n"
+   }
+  ],
+  "sds-016": [
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n- 1.1 Produktidentifikator: Polarix Kühlerfrostschutz Konzentrat\n- 1.2 Relevante identifizierte Verwendungen: Frostschutz- und Korrosionsschutzmittel für Kühlsysteme von Verbrennungsmotoren.\n- 1.3 Lieferant: Vellmer Autopflege GmbH, Motorenstraße 19, 38440 Beispieldorf\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II\n\nHandelsname: Polarix Kühlerfrostschutz Konzentrat\n\nVersion 2.0 · Überarbeitet am 28.02.2026\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 2: Mögliche Gefahren\n\nEinstufung: Acute Tox. 4, H302; STOT RE 2, H373. Signalwort: Achtung. H302: Gesundheitsschädlich bei Verschlucken. H373: Kann die Nieren schädigen bei längerer oder wiederholter Exposition.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: Polarix Radiator Antifreeze Concentrate 1.2 Relevant identified uses: Antifreeze and corrosion inhibitor for cooling systems of combustion engines. 1.3 Supplier: Vellmer Car Care Ltd, 19 Engine Street, Examplevillage\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 10: Stabilität und Reaktivität\n\nBei bestimmungsgemäßer Lagerung und Handhabung stabil. Keine gefährlichen Reaktionen bekannt.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_Polarix_Radiator_Antifreeze.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: Polarix Radiator Antifreeze Concentrate Version 2.0 · Revision date 2026-02-28\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## ABSCHNITT 7: Handhabung und Lagerung\n\nFrostfrei und nicht über 30 °C lagern. Behälter nach Gebrauch verschließen.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 15: Rechtsvorschriften\n\nDas Gemisch unterliegt keinen besonderen Beschränkungen nach Anhang XVII der REACH-Verordnung.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nStore frost-free and not above 30 °C. Close the container after use.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung               | CAS-Nr.    | Gehalt     | Einstufung (EG) 1272/2008           |\n|---------------------------|------------|------------|-------------------------------------|\n| Ethandiol (Ethylenglykol) | 107-21-1   | 90 - 100 % | Acute Tox. 4, H302; STOT RE 2, H373 |\n| Natrium-2-ethylhexanoat   | 19766-89-3 | 1 - < 3 %  | Repr. 2, H361d                      |\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SECTION 7: Handling and storage\n\nKeep container tightly closed. Store between 5 °C and 30 °C. Protect from frost.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## ABSCHNITT 11: Toxikologische Angaben\n\nFür das Gemisch liegen keine toxikologischen Prüfdaten vor. Die Einstufung erfolgte nach dem Berechnungsverfahren.\n\n"
+   }
+  ],
+  "sds-017": [
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: HygiaSept Schnelldesinfektion für Flächen Version 6.0 · Überarbeitet am 05.08.2026\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_SanftPur_Handseife.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: SanftPur Flüssige Handseife Version 1.2 · Überarbeitet am 30.04.2026\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: HygiaSept Rapid Surface Disinfectant Version 6.0 · Revision date 2026-08-05\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_WinterFest_Auftausalz.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: WinterFest Auftausalz Version 1.0 · Überarbeitet am 12.10.2025\n\nHinweis: Gekürzte Fassung. Die Abschnitte 4 bis 13 sind in diesem Dokument nicht enthalten.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: KlarGlanz Glasreiniger Version 3.1 · Überarbeitet am 14.03.2026\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_WinterFest_De-icing_Salt.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: WinterFest De-icing Salt Version 1.0 · Revision date 2025-10-12\n\nNote: Abridged version. Sections 4 to 13 are not included in this document.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_GlanzBoden_Pflegewachs.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: GlanzBoden Pflegewachs seidenmatt Version 3.3 · Überarbeitet am 19.05.2026\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: KlarGlanz Glass Cleaner Version 3.1 · Revision date 2026-03-14\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II\n\nHandelsname: Polarix Kühlerfrostschutz Konzentrat\n\nVersion 2.0 · Überarbeitet am 28.02.2026\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: HygiaSept Rapid Surface Disinfectant 1.2 Relevant identified uses: Alcohol-based disinfectant for surfaces in medical and commercial settings. 1.3 Supplier: Lorenz Medical Supplies Ltd, 5 Clinic Lane, Sampleford\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_Waldhaus_Holzschutzlasur.pdf",
+    "text": "## SICHERHEITSDATENBLATT\n\ngemäß Verordnung (EG) Nr. 1907/2006 (REACH), Anhang II Handelsname: Waldhaus Holzschutzlasur Eiche Version 1.7 · Überarbeitet am 09.09.2025\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_SanftPur_Hand_Soap.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: SanftPur Liquid Hand Soap Version 1.2 · Revision date 2026-04-30\n\n"
+   }
+  ],
+  "sds-018": [
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung   | CAS-Nr.   | Gehalt      | Einstufung (EG) 1272/2008                               |\n|---------------|-----------|-------------|---------------------------------------------------------|\n| Ethanol       | 64-17-5   | 60 - < 70 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319                  |\n| Propan-2-ol   | 67-63-0   | 10 - < 20 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 8: Begrenzung und Überwachung der Exposition/Persönliche Schutzausrüstungen\n\nArbeitsplatzgrenzwerte: Ethanol 200 ml/m³; Propan-2-ol 200 ml/m³ (TRGS 900). Augenschutz: Schutzbrille mit Seitenschutz (EN 166). Handschutz: Bei häufigem Kontakt Schutzhandschuhe aus Nitrilkautschuk.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\n3.2 Mixtures. Hazardous ingredients:\n\n| Name        | CAS No.   | Content     | Classification (EC) 1272/2008                           |\n|-------------|-----------|-------------|---------------------------------------------------------|\n| Ethanol     | 64-17-5   | 60 - < 70 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319                  |\n| Propan-2-ol | 67-63-0   | 10 - < 20 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 1: Bezeichnung des Stoffs bzw. des Gemischs und des Unternehmens\n\n- 1.2 Relevante identifizierte Verwendungen: Alkoholisches Desinfektionsmittel für Oberflächen im medizinischen\n\n1.1 Produktidentifikator: HygiaSept Schnelldesinfektion für Flächen und gewerblichen Bereich. 1.3 Lieferant: Lorenz Medizinbedarf GmbH, Klinikweg 5, 04109 Beispielau\n\n- 1.4 Notrufnummer: Giftnotruf, erreichbar rund um die Uhr (24 h).\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 8: Exposure controls/personal protection\n\nOccupational exposure limits: ethanol 1000 ppm; propan-2-ol 400 ppm. Eye protection: Safety glasses with side shields (EN 166). Hand protection: For frequent contact, nitrile rubber gloves.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SAFETY DATA SHEET\n\naccording to Regulation (EC) No 1907/2006 (REACH), Annex II Trade name: HygiaSept Rapid Surface Disinfectant Version 6.0 · Revision date 2026-08-05\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 1: Identification of the substance/mixture and of the company/undertaking\n\n1.1 Product identifier: HygiaSept Rapid Surface Disinfectant 1.2 Relevant identified uses: Alcohol-based disinfectant for surfaces in medical and commercial settings. 1.3 Supplier: Lorenz Medical Supplies Ltd, 5 Clinic Lane, Sampleford\n\n- 1.4 Emergency telephone number: Poison control centre, available around the clock (24 h).\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf",
+    "text": "## ABSCHNITT 14: Angaben zum Transport\n\nUN-Nummer: UN 1987. Ordnungsgemäße Versandbezeichnung: Alkohole, n.a.g. (Ethanol, Propan-2-ol). Transportgefahrenklasse: 3. Verpackungsgruppe: II.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf",
+    "text": "## SECTION 14: Transport information\n\nUN number: UN 1987. UN proper shipping name: Alcohols, n.o.s. (ethanol, propan-2-ol). Transport hazard class: 3. Packing group: II.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_KlarGlanz_Glasreiniger.pdf",
+    "text": "## ABSCHNITT 9: Physikalische und chemische Eigenschaften\n\nAggregatzustand: flüssig. Farbe: blau. Geruch: alkoholisch. pH-Wert: 9,5. Flammpunkt: 38 °C. Dichte: 0,99 g/cm³ bei 20 °C. Löslichkeit in Wasser: vollständig mischbar.\n\n"
+   },
+   {
+    "doc": "sds/en/SDS_SanftPur_Hand_Soap.pdf",
+    "text": "## SECTION 3: Composition/information on ingredients\n\nMixture of surfactants, glycerol, fragrances and water. The product contains no ingredients in concentrations requiring labelling.\n\n"
+   },
+   {
+    "doc": "sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf",
+    "text": "## ABSCHNITT 3: Zusammensetzung/Angaben zu Bestandteilen\n\n- 3.2 Gemische. Gefährliche Inhaltsstoffe:\n\n| Bezeichnung             | CAS-Nr.    | Gehalt      | Einstufung (EG) 1272/2008                               |\n|-------------------------|------------|-------------|---------------------------------------------------------|\n| Isopropanol             | 67-63-0    | 30 - < 50 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Aceton                  | 67-64-1    | 10 - < 25 % | Flam. Liq. 2, H225; Eye Irrit. 2, H319; STOT SE 3, H336 |\n| Propan/Butan (Treibgas) | 68476-85-7 | 25 - < 50 % | Flam. Gas 1A, H220; Press. Gas                          |\n\n"
+   }
+  ]
+ }
+}

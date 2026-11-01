@@ -1,0 +1,39 @@
+out: dms/complaints/QC-2026-031_Reclamo_Valcerro.eml
+doc_no: QC-2026-031-M1
+title: "Reclamo: frammenti metallici nel salame affettato – affettatrice KS 350"
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: it
+date: 2026-03-09
+from: Giorgio Ferri <g.ferri@valcerro.example>
+to: Nadia Rossi <nadia.rossi@kandria-foodtec.example>
+cc: Martina Keller <martina.keller@kandria-foodtec.example>
+subject: "Reclamo urgente: frammenti metallici nel salame affettato – affettatrice KS 350 matricola KS350-24-0187"
+sent: "2026-03-09T08:42:00+01:00"
+message_id: "<20260309084200.4711@valcerro.example>"
+body: |
+  Gentile signora Rossi,
+
+  vi informiamo che il nostro metal detector sulla linea di confezionamento 2 ha scartato venerdì 6 marzo diverse confezioni di salame affettato. Nelle confezioni abbiamo trovato frammenti metallici lucidi di 0,5–2 mm.
+
+  La linea è servita dall'affettatrice KS 350, matricola KS350-24-0187, installata a settembre 2024. Il nostro tecnico ha notato piccole scheggiature sul filo della lama circolare.
+
+  Abbiamo bloccato tre lotti (L2603-114, L2603-115, L2603-117) e fermato la macchina. In allegato trovate il rapporto del nostro laboratorio e una foto della lama.
+
+  Vi chiediamo:
+  - un intervento urgente di un tecnico,
+  - una lama di ricambio,
+  - un'analisi delle cause entro due settimane (rapporto 8D).
+
+  Si tratta per noi di un problema di sicurezza alimentare con possibile richiamo. Restiamo in attesa di una risposta entro oggi.
+
+  Cordiali saluti
+
+  Giorgio Ferri
+  Responsabile Qualità
+  Salumificio Valcerro S.p.A.
+  Collevaldo (PR), Italia
+attachments:
+  - {src: attachments/lab_report_valcerro.md}
+  - {photo: valcerro-blade-chips, name: IMG_20260306_lama.jpg}

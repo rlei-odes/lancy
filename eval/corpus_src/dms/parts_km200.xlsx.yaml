@@ -1,0 +1,34 @@
+out: dms/spareparts/ET_KM200_Ersatzteilliste.xlsx
+doc_no: ET-KM200
+title: Ersatzteilliste KM 200
+doc_type: Ersatzteilliste
+revision: "2026-06"
+status: released
+lang: de
+date: 2026-06-15
+sheets:
+  - name: Oberteil
+    title: Ersatzteilliste KM 200 – Oberteil mit Deckel / upper part with lid
+    header: [Pos., Teilenummer, Bezeichnung, Description, Menge, Verschleissteil, Bemerkung]
+    widths: [6, 13, 40, 40, 7, 14, 45]
+    rows:
+      - [1, 2001-1180, Kesseldeckel komplett, Bowl lid complete, 1, nein, ""]
+      - [2, 2001-1182, "Scharnierschraube Deckel M10x30, A4-80", "Lid hinge screw M10x30, A4-80", 4, ja, "ab 06/2026 A4-80 mit Schraubensicherung, Anzugsmoment 45 Nm; bisher 8.8 verzinkt"]
+      - [3, 2001-1185, Deckelschalter, Lid switch, 1, nein, ""]
+  - name: Antriebseinheit
+    title: Ersatzteilliste KM 200 – Antriebseinheit mit Getriebe / drive unit with gearbox
+    header: [Pos., Teilenummer, Bezeichnung, Description, Menge, Verschleissteil, Bemerkung]
+    widths: [6, 13, 40, 40, 7, 14, 45]
+    rows:
+      - [10, 2002-2100, Getriebe komplett, Gearbox complete, 1, nein, ""]
+      - [11, 2002-2114, "Radialwellendichtring 60x80x8, FKM", "Radial shaft seal 60x80x8, FKM", 1, ja, nur FKM zulässig]
+      - [12, 2002-2120, "Getriebeöl LubriGear H1 220, 5 l", "Gear oil LubriGear H1 220, 5 l", 1, ja, Füllmenge 4,5 l]
+      - [13, 2002-2141, "O-Ring Kesselauslass 45x3, EPDM", "O-ring bowl outlet 45x3, EPDM", 1, ja, ""]
+      - [14, 2003-3320, "Frequenzumrichter 7,5 kW", "Frequency inverter 7.5 kW", 1, nein, ""]
+  - name: Kippvorrichtung
+    title: Ersatzteilliste KM 200 – Kippvorrichtung / tilting device
+    header: [Pos., Teilenummer, Bezeichnung, Description, Menge, Verschleissteil, Bemerkung]
+    widths: [6, 13, 40, 40, 7, 14, 45]
+    rows:
+      - [20, 2004-4410, Hydraulikzylinder Kippvorrichtung, Hydraulic cylinder tilting device, 1, nein, ""]
+      - [21, 2004-4415, Dichtsatz Hydraulikzylinder, Seal kit hydraulic cylinder, 1, ja, ""]

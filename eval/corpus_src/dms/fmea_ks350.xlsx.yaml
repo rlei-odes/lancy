@@ -1,0 +1,23 @@
+out: dms/quality/FMEA_KS350_Konstruktion.xlsx
+doc_no: FMEA-KS350
+title: Konstruktions-FMEA KS 350
+doc_type: FMEA
+revision: "4"
+status: released
+lang: de
+date: 2026-06-05
+sheets:
+  - name: FMEA
+    title: Konstruktions-FMEA Aufschnittmaschine KS 350 – Stand 05.06.2026 (Rev. 4, aktualisiert nach 8D-2026-007)
+    header_groups:
+      - [["Systemelement", 2], ["Fehleranalyse", 3], ["Bewertung vor Massnahme", 3], ["Massnahmen", 2], ["Bewertung nach Massnahme", 3]]
+    header: [Baugruppe, Teil, Fehlerart, Fehlerfolge, Fehlerursache, B, A, E, Massnahme, Verantwortlich / Termin, B, A, E]
+    widths: [14, 20, 28, 34, 38, 5, 5, 5, 44, 22, 5, 5, 5]
+    rows:
+      - [Oberteil, Kreismesser 3501-1104, Ausbruch an der Schneide, Metallsplitter im Lebensmittel (Fremdkörper), "Härte der Schneide zu niedrig; Reinigung mit metallischem Schaber", 10, 5, 6, "Härte 55–57 HRC, 100-%-Härteprüfung (SPEC Rev C); Verbot metallischer Schaber (SOP-SAN-005 Rev C); Inspektion alle 250 h", "R. Gerber / 20.05.2026", 10, 2, 3]
+      - [Oberteil, Kreismesser 3501-1104, Verschleiss der Schneide, Unsaubere Scheiben, Ausschuss, Zu langes Nachschleifintervall, 5, 4, 4, Nachschleifen bei Bedarf; Mindestdurchmesser 340 mm, Kundendienst / laufend, 5, 3, 4]
+      - [Oberteil, Messernabenschraube 3501-1121, Lösen der Schraube, Messer läuft unrund; Messerbruch möglich, Anzugsmoment nicht eingehalten, 9, 3, 4, "Anzugsmoment 25 Nm mit Drehmomentschlüssel, Protokoll (SOP-PRD-021)", "T. Frei / 2025", 9, 2, 3]
+      - [Oberteil, Messerschutz 3501-1140, Schutz nicht geschlossen, Schnittverletzung, Schalter defekt oder überbrückt, 10, 2, 2, "Sicherheitsschalter zweikanalig, Überwachung durch Sicherheitsrelais", Konstruktion / 2021, 10, 1, 2]
+      - [Antriebseinheit, Zahnriemen 3502-2210, Riss des Zahnriemens, Stillstand, Alterung, falsche Spannung, 4, 3, 3, Prüfung alle 1000 h; Drehzahlüberwachung (E05), Kundendienst / laufend, 4, 2, 2]
+      - [Steuerung, HMI 3503-3310, HMI reagiert nicht, Stillstand; Maschine stoppt sicher, "EMV-Störung, Firmwarefehler", 4, 3, 5, "Firmware KS-FW 4.3; Ferritkern-Set 3503-3312; EMV-gerechte Kabelführung", "J. Huber / 31.12.2026", 4, 2, 4]
+      - [Software, Firmware KS-FW, Fehlerhafte Scheibendicke, Ausschuss, Rundungsfehler bei Umrechnung, 5, 2, 3, Software-Test mit Referenzprodukten vor Freigabe, J. Huber / laufend, 5, 1, 3]

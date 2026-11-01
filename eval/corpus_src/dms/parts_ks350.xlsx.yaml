@@ -1,0 +1,39 @@
+out: dms/spareparts/ET_KS350_Ersatzteilliste.xlsx
+doc_no: ET-KS350
+title: Ersatzteilliste KS 350
+doc_type: Ersatzteilliste
+revision: "2026-06"
+status: released
+lang: de
+date: 2026-06-02
+sheets:
+  - name: Oberteil
+    title: Ersatzteilliste KS 350 – Oberteil / upper part
+    header: [Pos., Teilenummer, Bezeichnung, Description, Menge, Verschleissteil, Empfohlener Vorrat]
+    widths: [6, 13, 42, 42, 7, 14, 18]
+    rows:
+      - [1, 3501-1104, "Kreismesser Ø 350 mm, 1.4034, Rev. C (55–57 HRC)", "Circular blade Ø 350 mm, 1.4034, rev. C (55–57 HRC)", 1, ja, 1]
+      - [2, 3501-1121, Messernabenschraube M8x25 A4-70, Blade hub screw M8x25 A4-70, 6, ja, 12]
+      - [3, 3501-1140, Messerschutz komplett, Blade guard complete, 1, nein, 0]
+      - [4, 3501-1152, Produktschlitten, Product carriage, 1, nein, 0]
+      - [5, 3501-1160, Produkthalter Krallenplatte, Product gripper plate, 1, ja, 1]
+      - [6, 3501-1171, Schleifvorrichtung Messer, Blade sharpening device, 1, nein, 0]
+  - name: Antriebseinheit
+    title: Ersatzteilliste KS 350 – Antriebseinheit / drive unit
+    header: [Pos., Teilenummer, Bezeichnung, Description, Menge, Verschleissteil, Empfohlener Vorrat]
+    widths: [6, 13, 42, 42, 7, 14, 18]
+    rows:
+      - [10, 3502-2201, "Hauptmotor 1,5 kW, IP65", "Main motor 1.5 kW, IP65", 1, nein, 0]
+      - [11, 3502-2210, Zahnriemen HTD 8M-1200, Toothed belt HTD 8M-1200, 1, ja, 1]
+      - [12, 3502-2215, Spannrolle Zahnriemen, Belt tensioner pulley, 1, ja, 0]
+      - [13, 3502-2230, Lager Messerwelle 6008-2RS, Blade shaft bearing 6008-2RS, 2, ja, 2]
+  - name: Steuerung
+    title: Ersatzteilliste KS 350 – Steuerung und Software / control system and software
+    header: [Pos., Teilenummer, Bezeichnung, Description, Menge, Verschleissteil, Empfohlener Vorrat]
+    widths: [6, 13, 42, 42, 7, 14, 18]
+    rows:
+      - [20, 3503-3301, SPS-Steuerung komplett, PLC complete, 1, nein, 0]
+      - [21, 3503-3305, Sicherheitsrelais, Safety relay, 1, nein, 1]
+      - [22, 3503-3310, "HMI-Bedienpanel 7\", ab Firmware KS-FW 4.3", "HMI panel 7\", firmware KS-FW 4.3 or later", 1, nein, 0]
+      - [23, 3503-3312, Ferritkern-Set HMI-Kabel, Ferrite core kit for HMI cable, 1, nein, 0]
+      - [24, 3503-3320, Not-Halt-Taster, Emergency stop button, 1, nein, 0]

@@ -1,0 +1,33 @@
+out: dms/quality/Reklamationsregister_2026.xlsx
+doc_no: QM-REG-2026
+title: Reklamationsregister 2026
+doc_type: Register
+revision: "2026-10-31"
+status: released
+lang: de
+date: 2026-10-31
+sheets:
+  - name: Reklamationen
+    title: Reklamationsregister 2026 – Kundenreklamationen (Stand 31.10.2026)
+    header: [Nr., Eingang, Kunde, Land, Maschine, Seriennummer, Baugruppe, Fehlerbild, Massnahme / Referenz, Status, Abschluss]
+    widths: [13, 11, 30, 6, 9, 15, 26, 40, 40, 20, 11]
+    rows:
+      - [QC-2026-029, 17.02.2026, Northfield Foods Ltd, UK, KB 600, KB600-25-0203, Steuerung – Schaltschrank, Lackschaden am Schaltschrank nach Transport, Lackausbesserung durch Kunde, Kosten gutgeschrieben, abgeschlossen, 05.03.2026]
+      - [QC-2026-031, 09.03.2026, Salumificio Valcerro S.p.A., IT, KS 350, KS350-24-0187, Oberteil – Kreismesser 3501-1104, Metallsplitter im Schnittgut, 8D-2026-007; ECN-2026-014, abgeschlossen, 15.07.2026]
+      - [QC-2026-034, 14.04.2026, Grossbäckerei Lindenhof AG, CH, KM 200, KM200-23-0091, Antriebseinheit – Wellendichtring 2002-2114, Ölleck am Getriebeabtrieb, SR-2026-0412; 8D-2026-009, abgeschlossen, 02.06.2026]
+      - [QC-2026-036, 04.05.2026, Salumificio Valcerro S.p.A., IT, KS 350, KS350-24-0187, Dokumentation, Betriebsanleitung nicht auf Italienisch mitgeliefert, Italienische Ausgabe nachgeliefert, abgeschlossen, 12.05.2026]
+      - [QC-2026-038, 26.05.2026, Boulangerie Industrielle du Léman SA, CH, KM 200, KM200-25-0012, Oberteil – Deckelscharnier 2001-1182, Zwei gebrochene Scharnierschrauben am Kesseldeckel, 8D-2026-010, "in Beobachtung (Ursache nicht bestätigt)", ""]
+      - [QC-2026-041, 02.07.2026, Northfield Foods Ltd, UK, KB 600, KB600-25-0203, Antriebseinheit – Lager 6002-2051, Vibration und Geräusch am Antriebsende, SR-2026-0430; 8D-2026-012, offen (teilweise behoben), ""]
+      - [QC-2026-043, 29.07.2026, Feinkost Wendel GmbH, DE, KD 40, KD40-25-0044, Kolbenpumpe 4001-1205, Transportschaden an der Kolbenpumpe, Ersatzpumpe geliefert; Transportversicherung, abgeschlossen, 14.08.2026]
+      - [QC-2026-045, 11.08.2026, Feinkost Wendel GmbH, DE, KD 40, KD40-25-0044, Software KD-SW, Dosiergewichte zu hoch bei kaltem Produkt, ECN-2026-017; Update KD-SW 2.9, abgeschlossen, 30.09.2026]
+      - [QC-2026-047, 22.09.2026, Charcuterie Montbrun SA, CH, KS 350, KS350-25-0233, Steuerung – HMI 3503-3310, HMI friert sporadisch ein, SR-2026-0455, offen, ""]
+  - name: Auswertung
+    title: Auswertung nach Maschine und Status
+    header: [Maschine, Anzahl Reklamationen, davon abgeschlossen, davon offen / in Beobachtung]
+    widths: [14, 22, 22, 28]
+    rows:
+      - [KS 350, 3, 2, 1]
+      - [KM 200, 2, 1, 1]
+      - [KB 600, 2, 1, 1]
+      - [KD 40, 2, 2, 0]
+      - [Total, 9, 6, 3]

@@ -1,0 +1,509 @@
+documents:
+- doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx
+  source: corpus_src/dms/8d_2026_007.md
+  doc_no: 8D-2026-007
+  title: '8D Report: Metal fragments in sliced salami – KS 350'
+  doc_type: 8D-Bericht
+  revision: '3'
+  status: released
+  lang: en
+  date: '2026-07-15'
+- doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf
+  source: corpus_src/dms/8d_2026_009.md
+  doc_no: 8D-2026-009
+  title: '8D-Bericht: Ölleck am Getriebe KM 200'
+  doc_type: 8D-Bericht
+  revision: '2'
+  status: released
+  lang: de
+  date: '2026-06-02'
+- doc: dms/8d/8D-2026-010_Schraubenbruch_Deckel_KM200.docx
+  source: corpus_src/dms/8d_2026_010.md
+  doc_no: 8D-2026-010
+  title: '8D-Bericht: Gebrochene Scharnierschrauben am Kesseldeckel KM 200'
+  doc_type: 8D-Bericht
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-07-03'
+- doc: dms/8d/8D-2026-012_Vibration_KB600.docx
+  source: corpus_src/dms/8d_2026_012.md
+  doc_no: 8D-2026-012
+  title: '8D Report: Vibration and noise at the drive end – KB 600'
+  doc_type: 8D-Bericht
+  revision: '1'
+  status: released
+  lang: en
+  date: '2026-08-14'
+- doc: dms/certificates/CERT_3.1_Schmelze_H-24117.pdf
+  source: corpus_src/dms/cert_h24117.md
+  doc_no: CERT-H-24117
+  title: ABNAHMEPRÜFZEUGNIS 3.1 nach EN 10204
+  doc_type: Abnahmeprüfzeugnis
+  revision: '1'
+  status: released
+  lang: de
+  date: '2024-11-05'
+  text: 'Hersteller: Stahlwerk Nordmark GmbH, Hüttenweg 40, 44999 Nordmark, Deutschland
+
+    Besteller: Kandria Foodtec AG, Werkstrasse 12, 8999 Beispielwil, Schweiz
+
+    Bestellnummer: 4500-218841    Zeugnis-Nr.: NM-3.1-2024-11587    Datum: 05.11.2024
+
+    Erzeugnis: Flachstahl geglüht, 380 x 8 mm, für Kreismesser 3501-1104
+
+    Werkstoff: X39Cr13 / 1.4034 nach EN 10088-3    Schmelze: H-24117
+
+    Chemische Zusammensetzung (Schmelzanalyse, Masse-%)
+
+    C  Si  Mn  P  S  Cr
+
+    0,39  0,42  0,61  0,021  0,004  13,4
+
+    Prüfung an Referenzprobe nach Härten und Anlassen
+
+    Prüfung  Ergebnis  Anforderung
+
+    Härte HRC (Mittelwert aus 3 Messungen)  53 HRC  52–54 HRC
+
+    Gefüge  martensitisch, angelassen  i.O.
+
+    Die Lieferung entspricht den Bestellanforderungen.
+
+    Werkssachverständiger: K. Lindqvist, Abteilung Werkstoffprüfung'
+- doc: dms/certificates/CERT_3.1_Heat_R-77310.pdf
+  source: corpus_src/dms/cert_r77310.md
+  doc_no: CERT-R-77310
+  title: INSPECTION CERTIFICATE 3.1 according to EN 10204
+  doc_type: Abnahmeprüfzeugnis
+  revision: '1'
+  status: released
+  lang: en
+  date: '2025-08-19'
+  text: 'Manufacturer: Inox Bleche Rhyner AG, Stahlstrasse 8, 8998 Musterdorf, Switzerland
+
+    Purchaser: Kandria Foodtec AG, Werkstrasse 12, 8999 Beispielwil, Switzerland
+
+    Order no.: 4500-224190    Certificate no.: IBR-25-08-3317    Date: 19.08.2025
+
+    Product: Cold-rolled sheet 2B, 3.0 x 1500 x 3000 mm, for KM 200 bowls and KS 350 product carriages
+
+    Material: X2CrNiMo17-12-2 / 1.4404 according to EN 10088-2    Heat: R-77310
+
+    Chemical composition (ladle analysis, mass-%)
+
+    C  Si  Mn  Cr  Ni  Mo
+
+    0.021  0.38  1.42  16.9  10.1  2.03
+
+    Mechanical properties
+
+    Test  Result  Requirement
+
+    Yield strength Rp0.2  290 MPa  min. 240 MPa
+
+    Tensile strength Rm  590 MPa  530–680 MPa
+
+    Elongation A80  48 %  min. 40 %
+
+    Intergranular corrosion EN ISO 3651-2  passed  passed
+
+    We confirm that the delivered products comply with the requirements of the order.
+
+    Inspection representative: M. Rhyner'
+- doc: dms/datasheets/DS_KB600_Conveyor_EN.pdf
+  source: corpus_src/dms/datasheet_kb600_en.md
+  doc_no: DS-KB600-EN
+  title: 'Product Data Sheet: Hygienic Belt Conveyor KB 600'
+  doc_type: Produktdatenblatt
+  revision: 2025-01
+  status: released
+  lang: en
+  date: '2025-01-20'
+- doc: dms/datasheets/DB_KD40_Dosiermaschine_DE.pdf
+  source: corpus_src/dms/datasheet_kd40_de.md
+  doc_no: DS-KD40-DE
+  title: 'Produktdatenblatt: Kolbendosiermaschine KD 40'
+  doc_type: Produktdatenblatt
+  revision: 2025-04
+  status: released
+  lang: de
+  date: '2025-04-07'
+- doc: dms/datasheets/DB_KM200_Mischer_DE.pdf
+  source: corpus_src/dms/datasheet_km200_de.md
+  doc_no: DS-KM200-DE
+  title: 'Produktdatenblatt: Mischer KM 200'
+  doc_type: Produktdatenblatt
+  revision: 2025-03
+  status: released
+  lang: de
+  date: '2025-03-03'
+- doc: dms/datasheets/DS_KS350_Slicer_EN.pdf
+  source: corpus_src/dms/datasheet_ks350_en.md
+  doc_no: DS-KS350-EN
+  title: 'Product Data Sheet: High-Performance Slicer KS 350'
+  doc_type: Produktdatenblatt
+  revision: 2026-01
+  status: released
+  lang: en
+  date: '2026-01-12'
+- doc: dms/compliance/DoC_KM200_EU_Declaration_of_Conformity.pdf
+  source: corpus_src/dms/doc_km200.md
+  doc_no: KE-KM200
+  title: EU Declaration of Conformity Mixer KM 200
+  doc_type: Konformitätserklärung
+  revision: '2'
+  status: released
+  lang: en
+  date: '2025-03-03'
+- doc: dms/compliance/KE_KS350_EU-Konformitaetserklaerung.pdf
+  source: corpus_src/dms/doc_ks350.md
+  doc_no: KE-KS350
+  title: EU-Konformitätserklärung Aufschnittmaschine KS 350
+  doc_type: Konformitätserklärung
+  revision: '3'
+  status: released
+  lang: de
+  date: '2026-01-12'
+- doc: dms/changes/ECN-2026-014_Kreismesser_RevC.pdf
+  source: corpus_src/dms/ecn_2026_014.md
+  doc_no: ECN-2026-014
+  title: 'Änderungsmitteilung ECN-2026-014: Kreismesser KS 350 Rev. C'
+  doc_type: Änderungsmitteilung
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-05-20'
+- doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf
+  source: corpus_src/dms/ecn_2026_017.md
+  doc_no: ECN-2026-017
+  title: 'Änderungsmitteilung ECN-2026-017: Software KD-SW 2.9'
+  doc_type: Änderungsmitteilung
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-08-28'
+- doc: dms/compliance/LMK_KS350_Erklaerung_Lebensmittelkontakt.pdf
+  source: corpus_src/dms/fcm_ks350.md
+  doc_no: LMK-KS350
+  title: Erklärung zum Lebensmittelkontakt KS 350
+  doc_type: Lebensmittelkontakt-Erklärung
+  revision: '2'
+  status: released
+  lang: de
+  date: '2026-06-02'
+- doc: dms/quality/FMEA_KS350_Konstruktion.xlsx
+  source: corpus_src/dms/fmea_ks350.xlsx.yaml
+  doc_no: FMEA-KS350
+  title: Konstruktions-FMEA KS 350
+  doc_type: FMEA
+  revision: '4'
+  status: released
+  lang: de
+  date: '2026-06-05'
+- doc: dms/complaints/QC-2026-031_Thread_Valcerro_EN.eml
+  source: corpus_src/dms/mail_qc031_thread.eml.yaml
+  doc_no: QC-2026-031-M4
+  title: 'RE: QC-2026-031 metal fragments – interim results'
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: en
+  date: '2026-03-20'
+- doc: dms/complaints/QC-2026-031_Reclamo_Valcerro.eml
+  source: corpus_src/dms/mail_qc031_valcerro.eml.yaml
+  doc_no: QC-2026-031-M1
+  title: 'Reclamo: frammenti metallici nel salame affettato – affettatrice KS 350'
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: it
+  date: '2026-03-09'
+- doc: dms/complaints/QC-2026-034_Oelleck_Lindenhof.eml
+  source: corpus_src/dms/mail_qc034_lindenhof.eml.yaml
+  doc_no: QC-2026-034-M1
+  title: Ölleck am Mischer KM 200
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-04-14'
+- doc: dms/complaints/QC-2026-038_Vis_cassees_Leman.eml
+  source: corpus_src/dms/mail_qc038_leman.eml.yaml
+  doc_no: QC-2026-038-M1
+  title: Vis cassées sur la charnière du couvercle KM 200
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: fr
+  date: '2026-05-26'
+- doc: dms/complaints/QC-2026-041_Vibration_Northfield.eml
+  source: corpus_src/dms/mail_qc041_northfield.eml.yaml
+  doc_no: QC-2026-041-M1
+  title: Vibration and noise at KB 600 drive end
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: en
+  date: '2026-07-02'
+- doc: dms/complaints/QC-2026-045_Dosierabweichung_Wendel.eml
+  source: corpus_src/dms/mail_qc045_wendel.eml.yaml
+  doc_no: QC-2026-045-M1
+  title: Überdosierung KD 40 in der Frühschicht
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-08-11'
+- doc: dms/complaints/QC-2026-047_Ecran_bloque_Montbrun.eml
+  source: corpus_src/dms/mail_qc047_montbrun.eml.yaml
+  doc_no: QC-2026-047-M1
+  title: Écran HMI bloqué sur la trancheuse KS 350
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: fr
+  date: '2026-09-22'
+- doc: dms/manuals/OM_KB600_Operating_Manual_EN.pdf
+  source: corpus_src/dms/manual_kb600_en.md
+  doc_no: BA-KB600-EN
+  title: Operating Manual Hygienic Belt Conveyor KB 600
+  doc_type: Betriebsanleitung
+  revision: 2025-01
+  status: released
+  lang: en
+  date: '2025-01-20'
+- doc: dms/manuals/BA_KD40_Betriebsanleitung_DE.pdf
+  source: corpus_src/dms/manual_kd40_de.md
+  doc_no: BA-KD40-DE
+  title: Betriebsanleitung Kolbendosiermaschine KD 40
+  doc_type: Betriebsanleitung
+  revision: 2025-04
+  status: released
+  lang: de
+  date: '2025-04-07'
+- doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf
+  source: corpus_src/dms/manual_km200_de.md
+  doc_no: BA-KM200-DE
+  title: Betriebsanleitung Mischer KM 200
+  doc_type: Betriebsanleitung
+  revision: 2024-09
+  status: released
+  lang: de
+  date: '2024-09-02'
+- doc: dms/manuals/OM_KM200_Operating_Manual_EN.pdf
+  source: corpus_src/dms/manual_km200_en.md
+  doc_no: BA-KM200-EN
+  title: Operating Manual Mixer KM 200
+  doc_type: Betriebsanleitung
+  revision: 2024-09
+  status: released
+  lang: en
+  date: '2024-09-02'
+- doc: dms/manuals/BA_KS350_Betriebsanleitung_DE.pdf
+  source: corpus_src/dms/manual_ks350_de.md
+  doc_no: BA-KS350-DE
+  title: Betriebsanleitung Aufschnittmaschine KS 350
+  doc_type: Betriebsanleitung
+  revision: 2025-02
+  status: released
+  lang: de
+  date: '2025-02-14'
+- doc: dms/manuals/MdE_KS350_Mode_emploi_FR.pdf
+  source: corpus_src/dms/manual_ks350_fr.md
+  doc_no: BA-KS350-FR
+  title: Mode d'emploi trancheuse KS 350
+  doc_type: Betriebsanleitung
+  revision: 2026-06
+  status: released
+  lang: fr
+  date: '2026-06-10'
+- doc: dms/spareparts/SP_KB600_Spare_Parts_List.xlsx
+  source: corpus_src/dms/parts_kb600.xlsx.yaml
+  doc_no: ET-KB600
+  title: Spare Parts List KB 600
+  doc_type: Ersatzteilliste
+  revision: 2025-01
+  status: released
+  lang: en
+  date: '2025-01-20'
+- doc: dms/spareparts/ET_KD40_Ersatzteilliste.xlsx
+  source: corpus_src/dms/parts_kd40.xlsx.yaml
+  doc_no: ET-KD40
+  title: Ersatzteilliste KD 40
+  doc_type: Ersatzteilliste
+  revision: 2025-04
+  status: released
+  lang: de
+  date: '2025-04-07'
+- doc: dms/spareparts/ET_KM200_Ersatzteilliste.xlsx
+  source: corpus_src/dms/parts_km200.xlsx.yaml
+  doc_no: ET-KM200
+  title: Ersatzteilliste KM 200
+  doc_type: Ersatzteilliste
+  revision: 2026-06
+  status: released
+  lang: de
+  date: '2026-06-15'
+- doc: dms/spareparts/ET_KS350_Ersatzteilliste.xlsx
+  source: corpus_src/dms/parts_ks350.xlsx.yaml
+  doc_no: ET-KS350
+  title: Ersatzteilliste KS 350
+  doc_type: Ersatzteilliste
+  revision: 2026-06
+  status: released
+  lang: de
+  date: '2026-06-02'
+- doc: dms/quality/Reklamationsregister_2026.xlsx
+  source: corpus_src/dms/qm_complaint_register.xlsx.yaml
+  doc_no: QM-REG-2026
+  title: Reklamationsregister 2026
+  doc_type: Register
+  revision: '2026-10-31'
+  status: released
+  lang: de
+  date: '2026-10-31'
+- doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf
+  source: corpus_src/dms/release_notes_kdsw29.md
+  doc_no: RN-KD-SW-2.9
+  title: Release Notes KD-SW 2.9
+  doc_type: Release Notes
+  revision: '2.9'
+  status: released
+  lang: en
+  date: '2026-08-28'
+- doc: dms/quality/RB_KM200_Risikobeurteilung.xlsx
+  source: corpus_src/dms/risk_km200.xlsx.yaml
+  doc_no: RB-KM200
+  title: Risikobeurteilung KM 200 nach ISO 12100
+  doc_type: Risikobeurteilung
+  revision: '3'
+  status: released
+  lang: de
+  date: '2025-02-24'
+- doc: dms/sops/SOP-PRD-021_Montage_Messerkopf_KS350_RevD.docx
+  source: corpus_src/dms/sop_prd_021.md
+  doc_no: SOP-PRD-021
+  title: Montage Messerkopf KS 350
+  doc_type: SOP
+  revision: D
+  status: released
+  lang: de
+  date: '2026-05-27'
+- doc: dms/sops/SOP-PRD-034_Montage_Deckelscharnier_KM200_RevB.docx
+  source: corpus_src/dms/sop_prd_034.md
+  doc_no: SOP-PRD-034
+  title: Montage Deckelscharnier KM 200
+  doc_type: SOP
+  revision: B
+  status: released
+  lang: de
+  date: '2026-06-18'
+- doc: dms/sops/SOP-QM-012_Reklamationsbearbeitung_RevE.docx
+  source: corpus_src/dms/sop_qm_012.md
+  doc_no: SOP-QM-012
+  title: Reklamationsbearbeitung
+  doc_type: SOP
+  revision: E
+  status: released
+  lang: de
+  date: '2025-11-03'
+- doc: dms/sops/SOP-SAN-005_Reinigung_KS350_RevC_DE.docx
+  source: corpus_src/dms/sop_san_005_de.md
+  doc_no: SOP-SAN-005
+  title: Reinigung Aufschnittmaschine KS 350
+  doc_type: SOP
+  revision: C
+  status: released
+  lang: de
+  date: '2026-05-27'
+- doc: dms/sops/SOP-SAN-005_Nettoyage_KS350_RevC_FR.docx
+  source: corpus_src/dms/sop_san_005_fr.md
+  doc_no: SOP-SAN-005-FR
+  title: Nettoyage de la trancheuse KS 350
+  doc_type: SOP
+  revision: C
+  status: released
+  lang: fr
+  date: '2026-05-27'
+- doc: dms/specs/SPEC_2002-2114_Wellendichtring.pdf
+  source: corpus_src/dms/spec_2002-2114.md
+  doc_no: SPEC-2002-2114
+  title: Teilespezifikation Radialwellendichtring 60x80x8 (2002-2114)
+  doc_type: Teilespezifikation
+  revision: A
+  status: released
+  lang: de
+  date: '2022-06-14'
+- doc: dms/specs/SPEC_3501-1104_Kreismesser_RevB.pdf
+  source: corpus_src/dms/spec_3501-1104_revB.md
+  doc_no: SPEC-3501-1104
+  title: Teilespezifikation Kreismesser Ø 350 mm (3501-1104)
+  doc_type: Teilespezifikation
+  revision: B
+  status: superseded
+  lang: de
+  date: '2024-03-11'
+- doc: dms/specs/SPEC_3501-1104_Kreismesser_RevC.pdf
+  source: corpus_src/dms/spec_3501-1104_revC.md
+  doc_no: SPEC-3501-1104
+  title: Teilespezifikation Kreismesser Ø 350 mm (3501-1104)
+  doc_type: Teilespezifikation
+  revision: C
+  status: released
+  lang: de
+  date: '2026-05-20'
+- doc: dms/service/SR-2026-0412_Servicebericht_Lindenhof.docx
+  source: corpus_src/dms/sr_2026_0412.md
+  doc_no: SR-2026-0412
+  title: Servicebericht SR-2026-0412
+  doc_type: Servicebericht
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-04-17'
+- doc: dms/service/SR-2026-0430_Service_Report_Northfield.docx
+  source: corpus_src/dms/sr_2026_0430.md
+  doc_no: SR-2026-0430
+  title: Service Report SR-2026-0430
+  doc_type: Servicebericht
+  revision: '1'
+  status: released
+  lang: en
+  date: '2026-07-21'
+- doc: dms/service/SR-2026-0455_Rapport_service_Montbrun.docx
+  source: corpus_src/dms/sr_2026_0455.md
+  doc_no: SR-2026-0455
+  title: Rapport de service SR-2026-0455
+  doc_type: Servicebericht
+  revision: '1'
+  status: released
+  lang: fr
+  date: '2026-10-08'
+- doc: dms/compliance/Supplier_Declaration_LubriGear_H1_220.pdf
+  source: corpus_src/dms/supplier_h1_oil.md
+  doc_no: SUP-LUB-H1-220
+  title: 'Supplier Declaration: LubriGear H1 220 Food-Grade Gear Oil'
+  doc_type: Lieferantenerklärung
+  revision: '2025'
+  status: released
+  lang: en
+  date: '2025-01-08'
+- doc: dms/quality/Schulungsmatrix_2026.xlsx
+  source: corpus_src/dms/training_matrix.xlsx.yaml
+  doc_no: QM-SCH-2026
+  title: Schulungsmatrix 2026
+  doc_type: Schulungsnachweis
+  revision: 2026-10
+  status: released
+  lang: de
+  date: '2026-10-15'
+- doc: dms/sops/WI-SRV-008_Getriebeoelwechsel_KM200.pdf
+  source: corpus_src/dms/wi_srv_008.md
+  doc_no: WI-SRV-008
+  title: Arbeitsanweisung Getriebeölwechsel KM 200
+  doc_type: Arbeitsanweisung
+  revision: A
+  status: released
+  lang: de
+  date: '2023-01-16'

@@ -1,0 +1,27 @@
+out: dms/complaints/QC-2026-041_Vibration_Northfield.eml
+doc_no: QC-2026-041-M1
+title: Vibration and noise at KB 600 drive end
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: en
+date: 2026-07-02
+from: James Whitaker <j.whitaker@northfield-foods.example>
+to: Kandria Service <service@kandria-foodtec.example>
+subject: "Complaint: vibration and squealing noise on KB 600 conveyor, serial KB600-25-0203"
+sent: "2026-07-02T10:31:00+01:00"
+message_id: "<qc041-m1@northfield-foods.example>"
+body: |
+  Hello,
+
+  our KB 600 conveyor on line 3 (8 m, serial KB600-25-0203) has developed a squealing noise and strong vibration at the drive end. The problem started roughly six weeks after commissioning and is getting worse. At our production speed of 0.7 m/s we measured up to 6.9 mm/s at the drive drum bearing, which is above the 4.5 mm/s limit in your manual. Our measurement report is attached.
+
+  For now we run the line at 0.4 m/s, which costs us about 40 % of the output of line 3. Please arrange a service visit as soon as possible.
+
+  Note: this is our second complaint on this conveyor after the paint damage on delivery in February.
+
+  Regards
+  James Whitaker
+  Engineering Manager, Northfield Foods Ltd
+attachments:
+  - {src: attachments/vibration_northfield.md}

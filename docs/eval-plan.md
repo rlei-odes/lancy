@@ -1,0 +1,316 @@
+# Eval Plan
+
+The golden set is the instrument every retrieval decision is judged by:
+chunking strategy, parser, embedder size, reranker, contextual blurbs, agent
+loop. It is also how the new stack is compared with Lancy 0.x.
+
+## What gets measured
+
+Retrieval and generation are scored separately.
+
+**Retrieval** (deterministic, cheap, run on every change):
+
+| Metric | Definition |
+|---|---|
+| Evidence recall@k (k = 5, 10, 20) | Share of a question's evidence groups satisfied within the top k passages, averaged over questions |
+| Full recall@k | Share of questions with *all* evidence groups satisfied within k |
+| MRR | Reciprocal rank of the first passage that satisfies any group |
+| nDCG@10 | Each satisfied group counts once, at the rank where it is first satisfied; the ideal assumes one group per passage, so the value is capped at 1 |
+| Document recall@k | Like evidence recall, matched on the document only; tells retrieval misses from chunking misses |
+
+Questions with `must_abstain: true` and no evidence are excluded from retrieval
+metrics. Every report breaks results down by question `type` and `lang`, because
+an average hides a regression in one category.
+
+**Generation** (P1, needs the answer pipeline): answer correctness, faithfulness,
+citation precision and recall, abstention accuracy. The LLM judge is calibrated
+against human labels before its scores gate anything.
+
+**Agent loop:** retrieval metrics are computed over the set of passages the agent
+actually read, plus step count and latency. The loop is non-deterministic, so it
+runs three times per eval and reports the spread.
+
+## Label format
+
+Evidence is labelled as **document + quoted span**, never as chunk IDs. Chunk IDs
+change with every chunking strategy, and comparing strategies is the point. The
+same labels score Lancy 0.x and the new stack.
+
+```yaml
+corpus: sds
+questions:
+  - id: sds-005
+    question: Welche Produkte sind beim Transport Gefahrgut der Klasse 3?
+    lang: de                 # language of the question
+    type: aggregation        # see taxonomy below
+    answer: HygiaSept (UN 1987) und KlarGlanz (UN 1993).
+    must_abstain: false      # optional, default false
+    notes: ...               # optional: why the question exists, known traps
+    evidence:                # all groups are required
+      - any_of:              # any one item satisfies the group
+          - {doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf, page: 2, quote: "UN-Nummer: UN 1987"}
+          - {doc: sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf, quote: "UN number: UN 1987"}
+      - any_of:
+          - {doc: sds/de/SDB_KlarGlanz_Glasreiniger.pdf, page: 2, quote: "UN-Nummer: UN 1993"}
+```
+
+- `doc` is relative to the corpus root. Basenames are unique across a corpus, so
+  systems that only report a filename (Lancy 0.x) can be mapped back.
+- `page` is optional and only meaningful for paginated formats. Other locators
+  (`sheet`, `cells` for XLSX; `part` for an EML attachment) are added with the
+  formats that need them.
+- `any_of` covers facts stated in more than one place, such as the German and
+  English version of the same sheet.
+- `quote` is verbatim document text, kept short: the smallest span that proves
+  the fact.
+
+### Matching rule
+
+Both sides are normalized the same way:
+
+- NFKC and case-folding
+- dash variants (en dash, em dash, minus sign, …) mapped to a hyphen, and
+  quotation mark variants („“ « » ‘ ’ …) to plain quotes; parsers substitute
+  them for one another
+- markup characters `|`, `*`, `#` and backticks removed, so a quote matches a
+  table row however the parser serializes the cells
+- **all whitespace removed**, so text-layer artefacts ("V erwendungen",
+  "glo ves") and line breaks do not cause false misses
+
+A passage satisfies an evidence item when it comes from the same document and
+contains the normalized quote. A passage holding a contiguous run of at least
+half the quote counts as a *split hit*. Split hits are reported separately: they
+are a direct signal that chunk boundaries cut through facts.
+
+`eval/check_labels.py` checks that every quote occurs in its document (and page),
+using the same normalization. Run it whenever a golden set changes. Document text
+comes from `eval/doctext.py`: PDF page text plus each table row with its cells
+joined (page text interleaves the lines of wrapped cells), DOCX paragraphs and
+tables, XLSX rows, EML body plus the text of every attachment. Scanned PDFs have
+no text layer; their text comes from the corpus manifest.
+
+## Question taxonomy
+
+Target mix for the first 200 questions:
+
+| Type | What it tests | Share |
+|---|---|---|
+| `single_hop` | one fact, one place | 20 % |
+| `table` | value inside a table row or cell | 15 % |
+| `exact_id` | part numbers, document numbers, CAS/UN numbers, revision codes | 10 % |
+| `multi_hop` | chain across documents (complaint → 8D → change notice → SOP) | 10 % |
+| `aggregation` | "which products / all documents that …" | 8 % |
+| `cross_lingual` | question language differs from document language | 10 % |
+| `conflict` | sources disagree, or a superseded revision says something else | 7 % |
+| `attribution` | text repeated across documents; only the right document counts | 5 % |
+| `metadata` | version, date, author, status | 5 % |
+| `unanswerable` | not in the corpus, or explicitly omitted; must abstain | 10 % |
+
+Languages: German (Swiss spelling in questions), English, French, Italian.
+German and English dominate, as in the target DMS.
+
+Access-restricted questions are added once KB permissions exist: asked by a user
+without access to the KB that holds the answer, they must return nothing.
+
+## Corpora
+
+| Corpus | Content | In the repo |
+|---|---|---|
+| `sds` | 10 synthetic safety data sheets, German and English (from Lancy's test set) | yes |
+| `primepack` | Lancy 0.x demo dataset from the original SDSC project (`lancy/data/`): 35 files on packaging supplier claims, 5 existing Q&A. Its own `ART_` documents are synthetic; the rest are real third-party PDFs (tesa, GHG Protocol, EPDs) | Q&A yes; the third-party PDFs only after their licenses are checked |
+| `dms` | synthetic DMS corpus of a food processing machine manufacturer, 50 documents (below) | yes: sources, renderer and rendered files |
+| `public` | public regulatory and standards documents | manifest + fetch script only; files downloaded, never committed |
+| `private` | real documents (`~/Documents/UF/Weiterbildung`) | **never**; golden set and manifest live outside the repo |
+
+### Synthetic DMS corpus
+
+A corpus written for the eval. It stands in for a regulated manufacturer's DMS
+without copying any real one, so it can be public. Everything in it is
+fictional; email addresses use the reserved `.example` domain.
+
+The company, Kandria Foodtec AG, is a Swiss manufacturer of food processing
+machines selling to food producers in Switzerland and the EU. That brings the
+regulation a real DMS reflects: the EU Machinery Regulation (operating
+instructions in the buyer's language, declarations of conformity, risk
+assessment), food contact materials (EC 1935/2004), hygienic design and cleaning.
+
+**Machines**, each with assemblies the documents refer to (upper part, drive
+unit, control system, software, frame):
+
+| Machine | Type |
+|---|---|
+| KS 350 | high-performance slicer |
+| KM 200 | 200-litre mixer with gearbox and hydraulic tilting |
+| KB 600 | hygienic belt conveyor, 2–12 m |
+| KD 40 | piston depositor with temperature-compensating software |
+
+**Quality complaints**, with the outcomes a real register shows:
+
+| Complaint | Machine, assembly | Fault | Outcome |
+|---|---|---|---|
+| QC-2026-031 | KS 350, blade | metal fragments in sliced salami | resolved: blade too soft and chipped by a steel scraper; spec Rev C, ECN-2026-014 |
+| QC-2026-034 | KM 200, gearbox seal | oil leak | resolved: supplier delivered NBR instead of FKM |
+| QC-2026-038 | KM 200, lid hinge | two broken screws | root cause not confirmed; three suspected causes, under observation |
+| QC-2026-041 | KB 600, drive bearing | vibration and noise | partially resolved: bearing replaced, vibration still above limit, open |
+| QC-2026-045 | KD 40, software | overdosing of cold product | resolved: sign error in KD-SW 2.8, fixed in 2.9 |
+| QC-2026-047 | KS 350, HMI | screen freezes | open: suspected EMC interference, not reproduced |
+
+Three minor complaints (transport damage, missing manual language) fill out the
+register.
+
+**Documents.** 50 files: 24 PDF (2 of them scans without a text layer), 11 DOCX,
+8 XLSX, 7 EML with PDF, XLSX and JPG attachments. Languages: 30 German, 14
+English, 5 French, 1 Italian, plus an Italian lab report attached to the Italian
+complaint.
+
+| Document type | Formats | Languages |
+|---|---|---|
+| Operating manuals (4 machines) | PDF | DE, EN, FR |
+| Product data sheets, part specifications | PDF | DE, EN |
+| Spare parts lists, one sheet per assembly | XLSX | DE, EN |
+| FMEA, risk assessment (ISO 12100) | XLSX | DE |
+| SOPs and work instructions | DOCX, PDF | DE, FR |
+| Declarations of conformity, food-contact and supplier declarations | PDF | DE, EN |
+| Material certificates EN 10204 3.1 | scanned PDF | DE, EN |
+| Customer complaints, including a reply thread with quoted messages | EML | DE, EN, FR, IT |
+| 8D reports | DOCX, PDF | DE, EN |
+| Change notices | PDF | DE |
+| Service reports | DOCX | DE, EN, FR |
+| Complaint register, training matrix | XLSX | DE |
+| Software release notes | PDF | EN |
+
+**Traps built in on purpose:**
+- the blade specification in Rev B (superseded) and Rev C with changed hardness
+  and inspection interval; the German manual (2025) still gives the old 500 h,
+  the French one (2026) the new 250 h
+- general safety sections word for word identical across the manuals
+- part numbers that differ by one swapped digit (3501-1104 / 3501-1140,
+  2002-2114 / 2002-2141)
+- a thread where facts sit only in a quoted earlier message
+- facts that exist only in an attachment (Italian lab report, weight log XLSX)
+  or only in a scan
+- a suspected cause that must not be reported as confirmed, and a planned test
+  whose result does not exist yet
+- the chain complaint → 8D → FMEA → change notice → spec and SOP revisions →
+  training matrix
+
+**Source and rendering.** `eval/corpus_src/dms/facts.yaml` is the single source
+of truth. Each document is one source file there: Markdown with front matter for
+PDF, DOCX and scans; YAML for XLSX and EML. `eval/render_dms.py` renders them
+into `eval/corpus/dms/` (fpdf2, python-docx, openpyxl, Pillow for scans and
+photos) and writes `eval/corpus/dms.manifest.yaml` with DMS-style metadata per
+document: number, title, type, revision, status, language, date. The manifest
+also feeds the planned DMS intake of the new stack.
+
+### Public documents
+
+Candidates, each verified for reuse terms before it enters the manifest:
+
+| Source | Examples | Basis for reuse |
+|---|---|---|
+| EUR-Lex | REACH Annex II (the SDS format), Machinery Regulation (EU) 2023/1230, MDR (EU) 2017/745 | Commission Decision 2011/833/EU; every EU language, so a natural multilingual parallel corpus |
+| Fedlex | Chemicals Ordinance (ChemV), Product Safety Act (PrSG) | official texts are not protected by copyright (Art. 5 URG); DE, FR, IT |
+| US federal | 21 CFR Part 820, FDA guidance documents, NASA workmanship standards (NASA-STD-8739.x), MIL-STD-1629A (FMEA) | US government works; table-heavy |
+
+The manifest records URL, SHA-256, license basis and retrieval date. The fetch
+script verifies hashes and refuses files whose hash changed.
+
+### Private documents
+
+`~/Documents/UF/Weiterbildung` holds about 4,500 files: PDF (~400), DOCX
+(~140), PPTX, XLSX, legacy `.doc`/`.ppt`, and many CSV and media files that are
+excluded. A copy lives on the Spark at `/home/rlei-odes/wb_local/`; Lancy 0.x
+indexes it as `wb-local` (509 files), and the new stack ingests the same folder. Its golden set and file manifest live in
+`~/.local/share/lancy-eval/private/`, outside every repository. The harness takes
+`--corpus-root` and `--golden` as paths, so nothing private ever needs to be
+inside the repo, not even gitignored.
+
+## Comparing with Lancy 0.x
+
+Both systems ingest the same corpus and are scored by the same harness against
+the same golden sets.
+
+- **Lancy 0.x adapter** (`eval/run_lancy.py`): `setup` creates a KB with the
+  embedding and chunking settings of a reference KB, uploads the corpus with the
+  corpus-relative path as `document_id` and `eval_doc`, and activates it. Upload
+  failures are read from the ingest event log and retried (`fill` repeats this
+  for an existing KB); Lancy's failed-files list does not record crashed
+  uploads. `run` queries the Retrieval Probe (`POST /api/v1/rag/retrieve`) per
+  question: hybrid search with or without LLM reranking, at most 12 passages
+  without reranking and 18 with it. The probe skips HyDE, query expansion and
+  keyword extraction, so it measures Lancy's core retrieval, and k stops at 10.
+- **New stack:** the Retrieval Probe endpoint returns the same shape: ranked
+  passages with document and text.
+
+The comparison runs at three points: Lancy 0.x as the baseline, the new P0 core
+(structure-aware chunks, hybrid, cross-encoder), and P0 plus contextual blurbs
+and the agent loop.
+
+```
+pip install -r requirements.txt
+python render_dms.py
+python check_labels.py golden/sds.yaml corpus
+python run_lancy.py setup --corpus-root corpus --subset sds --name eval_sds --like wb-local
+python run_lancy.py run --golden golden/sds.yaml --kb eval-sds --rerank --out runs/lancy-sds-rerank.json
+python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json --k 1,5,10
+```
+
+## Status
+
+- `eval/golden/sds.yaml`: 18 seed questions over the SDS corpus, all quotes
+  verified. Covers every type except `multi_hop` (needs the DMS corpus); includes
+  a cross-version conflict (Polarix exposure limit: 10 ml/m³ in the German sheet,
+  20 ppm in the English one) and a ß/ss folding case.
+- Lancy 0.x baseline on `sds` (KB `eval-sds` on the Spark: bge-m3, Docling,
+  `max_chunk_tokens` 2000, like `wb-local`):
+
+  | Run | R@1 | R@5 | R@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|
+  | hybrid | 0.48 | 0.97 | 1.00 | 0.77 | 0.80 |
+  | hybrid + Gemma reranking | 0.72 | 1.00 | 1.00 | 0.92 | 0.94 |
+
+  The SDS corpus is too small and too clean to separate systems on recall:
+  Lancy 0.x already finds every evidence group in the top 5. It stays as a smoke
+  test.
+- `eval/golden/dms.yaml`: 48 questions over the DMS corpus (46 with evidence),
+  104 quotes verified; every type, including 6 `multi_hop` and 4 `conflict`.
+- Lancy 0.x baseline on `dms` (KB `eval-dms`, same settings):
+
+  | Run | R@1 | R@5 | R@10 | Full@10 | Doc@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|---|---|
+  | hybrid | 0.40 | 0.67 | 0.79 | 0.76 | 0.95 | 0.56 | 0.60 |
+  | hybrid + Gemma reranking | 0.84 | 0.93 | 0.93 | 0.91 | 0.98 | 0.92 | 0.91 |
+
+  Without reranking, multi-hop (R@10 0.58) and cross-lingual questions (0.67)
+  are weakest. Gemma reranking over 18 candidates closes most of it; it is the
+  bar a cross-encoder has to clear at a fraction of the cost. Four questions
+  stay incomplete with reranking:
+  - `dms-012`: the scanned certificate is found, but OCR read the table column
+    by column, so "Elongation A80" and "48 %" end up far apart.
+  - `dms-021`, `dms-023`: the first half of the answer ranks first, the second
+    half (another document, or another section of the same report) is not
+    retrieved. This is what the agent loop and section expansion target.
+  - `dms-038`: the outdated German manual, which shows the conflict, is not
+    retrieved.
+- Private golden set `~/.local/share/lancy-eval/private/wb.yaml`: 34 questions
+  over 22 documents (ISO 27001, HSLU regulations in German and English, a course
+  schedule, case studies, ITIL glossary, own module reports, MIT course material,
+  slides), 44 quotes verified. Runs are stored in the same private folder.
+  Lancy 0.x baseline on `wb-local`:
+
+  | Run | R@1 | R@5 | R@10 | Full@10 | Doc@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|---|---|
+  | hybrid | 0.50 | 0.78 | 0.80 | 0.78 | 0.95 | 0.65 | 0.68 |
+  | hybrid + Gemma reranking | 0.76 | 0.83 | 0.83 | 0.81 | 0.95 | 0.83 | 0.82 |
+
+  The real corpus is the hardest of the three: reranking helps ranking, but
+  recall stays at 0.83, mostly from parsing. Document recall is 0.95, so the
+  right document is usually found while the passage is damaged:
+  - ISO 27001 Annex A: the indexed table cells are truncated (the Docling defect
+    recorded in Lancy 0.x's backlog), so the controls' full text is not in the
+    index.
+  - A typographic apostrophe in an amount is decoded as a different glyph.
+  - Rotated slide text is scrambled.
+  - An English question about the German ISO standard does not find it, and the
+    second document of a two-part question is not retrieved.
+- Next: the new stack's P0 core, measured on all three corpora.

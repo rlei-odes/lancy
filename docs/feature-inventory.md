@@ -1,0 +1,177 @@
+# Feature Inventory
+
+Every capability of the new Lancy: what carries over from Lancy 0.x, what is
+reworked, what is new, and what is left out. Each row has a phase.
+
+- **P0** — the core; before the first users
+- **P1** — the quality layer that follows directly
+- **P2** — when the eval or a user need shows it is worth it
+
+Status: **Carry** (same idea, re-implemented on the new stack), **Rework** (the
+need stays, the solution changes), **New**, **Drop**.
+
+## Target environment
+
+The new Lancy targets one class of environment and does not scale down further.
+It scales up through configuration only: model names and endpoint URLs are
+settings, so a deployment with more GPU memory serves larger models, or places
+models on other hosts, without separate code paths.
+
+| | Dev | Production |
+|---|---|---|
+| LLM host | DGX Spark (GB10, ARM64, 128 GB unified memory); Gemma on vLLM uses 77 GB | DGX Spark, LLM only: Gemma on vLLM |
+| Retrieval host | the same Spark, in the remaining ~50 GB; Lancy 0.x and the new backend run one at a time | Threadripper, x86-64, 64 GB RAM, 24 GB GPU: backend, OpenSearch, all retrieval models |
+| Retrieval models | the production models, plus the 8B variants as a quality ceiling for the eval | Qwen3-Embedding-4B and Qwen3-Reranker-4B by default |
+| Corpus | eval corpora | tens of thousands of documents, about 0.5–2.5 million chunks |
+
+The backend runs on ARM64 in dev and x86-64 in production, so every container
+image builds for both `linux/arm64` and `linux/amd64`.
+
+### Production budget (Threadripper)
+
+All retrieval models stay on the Threadripper, so the Spark remains a pure LLM
+host. Work that needs the LLM (contextual blurbs, captions, query planning,
+answers) goes to Gemma on the Spark over the network.
+
+| GPU (24 GB) | Role | Approx. memory |
+|---|---|---|
+| Qwen3-Embedding-4B | dense embeddings, resident | ~9 GB |
+| Qwen3-Reranker-4B | cross-encoder reranking, resident | ~9 GB |
+| Docling models (layout, tables, OCR) | ingest only | ~3 GB |
+| NLI model (citation verifier, P1) | resident | < 1 GB |
+| Total | | ~21–22 GB |
+
+| RAM (64 GB) | Approx. memory |
+|---|---|
+| OpenSearch heap | 12–16 GB |
+| k-NN vectors: 2.5 million chunks × 2560 dimensions, fp16 | ~13 GB (fp32: ~26 GB) |
+| Lucene file cache (BM25) | a few GB |
+| Backend, ingest worker, frontend | ~6 GB |
+| vLLM host processes | ~4–6 GB |
+| Operating system | ~4 GB |
+| Total | ~45–50 GB |
+
+The GPU fits tightly. If it lacks headroom, the eval decides between the 0.6B
+reranker and FP8 weights; FP8 needs a GPU of the Ada generation or newer. The
+RAM fits with vectors stored as fp16, which is measured on the golden sets
+before it is adopted. The 8B embedder runs only in the eval, to show how much
+quality the 4B gives up; deployments with more GPU memory can serve it. The
+embedder choice locks the index (a change means a full re-embed); the reranker
+can be swapped freely.
+
+Every model loads once per process, and a failed load is retried rather than
+failing the documents queued behind it. On the shared Spark, Lancy 0.x lost
+uploads to CUDA out-of-memory errors while loading Docling's layout model on a
+cold start.
+
+## Stack decisions
+
+| Area | Choice | Why |
+|---|---|---|
+| Orchestration | Haystack 3 (Apache-2.0) | Library, not a platform: chunking and retrieval stay ours. Components for OpenSearch, Docling and OpenAI-compatible generators exist; its `Agent` covers the tool loop. deepset's commercial offering is a support and platform layer; the framework itself has no gated code. |
+| Search engine | OpenSearch | Real inverted-index BM25 with per-language analyzers (German decompounding, ß/ss folding), k-NN, native hybrid fusion, filters, highlighting, aggregations and index aliases. |
+| App database | Turso | Users, conversations, KB registry, DMS intake records, audit records, batch jobs. Embedded, no separate server process; WAL mode (concurrent reads, one writer); concurrent writes stay off until the embedded engine declares them stable. Chunks live in OpenSearch, not here. |
+| LLM endpoint | vLLM via a thin OpenAI-compatible client | Guided JSON for citations, prefix caching for contextual blurbs. Other endpoints later through the same client interface and a per-model capability profile. No LiteLLM (two supply-chain compromises in 2026). |
+| Embeddings, reranker | served by vLLM (pooling and score APIs) | One serving stack for everything. |
+| Traces | Langfuse (self-hosted, MIT core), development and eval only | Raw LLM input and output, retrieval steps, datasets, experiment runs and judges while building. Production troubleshooting runs on Lancy's answer records instead, so production runs no trace stack; see [build-vs-use.md](build-vs-use.md). |
+| UI | Next.js frontend from Lancy 0.5 (`/next` chat UI) as the starting point | Already rebuilt; free to change wherever it serves the citation experience. |
+
+Open: the parser choice (see Ingestion). What each component provides and what
+Lancy builds itself is mapped in [build-vs-use.md](build-vs-use.md).
+
+## Ingestion
+
+| Feature | Lancy 0.x | New Lancy | Status | Phase |
+|---|---|---|---|---|
+| Formats | PDF, MD, XLSX, EPUB, DOCX, EML with recursive attachments | PDF, DOCX, XLSX, EML with recursive attachments, MD. No `.msg`, no legacy `.doc`/`.xls`. PPTX only if a need appears | Rework | P0 |
+| EML | message plus each attachment through its own chunker (Lancy 0.x since 0.4.0; also in lcf) | Carry: header and body as chunks, attachments as child documents with a parent pointer to the message | Carry | P0 |
+| Parsing | Docling, one path for everything | Native structure from born-digital files; layout model for PDFs; OCR only for pages without a text layer. Parser picked on table quality (see below) | Rework | P0 |
+| Structure-aware chunking | fixed-token chunks with a header splitter | Chunks follow parser structure: section, table, list item, figure caption, email header/body. Each chunk keeps a parent pointer (section → document), heading path, page and bounding boxes | New | P0 |
+| Tables | flattened into padded markdown; titles misattributed, merged cells duplicated, cell text truncated (backlog, ISO 27001 example) | Own chunk type with compact serialization; header row repeated when a table is split; full-width rows promoted to headings; dropped cells reported, never lost silently | Rework | P0 |
+| Contextual chunk blurbs | — | 50–100 token "where this chunk sits" text generated by the LLM at ingest, prepended for embedding and BM25. Prefix caching keeps the cost down | New | P1 |
+| Image captioning | optional, main LLM, caption inline in the text chunk | Captions for figures and photos (defect photos in 8D reports, drawings) via the main LLM if multimodal, else the document VLM | Carry | P1 |
+| Image retrieval | separate Qwen3-VL image collection | Visual late-interaction retrieval (ColQwen class) only if the eval shows a gap on slides or scans | Drop → P2 | P2 |
+| Language detection | per document, counted per KB | Per chunk; picks the OpenSearch analyzer field | Carry | P0 |
+| Deduplication | SHA-256 per file, before parsing | Content hash per document and per chunk; only changed chunks re-embedded | Rework | P0 |
+| Versioning and deletion | planned (backlog: replace by `document_id`, delete endpoint, stale-version guard) | Documents have a DMS identity (number, revision, status, effective date). A new revision supersedes the old one; superseded documents stay searchable only on request. Explicit deletes and tombstones | New | P0 |
+| Index versioning | — | Index versioned by embedding model; blue/green swap when the model changes | New | P1 |
+| Ingest sanitization | — | Unicode normalization, removal of hidden text (zero-width, white-on-white), HTML/markdown sanitization, provenance logged per chunk | New | P0 |
+| DMS intake | upload API with metadata schema | Push only: Lancy provides API endpoints, and the DMS, a middleware or a script pushes documents with their metadata (category, type, revision, version). Lancy builds no DMS connector or middleware | Rework | P0 |
+| Intake queries | — | Endpoints to list a KB's ingested documents with content hash, ingestion date and status, and the DMS metadata supplied with them, so the pushing side can reconcile what Lancy holds | New | P0 |
+| Parser upgrade check | manual, backlog practice note | Script that chunks a fixed sample before and after a parser upgrade and diffs counts, sizes and chunk hashes | Carry | P0 |
+| Indexing control | progress, cancel, guard against concurrent runs | Background job queue with progress and cancel | Carry | P0 |
+
+**Parser choice.** Most PDFs carry a text layer, so OCR is a fallback. Tables
+are the real criterion: specs, FMEAs and standards are mostly tables, and
+Docling's table serialization failed on exactly those documents in Lancy 0.x.
+Document VLMs (PaddleOCR-VL, MinerU) are layout and table parsers as much as OCR
+engines. The parser comparison runs on table-heavy text-layer PDFs, scored by the
+golden set's `table` questions. Docling stays the candidate for DOCX, XLSX and
+PPTX, where the structure is native. PaddlePaddle on ARM64 + Blackwell has to be
+checked early; serving through vLLM may avoid the question.
+
+## Retrieval
+
+| Feature | Lancy 0.x | New Lancy | Status | Phase |
+|---|---|---|---|---|
+| Hybrid search | BM25 (in-process) + semantic + RRF | OpenSearch BM25 + k-NN with native fusion; per-language analyzers. German analysis folds ß and ss together, so Swiss and German spellings find each other | Rework | P0 |
+| Reranking | LLM reranking with a candidate pool | Cross-encoder (Qwen3-Reranker), over-retrieve ~50–150, rerank to ~10–20 | Rework | P0 |
+| Query techniques | query expansion, HyDE, keyword extraction, set by the admin | Replaced by the agent loop, which writes its own queries. HyDE and multi-query stay eval candidates, not settings | Rework | P1 |
+| Agentic retrieval | — (backlog: "RAG as a tool") | Tools: `search(query, filters)`, `exact_search(phrase or regex)`, `read_document(doc, range)`, `expand(chunk)` to the parent section. A planner splits the question, iterates, checks sufficiency, stops within a step budget. Easy questions take a one-shot path | New | P1 |
+| Metadata filters | planned chat pre-filter | Filters in the `search` tool and in the UI: document type, product, status, date, language | Rework | P0 |
+| Neighbour expansion | backlog | Parent pointers and the `expand` tool | Rework | P0 |
+| Follow-up questions | always search again (backlog: decide) | The agent decides; the conversation's evidence pool stays available | Rework | P1 |
+| Access control | — (everyone with the password sees everything) | Per knowledge base: each KB grants access to IdP groups. Every search is filtered inside the query to the KBs the user may access; restricted golden queries must return nothing | New | P0 |
+| Read documents in passes | picked documents larger than the context are read in passes | `read_document` tool plus map-reduce for whole-document questions | Carry | P1 |
+| Document actuality | backlog | Effective date and status as filters; superseded revisions flagged in answers | Rework | P0 |
+| Learned sparse (bge-m3) | backlog | Eval candidate alongside BM25 | — | P2 |
+| GraphRAG | backlog | Only if the eval shows a multi-hop gap the agent loop does not close | — | P2 |
+
+## Answers and citations
+
+| Feature | Lancy 0.x | New Lancy | Status | Phase |
+|---|---|---|---|---|
+| Chunk citations | sources by UUID in a JSON field; the model mixes up filenames and UUIDs, so the sources panel is sometimes empty | Each chunk gets a short handle (`S1`, `S2`, …) when it enters the evidence pool, stable for the whole answer including agent iterations. The model never sees internal IDs; the server maps handles back. Guided JSON limits the citation field to handles actually issued, so an invalid citation cannot be produced | Rework | P0 |
+| Quote matching | — | Each claim carries a verbatim supporting quote, string-matched against the cited chunk. Drives the highlight in the citation viewer | New | P0 |
+| Evidence levels | VERIFIED / CLAIMED / MISSING / MIXED per claim | Claim status from the verifier: supported, unsupported, or insufficient evidence | Rework | P1 |
+| Abstention | prompt-level | "Insufficient evidence" as a first-class output, triggered by the sufficiency check or a low reranker score | New | P0 |
+| Citation verifier | — | Entailment check per claim against the concatenated cited chunks (NLI model, LLM judge for multi-hop claims); unsupported claims are regenerated or flagged | New | P1 |
+| Prompt-injection defense | — | Retrieved text delimited and treated as data; document content never triggers tools or side effects | New | P0 |
+
+## UI
+
+| Feature | Lancy 0.x | New Lancy | Status | Phase |
+|---|---|---|---|---|
+| Chat | `/next` chat UI with document panel, conversations, streaming | Starting point, reshaped where needed | Carry | P0 |
+| Citation viewer | a citation opens its document in the panel | Full-screen view: cited chunks listed beside the rendered document; clicking a citation jumps to its position and highlights the quoted span. PDF first (page + bounding box); then renderers for DOCX, XLSX (sheet and cell range) and EML | New | P0 (PDF), P1 (other formats) |
+| Document panel | cited, sent, discarded passages; semantic vs keyword | Carry, plus the agent's steps (queries issued, documents read) | Carry | P1 |
+| Retrieval Probe | ranked chunks with per-method scores, top-k cut-off | Carry. The same endpoint feeds the eval harness | Carry | P0 |
+| Chunk Browser | browse chunks by metadata filter | Carry, plus the parent tree and table chunks rendered as tables | Carry | P1 |
+| KB Analytics | chunk size and per-document histograms, ingestion history | Carry | Carry | P2 |
+| Batch Analysis | typed question rows, generated JSON Schema, server-side jobs, CSV/JSON export | Carry | Carry | P1 |
+| Document piles | private uploads per session | Carry | Carry | P2 |
+| Admin RAG settings, presets | many knobs, presets | Few settings, each backed by an eval result. Presets dropped | Rework | P1 |
+| Generation stats | duration, tokens/s, model | Carry, from the answer record | Carry | P0 |
+| Feedback | backlog (thumbs) | Thumbs, citation clicks and "no answer" events in the answer record; failed answers exported to the development environment for annotation and promotion into the golden set | New | P1 |
+| i18n | DE / EN / FR / IT | Carry. The German UI uses Swiss spelling (ss) and Swiss date format (31.12.2026) | Carry | P0 |
+| Branding | partial | Carry the existing scope | Carry | P2 |
+
+## Platform, security, operations
+
+| Feature | Lancy 0.x | New Lancy | Status | Phase |
+|---|---|---|---|---|
+| Auth | shared password, role-separated passwords, or SSO (OIDC / LDAP / AD) | Individual accounts only (regulated environment, audit trail): OIDC / LDAP / AD, plus local accounts in Turso for dev | Rework | P0 |
+| Roles | admin / user | Carry; ACL groups from the IdP | Carry | P0 |
+| Conversation ownership | checked on every route | Carry | Carry | P0 |
+| Answer records | — | Per answer: user, question, retrieved and cited chunk IDs with document revisions, model, prompt version (audit trail), plus timings, token counts, search hits and feedback. Answers stay reproducible and reviewable | New | P0 |
+| Tracing | per-conversation config snapshot | Langfuse traces via Haystack's tracing integration in development and eval; in production, optionally to an existing OpenTelemetry backend | Rework | P0 |
+| LLM debug | admin switch; raw LLM prompts and responses in a log file | Admin switch: while on, every LLM call's raw input and output is stored with the answer record and shown in the admin UI | Carry | P0 |
+| Troubleshooting tools | keyword-search debug recording, ingest event log, usage and per-model performance statistics | Search hits per step, timings and token counts in the answer records; ingest event log in the intake records; usage and performance statistics computed from both, shown in the admin UI | Carry | P0 |
+| OpenAI-compatible API | `POST /v1/chat/completions` | Carry, for n8n and other clients | Carry | P2 |
+| Backends | Ollama, OpenAI, Anthropic, LiteLLM; four embedding backends; ChromaDB or pgvector | One of each: vLLM, OpenSearch, Turso | Drop | — |
+| Deployment | `start.sh` on bare metal | Docker Compose, multi-arch images, pinned by digest | Rework | P0 |
+| Supply chain | Dependabot | Dependencies pinned by hash, SBOM and OSV scan in CI | New | P0 |
+| Offline operation | backlog (offline mode, egress audit) | No outbound traffic at runtime; egress audited | Rework | P0 |
+| Rate limiting | backlog | Per-user limits and request queueing | Rework | P1 |
+| Eval harness | — | See [eval-plan.md](eval-plan.md); retrieval and generation metrics gated in CI | New | P0 |
+| Judge calibration | — | LLM judge checked against human labels (κ ≥ 0.6) | New | P1 |

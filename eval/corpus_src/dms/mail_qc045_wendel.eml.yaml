@@ -1,0 +1,27 @@
+out: dms/complaints/QC-2026-045_Dosierabweichung_Wendel.eml
+doc_no: QC-2026-045-M1
+title: Überdosierung KD 40 in der Frühschicht
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: de
+date: 2026-08-11
+from: Michael Sauer <m.sauer@feinkost-wendel.example>
+to: Kundendienst Kandria <service@kandria-foodtec.example>
+subject: "Reklamation KD 40 KD40-25-0044: Dosiergewichte morgens zu hoch"
+sent: "2026-08-11T07:45:00+02:00"
+message_id: "<qc045-m1@feinkost-wendel.example>"
+body: |
+  Sehr geehrte Damen und Herren
+
+  unsere Dosiermaschine KD 40 (Seriennummer KD40-25-0044) dosiert seit dem Software-Update im Juli in der Frühschicht systematisch zu viel. Bei Kartoffelsalat 250 g liegen die Mittelwerte morgens 3 bis 4 % über dem Sollgewicht, nachmittags stimmt das Gewicht. Morgens kommt das Produkt direkt aus dem Kühlraum mit etwa 8 °C, nachmittags hat es um 19 °C.
+
+  Die Überdosierung kostet uns täglich rund 40 kg Produkt. Das Protokoll unserer Kontrollwägungen aus KW 32 ist angehängt.
+
+  Wir vermuten einen Zusammenhang mit der Temperaturkompensation. Die installierte Softwareversion ist KD-SW 2.8.
+
+  Mit freundlichen Grüssen
+  Michael Sauer
+  Produktionsleiter, Feinkost Wendel GmbH
+attachments:
+  - {src: attachments/weights_wendel.xlsx.yaml}

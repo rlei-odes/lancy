@@ -1,0 +1,239 @@
+# Build vs Use
+
+Which capabilities the new Lancy takes from its components, and which it builds
+itself. The rule: when a component already does something, Lancy configures it
+and does not build it. Lancy builds only what no component covers. Every "build"
+entry says why.
+
+Component versions referred to: Haystack 3.x, OpenSearch 3.x, Docling 2.x,
+vLLM (current), Langfuse (self-hosted, MIT core), Turso. Entries marked
+*verify* are documented features not yet tried on our stack. They are checked in
+the P0 spike before code depends on them.
+
+## What goes away from Lancy 0.x
+
+Lancy 0.x carries about 16,500 lines of backend code (app plus
+conversational-toolkit). About 6,000–7,000 of them are infrastructure the new
+components provide:
+
+| Lancy 0.x code | Lines | Replaced by |
+|---|---|---|
+| BM25 retriever, per-language stemming, query analysis, keyword-search debug recording | ~1,400 | OpenSearch BM25 with language analyzers; OpenSearch highlighting; traces |
+| LLM reranking with prompt budgets | (in the above) | Qwen3-Reranker as a cross-encoder, served by vLLM |
+| Vector stores (ChromaDB, pgvector), embedding backends, LLM backends | ~1,700 | OpenSearch document store; vLLM embeddings and chat through OpenAI-compatible Haystack components |
+| PDF and email chunkers, table compaction, token splitting | ~650 | Docling conversion and HybridChunker |
+| KB pool with embedding-conflict handling, KB statistics sidecar, LLM debug log | ~700 | One OpenSearch cluster for all KBs; aggregations; traces |
+| Backend factories, RRF fusion, retrieval orchestration (parts of `feature0_baseline_rag.py`, `rag.py`, `ingestion.py`) | ~1,500–2,500 | Haystack pipelines; OpenSearch hybrid search |
+
+What remains Lancy's own is product logic: DMS intake, KBs and permissions,
+citations, the eval harness, the UI.
+
+## Per component
+
+### Docling: parsing and structure
+
+**Use:**
+- Converters for PDF, DOCX, XLSX, PPTX, HTML, Markdown and email (EML, MSG
+  listed as input formats). One document model for all formats.
+- `DoclingDocument`: section hierarchy, tables as tables, pictures, and per item
+  provenance (page number, bounding box, character span). The provenance is what
+  the citation viewer needs to jump to and highlight a cited passage.
+- `HybridChunker`: structure-aware chunking refined to the embedder's token
+  limit, with the heading path of each chunk as metadata. This is the base of
+  structure-aware chunking; Lancy does not write a chunker.
+- Table structure model and OCR for pages without a text layer.
+- Lossless JSON export: the parsed document is stored once and re-chunked
+  without re-parsing when chunking parameters change.
+
+**Configure:** OCR engine for scanned pages; table mode; which formats go to a
+VLM backend (PaddleOCR-VL or Docling's VLM pipeline) if the parser comparison
+shows a gap on tables or scans.
+
+**Build:** a table-serialization policy if HybridChunker's table output fails
+the eval (Lancy 0.x hit duplicated merged cells, truncated cells and headings
+inside tables with Docling). *Verify:* EML attachments parsed recursively; if
+not, the attachment handling of Lancy 0.x's email chunker is ported.
+
+### OpenSearch: search engine
+
+**Use:**
+- BM25 with language analyzers (German, French, Italian, English), decompounding
+  and normalization that folds ß and ss. Replaces Lancy 0.x's in-process BM25 and
+  stemming.
+- k-NN vector search on the same index.
+- Hybrid query with server-side fusion: the score-ranker processor (RRF) or the
+  normalization processor. OpenSearch's own docs report RRF about 4 % below
+  score normalization on nDCG@10 across six BEIR sets; both are measured on our
+  golden sets.
+- Filters inside the query: KB, document type, status, language, date. Access
+  control and metadata filters cost no extra code.
+- Highlighting: lexical highlighting shows which words matched (Lancy 0.x
+  computes this itself). The semantic highlighter (since 3.0) marks the
+  sentences relevant to a query with a small model. *Verify* on German: the
+  model was trained on public extractive-QA data, likely English.
+- Aggregations: facets for the chunk browser and filter widgets, and KB
+  analytics (chunk length histograms, chunks per document) computed on demand.
+  Replaces the precomputed statistics sidecar.
+- `search_after` pagination for browsing large KBs.
+- Index aliases: blue/green swap when the embedding model changes.
+
+**Configure:** analyzers per language field, the hybrid search pipeline, index
+templates, aliases.
+
+**Not used:** the rerank processor (it needs the model inside ML Commons;
+reranking runs on vLLM next to the other models instead), and document-level
+security (see Permissions).
+
+### vLLM: model serving
+
+**Use:**
+- OpenAI-compatible chat for Gemma, with tool calling for the agent loop.
+- Structured outputs with a JSON schema per request. The citation field becomes
+  an enum of the handles issued for that answer, so an invalid citation cannot
+  be generated.
+- Automatic prefix caching: contextual blurbs for all chunks of a document share
+  the document as prefix and are cheap. Prompts put static content first.
+- Pooling models on the Threadripper GPU: embeddings via `/v1/embeddings`,
+  reranking via `/v1/rerank` (Cohere/Jina-compatible) for Qwen3-Reranker in its
+  sequence-classification form. One serving stack for every model.
+
+**Configure:** one vLLM instance per model with a GPU memory share, served model
+names, the Qwen3-Reranker conversion overrides.
+
+**Build:** the per-model capability profile (context length, tool calling,
+structured output) as configuration, read by Lancy's thin client.
+
+### Haystack: orchestration
+
+**Use:**
+- Pipelines for indexing (convert → chunk → enrich → embed → write) and querying.
+- `OpenSearchDocumentStore` and `OpenSearchHybridRetriever` (BM25 plus embedding,
+  joined with RRF or distribution-based fusion).
+- OpenAI-compatible embedder and chat generator components pointed at vLLM.
+- `Agent` with tools, hooks to control the loop (step budget, stop on
+  sufficiency) and run introspection (Haystack 3). The agent loop is Haystack's;
+  Lancy writes the tools.
+- `AutoMergingRetriever` with hierarchical documents: returns the parent section
+  when enough of its children match. `SentenceWindowRetriever`: adds neighbouring
+  chunks. Both cover "expand to the surrounding section" and neighbour expansion
+  from the Lancy 0.x backlog. *Verify* which package each lives in for 3.x.
+- `LLMMetadataExtractor`: candidate for contextual blurbs (one LLM call per
+  chunk with the document as context). *Verify* it can carry the document prefix
+  for prefix caching; otherwise a small custom component.
+- `ChatPromptBuilder` with Jinja templates for all prompts.
+- Tracing through the OpenTelemetry or Langfuse integration: every component run
+  becomes a span.
+- Hayhooks: serves a pipeline as REST, MCP or OpenAI-compatible endpoint. Covers
+  Lancy 0.x's `/v1/chat/completions` for n8n and other clients (P2).
+
+**Build:** the agent's tools (`search`, `exact_search`, `read_document`,
+`expand`) as thin wrappers over OpenSearch queries; the reranker client if no
+Haystack ranker speaks vLLM's `/v1/rerank` (*verify* the Cohere and Jina rankers
+with a custom base URL).
+
+### Langfuse: development and evaluation
+
+Langfuse runs in development and evaluation on the Spark, not in production.
+Its weight (web, worker, Postgres, ClickHouse, Redis, S3-compatible storage)
+pays off where traces are read every day: while building and tuning.
+
+**Use (development and eval):**
+- Every LLM call with its raw input and output, every retrieval step with its
+  results, latency and tokens per call, through Haystack's tracing integration.
+- Datasets and experiment runs: golden sets and eval runs stored next to traces.
+- LLM-as-judge evaluators for generation metrics, calibrated against human
+  labels before they gate anything.
+- Annotation queues: failed answers from test users reviewed and promoted into
+  the golden set.
+
+All of this is in the MIT-licensed self-hosted version. Retrieval metrics stay
+in Lancy's scorer: its span labels are chunker-independent, which Langfuse's and
+Haystack's evaluators are not.
+
+**Production:** troubleshooting runs on Lancy's own answer records (see below).
+Haystack's tracing stays pluggable: a deployment that has an OpenTelemetry
+backend can send traces there without code changes.
+
+### Answer records: production troubleshooting
+
+The audit trail that a regulated environment requires already records, per
+answer, the user, the question, the retrieved and cited chunks with their
+document revisions, the model and the prompt version. Lancy extends that record
+instead of running a trace stack in production:
+
+- timings and token counts per step, for performance statistics
+- the keyword and vector hits per search, for retrieval troubleshooting
+- raw LLM input and output, stored only while the admin's debug switch is on
+- feedback (thumbs, citation clicks, "no answer" events)
+
+The admin UI reads these records. Lancy 0.x has the equivalents (LLM debug mode,
+keyword-search debug recording, statistics) to port. Failed answers are exported
+to the development environment for annotation.
+
+### Turso: application data
+
+**Use:** embedded SQLite-compatible database for users, groups, KBs and their
+permissions, conversations, DMS intake records, audit records, batch jobs.
+Concurrent reads with one writer at a time (WAL) cover this write volume.
+
+Concurrent writes (`BEGIN CONCURRENT`, MVCC) are switched off: they are an
+early preview on Turso Cloud, and Turso's own repository marks the embedded MVCC
+mode as work in progress. Turso runs in WAL mode; MVCC can be switched on once it
+is declared stable.
+
+## What Lancy builds, and why
+
+| Lancy builds | Why no component covers it |
+|---|---|
+| DMS intake API: push endpoints, document identity, revisions and supersede rules, per-document status, metadata queries | Product logic of this deployment; components see documents, not DMS revisions |
+| KBs, groups and permissions; the KB filter on every query | Per-KB access with groups from the IdP is application logic. OpenSearch document-level security needs the user's identity at OpenSearch; Lancy queries as a service account, so the filter is added by Lancy and tested with restricted golden queries |
+| Chunk handles, citation mapping, quote verification | The handle scheme and its mapping back to stable chunk IDs is Lancy's design; vLLM only enforces the schema |
+| Citation verifier orchestration | The NLI model is served (vLLM or in-process); deciding to regenerate or flag a claim is Lancy's |
+| Agent tools | Thin wrappers; the loop is Haystack's |
+| Ingest sanitization | Unicode normalization and hidden-text removal on Docling's output, a few dozen lines |
+| Answer records (audit trail plus troubleshooting data) | Regulated environment: who asked what, which document revisions were shown and cited. Extended with timings, search hits, feedback and switchable raw LLM I/O, they replace a production trace stack |
+| Eval harness | Chunker-independent span labels; see [eval-plan.md](eval-plan.md) |
+| UI, including the citation viewer | Custom by design; it renders the document and highlights from Docling's provenance |
+| Authentication glue | OIDC/LDAP via existing libraries; Lancy maps IdP groups to KB permissions |
+
+## What we gain
+
+- **Retrieval quality from maintained components:** language analyzers,
+  decompounding, structure-aware chunking and a trained cross-encoder replace
+  hand-rolled stemming, fixed-size chunks and prompt-based LLM reranking.
+- **Less code to own:** roughly 40 % of Lancy 0.x's backend is infrastructure
+  that now comes from components.
+- **Troubleshooting:** in development, Langfuse traces show every step without
+  code. In production, the answer records required for the audit trail carry
+  the troubleshooting data, so no trace stack has to run there.
+- **One serving stack:** every model behind vLLM, so memory budgets, versions and
+  monitoring live in one place.
+- **Scale and maintenance:** OpenSearch handles large KBs, pagination, facets and
+  index swaps that Lancy 0.x implemented itself or did not have.
+
+## Deployment
+
+Containers on the production host (Threadripper), with Gemma already served
+from the Spark:
+
+| Container | Role |
+|---|---|
+| frontend | Next.js UI |
+| backend | API, Haystack query pipelines, agent loop; Turso embedded |
+| ingest worker | same image as the backend: Docling conversion (GPU), chunking, enrichment, indexing |
+| opensearch | search engine, single node |
+| vllm-embed | Qwen3-Embedding |
+| vllm-rerank | Qwen3-Reranker |
+| proxy | TLS termination and routing (Caddy or nginx); optional if the site already has one |
+
+Six containers, seven with the proxy. Turso adds none, since it is embedded in
+the backend. The NLI model for the citation verifier (P1) adds an eighth
+container (each vLLM instance serves one model), unless a small NLI model runs
+in-process in the backend; the eval decides which model it is.
+
+Development on the Spark adds Langfuse with its own six containers (web, worker,
+Postgres, ClickHouse, Redis, MinIO), next to Gemma.
+
+The price is operating more services than Lancy 0.x: OpenSearch and two vLLM
+instances in production, Langfuse in development. The Docker Compose setup and
+the target environment (a dedicated GPU host) carry that.

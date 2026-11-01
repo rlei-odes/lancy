@@ -1,0 +1,24 @@
+out: dms/quality/Schulungsmatrix_2026.xlsx
+doc_no: QM-SCH-2026
+title: Schulungsmatrix 2026
+doc_type: Schulungsnachweis
+revision: "2026-10"
+status: released
+lang: de
+date: 2026-10-15
+sheets:
+  - name: Schulungen
+    title: Schulungsmatrix 2026 – Nachweis Schulungen zu geänderten Vorgaben (Stand 15.10.2026)
+    header_groups:
+      - [["Mitarbeitende", 2], ["SOP-SAN-005 Rev. C", 1], ["SOP-PRD-021 Rev. D", 1], ["SOP-PRD-034 Rev. B", 1], ["KD-SW 2.9", 1]]
+    header: [Name, Funktion, Reinigung KS 350, Montage Messerkopf, Montage Deckelscharnier, Software-Update KD 40]
+    widths: [20, 26, 18, 18, 22, 22]
+    rows:
+      - [Thomas Frei, Leiter Montage, 03.06.2026, 03.06.2026, 24.06.2026, n/a]
+      - [Andrea Wyss, Monteurin, 03.06.2026, 03.06.2026, 24.06.2026, n/a]
+      - [Pascal Roth, Monteur, 03.06.2026, 03.06.2026, offen, n/a]
+      - [Marco Bühler, Servicetechniker, 02.06.2026, 02.06.2026, 25.06.2026, 01.09.2026]
+      - [Claire Dubois, Servicetechnikerin, 02.06.2026, 02.06.2026, 25.06.2026, 01.09.2026]
+      - [Sandro Meier, Leiter Kundendienst, 02.06.2026, 02.06.2026, 25.06.2026, 01.09.2026]
+      - [Jonas Huber, Softwareentwicklung, n/a, n/a, n/a, 28.08.2026]
+      - [Nadia Rossi, Customer Service Italia, 05.06.2026, n/a, n/a, n/a]

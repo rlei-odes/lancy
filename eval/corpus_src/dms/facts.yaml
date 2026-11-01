@@ -1,0 +1,175 @@
+# Single source of truth for the synthetic DMS corpus (eval/corpus/dms).
+# Every document text and every golden question is written from these facts.
+# Everything here is fictional; email domains use the reserved .example TLD.
+
+company:
+  name: Kandria Foodtec AG
+  address: Werkstrasse 12, 8999 Beispielwil, Schweiz
+  web: www.kandria-foodtec.example
+  mail_domain: kandria-foodtec.example
+  ceo: Daniel Schmid
+  people:
+    - {name: Martina Keller, role: Leiterin Qualitätsmanagement / Head of Quality, mail: martina.keller}
+    - {name: Lukas Brunner, role: Qualitätsingenieur / Quality Engineer, mail: lukas.brunner}
+    - {name: Sandro Meier, role: Leiter Kundendienst / Head of Service, mail: sandro.meier}
+    - {name: Marco Bühler, role: Servicetechniker, mail: marco.buehler}
+    - {name: Claire Dubois, role: Technicienne de service (Suisse romande), mail: claire.dubois}
+    - {name: Reto Gerber, role: Konstruktion Schneidtechnik / Design engineer slicers, mail: reto.gerber}
+    - {name: Jonas Huber, role: Softwareentwicklung, mail: jonas.huber}
+    - {name: Thomas Frei, role: Leiter Montage, mail: thomas.frei}
+    - {name: Beat Zimmermann, role: Einkauf, mail: beat.zimmermann}
+    - {name: Nadia Rossi, role: Customer Service Italia, mail: nadia.rossi}
+
+machines:
+  KS 350:
+    type: Hochleistungs-Aufschnittmaschine / high-performance slicer
+    data: {blade: "Ø 350 mm", blade_speed: "150–400 1/min", slice_thickness: "0,5–25 mm", throughput: "bis 600 Scheiben/min",
+           motor: "1,5 kW", supply: "400 V 3~ 50 Hz", weight: "210 kg", protection: IP65, noise: "< 70 dB(A)"}
+    assemblies: [Oberteil (upper part), Antriebseinheit (drive unit), Steuerung (control system), Software, Untergestell (frame), Ablageband (discharge conveyor)]
+    parts:
+      "3501-1104": Kreismesser Ø 350 mm, X39Cr13 (1.4034), gehärtet
+      "3501-1121": Messernabenschraube M8x25 A4-70
+      "3501-1140": Messerschutz (blade guard)
+      "3501-1152": Produktschlitten (product carriage)
+      "3502-2201": Hauptmotor 1,5 kW
+      "3502-2210": Zahnriemen HTD 8M-1200
+      "3503-3305": Sicherheitsrelais
+      "3503-3310": HMI-Bedienpanel 7"
+    firmware: {old: KS-FW 4.2, current: KS-FW 4.3}
+    blade_spec:
+      rev_B: {date: 2024-03-11, hardness: "52–54 HRC", inspection_interval: "500 Betriebsstunden", status: superseded}
+      rev_C: {date: 2026-05-20, hardness: "55–57 HRC", inspection_interval: "250 Betriebsstunden", status: released, ecn: ECN-2026-014}
+    manual_editions:
+      DE: {edition: "2025-02", blade_inspection: "500 Betriebsstunden"}     # predates ECN-2026-014
+      FR: {edition: "2026-06", blade_inspection: "250 heures de fonctionnement"}
+  KM 200:
+    type: Mischer / industrial mixer (200 l)
+    data: {bowl: "200 l", max_load: "120 kg Teig", drive: "7,5 kW", speeds: "2 Stufen, 100/200 1/min",
+           gear_oil: "4,5 l synthetisches H1-Getriebeöl ISO VG 220", oil_change: "alle 2000 Betriebsstunden, mindestens jährlich",
+           weight: "680 kg", lid_screw_torque: "45 Nm"}
+    assemblies: [Oberteil mit Deckel (upper part with lid), Antriebseinheit mit Getriebe (drive unit with gearbox), Kessel (bowl), Kippvorrichtung hydraulisch, Steuerung]
+    parts:
+      "2001-1182": Scharnierschraube Deckel M10x30 (until 05/2026 8.8 verzinkt; afterwards A4-80)
+      "2002-2100": Getriebe komplett
+      "2002-2114": Radialwellendichtring 60x80x8, FKM (Getriebeabtrieb)
+      "2002-2141": O-Ring Kesselauslass 45x3, EPDM
+      "2003-3320": Frequenzumrichter 7,5 kW
+      "2004-4410": Hydraulikzylinder Kippvorrichtung
+  KB 600:
+    type: Hygienisches Förderband / hygienic belt conveyor
+    data: {belt_width: "600 mm", length: "2–12 m", belt_speed: "0,1–0,8 m/s", drive: "0,75 kW Getriebemotor",
+           noise: "< 65 dB(A)", vibration_limit: "4,5 mm/s (Lager Antriebstrommel)"}
+    parts:
+      "6001-1010": Förderband PU blau, lebensmittelecht
+      "6002-2051": Lager Antriebstrommel 6206-2RS, rostfrei
+      "6002-2060": Getriebemotor 0,75 kW
+      "6005-5090": Versteifungssatz Rahmen (frame stiffening kit)
+  KD 40:
+    type: Kolbendosiermaschine / piston depositor
+    data: {dose_range: "5–400 g", accuracy: "±1 % bei 20 °C Produkttemperatur", speed: "bis 40 Hübe/min",
+           drive: Servoantrieb, software: KD-SW}
+    parts:
+      "4001-1205": Kolbenpumpe komplett
+      "4001-1218": Ventildichtung
+      "4003-3340": Servoverstärker
+    software: {faulty: KD-SW 2.8, fixed: KD-SW 2.9, ecn: ECN-2026-017, release_date: 2026-08-28}
+
+suppliers:
+  - {name: Sealpro Hegner GmbH, supplies: "Dichtungen (2002-2114)", issue: "Charge 23-118 in NBR statt FKM geliefert"}
+  - {name: Stahlwerk Nordmark GmbH, supplies: "Messerstahl 1.4034", heat: H-24117, cert_hardness: "53 HRC"}
+  - {name: Lubritec Food Lubricants BV, supplies: "H1-Getriebeöl LubriGear H1 220", nsf: "NSF H1 Reg. No. 158833 (fictitious)"}
+  - {name: Inox Bleche Rhyner AG, supplies: "Blech 1.4404", heat: R-77310}
+
+customers:
+  - {name: Salumificio Valcerro S.p.A., place: "Collevaldo (PR), Italia", contact: Giorgio Ferri, lang: it, machine: KS 350, serial: KS350-24-0187}
+  - {name: Grossbäckerei Lindenhof AG, place: "Lindenhof, Schweiz", contact: Peter Stalder, lang: de, machine: KM 200, serial: KM200-23-0091}
+  - {name: Boulangerie Industrielle du Léman SA, place: "Rives-sur-Lac, Suisse", contact: Sophie Morel, lang: fr, machine: KM 200, serial: KM200-25-0012}
+  - {name: Northfield Foods Ltd, place: "Northfield, United Kingdom", contact: James Whitaker, lang: en, machine: KB 600, serial: KB600-25-0203}
+  - {name: Feinkost Wendel GmbH, place: "Wendelsheim, Deutschland", contact: Michael Sauer, lang: de, machine: KD 40, serial: KD40-25-0044}
+  - {name: Charcuterie Montbrun SA, place: "Montbrun, Suisse", contact: Luc Favre, lang: fr, machine: KS 350, serial: KS350-25-0233}
+
+complaints:
+  QC-2026-031:
+    received: 2026-03-09
+    customer: Salumificio Valcerro S.p.A.
+    machine: KS 350 (KS350-24-0187)
+    assembly: Oberteil – Kreismesser 3501-1104
+    symptom: Metallsplitter (0,5–2 mm) im geschnittenen Salami, vom Metalldetektor des Kunden gefunden; 3 Chargen gesperrt
+    8d: 8D-2026-007
+    root_cause: >-
+      Messer aus Charge H-24117 an der Schneide nur 51 HRC (Spez. Rev B 52–54 HRC; Abnahmezeugnis 53 HRC);
+      Ausbrüche an der Schneide durch Reinigung mit Stahlschaber; Inspektionsintervall 500 h zu lang
+    actions: [alle Messer der Charge H-24117 bei 4 Kunden getauscht, Messerspezifikation Rev C (55–57 HRC),
+              Inspektionsintervall 250 h, SOP-SAN-005 Rev C verbietet metallische Schaber, Schulung, ECN-2026-014]
+    outcome: resolved
+    closed: 2026-07-15
+  QC-2026-034:
+    received: 2026-04-14
+    customer: Grossbäckerei Lindenhof AG
+    machine: KM 200 (KM200-23-0091)
+    assembly: Antriebseinheit – Getriebe, Wellendichtring 2002-2114
+    symptom: Ölleck am Getriebeabtrieb
+    service_report: SR-2026-0412 (2026-04-17, Marco Bühler)
+    8d: 8D-2026-009
+    root_cause: Wellendichtring aus NBR statt FKM (Lieferant Sealpro Hegner, Charge 23-118), verhärtet und gerissen
+    actions: [Dichtring FKM ersetzt, 4,5 l Öl nachgefüllt, kostenlos, Lieferantenreklamation, Wareneingangsprüfung Werkstoffkennzeichnung]
+    outcome: resolved
+    closed: 2026-06-02
+  QC-2026-038:
+    received: 2026-05-26
+    customer: Boulangerie Industrielle du Léman SA
+    machine: KM 200 (KM200-25-0012)
+    assembly: Oberteil – Deckelscharnier, Schraube 2001-1182
+    symptom: zwei gebrochene Scharnierschrauben M10x30 am Kesseldeckel
+    8d: 8D-2026-010
+    suspected_causes: [Anzugsmoment zu hoch (Montageprotokoll fehlt), Deckelvibration bei Überladung (Kunde mischt bis 150 kg statt max. 120 kg), Korrosion 8.8 verzinkt durch Reinigungsmittel]
+    root_cause: nicht bestätigt (Ermüdungsbruch, Ursache offen)
+    actions: [Schrauben durch A4-80 ersetzt, Schraubensicherung, Anzugsmoment protokolliert, Überprüfung 2026-12]
+    outcome: suspected
+  QC-2026-041:
+    received: 2026-07-02
+    customer: Northfield Foods Ltd
+    machine: KB 600 (KB600-25-0203, 8 m)
+    assembly: Antriebseinheit – Lager Antriebstrommel 6002-2051
+    symptom: Vibration und Quietschgeräusch am Antriebsende nach 6 Wochen Betrieb
+    service_report: SR-2026-0430 (2026-07-21, Marco Bühler)
+    measurements: {before: "7,1 mm/s", after_bearing_change: "5,2 mm/s", limit: "4,5 mm/s"}
+    8d: 8D-2026-012
+    suspected_causes: [Lagerschaden (bestätigt, aber nicht allein ursächlich), Bandlauf/Ausrichtung, Rahmenresonanz bei 0,7 m/s]
+    actions: [Lager ersetzt, zweiter Einsatz mit Versteifungssatz 6005-5090 geplant November 2026]
+    outcome: partially resolved, open
+  QC-2026-045:
+    received: 2026-08-11
+    customer: Feinkost Wendel GmbH
+    machine: KD 40 (KD40-25-0044)
+    assembly: Software KD-SW
+    symptom: Dosiergewichte +3 bis +4 % zu hoch in der Frühschicht (Produkt 8 °C), nachmittags korrekt
+    root_cause: KD-SW 2.8 Temperaturkompensation mit falschem Vorzeichen unter 15 °C
+    actions: [KD-SW 2.9 (ECN-2026-017), Fernupdate am 2026-09-03]
+    outcome: resolved
+    closed: 2026-09-30
+  QC-2026-047:
+    received: 2026-09-22
+    customer: Charcuterie Montbrun SA
+    machine: KS 350 (KS350-25-0233)
+    assembly: Steuerung – HMI 3503-3310
+    symptom: HMI friert 2–3 Mal pro Woche ein; Maschine stoppt sicher, Neustart nötig
+    service_report: SR-2026-0455 (2026-10-08, Claire Dubois)
+    suspected_causes: [EMV-Störung durch neuen Frequenzumrichter des Kunden auf derselben Zuleitung]
+    actions: [KS-FW 4.3 installiert, Ferritkerne, getrennte Kabelführung empfohlen, HMI-Log ausgewertet]
+    outcome: open
+  minor:
+    - {id: QC-2026-029, received: 2026-02-17, customer: Northfield Foods Ltd, machine: KB 600, symptom: Lackschaden am Schaltschrank (Transport), outcome: resolved}
+    - {id: QC-2026-036, received: 2026-05-04, customer: Salumificio Valcerro S.p.A., machine: KS 350, symptom: Betriebsanleitung fehlte auf Italienisch, outcome: resolved}
+    - {id: QC-2026-043, received: 2026-07-29, customer: Feinkost Wendel GmbH, machine: KD 40, symptom: Transportschaden Kolbenpumpe, outcome: resolved}
+
+change_notices:
+  ECN-2026-014: {date: 2026-05-20, subject: Kreismesser 3501-1104 Rev C, Inspektionsintervall 250 h, SOP-SAN-005 Rev C, trigger: 8D-2026-007}
+  ECN-2026-017: {date: 2026-08-28, subject: KD-SW 2.9 Temperaturkompensation, trigger: QC-2026-045}
+
+sops:
+  SOP-QM-012: {title: Reklamationsbearbeitung, rev: E, lang: de}
+  SOP-PRD-021: {title: Montage Messerkopf KS 350, rev: D, lang: de, blade_screw_torque: "25 Nm"}
+  SOP-PRD-034: {title: Montage Deckelscharnier KM 200, rev: B, lang: de, torque: "45 Nm"}
+  SOP-SAN-005: {title: Reinigung KS 350, rev: C, lang: [de, fr], key_change: keine metallischen Schaber}
+  WI-SRV-008: {title: Getriebeölwechsel KM 200, rev: A, lang: de}

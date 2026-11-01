@@ -1,0 +1,20 @@
+out: dms/quality/RB_KM200_Risikobeurteilung.xlsx
+doc_no: RB-KM200
+title: Risikobeurteilung KM 200 nach ISO 12100
+doc_type: Risikobeurteilung
+revision: "3"
+status: released
+lang: de
+date: 2025-02-24
+sheets:
+  - name: Gefährdungen
+    title: Risikobeurteilung Mischer KM 200 nach EN ISO 12100 (Rev. 3)
+    header: [Nr., Lebensphase, Baugruppe, Gefährdung, Gefährdungssituation, Risiko vorher, Schutzmassnahme, Restrisiko, Hinweis Betriebsanleitung]
+    widths: [5, 14, 18, 22, 38, 10, 45, 10, 22]
+    rows:
+      - [1, Betrieb, Oberteil mit Deckel, Mechanisch – Erfassen, Greifen in den Kessel bei laufendem Werkzeug, hoch, "Deckel mit Sicherheitsschalter, Werkzeugstopp < 2 s", gering, "Kap. 2.2"]
+      - [2, Betrieb, Oberteil mit Deckel, Mechanisch – Herabfallen, "Deckel fällt bei Bruch der Scharnierschrauben herab", mittel, "4 Scharnierschrauben M10, Anzugsmoment 45 Nm; monatliche Kontrolle", gering, "Kap. 6"]
+      - [3, Betrieb, Antriebseinheit, Stoffe – Schmierstoff, Getriebeöl gelangt bei Leckage in den Lebensmittelbereich, mittel, "Nur H1-Getriebeöl; Wellendichtring FKM; wöchentliche Sichtprüfung", gering, "Kap. 6"]
+      - [4, Entleeren, Kippvorrichtung, Mechanisch – Quetschen, Quetschen zwischen Kessel und Rahmen beim Kippen, hoch, Zweihandbedienung beim Kippen, gering, "Kap. 5"]
+      - [5, Reinigung, Steuerung, Elektrisch, Wassereintritt in Schaltschrank, mittel, "Schutzart IP65, Hauptschalter abschliessbar", gering, "Kap. 2.1"]
+      - [6, Betrieb, Antriebseinheit, Lärm, Lärm beim Kneten fester Teige, gering, Schalldruckpegel < 75 dB(A), gering, "Kap. 4"]

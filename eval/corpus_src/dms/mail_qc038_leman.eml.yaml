@@ -1,0 +1,28 @@
+out: dms/complaints/QC-2026-038_Vis_cassees_Leman.eml
+doc_no: QC-2026-038-M1
+title: Vis cassées sur la charnière du couvercle KM 200
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: fr
+date: 2026-05-26
+from: Sophie Morel <s.morel@boulangerie-leman.example>
+to: Claire Dubois <claire.dubois@kandria-foodtec.example>
+cc: Kundendienst Kandria <service@kandria-foodtec.example>
+subject: "Réclamation : deux vis cassées sur la charnière du couvercle – pétrin KM 200 KM200-25-0012"
+sent: "2026-05-26T09:14:00+02:00"
+message_id: "<qc038-m1@boulangerie-leman.example>"
+body: |
+  Bonjour Madame Dubois,
+
+  ce matin, lors de l'ouverture du couvercle de notre mélangeur KM 200 (numéro de série KM200-25-0012), nous avons constaté que deux des quatre vis de la charnière du couvercle étaient cassées. Le couvercle penche légèrement d'un côté. Une tête de vis se trouvait sur le bâti, l'autre n'a pas été retrouvée.
+
+  La machine a été livrée en février 2026 et tourne en deux équipes. Nous produisons surtout des pâtes à pain de 140 à 150 kg par cycle, à la vitesse 2.
+
+  Nous avons arrêté la machine et contrôlé le lot de pâte concerné : aucune pièce métallique n'a été trouvée dans le produit. Pourriez-vous nous envoyer un technicien et des vis de remplacement ? Une photo est jointe.
+
+  Meilleures salutations
+  Sophie Morel
+  Responsable maintenance, Boulangerie Industrielle du Léman SA
+attachments:
+  - {photo: leman-broken-screw, name: charniere_vis_cassees.jpg}
