@@ -385,4 +385,41 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   - Rotated slide text is scrambled.
   - An English question about the German ISO standard does not find it, and the
     second document of a two-part question is not retrieved.
-- Next: the new stack's P0 core on `sds` and the private set.
+- New stack on `wb-local` (KB `wb`, current defaults: 1024 tokens, title
+  embedded and in its own keyword field, `b = 0.6`; 539 of 542 files ingested,
+  3 DOCX files Docling cannot open; 28,246 chunks, median 243 tokens, p95 988):
+
+  | Run | R@1 | R@5 | R@10 | Full@10 | Doc@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|---|---|
+  | hybrid, min-max | 0.55 | 0.73 | 0.77 | 0.75 | 0.95 | 0.67 | 0.69 |
+  | hybrid, RRF | 0.55 | 0.72 | 0.77 | 0.75 | 0.92 | 0.67 | 0.69 |
+  | hybrid, RRF + Qwen3 reranking | 0.69 | 0.86 | 0.88 | 0.88 | 1.00 | 0.78 | 0.81 |
+  | hybrid, min-max + Qwen3 reranking | 0.69 | 0.83 | 0.88 | 0.88 | 1.00 | 0.78 | 0.81 |
+
+  Hybrid against Lancy 0.x hybrid: ranking slightly higher (R@1 0.55 vs 0.50,
+  nDCG@10 0.69 vs 0.68), recall slightly lower (R@10 0.77 vs 0.80, one
+  question in 32). With Qwen3 reranking recall is above Lancy 0.x with Gemma
+  reranking (R@10 0.88 vs 0.83, Doc@10 1.00 vs 0.95) and ranking about equal
+  (nDCG@10 0.81 vs 0.82), R@1 lower (0.69 vs 0.76). Four questions stay
+  incomplete with reranking, two of them also for Lancy 0.x (the ISO 27001
+  Annex A cells that Docling's standard pipeline truncates).
+- Current defaults on all three corpora: min-max hybrid, then Qwen3-Reranker-4B
+  over 50 candidates, each scored with its document title, under a domain
+  instruction. Against Lancy 0.x with Gemma reranking:
+
+  | Corpus, run | R@1 | R@5 | R@10 | Doc@10 | MRR | nDCG@10 | rerank ms, median |
+  |---|---|---|---|---|---|---|---|
+  | `sds`, Lancy 0.x + Gemma | 0.72 | 1.00 | 1.00 | — | 0.92 | 0.94 | — |
+  | `sds`, new | 0.77 | 1.00 | 1.00 | 1.00 | 0.96 | 0.96 | 540 |
+  | `dms`, Lancy 0.x + Gemma | 0.84 | 0.93 | 0.93 | 0.98 | 0.92 | 0.91 | — |
+  | `dms`, new | 0.69 | 0.90 | 0.96 | 0.99 | 0.85 | 0.86 | 1,160 |
+  | `wb-local`, Lancy 0.x + Gemma | 0.76 | 0.83 | 0.83 | 0.95 | 0.83 | 0.82 | — |
+  | `wb-local`, new | 0.75 | 0.88 | 0.88 | 1.00 | 0.83 | 0.84 | 2,250 |
+
+  Recall is above Lancy 0.x on all three; ranking is above on `sds`, equal on
+  `wb-local` and below on `dms` (R@1 0.69 vs 0.84). Rerank latency is on the
+  Spark next to Gemma; Lancy 0.x's reranking latency was not recorded.
+  Without the title in the reranker input, `sds` R@1 is 0.39: the reranker
+  cannot tell the sheets' identical sections apart.
+- Next: the `dms` ranking gap, the parser comparison on the hard PDFs, and the
+  open items in [BACKLOG.md](../BACKLOG.md).

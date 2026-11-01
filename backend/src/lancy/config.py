@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     # `rerank_reserve_tokens` for those.
     rerank_max_tokens: int = 4096
     rerank_reserve_tokens: int = 512
+    # Per request to the reranker; 50 candidates of 1024 tokens take seconds.
+    rerank_timeout_s: float = 60
+    # Prepend the document title to each candidate the reranker scores.
+    rerank_doc_title: bool = True
 
     # OpenSearch search pipeline, one of `lancy.search.SEARCH_PIPELINES`.
     search_pipeline: str = "lancy-minmax"

@@ -107,15 +107,19 @@ Docling's table serialization failed on exactly those documents in Lancy 0.x.
 Document VLMs (PaddleOCR-VL, MinerU) are layout and table parsers as much as OCR
 engines. The parser comparison runs on table-heavy text-layer PDFs, scored by the
 golden set's `table` questions. Docling stays the candidate for DOCX, XLSX and
-PPTX, where the structure is native. PaddlePaddle on ARM64 + Blackwell has to be
-checked early; serving through vLLM may avoid the question.
+PPTX, where the structure is native. Measured so far: Docling's standard
+pipeline loses long cells in dense tables (ISO 27001 Annex A), in the step that
+places text-layer words into the predicted cells; PaddleOCR-VL reading each
+table region recovers them. It is served by vLLM, so PaddlePaddle is not
+needed; Docling's layout model finds the regions and keeps their boxes. Results
+and timings are in [BACKLOG.md](../BACKLOG.md) (parser comparison).
 
 ## Retrieval
 
 | Feature | Lancy 0.x | New Lancy | Status | Phase |
 |---|---|---|---|---|
 | Hybrid search | BM25 (in-process) + semantic + RRF | OpenSearch BM25 + k-NN with native fusion; per-language analyzers. German analysis folds ß and ss together, so Swiss and German spellings find each other | Rework | P0 |
-| Reranking | LLM reranking with a candidate pool | Cross-encoder (Qwen3-Reranker), over-retrieve ~50–150, rerank to ~10–20 | Rework | P0 |
+| Reranking | LLM reranking with a candidate pool | Cross-encoder (Qwen3-Reranker) over 50 hybrid candidates, each scored whole with its document title and a domain instruction | Rework | P0 |
 | Query techniques | query expansion, HyDE, keyword extraction, set by the admin | Replaced by the agent loop, which writes its own queries. HyDE and multi-query stay eval candidates, not settings | Rework | P1 |
 | Agentic retrieval | — (backlog: "RAG as a tool") | Tools: `search(query, filters)`, `exact_search(phrase or regex)`, `read_document(doc, range)`, `expand(chunk)` to the parent section. A planner splits the question, iterates, checks sufficiency, stops within a step budget. Easy questions take a one-shot path | New | P1 |
 | Metadata filters | planned chat pre-filter | Filters in the `search` tool and in the UI: document type, product, status, date, language | Rework | P0 |

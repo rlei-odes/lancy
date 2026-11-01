@@ -3,15 +3,14 @@
     uvicorn lancy.api:app --reload
 """
 
+import time
 from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI
-from haystack.utils import Secret
-from haystack_integrations.components.rankers.jina import JinaRanker
 from pydantic import BaseModel, Field
 
-from lancy import search, stats
+from lancy import ranking, search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -20,9 +19,7 @@ from lancy.embedding import query_embedder
 async def lifespan(app: FastAPI):
     app.state.os_client = search.client()
     app.state.embedder = query_embedder()
-    s = settings()
-    # vLLM serves without a key; the ranker still sends one.
-    app.state.ranker = JinaRanker(model=s.rerank_model, api_key=Secret.from_token("unused"), base_url=s.rerank_url)
+    app.state.ranker = ranking.ranker()
     try:
         yield
     finally:
@@ -42,6 +39,8 @@ class RetrieveRequest(BaseModel):
     title_boost: float | None = Field(default=None, ge=0)
     # Cross-encoder over the hybrid candidates.
     rerank: bool = False
+    # Defaults to the configured number; the alternative exists for the eval.
+    rerank_candidates: int | None = Field(default=None, ge=1, le=500)
 
 
 class Passage(BaseModel):
@@ -57,30 +56,41 @@ class Passage(BaseModel):
 
 class RetrieveResponse(BaseModel):
     passages: list[Passage]
+    # Wall time per step: embed, search, rerank (0 without reranking).
+    timings_ms: dict[str, float]
 
 
 @app.post("/api/v1/retrieve")
 async def retrieve(request: RetrieveRequest) -> RetrieveResponse:
     """Retrieval Probe: ranked passages for a query. Also feeds the eval harness."""
+    s = settings()
+    t0 = time.perf_counter()
     embedding = (await app.state.embedder.run_async(text=request.query))["embedding"]
-    retriever = search.HybridRetriever(
-        app.state.os_client, settings().index, request.search_pipeline or settings().search_pipeline
-    )
-    candidates = max(request.top_k, settings().rerank_candidates) if request.rerank else request.top_k
+    t1 = time.perf_counter()
+    retriever = search.HybridRetriever(app.state.os_client, s.index, request.search_pipeline or s.search_pipeline)
+    pool = request.rerank_candidates or s.rerank_candidates
+    candidates = max(request.top_k, pool) if request.rerank else request.top_k
     documents = (
         await retriever.run_async(
             query=request.query,
             query_embedding=embedding,
             kb=request.kb,
             top_k=candidates,
-            title_boost=settings().title_boost if request.title_boost is None else request.title_boost,
+            title_boost=s.title_boost if request.title_boost is None else request.title_boost,
         )
     )["documents"]
+    t2 = time.perf_counter()
     if request.rerank and documents:
         documents = (await app.state.ranker.run_async(query=request.query, documents=documents, top_k=request.top_k))[
             "documents"
         ]
+    t3 = time.perf_counter()
     return RetrieveResponse(
+        timings_ms={
+            "embed": round((t1 - t0) * 1000, 1),
+            "search": round((t2 - t1) * 1000, 1),
+            "rerank": round((t3 - t2) * 1000, 1),
+        },
         passages=[
             Passage(
                 id=d.id,

@@ -60,8 +60,14 @@ the renderer's job. Docling's `document_timeout` limits PDF conversion per file
 part. Docling's models (layout, table structure, RapidOCR) are baked into the
 backend image, so ingest downloads nothing at runtime. OCR engine for scanned
 pages; table mode; which
-formats go to a VLM backend (PaddleOCR-VL or Docling's VLM pipeline) if the parser comparison
-shows a gap on tables or scans.
+formats go to a VLM backend if the parser comparison shows a gap on tables or
+scans. Measured: page-level VLMs (granite-docling, LightOnOCR) give Markdown
+without per-element boxes, and granite-docling failed on the safety data sheets;
+Granite Vision for table regions takes minutes per document. PaddleOCR-VL on
+vLLM, reading the table regions Docling's layout found, recovers the cells the
+standard pipeline loses at about 2 s per table; it is the candidate for a table
+reader inside the standard pipeline (a small component of Lancy's, since Docling
+has no API-based table-structure option).
 
 **Build:**
 - a table-serialization policy if HybridChunker's table output fails the eval
@@ -137,8 +143,11 @@ names, the Qwen3-Reranker conversion overrides. On the Spark's unified memory
 each instance sets its KV cache in absolute bytes (`--kv-cache-memory-bytes`)
 plus a `--gpu-memory-utilization` share small enough to pass vLLM's startup
 check. Qwen3-Reranker runs in sequence-classification form via `hf-overrides`
-and the reranker chat template shipped in the vLLM image; verified on the Spark
-(ARM64), not yet on the Threadripper.
+and a reranker chat template: the one shipped in the vLLM image, with an
+instruction for this domain instead of "Given a web search query"
+(`deploy/spark/qwen3_reranker.jinja`). Verified on the Spark (ARM64), not yet on
+the Threadripper. vLLM rejects an input over `--max-model-len` instead of
+truncating it, so every chunk is reranked whole.
 
 **Build:** the per-model capability profile (context length, tool calling,
 structured output) as configuration, read by Lancy's thin client.
@@ -159,7 +168,11 @@ structured output) as configuration, read by Lancy's thin client.
   from the Lancy 0.x backlog. Both live in `haystack-ai` core and work on
   `OpenSearchDocumentStore` through its filter API.
 - `JinaRanker` (`jina-haystack`) pointed at vLLM's `/v1/rerank`, which serves
-  the Jina request and response format.
+  the Jina request and response format. Lancy subclasses it (`VllmRanker`) for
+  two things it lacks: a request timeout (its client uses httpx's 5 s default)
+  and raising on HTTP errors. The subclass also prepends the document title to
+  each candidate it sends, so the reranker can tell apart documents with
+  identical sections.
 - `LLMMetadataExtractor`: candidate for contextual blurbs (one LLM call per
   chunk with the document as context). *Verify* it can carry the document prefix
   for prefix caching; otherwise a small custom component.

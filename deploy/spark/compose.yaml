@@ -49,6 +49,9 @@ services:
     <<: *vllm
     ports:
       - 8002:8000
+    volumes:
+      - ${HF_CACHE:?}:/root/.cache/huggingface
+      - ./qwen3_reranker.jinja:/templates/qwen3_reranker.jinja:ro
     command:
       - Qwen/Qwen3-Reranker-4B
       - --served-model-name=qwen3-reranker-4b
@@ -57,7 +60,10 @@ services:
       # The original checkpoint is a causal LM; vLLM turns the "yes"/"no" token
       # logits into a sequence-classification head.
       - '--hf-overrides={"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
-      - --chat-template=/vllm-workspace/examples/pooling/score/template/qwen3_reranker.jinja
+      # The template shipped in the vLLM image, with an instruction for this
+      # domain instead of "Given a web search query" (measured: DMS nDCG@10
+      # 0.83 -> 0.86).
+      - --chat-template=/templates/qwen3_reranker.jinja
       - --max-model-len=4096
       - --gpu-memory-utilization=${VLLM_RERANK_GPU_UTIL:?}
       - --kv-cache-memory-bytes=${VLLM_RERANK_KV_BYTES:?}

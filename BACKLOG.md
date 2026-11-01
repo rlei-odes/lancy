@@ -221,14 +221,36 @@ history.
       section chunks at any `max_tokens`. Next: merge small chunks across
       headings up to a minimum size (Lancy 0.x merged chunks under 50
       characters forward).
-- [ ] Ranking gap to Lancy 0.x + Gemma reranking on DMS: with 1024-token
-      chunks R@10 0.93 vs 0.93, nDCG@10 0.80 vs 0.91. Candidates: more rerank
-      candidates than 50, a reranker instruction for this domain, the agent
-      loop for multi-hop.
-- [ ] Reranker timeout: `JinaRanker` uses httpx's default 5 s timeout and does
-      not expose it; one request of 50 candidates of 1024 tokens exceeded it on
-      the Spark. Needs a longer timeout (a small subclass, or a client of our
-      own) and latency per query recorded in the eval runs.
+- [x] Reranker settings, measured on all three corpora (min-max hybrid +
+      Qwen3-Reranker-4B):
+  - candidates: 50 (`RERANK_CANDIDATES`). 20 loses recall (private R@10
+    0.80 vs 0.88), 100 adds nothing and doubles the latency.
+  - document title before the chunk in the reranker's input
+    (`RERANK_DOC_TITLE`): SDS R@1 0.39 → 0.77, private 0.69 → 0.78, DMS
+    0.64 → 0.67. Without it the reranker cannot tell ten sheets with the same
+    sections apart.
+  - instruction for this domain in the reranker template
+    (`deploy/spark/qwen3_reranker.jinja`) instead of "Given a web search
+    query": DMS nDCG@10 0.83 → 0.86, SDS R@5 0.94 → 1.00, private one
+    question lower (R@1 0.78 → 0.75).
+- [ ] Ranking gap to Lancy 0.x + Gemma reranking on DMS: R@10 0.96 vs 0.93,
+      but R@1 0.69 vs 0.84 and nDCG@10 0.86 vs 0.91. SDS and the private set
+      are above Lancy 0.x + Gemma. Against Gemma, 7 questions lose rank 1 and
+      1 gains it. In 5 of the 7 the evidence is at rank 2 or 3 behind another
+      chunk of the same document: an overview chunk (a declaration's header, an
+      8D report's cover table, an attachment's provenance line) that matches
+      the question's names (customer, machine, document type) but not what it
+      asks (a date, a confirmation, lot numbers). The cross-encoder rewards the
+      entity match; Gemma reads the question. Candidates: Qwen3-Reranker-8B as a
+      ceiling check, a stricter reranker instruction ("contains the answer, not
+      only the same names"), the agent loop's sufficiency check.
+- [x] Reranker timeout: `JinaRanker` uses httpx's default 5 s timeout and does
+      not check the HTTP status. `VllmRanker` (`backend/src/lancy/ranking.py`)
+      subclasses it with `RERANK_TIMEOUT_S` (60) and `raise_for_status`; request
+      and response handling stay JinaRanker's. The probe returns timings per
+      step and the eval runs record them. Rerank latency at 50 candidates on
+      the Spark (shared with Gemma): median 0.5 s (SDS), 1.2 s (DMS), 2.3 s
+      (private, p95 3.7 s); embedding about 85 ms, search about 30 ms.
 
 ## Parsing and chunking
 
@@ -249,7 +271,44 @@ history.
       and re-embeds without re-parsing.
 - [ ] Parser comparison for hard PDFs (tables, scans, rotated slides), scored by
       the golden sets' `table` questions: first Docling standard vs Docling's
-      VLM pipeline; PaddleOCR-VL only if both fail.
+      VLM pipeline; PaddleOCR-VL only if both fail. Tool:
+      `eval/parser_compare.py` (golden quotes kept in the Markdown and inside
+      one chunk, per setup, on the PDFs behind `table` and `exact_id`
+      questions). Measured with Docling 2.145 on the Spark:
+  - standard pipeline with TableFormer v1 (default), TableFormer v2, and v1
+    without cell matching: equal on the synthetic corpora (SDS 28–29 of 30
+    quotes, DMS 19 of 20; the misses are the scanned certificate and one
+    table row). On the three private table PDFs: 6, 6 and 7 of 9. None keeps
+    all three ISO 27001 quotes; each setup keeps a different one, so the
+    loss sits in placing text-layer words into cells, which all three share.
+  - Granite Vision 4.1 (4B) for table regions: minutes per document at full
+    GPU load (466 s for the ISO document); it generates every cell as text.
+    Dropped: too slow to parse a corpus with, and stopped before scoring.
+  - granite-docling-258M (VLM pipeline, whole page): 2 of 9 on the private
+    table PDFs, 0 of 30 on SDS (output "## " after 72 s per sheet). Dropped.
+  - PaddleOCR-VL (0.9B, on vLLM) reading each table region Docling's layout
+    found (`eval/ocr_probe.py tables`, prompt `Table Recognition:`, crop
+    from the page rendered at scale 2), the rest of the document as Docling
+    read it: **8 of 9**, all three ISO 27001 quotes. 0.5–7.6 s per table,
+    median 2.3 s on the ISO document's 20 tables, plus about 19 s warm-up
+    after the instance starts; 62 s for the three documents (standard
+    pipeline: 18 s). About 9 GB on the Spark (1.8 GiB weights, 2 GiB KV
+    cache). Its own layout pipeline (PaddlePaddle) has no ARM64 GPU wheel;
+    Docling's layout stays.
+  - LightOnOCR-2 (1B, on vLLM), whole pages (`ocr_probe.py pages`): 9 of 9,
+    including the one running-text quote whose text layer is damaged (wb-018,
+    missed by every text-layer setup). 9–12 s per page, 361 s for the three
+    documents. Page-level Markdown carries no per-element boxes, which the
+    citation viewer needs.
+  - The VLM reader changes spellings the text layer has right: "gemäss" came
+    back as "gemäßs" in a DMS table. Swiss spelling has to survive; check on
+    the table chunks before adopting.
+  - Next: a table component inside the standard pipeline, PaddleOCR-VL reading
+    each table region with boxes kept, scored on all three golden sets
+    through the normal ingest; whole-page OCR (LightOnOCR) only for pages the
+    ingest checks flag as damaged text layer. Production budget: PaddleOCR-VL
+    runs at ingest only, next to Docling's models on the Threadripper GPU
+    (about 3 + 4–5 GB); check that it fits.
 - [ ] Chunking strategy comparison: two or three settings (chunk size, table
       handling, with and without parent expansion) on all golden sets; keep the
       best. Chunk size measured on SDS and DMS: 1024 ≈ 2048 > 512 on DMS
@@ -337,9 +396,12 @@ it. Docling models (~3 GB) run on the dev machine for the dev corpora.
 
 ## Eval
 
-- [ ] New stack's P0 core scored on all three corpora against the Lancy 0.x
-      baselines in [docs/eval-plan.md](docs/eval-plan.md). DMS done; SDS and
-      the private set open.
+- [x] New stack's P0 core scored on all three corpora against the Lancy 0.x
+      baselines in [docs/eval-plan.md](docs/eval-plan.md). Hybrid against
+      hybrid: above on DMS, mixed on SDS (ranking above, R@5/R@10 below), about
+      equal on the private set. With Qwen3 reranking: recall at or above Lancy
+      0.x + Gemma reranking on all three, ranking (nDCG@10) below on DMS and
+      SDS, equal on the private set.
 - [x] Retrieval probe endpoint in the new stack returning ranked passages with
       document and text, so `score.py` reads its runs directly
       (`POST /api/v1/retrieve`, recorded by `eval/run_next.py`).
