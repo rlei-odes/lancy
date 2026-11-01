@@ -1,0 +1,222 @@
+# Development services on the DGX Spark, next to Gemma (vllm-gemma4-26b-fp8,
+# started separately). Backend and frontend run on the dev machine against
+# these endpoints.
+#
+#   scp -r deploy/spark spark:~/lancy-next/ && ssh spark 'cd ~/lancy-next/spark && docker compose up -d'
+#
+# Memory: the Spark's GPU memory is the host's unified memory, so every vLLM
+# instance gets an explicit share and KV cache size (see VLLM_* in
+# .env.example); without them, the first instance claims all free memory.
+
+x-vllm: &vllm
+  # Same build as the Gemma container: CUDA 13, ARM64 + Blackwell (GB10)
+  image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+  # A few retries cover a transient load failure; a config error stops instead
+  # of reloading the weights forever.
+  restart: on-failure:3
+  ipc: host
+  volumes:
+    - ${HF_CACHE:?}:/root/.cache/huggingface
+  environment:
+    HF_HUB_OFFLINE: "1"
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - capabilities: [gpu]
+
+services:
+  vllm-embed:
+    <<: *vllm
+    ports:
+      - 8001:8000
+    command:
+      - Qwen/Qwen3-Embedding-4B
+      - --served-model-name=qwen3-embedding-4b
+      - --runner=pooling
+      - --convert=embed
+      - --max-model-len=8192
+      - --gpu-memory-utilization=${VLLM_EMBED_GPU_UTIL:?}
+      - --kv-cache-memory-bytes=${VLLM_EMBED_KV_BYTES:?}
+    healthcheck: &vllm-health
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 120s
+
+  vllm-rerank:
+    <<: *vllm
+    ports:
+      - 8002:8000
+    command:
+      - Qwen/Qwen3-Reranker-4B
+      - --served-model-name=qwen3-reranker-4b
+      - --runner=pooling
+      - --convert=classify
+      # The original checkpoint is a causal LM; vLLM turns the "yes"/"no" token
+      # logits into a sequence-classification head.
+      - '--hf-overrides={"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
+      - --chat-template=/vllm-workspace/examples/pooling/score/template/qwen3_reranker.jinja
+      - --max-model-len=4096
+      - --gpu-memory-utilization=${VLLM_RERANK_GPU_UTIL:?}
+      - --kv-cache-memory-bytes=${VLLM_RERANK_KV_BYTES:?}
+    healthcheck: *vllm-health
+
+  opensearch:
+    image: opensearchproject/opensearch:3.9.0
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms${OPENSEARCH_HEAP:?} -Xmx${OPENSEARCH_HEAP:?}
+      # ⚠️ Dev only: no TLS, no auth. Production enables the security plugin.
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    mem_limit: ${OPENSEARCH_MEM_LIMIT:?}
+    ports:
+      - 9200:9200
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  # Langfuse: reduced from the upstream docker-compose.yml to the settings this
+  # setup needs. Only the web UI is published.
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4.72.0
+    restart: unless-stopped
+    depends_on: &langfuse-deps
+      postgres: { condition: service_healthy }
+      minio: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+    mem_limit: 1g
+    environment: &langfuse-env
+      NEXTAUTH_URL: ${LANGFUSE_URL:?}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/postgres
+      SALT: ${LANGFUSE_SALT:?}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_AUTH: ${REDIS_PASSWORD:?}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:?}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:?}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://minio:9000
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+
+  langfuse-web:
+    image: langfuse/langfuse:4.72.0
+    restart: unless-stopped
+    depends_on: *langfuse-deps
+    mem_limit: 1g
+    ports:
+      - 3000:3000
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?}
+      LANGFUSE_INIT_ORG_ID: lancy
+      LANGFUSE_INIT_ORG_NAME: Lancy
+      LANGFUSE_INIT_PROJECT_ID: lancy-dev
+      LANGFUSE_INIT_PROJECT_NAME: lancy-dev
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_ADMIN_EMAIL:?}
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_ADMIN_PASSWORD:?}
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.3.62.3
+    restart: unless-stopped
+    user: "101:101"
+    mem_limit: 2g
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    mem_limit: 512m
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4.8
+    restart: unless-stopped
+    command: --requirepass ${REDIS_PASSWORD:?} --maxmemory-policy noeviction
+    mem_limit: 256m
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?}", "ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  postgres:
+    image: postgres:17.11
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: postgres
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  opensearch_data:
+  clickhouse_data:
+  clickhouse_logs:
+  minio_data:
+  redis_data:
+  postgres_data:

@@ -239,8 +239,10 @@ the same golden sets.
   question: hybrid search with or without LLM reranking, at most 12 passages
   without reranking and 18 with it. The probe skips HyDE, query expansion and
   keyword extraction, so it measures Lancy's core retrieval, and k stops at 10.
-- **New stack:** the Retrieval Probe endpoint returns the same shape: ranked
-  passages with document and text.
+- **New stack adapter** (`eval/run_next.py`): queries the Retrieval Probe
+  (`POST /api/v1/retrieve`) per question and records the top 20 passages with
+  their corpus-relative document, with `--pipeline lancy-rrf|lancy-minmax` for
+  the fusion and `--rerank` for the cross-encoder.
 
 The comparison runs at three points: Lancy 0.x as the baseline, the new P0 core
 (structure-aware chunks, hybrid, cross-encoder), and P0 plus contextual blurbs
@@ -292,6 +294,32 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
     retrieved. This is what the agent loop and section expansion target.
   - `dms-038`: the outdated German manual, which shows the conflict, is not
     retrieved.
+- New stack, P0 core on `dms` (KB `dms`: Docling 2.145, HybridChunker at 512
+  tokens with tables as compact Markdown, Qwen3-Embedding-4B, OpenSearch
+  hybrid over BM25 per language analyzer plus k-NN; reranking with
+  Qwen3-Reranker-4B over 50 hybrid candidates):
+
+  | Run | R@1 | R@5 | R@10 | Full@10 | Doc@10 | Split@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|---|---|---|
+  | hybrid, RRF | 0.27 | 0.59 | 0.80 | 0.76 | 0.93 | 0.07 | 0.45 | 0.52 |
+  | hybrid, min-max | 0.29 | 0.73 | 0.82 | 0.78 | 0.93 | 0.07 | 0.48 | 0.55 |
+  | hybrid, RRF + Qwen3 reranking | 0.61 | 0.82 | 0.88 | 0.85 | 0.99 | 0.07 | 0.76 | 0.77 |
+  | hybrid, min-max + Qwen3 reranking | 0.58 | 0.82 | 0.88 | 0.85 | 0.98 | 0.07 | 0.75 | 0.76 |
+
+  Hybrid recall matches Lancy 0.x hybrid (R@10 0.80–0.82 vs 0.79) and is
+  higher on cross-lingual questions (0.83 vs 0.67); ranking is lower before
+  reranking (nDCG@10 0.52–0.55 vs 0.60). With the cross-encoder the new stack
+  is above Lancy 0.x hybrid but below Lancy 0.x with Gemma reranking (R@10
+  0.88 vs 0.93, nDCG@10 0.77 vs 0.91). By type after reranking: `table` 0.67
+  and `metadata` 0.50 (both mostly split hits, a fact cut by a chunk
+  boundary), `multi_hop` 0.67; every other type at 0.88–1.00. Incomplete at
+  k=10: the four Lancy 0.x misses (`dms-012`, `-021`, `-023`, `-038`) plus
+  `dms-015` (FMEA row split), `dms-020` and `dms-042` (passages indexed
+  intact, reranked below 10).
+
+  Tables are serialized as Markdown rows: HybridChunker's default
+  ("row, column = value" triplets) scores R@10 0.61 with otherwise identical
+  settings, because a quoted row no longer appears as contiguous text.
 - Private golden set `~/.local/share/lancy-eval/private/wb.yaml`: 34 questions
   over 22 documents (ISO 27001, HSLU regulations in German and English, a course
   schedule, case studies, ITIL glossary, own module reports, MIT course material,
@@ -313,4 +341,4 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   - Rotated slide text is scrambled.
   - An English question about the German ISO standard does not find it, and the
     second document of a two-part question is not retrieved.
-- Next: the new stack's P0 core, measured on all three corpora.
+- Next: the new stack's P0 core on `sds` and the private set.

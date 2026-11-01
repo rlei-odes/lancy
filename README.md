@@ -4,8 +4,17 @@ Working folder for the next generation of Lancy: a RAG system built on Haystack 
 OpenSearch, Turso and vLLM, aimed at retrieval quality on regulated
 manufacturing documents (8D reports, specifications, SOPs) sourced from a DMS.
 
-Not yet a git repository. The eval tools run in their own environment:
+The eval tools run in their own environment:
 `uv venv .venv && uv pip install -r eval/requirements.txt`.
+
+The backend runs locally against the services on the Spark
+([deploy/spark/](deploy/spark/)):
+
+```
+cd backend && uv sync
+.venv/bin/python -m lancy.ingest --corpus-root ../eval/corpus --subset dms --kb dms --reset
+.venv/bin/uvicorn lancy.api:app --port 8090 --reload
+```
 
 ## Name
 
@@ -22,6 +31,8 @@ called `lancy-next`.
 | [docs/eval-plan.md](docs/eval-plan.md) | Golden set format, metrics, corpora, comparison with Lancy 0.x |
 | [docs/build-vs-use.md](docs/build-vs-use.md) | What each component provides, what Lancy builds, deployment |
 | [BACKLOG.md](BACKLOG.md) | Next steps, open decisions, items to verify |
+| `backend/` | Backend (Python, Haystack): ingest and retrieval |
+| `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder and reranker, Langfuse); `.env.example` documents the memory settings |
 | `eval/golden/` | Golden question sets |
 | `eval/corpus/` | Corpora that may be shared (synthetic, or reuse-permitted), with manifests |
 | `eval/corpus_src/dms/` | Sources of the synthetic DMS corpus: `facts.yaml` plus one file per document |
@@ -30,6 +41,7 @@ called `lancy-next`.
 | `eval/check_labels.py` | Verifies that every evidence quote occurs in its document |
 | `eval/score.py` | Scores retrieval runs against a golden set |
 | `eval/run_lancy.py` | Lancy 0.x adapter: builds an eval KB, records Retrieval Probe runs |
+| `eval/run_next.py` | New-stack adapter: records Retrieval Probe runs of the backend |
 | `eval/runs/` | Recorded runs |
 
 Private documents and their golden sets never enter this folder; see the eval

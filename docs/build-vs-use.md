@@ -45,14 +45,29 @@ citations, the eval harness, the UI.
 - Lossless JSON export: the parsed document is stored once and re-chunked
   without re-parsing when chunking parameters change.
 
-**Configure:** OCR engine for scanned pages; table mode; which formats go to a
-VLM backend (PaddleOCR-VL or Docling's VLM pipeline) if the parser comparison
+**Configure:** HybridChunker's table serializer: its default writes each cell
+as a "row, column = value" triplet, which pulls a row apart, so tables are
+serialized as compact Markdown rows through a serializer provider (on the DMS
+golden set R@10 0.61 → 0.80). OCR engine for scanned pages; table mode; which
+formats go to a VLM backend (PaddleOCR-VL or Docling's VLM pipeline) if the parser comparison
 shows a gap on tables or scans.
 
-**Build:** a table-serialization policy if HybridChunker's table output fails
-the eval (Lancy 0.x hit duplicated merged cells, truncated cells and headings
-inside tables with Docling). *Verify:* EML attachments parsed recursively; if
-not, the attachment handling of Lancy 0.x's email chunker is ported.
+**Build:**
+- a table-serialization policy if HybridChunker's table output fails the eval
+  (Lancy 0.x hit duplicated merged cells, truncated cells and headings inside
+  tables with Docling). Docling 2.145's standard pipeline still truncates long
+  cells in dense tables (ISO 27001 Annex A: control texts partly missing from
+  the output, cells dropped from the table grid with a warning), and
+  HybridChunker's default table serialization separates cells that Docling
+  split across rows. The first is a parser problem for the parser comparison;
+  the second is what the own serializer addresses.
+- EML attachments. Docling's email backend converts the message (headers, body,
+  HTML parts) but lists attachments by name only and never parses their content.
+  Lancy splits the attachments off with Python's `email` module and converts
+  each through Docling as a child document with a parent pointer to the message.
+  Every attachment chunk starts with one line naming the attachment and the
+  message it came with, since a retrieved chunk is often seen without the
+  message chunk. Images are kept by name until captioning (P1).
 
 ### OpenSearch: search engine
 
@@ -98,7 +113,12 @@ security (see Permissions).
   sequence-classification form. One serving stack for every model.
 
 **Configure:** one vLLM instance per model with a GPU memory share, served model
-names, the Qwen3-Reranker conversion overrides.
+names, the Qwen3-Reranker conversion overrides. On the Spark's unified memory
+each instance sets its KV cache in absolute bytes (`--kv-cache-memory-bytes`)
+plus a `--gpu-memory-utilization` share small enough to pass vLLM's startup
+check. Qwen3-Reranker runs in sequence-classification form via `hf-overrides`
+and the reranker chat template shipped in the vLLM image; verified on the Spark
+(ARM64), not yet on the Threadripper.
 
 **Build:** the per-model capability profile (context length, tool calling,
 structured output) as configuration, read by Lancy's thin client.
@@ -107,8 +127,8 @@ structured output) as configuration, read by Lancy's thin client.
 
 **Use:**
 - Pipelines for indexing (convert → chunk → enrich → embed → write) and querying.
-- `OpenSearchDocumentStore` and `OpenSearchHybridRetriever` (BM25 plus embedding,
-  joined with RRF or distribution-based fusion).
+- `OpenSearchDocumentStore` with Lancy's index mapping (one text field per
+  language analyzer, the k-NN vector, DMS metadata).
 - OpenAI-compatible embedder and chat generator components pointed at vLLM.
 - `Agent` with tools, hooks to control the loop (step budget, stop on
   sufficiency) and run introspection (Haystack 3). The agent loop is Haystack's;
@@ -116,7 +136,10 @@ structured output) as configuration, read by Lancy's thin client.
 - `AutoMergingRetriever` with hierarchical documents: returns the parent section
   when enough of its children match. `SentenceWindowRetriever`: adds neighbouring
   chunks. Both cover "expand to the surrounding section" and neighbour expansion
-  from the Lancy 0.x backlog. *Verify* which package each lives in for 3.x.
+  from the Lancy 0.x backlog. Both live in `haystack-ai` core and work on
+  `OpenSearchDocumentStore` through its filter API.
+- `JinaRanker` (`jina-haystack`) pointed at vLLM's `/v1/rerank`, which serves
+  the Jina request and response format.
 - `LLMMetadataExtractor`: candidate for contextual blurbs (one LLM call per
   chunk with the document as context). *Verify* it can carry the document prefix
   for prefix caching; otherwise a small custom component.
@@ -126,10 +149,18 @@ structured output) as configuration, read by Lancy's thin client.
 - Hayhooks: serves a pipeline as REST, MCP or OpenAI-compatible endpoint. Covers
   Lancy 0.x's `/v1/chat/completions` for n8n and other clients (P2).
 
-**Build:** the agent's tools (`search`, `exact_search`, `read_document`,
-`expand`) as thin wrappers over OpenSearch queries; the reranker client if no
-Haystack ranker speaks vLLM's `/v1/rerank` (*verify* the Cohere and Jina rankers
-with a custom base URL).
+**Configure:** `HAYSTACK_TELEMETRY_ENABLED=False`, set by the `lancy` package
+before Haystack is imported: Haystack sends usage telemetry by default, and the
+deployment allows no outbound traffic.
+
+**Build:**
+- the agent's tools (`search`, `exact_search`, `read_document`, `expand`) as thin
+  wrappers over OpenSearch queries.
+- the hybrid retriever: `OpenSearchHybridRetriever` sends BM25 and k-NN as two
+  requests and fuses them client-side with a `DocumentJoiner`. Lancy issues one
+  OpenSearch `hybrid` query through a search pipeline instead, so fusion (RRF or
+  score normalization) runs in OpenSearch and the KB filter sits inside both
+  sub-queries. A small Haystack component over the async OpenSearch client.
 
 ### Langfuse: development and evaluation
 
