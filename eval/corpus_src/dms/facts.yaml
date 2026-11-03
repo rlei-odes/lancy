@@ -32,7 +32,9 @@ machines:
       "3501-1140": Messerschutz (blade guard)
       "3501-1152": Produktschlitten (product carriage)
       "3502-2201": Hauptmotor 1,5 kW
-      "3502-2210": Zahnriemen HTD 8M-1200
+      "3502-2210": Zahnriemen HTD 8M-1200, Glasfaser-Zugstrang (gesperrt ab ECN-2026-016)
+      "3502-2211": Zahnriemen HTD 8M-1200, Aramid-Zugstrang (ab 14.07.2026)
+      "3502-2215": Spannrolle Zahnriemen
       "3503-3305": Sicherheitsrelais
       "3503-3310": HMI-Bedienpanel 7"
     firmware: {old: KS-FW 4.2, current: KS-FW 4.3}
@@ -87,6 +89,8 @@ customers:
   - {name: Northfield Foods Ltd, place: "Northfield, United Kingdom", contact: James Whitaker, lang: en, machine: KB 600, serial: KB600-25-0203}
   - {name: Feinkost Wendel GmbH, place: "Wendelsheim, Deutschland", contact: Michael Sauer, lang: de, machine: KD 40, serial: KD40-25-0044}
   - {name: Charcuterie Montbrun SA, place: "Montbrun, Suisse", contact: Luc Favre, lang: fr, machine: KS 350, serial: KS350-25-0233}
+  - {name: Fleischwaren Großmann GmbH, place: "Weißenfeld, Deutschland", contact: Jürgen Strauß, lang: de, machine: KS 350, serial: KS350-25-0118,
+     note: "German customer; its own documents use ß (Großmann, Weißenfeld, Strauß, gemäß), Kandria's documents keep the name as written"}
 
 complaints:
   QC-2026-031:
@@ -158,6 +162,26 @@ complaints:
     suspected_causes: [EMV-Störung durch neuen Frequenzumrichter des Kunden auf derselben Zuleitung]
     actions: [KS-FW 4.3 installiert, Ferritkerne, getrennte Kabelführung empfohlen, HMI-Log ausgewertet]
     outcome: open
+  QC-2026-040:
+    received: 2026-06-15
+    customer: Fleischwaren Großmann GmbH
+    machine: KS 350 (KS350-25-0118, delivered 03/2025)
+    assembly: Antriebseinheit – Zahnriemen 3502-2210
+    symptom: >-
+      Zahnriemen gerissen am 15.06.2026 05:12 bei 3861 Betriebsstunden, Linie 1 neun Stunden Stillstand;
+      E05 (Drehzahlabweichung Messerwelle) seit 08.06.2026 mehrfach, only in the attached fault log
+    belt_history: belt replaced by Kandria service on 2026-01-20 at 2450 h and tensioned to 120 Hz per WI-SRV-011 Rev A; ran 1411 h
+    service_report: SR-2026-0421 (2026-06-17, Marco Bühler; new belt 3502-2210, tension roller 3502-2215 replaced; tensioned to 120 Hz per Rev A)
+    8d: 8D-2026-011 (opened 2026-06-16, class B)
+    root_cause: >-
+      WI-SRV-011 Rev A (service) gives 120 ± 5 Hz, taken over from the predecessor KS 300 (belt HTD 8M-960);
+      belt maker's value for HTD 8M-1200, 30 mm, free span 410 mm: 80–90 Hz; belt force at 120 Hz about 1.8 times the permitted value;
+      glass-fibre tension cord broken. Final assembly (SOP-PRD-022 Rev C) always used 85 Hz, so only belts replaced by service are affected.
+    containment: [2026-06-18 all service technicians told to use 85 Hz, tension corrected at Großmann on 2026-07-08,
+                  6 further KS 350 with service-replaced belts corrected by 10.07.2026]
+    actions: [WI-SRV-011 Rev B 85 ± 5 Hz with FM-02, belt 3502-2211 with aramid cord replaces 3502-2210, ECN-2026-016]
+    outcome: resolved
+    closed: 2026-10-21 (effectiveness check three months after ECN-2026-016)
   minor:
     - {id: QC-2026-029, received: 2026-02-17, customer: Northfield Foods Ltd, machine: KB 600, symptom: Lackschaden am Schaltschrank (Transport), outcome: resolved}
     - {id: QC-2026-036, received: 2026-05-04, customer: Salumificio Valcerro S.p.A., machine: KS 350, symptom: Betriebsanleitung fehlte auf Italienisch, outcome: resolved}
@@ -165,7 +189,12 @@ complaints:
 
 change_notices:
   ECN-2026-014: {date: 2026-05-20, subject: Kreismesser 3501-1104 Rev C, Inspektionsintervall 250 h, SOP-SAN-005 Rev C, trigger: 8D-2026-007}
+  ECN-2026-015: {date: 2026-06-02, subject: "Wareneingangsprüfung Elastomerteile: Herstellerbescheinigung 2.1, Kennzeichnung 100 %, Dichteprüfung 3 Stück je Charge mit DW-01; Prüfplan PP-WE-001 Rev 8; Sealpro Hegner Lieferantenstatus C bis 31.12.2026",
+                 trigger: 8D-2026-009, requested_by: "Beat Zimmermann, Lukas Brunner", approved_by: Martina Keller}
+  ECN-2026-016: {date: 2026-07-14, subject: "WI-SRV-011 Rev B 85 ± 5 Hz; Zahnriemen 3502-2211 (Aramid) ersetzt 3502-2210 (gesperrt, Restbestand verschrotten); Ersatzteilliste KS 350 bis 09/2026 nachführen; Betriebsanleitungen mit nächster Ausgabe",
+                 trigger: 8D-2026-011, requested_by: Reto Gerber, approved_by: "Martina Keller, Daniel Schmid"}
   ECN-2026-017: {date: 2026-08-28, subject: KD-SW 2.9 Temperaturkompensation, trigger: QC-2026-045}
+  # The KS 350 spare parts list (2026-06) and both KS 350 manuals still show belt 3502-2210: outdated after ECN-2026-016.
 
 sops:
   SOP-QM-012: {title: Reklamationsbearbeitung, rev: E, lang: de}
@@ -173,3 +202,45 @@ sops:
   SOP-PRD-034: {title: Montage Deckelscharnier KM 200, rev: B, lang: de, torque: "45 Nm"}
   SOP-SAN-005: {title: Reinigung KS 350, rev: C, lang: [de, fr], key_change: keine metallischen Schaber}
   WI-SRV-008: {title: Getriebeölwechsel KM 200, rev: A, lang: de}
+  WI-SRV-011:
+    title: Zahnriemen wechseln und spannen KS 350
+    rev_A: {date: 2023-05-08, status: superseded, tension: "120 ± 5 Hz", belt: 3502-2210}
+    rev_B: {date: 2026-07-14, status: released, tension: "85 ± 5 Hz", belt: 3502-2211, gauge: FM-02, recheck: nach 8 Betriebsstunden, 80–90 Hz}
+  SOP-SAN-005 Rev B: {date: 2023-02-08, status: superseded, scraper: "Schaber, no material rule", foam_contact_time: "15–20 min (Rev C: 10–15 min)"}
+  SOP-PRD-034 Rev A: {date: 2022-03-01, status: superseded, screws: "8.8 verzinkt", locking: "keine Schraubensicherung, Gewinde leicht einfetten", torque: "45 Nm", torque_record: none}
+
+software_releases:
+  KS-FW 4.3: {date: 2026-04-20, note: "better recovery after an HMI–PLC communication interruption"}
+  KD-SW 2.8:
+    date: 2026-06-30
+    build: 2.8.0.377
+    replaces: KD-SW 2.7
+    new: [temperature compensation reworked with a product-specific coefficient (KDSW-341), recipe export to CSV (KDSW-352)]
+    known_issue: event log keeps only 30 days
+    status: superseded by KD-SW 2.9
+    installed_on: 7 KD 40 in July 2026, all updated to 2.9 between 02.09. and 10.09.2026
+
+documents_added:
+  # Unexpected facts, each inside a section about something else
+  needle_cherries: {doc: KN-100 Werknorm Anzugsmomente, section: "4 Prüfung des Anzugsmoments", fact: "Kirschbäume hinter Halle 3, Sorte Kordia, Ernte 2026: 62 kg"}
+  needle_pear: {doc: KD-SW 2.8 Release Notes, section: Installation, fact: "pear tree in the Beispielwil courtyard, Williams Christ, planted 1987"}
+  KN-100: {title: Werknorm Anzugsmomente für Schraubenverbindungen, rev: 3, date: 2024-08-12, rule: "Anzugsmomente in Montageanweisungen gehen der Werknorm vor",
+           examples: {"M10 A4-80 µ0,12": "45 Nm", "M8 A2-70/A4-70 µ0,12": "17 Nm", "M12 8.8 µ0,12": "83 Nm"}}
+  DoC KB 600: {date: 2025-01-20, signed: "Daniel Schmid, CEO", technical_file: Thomas Frei, standards: [EN ISO 12100:2010, EN 619:2022, EN 1672-2:2020, EN 60204-1:2018]}
+  KE KD 40: {date: 2025-04-07, signed: "Daniel Schmid, Geschäftsführer", technical_file: Jonas Huber, standards: [EN ISO 12100:2010, EN 1672-2:2020, EN 60204-1:2018, "EN ISO 13849-1:2023", "EN 61000-6-2 / 6-4"]}
+  FCM KB 600: {date: 2025-01-20, belt_overall_migration: "3.1 mg/dm² in simulant D2 (limit 10 mg/dm²)", conditions: "up to +40 °C, contact up to 2 h", signed: Martina Keller}
+  SR-2026-0449: {date: 2026-09-15, lang: it, customer: Salumificio Valcerro, technician: Davide Conti (partner di servizio, Parma), hours: 4180, blade_diameter: 346 mm, runout: 0.03 mm, belt_frequency: 86 Hz, firmware: "KS-FW 4.2 → 4.3", next: 4430 h}
+  SR-2026-0451: {date: 2026-09-24, lang: fr, customer: Boulangerie du Léman, technician: Claire Dubois, screws: "4 vis A4-80, 45 Nm vérifié, aucune rupture", loads: "115–120 kg", lid_vibration: "2,4 mm/s à 120 kg, vitesse 2", cleaner: "AlcaFoam K12", next_review: décembre 2026}
+  register_snapshot: {date: 2026-06-30, status: superseded, QC-2026-031: "Wirksamkeitsprüfung bis 15.07.2026", QC-2026-038: "offen – Ursachenanalyse läuft", QC-2026-040: "offen – 8D-2026-011 in Bearbeitung"}
+  PP-WE-001: {title: Prüfplan Wareneingang, rev: 9, date: 2026-07-20, rev_8: "2026-06-02 ECN-2026-015 Elastomerteile", rev_9: "2026-07-20 ECN-2026-016 Zahnriemen 3502-2211", seal_2002-2114_density: "1,85–2,05 g/cm³, 3 Stück je Charge, DW-01"}
+  PM-REG: {title: Prüfmittelliste, date: 2026-10-01, HP-02: "next calibration 18.11.2026", FM-01: "gesperrt, Kalibrierung überfällig seit 03.09.2026", FM-02: "calibrated 10.07.2026, next 10.07.2027", DW-01: "new 01.06.2026"}
+  KD40-EW: {title: Einstellwerte Produkte KD 40, rev: 3, date: 2026-09-10, valid_from: KD-SW 2.9}
+  QM-RM-002: {title: Freigabeliste Reinigungs- und Desinfektionsmittel KM 200 / KB 600, rev: 2, date: 2026-03-01}
+  SW-IB-2026: {title: Softwarestand ausgelieferte Maschinen KS 350 und KD 40, date: 2026-10-31,
+               ks350_fw42: [KS350-22-0031, KS350-23-0064, KS350-24-0210, KS350-25-0118], ks350_fw41: [KS350-21-0009, KS350-23-0102],
+               kd40_sw27: [KD40-24-0007, KD40-24-0012]}
+
+# Guard for the first 48 golden questions: new documents do not restate a fact
+# those questions ask for (no new 2000 h task, no warranty period, no result of
+# the 150 kg bench test, no 3501-1140 / 2002-2141 / 2001-1182 rows, no HRC values
+# for 3501-1104 outside the existing documents, no KS 350 cleaning-agent ban).

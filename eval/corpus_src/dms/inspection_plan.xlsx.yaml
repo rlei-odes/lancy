@@ -1,0 +1,52 @@
+out: dms/quality/PP-WE-001_Pruefplan_Wareneingang.xlsx
+doc_no: PP-WE-001
+title: Prüfplan Wareneingang
+doc_type: Prüfplan
+revision: "9"
+status: released
+lang: de
+date: 2026-07-20
+sheets:
+  - name: Prüfplan
+    title: Prüfplan Wareneingang PP-WE-001 – Kaufteile mit Prüfpflicht (Rev. 9, 20.07.2026)
+    header: [Pos., Teilenummer, Bezeichnung, Lieferant, Prüfmerkmal, Sollwert / Grundlage, Prüfmittel, Stichprobe, Nachweis]
+    widths: [5, 12, 34, 26, 28, 34, 16, 18, 24]
+    rows:
+      - [1, 3501-1104, Kreismesser Ø 350 mm, Schleiftechnik Aarberg AG, Härte Schneide, gemäss SPEC-3501-1104 Rev. C, HP-02, 100 %, Abnahmeprüfzeugnis 3.1]
+      - [2, 3501-1104, Kreismesser Ø 350 mm, Schleiftechnik Aarberg AG, Kennzeichnung Nabe, «Rev C» und Schmelzennummer, Sichtprüfung, 100 %, —]
+      - [3, 3501-1121, Messernabenschraube M8x25, Schraubenhandel Seeland AG, Kopfkennzeichnung, A4-70, Sichtprüfung, 5 je Lieferung, Werksbescheinigung 2.1]
+      - [4, 3501-1152, Produktschlitten, Inox Formteile Gerber GmbH, Werkstoff, 1.4404 laut Zeugnis, Dokumentenprüfung, je Lieferung, Abnahmeprüfzeugnis 3.1]
+      - [5, 3501-1160, Produkthalter Krallenplatte, Inox Formteile Gerber GmbH, Werkstoff, 1.4404 laut Zeugnis, Dokumentenprüfung, je Lieferung, Abnahmeprüfzeugnis 3.1]
+      - [6, 3501-1190, Kunststoffschaber blau, Plastiwerk Emmental AG, Metalldetektierbarkeit, "Prüfkörper Ø 2,5 mm erkannt", Metalldetektor MD-01, 3 je Lieferung, Konformitätserklärung EU 10/2011]
+      - [7, 3502-2201, "Hauptmotor 1,5 kW", Antriebe Limmat AG, Typenschild, "1,5 kW, IP65", Sichtprüfung, 100 %, —]
+      - [8, 3502-2211, Zahnriemen HTD 8M-1200, Riementechnik Albis AG, Kennzeichnung Zugstrang, Aramid, Sichtprüfung, je Lieferung, Werksbescheinigung 2.1]
+      - [9, 3502-2215, Spannrolle Zahnriemen, Riementechnik Albis AG, Rundlauf, "≤ 0,1 mm", Messuhr MU-03, 2 je Lieferung, —]
+      - [10, 3502-2230, Lager Messerwelle 6008-2RS, Wälzlager Zentrum AG, Lagerluft, C3 laut Kennzeichnung, Sichtprüfung, 5 je Lieferung, —]
+      - [11, 3503-3305, Sicherheitsrelais, Elektro Steinhauser AG, Typ und Version, laut Stückliste, Sichtprüfung, 100 %, Herstellererklärung]
+      - [12, 3503-3310, HMI-Bedienpanel 7", Elektro Steinhauser AG, Firmware-Stand, KS-FW 4.3 oder höher, Prüfplatz SW-01, 100 %, —]
+      - [13, 3503-3312, Ferritkern-Set HMI-Kabel, Elektro Steinhauser AG, Anzahl Ferrite, 4 Stück je Set, Sichtprüfung, 1 je Lieferung, —]
+      - [14, 2001-1180, Kesseldeckel komplett, Inox Formteile Gerber GmbH, Ebenheit Dichtfläche, "≤ 0,5 mm", Haarlineal, 1 je Lieferung, Abnahmeprüfzeugnis 3.1]
+      - [15, 2002-2100, Getriebe komplett, Getriebebau Thur AG, Ölfüllung, ohne Öl geliefert, Sichtprüfung, 100 %, Prüfprotokoll Hersteller]
+      - [16, 2002-2114, Radialwellendichtring 60x80x8, Sealpro Hegner GmbH, Dichte, "1,85–2,05 g/cm³", DW-01, 3 je Charge, Herstellerbescheinigung 2.1 mit Werkstoff]
+      - [17, 2002-2114, Radialwellendichtring 60x80x8, Sealpro Hegner GmbH, Werkstoffkennzeichnung, gemäss SPEC-2002-2114, Sichtprüfung, 100 %, —]
+      - [18, 2002-2120, Getriebeöl LubriGear H1 220, Lubritec Food Lubricants BV, Registrierung, NSF H1 laut Gebinde, Sichtprüfung, je Lieferung, Lieferantenerklärung]
+      - [19, 2002-2125, Dichtring Ölablassschraube, Sealpro Hegner GmbH, Abmessungen, laut Zeichnung, Messschieber MS-04, 5 je Lieferung, —]
+      - [20, 2003-3320, "Frequenzumrichter 7,5 kW", Antriebe Limmat AG, Parametersatz, KM200-P3, Prüfplatz SW-01, 100 %, —]
+      - [21, 2004-4415, Dichtsatz Hydraulikzylinder, Hydraulik Reuss AG, Dichte, "1,15–1,35 g/cm³ (HNBR)", DW-01, 3 je Charge, Herstellerbescheinigung 2.1 mit Werkstoff]
+      - [22, 4001-1210, Kolben POM-C, Plastiwerk Emmental AG, Durchmesser, 40 mm f7, Bügelmessschraube BM-02, 3 je Lieferung, Konformitätserklärung EU 10/2011]
+      - [23, 4001-1218, Ventildichtung EPDM, Sealpro Hegner GmbH, Dichte, "1,10–1,25 g/cm³", DW-01, 3 je Charge, Herstellerbescheinigung 2.1 mit Werkstoff]
+      - [24, 4001-1218, Ventildichtung EPDM, Sealpro Hegner GmbH, Härte, 70 ± 5 Shore A, Härteprüfer Shore HS-01, 3 je Charge, —]
+      - [25, 4003-3350, Temperaturfühler Produkt PT100, Sensorik Rhein GmbH, Messabweichung bei 20 °C, "≤ 0,3 K", Referenzthermometer RT-01, 1 je Lieferung, Kalibrierschein]
+      - [26, 6001-1010, Förderband PU blau, Bandtechnik Linth AG, Banddicke, "2,0 ± 0,2 mm", Messschieber MS-04, je Rolle, Konformitätserklärung EU 10/2011]
+      - [27, 6002-2051, Lager Antriebstrommel 6206-2RS, Wälzlager Zentrum AG, Werkstoff, rostfrei laut Kennzeichnung, Sichtprüfung, 5 je Lieferung, —]
+      - [28, 6002-2060, "Getriebemotor 0,75 kW", Antriebe Limmat AG, Typenschild, "0,75 kW", Sichtprüfung, 100 %, —]
+      - [29, 6005-5090, Versteifungssatz Rahmen, Inox Formteile Gerber GmbH, Vollständigkeit, laut Stückliste, Sichtprüfung, 100 %, —]
+      - [30, 6005-5110, Seitenführung PE-UHMW, Plastiwerk Emmental AG, Werkstoff, PE-UHMW weiss, Sichtprüfung, je Lieferung, Konformitätserklärung EU 10/2011]
+  - name: Änderungen
+    title: Änderungshistorie PP-WE-001
+    header: [Rev., Datum, Änderung, Freigabe]
+    widths: [6, 12, 70, 18]
+    rows:
+      - [7, "2025-09-15", "HMI-Bedienpanel: Prüfung Firmware-Stand ergänzt", M. Keller]
+      - [8, "2026-06-02", "Elastomerteile (Pos. 16, 17, 21, 23, 24): Dichteprüfung 3 je Charge, Werkstoffkennzeichnung 100 %, Herstellerbescheinigung 2.1 (ECN-2026-015)", M. Keller]
+      - [9, "2026-07-20", "Zahnriemen 3502-2211 mit Kennzeichnung Aramid (Pos. 8) statt 3502-2210 (ECN-2026-016)", M. Keller]

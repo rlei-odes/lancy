@@ -12,7 +12,7 @@ The backend runs locally against the services on the Spark
 
 ```
 cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images use --extra cuda
-.venv/bin/python -m lancy.ingest --corpus-root ../eval/corpus --subset dms --kb dms --reset
+.venv/bin/python -m lancy.ingest --corpus-root ../eval/corpus --subset dms --kb dms2 --reset
 .venv/bin/uvicorn lancy.api:app --port 8090 --reload
 ```
 
@@ -59,12 +59,12 @@ called `lancy-next`.
 | `eval/corpus_src/dms/` | Sources of the synthetic DMS corpus: `facts.yaml` plus one file per document |
 | `eval/render_dms.py` | Renders the DMS sources into PDF, DOCX, XLSX, EML and scanned PDF |
 | `eval/doctext.py` | Plain text of a corpus document, per format |
-| `eval/check_labels.py` | Verifies that every evidence quote occurs in its document |
+| `eval/check_labels.py` | Verifies that every evidence quote occurs in its document and every golden answer contains its key facts |
 | `eval/score.py` | Scores retrieval runs against a golden set |
 | `eval/run_lancy.py` | Lancy 0.x adapter: builds an eval KB, records Retrieval Probe runs |
 | `eval/run_next.py` | New-stack adapter: records Retrieval Probe runs of the backend |
 | `eval/run_answers.py` | Records the backend's answers for a golden set |
-| `eval/score_answers.py` | Scores answer runs without a judge (abstention, cited evidence, quotes); writes a review file |
+| `eval/score_answers.py` | Scores answer runs without a judge (abstention, key facts, cited evidence, quotes); writes a review file |
 | `eval/runs/` | Recorded runs |
 
 Private documents and their golden sets never enter this folder; see the eval

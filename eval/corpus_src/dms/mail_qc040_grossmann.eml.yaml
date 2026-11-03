@@ -1,0 +1,32 @@
+out: dms/complaints/QC-2026-040_Zahnriemenriss_Grossmann.eml
+doc_no: QC-2026-040-M1
+title: Zahnriemenriss an der Aufschnittmaschine KS 350
+doc_type: E-Mail Kundenreklamation
+revision: "1"
+status: released
+lang: de
+date: 2026-06-15
+from: Jürgen Strauß <j.strauss@fleischwaren-grossmann.example>
+to: Kundendienst Kandria <service@kandria-foodtec.example>
+cc: Marco Bühler <marco.buehler@kandria-foodtec.example>
+subject: "Reklamation KS 350 KS350-25-0118: Zahnriemen gerissen, Linie 1 steht"
+sent: "2026-06-15T07:40:00+02:00"
+message_id: "<qc040-m1@fleischwaren-grossmann.example>"
+body: |
+  Sehr geehrte Damen und Herren,
+
+  heute Morgen um 05:12 Uhr ist an unserer Aufschnittmaschine KS 350 (Seriennummer KS350-25-0118) der Zahnriemen des Messerantriebs gerissen. Die Maschine hat sofort gestoppt, das Messer stand still. Unsere Linie 1 (Aufschnitt Brühwurst) steht seitdem.
+
+  Der Riemen wurde erst im Januar von Ihrem Kundendienst gewechselt. Schon in der vergangenen Woche hat das Bedienpanel mehrmals die Meldung E05 angezeigt; nach dem Quittieren lief die Maschine jeweils weiter. Das Störungsprotokoll aus dem Bedienpanel hängt an.
+
+  Wir bitten um einen Techniker und einen Ersatzriemen noch heute bzw. morgen früh. Bis dahin schneiden wir auf Linie 2 im Dreischichtbetrieb, das schaffen wir aber nur für zwei Tage. Bitte teilen Sie uns außerdem mit, ob ein Fehler am Riemen oder an der Maschine vorliegt; wir haben noch einen zweiten Riemen derselben Lieferung auf Lager.
+
+  Mit freundlichen Grüßen
+
+  Jürgen Strauß
+  Leiter Instandhaltung
+  Fleischwaren Großmann GmbH
+  Gewerbestraße 7, 06999 Weißenfeld, Deutschland
+attachments:
+  - {src: attachments/faults_grossmann.xlsx.yaml}
+  - {photo: grossmann-torn-belt, name: Zahnriemen_gerissen_KS350.jpg}

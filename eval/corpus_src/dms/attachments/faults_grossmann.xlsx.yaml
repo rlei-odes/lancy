@@ -1,0 +1,23 @@
+out: Stoerungsprotokoll_KS350-25-0118_Juni2026.xlsx
+doc_no: FG-IH-2026-06
+title: Störungsprotokoll KS 350 Juni 2026
+doc_type: Störungsprotokoll
+revision: "1"
+status: released
+lang: de
+date: 2026-06-15
+sheets:
+  - name: Meldungen
+    title: "Störungsprotokoll Bedienpanel – KS 350, KS350-25-0118, Linie 1 (Export 15.06.2026)"
+    header: [Datum, Uhrzeit, Code, Meldung, Betriebsstunden, Quittiert durch, Bemerkung]
+    widths: [12, 9, 7, 34, 15, 15, 40]
+    rows:
+      - [02.06.2026, "13:05", E08, Ablageband blockiert, 3768, Bediener, Folie im Ablageband]
+      - [05.06.2026, "09:41", E01, Not-Halt betätigt, 3797, Bediener, Produktwechsel]
+      - [08.06.2026, "06:22", E05, Drehzahlabweichung Messerwelle, 3812, Bediener, erste Meldung E05]
+      - [09.06.2026, "14:57", E05, Drehzahlabweichung Messerwelle, 3825, Bediener, ""]
+      - [10.06.2026, "05:48", E04, Übertemperatur Motor, 3831, Schichtleiter, Lüftungsschlitze gereinigt]
+      - [11.06.2026, "07:13", E05, Drehzahlabweichung Messerwelle, 3838, Bediener, Riemen quietscht beim Anlauf]
+      - [12.06.2026, "22:30", E05, Drehzahlabweichung Messerwelle, 3849, Bediener, ""]
+      - [13.06.2026, "06:02", E05, Drehzahlabweichung Messerwelle, 3852, Schichtleiter, Instandhaltung informiert]
+      - [15.06.2026, "05:12", E05, Drehzahlabweichung Messerwelle, 3861, Instandhaltung, Zahnriemen gerissen – Maschine außer Betrieb]

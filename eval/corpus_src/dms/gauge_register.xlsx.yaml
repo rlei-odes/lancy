@@ -1,0 +1,46 @@
+out: dms/quality/PM-REG_Pruefmittelliste_2026.xlsx
+doc_no: PM-REG
+title: Prüfmittelliste 2026
+doc_type: Register
+revision: "2026-10-01"
+status: released
+lang: de
+date: 2026-10-01
+sheets:
+  - name: Prüfmittel
+    title: Prüfmittelliste – Überwachung von Mess- und Prüfmitteln (Stand 01.10.2026)
+    header: [Nr., Bezeichnung, Typ / Messbereich, Standort, Intervall, Letzte Kalibrierung, Nächste Kalibrierung, Status]
+    widths: [8, 32, 28, 20, 10, 16, 16, 34]
+    rows:
+      - [BM-01, Bügelmessschraube, 0–25 mm, Wareneingang, 12 Monate, 14.01.2026, 14.01.2027, i.O.]
+      - [BM-02, Bügelmessschraube, 25–50 mm, Wareneingang, 12 Monate, 14.01.2026, 14.01.2027, i.O.]
+      - [DS-01, Drehmomentschlüssel, 5–50 Nm, Endmontage KS 350, 12 Monate, 03.03.2026, 03.03.2027, i.O.]
+      - [DS-02, Drehmomentschlüssel, 5–50 Nm, Endmontage KS 350, 12 Monate, 03.03.2026, 03.03.2027, i.O.]
+      - [DS-03, Drehmomentschlüssel, 20–100 Nm, Endmontage KM 200, 12 Monate, 03.03.2026, 03.03.2027, i.O.]
+      - [DS-04, Drehmomentschlüssel, 20–100 Nm, Endmontage KM 200, 12 Monate, 11.08.2025, 11.08.2026, "gesperrt – Auslösewert ausserhalb Toleranz, zur Reparatur"]
+      - [DS-05, Drehmomentschlüssel, 5–50 Nm, Servicefahrzeug M. Bühler, 12 Monate, 20.05.2026, 20.05.2027, i.O.]
+      - [DS-06, Drehmomentschlüssel, 5–50 Nm, Servicefahrzeug C. Dubois, 12 Monate, 22.05.2026, 22.05.2027, i.O.]
+      - [DS-07, Drehmomentschlüssel, 20–100 Nm, Servicefahrzeug C. Dubois, 12 Monate, 22.05.2026, 22.05.2027, i.O.]
+      - [DW-01, Dichtewaage, "0,5–3,0 g/cm³", Wareneingang, 12 Monate, 01.06.2026, 01.06.2027, "neu, beschafft nach ECN-2026-015"]
+      - [FM-01, Frequenzmessgerät Riemenspannung, 10–600 Hz, Endmontage KS 350, 12 Monate, 03.09.2025, 03.09.2026, "gesperrt – Kalibrierung überfällig seit 03.09.2026"]
+      - [FM-02, Frequenzmessgerät Riemenspannung, 10–600 Hz, Kundendienst, 12 Monate, 10.07.2026, 10.07.2027, i.O.]
+      - [FM-03, Frequenzmessgerät Riemenspannung, 10–600 Hz, Endmontage KS 350, 12 Monate, 15.09.2026, 15.09.2027, "neu, Ersatz für FM-01"]
+      - [HP-01, Härteprüfgerät Rockwell, HRC 20–70, Wareneingang, 12 Monate, 12.11.2025, 12.11.2026, i.O.]
+      - [HP-02, Härteprüfgerät Rockwell (mobil), HRC 20–70, Wareneingang Kreismesser, 6 Monate, 18.05.2026, 18.11.2026, "neu, für 100-%-Prüfung nach ECN-2026-014"]
+      - [HS-01, Härteprüfer Shore A, 0–100 Shore A, Wareneingang, 12 Monate, 02.02.2026, 02.02.2027, i.O.]
+      - [MD-01, Metalldetektor Prüfstand, "Prüfkörper Fe 1,0 / NFe 1,5 / VA 2,5 mm", Wareneingang, 6 Monate, 07.07.2026, 07.01.2027, i.O.]
+      - [MS-01, Messschieber digital, 0–150 mm, Endmontage KS 350, 12 Monate, 14.01.2026, 14.01.2027, i.O.]
+      - [MS-02, Messschieber digital, 0–150 mm, Endmontage KM 200, 12 Monate, 14.01.2026, 14.01.2027, i.O.]
+      - [MS-03, Messschieber digital, 0–300 mm, Endmontage KB 600, 12 Monate, 14.01.2026, 14.01.2027, i.O.]
+      - [MS-04, Messschieber digital, 0–150 mm, Wareneingang, 12 Monate, 14.01.2026, 14.01.2027, i.O.]
+      - [MU-01, Messuhr mit Stativ, "0–10 mm, 0,01 mm", Endmontage KS 350, 24 Monate, 05.04.2025, 05.04.2027, i.O.]
+      - [MU-02, Messuhr mit Stativ, "0–10 mm, 0,01 mm", Kundendienst, 24 Monate, 05.04.2025, 05.04.2027, i.O.]
+      - [MU-03, Messuhr mit Stativ, "0–10 mm, 0,01 mm", Wareneingang, 24 Monate, 05.04.2025, 05.04.2027, i.O.]
+      - [MV-350, Messvorrichtung Planlauf Kreismesser, "Planlauf 0–1 mm", Endmontage KS 350, 12 Monate, 19.02.2026, 19.02.2027, i.O.]
+      - [RT-01, Referenzthermometer PT100, "−50 bis +200 °C", Labor QM, 12 Monate, 09.03.2026, 09.03.2027, i.O.]
+      - [SV-01, Schwingungsmessgerät, "RMS 10–1000 Hz, 0,1–100 mm/s", Kundendienst, 12 Monate, 30.06.2026, 30.06.2027, i.O.]
+      - [SV-02, Schwingungsmessgerät, "RMS 10–1000 Hz, 0,1–100 mm/s", Endmontage KB 600, 12 Monate, 30.06.2026, 30.06.2027, i.O.]
+      - [SW-01, Prüfplatz Software, Firmware KS-FW / KD-SW / KM200-P, Wareneingang, 24 Monate, 01.12.2025, 01.12.2027, i.O.]
+      - [WA-01, Plattformwaage, "0–60 kg, 2 g", Endmontage KD 40, 12 Monate, 10.02.2026, 10.02.2027, i.O.]
+      - [WA-02, Feinwaage, "0–2000 g, 0,1 g", Endmontage KD 40, 12 Monate, 10.02.2026, 10.02.2027, i.O.]
+      - [WA-03, Feinwaage, "0–2000 g, 0,1 g", Kundendienst, 12 Monate, 10.02.2026, 10.02.2027, i.O.]

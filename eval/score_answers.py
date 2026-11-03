@@ -7,6 +7,9 @@ Deterministic metrics (docs/eval-plan.md, "Generation"), per question type:
 - Abstain: `must_abstain` questions answered with status insufficient_evidence.
 - Answered / Complete: other questions with a status other than
   insufficient_evidence / with status answered.
+- Facts / Correct: share of the question's `key_facts` found in the text of the
+  answer's claims / questions with all of them found. Matched like quotes, with
+  a comma between two digits read as a decimal point.
 - Shown R: evidence groups satisfied by the passages the model was shown (the
   retrieval ceiling of the answer), matched as in score.py.
 - Cited R: evidence groups satisfied by the passages the answer cites.
@@ -14,12 +17,14 @@ Deterministic metrics (docs/eval-plan.md, "Generation"), per question type:
 - Cit. doc: citations to a document of the question's evidence. Other
   documents can support a claim too, so this is a lower bound of precision.
 
-Answer correctness needs a judge calibrated against human labels; `--review`
-writes the answers next to the golden answers for reading.
+Key facts are a lower bound of correctness: they check what a correct answer
+must state, not what else it claims. `--review` writes the answers next to the
+golden answers for reading.
 """
 
 import argparse
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -29,12 +34,24 @@ import yaml
 
 from score import group_ranks, normalize
 
-COLUMNS = ["Abstain", "Answered", "Complete", "Shown R", "Cited R", "Quote", "Cit. doc"]
+COLUMNS = ["Abstain", "Answered", "Complete", "Facts", "Correct", "Shown R", "Cited R", "Quote", "Cit. doc"]
+DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
 
 
 def mean(values: list) -> float | None:
     values = [v for v in values if v is not None]
     return sum(values) / len(values) if values else None
+
+
+def fact_text(text: str) -> str:
+    """Normalization for key facts: as for quotes, with "4,5" read as "4.5"."""
+    return DECIMAL_COMMA.sub(".", normalize(text))
+
+
+def facts_found(q: dict, text: str) -> list[bool]:
+    """Per key fact: does the text contain it, or one of its alternatives."""
+    haystack = fact_text(text)
+    return [any(fact_text(alt) in haystack for alt in (f if isinstance(f, list) else [f])) for f in q.get("key_facts", [])]
 
 
 def score_question(q: dict, r: dict) -> dict:
@@ -48,6 +65,9 @@ def score_question(q: dict, r: dict) -> dict:
     else:
         out["Answered"] = float(not abstained)
         out["Complete"] = float(r["status"] == "answered")
+        if found := facts_found(q, " ".join(c["text"] for c in r["claims"])):
+            out["Facts"] = mean([float(f) for f in found])
+            out["Correct"] = float(all(found))
     if q.get("evidence"):
         shown = [(s["doc"], normalize(s["text"])) for s in r["sources"]]
         used = [(sources[h]["doc"], normalize(sources[h]["text"])) for h in cited]
@@ -83,9 +103,13 @@ def review(golden: dict, run: dict) -> str:
         if r is None:
             continue
         docs = {s["handle"]: s["doc"].rsplit("/", 1)[-1] for s in r["sources"]}
+        found = facts_found(q, " ".join(c["text"] for c in r["claims"]))
+        missed = [f for f, ok in zip(q.get("key_facts", []), found) if not ok]
         lines += [f"## {q['id']} ({q['type']}, {q['lang']}{', must abstain' if q.get('must_abstain') else ''})", "",
                   f"**Question:** {q['question']}", "", f"**Golden:** {q['answer']}", "",
                   f"**Status:** {r['status']}" + (f"; missing: {r['missing']}" if r["missing"] else ""), ""]
+        if missed:
+            lines += [f"**Key facts not found:** {missed}", ""]
         for c in r["claims"]:
             refs = ", ".join(f"{x['source']} {docs[x['source']]}{'' if x['quote_found'] else ' (quote not found)'}"
                              for x in c["citations"])
@@ -122,6 +146,8 @@ def main() -> int:
               f"claims per answer median {median(claims)}, citations per claim median {median(cites) if cites else 0}")
         wrong = [q["id"] for q in qs if per_q[q["id"]]["Abstain"] == 0 or per_q[q["id"]]["Answered"] == 0]
         print(f"Abstention wrong (answered a must-abstain, or abstained on an answerable): {', '.join(wrong) or 'none'}")
+        incorrect = [q["id"] for q in qs if per_q[q["id"]]["Correct"] == 0]
+        print(f"Key facts missing: {', '.join(incorrect) or 'none'}")
         uncited = [q["id"] for q in qs if (per_q[q["id"]]["Cited R"] or 0) < (per_q[q["id"]]["Shown R"] or 0)]
         print(f"Shown evidence not cited: {', '.join(uncited) or 'none'}")
         if args.review:

@@ -26,6 +26,15 @@ documents:
   status: released
   lang: de
   date: '2026-07-03'
+- doc: dms/8d/8D-2026-011_Zahnriemenriss_KS350.pdf
+  source: corpus_src/dms/8d_2026_011.md
+  doc_no: 8D-2026-011
+  title: '8D-Bericht: Zahnriemenriss am Messerantrieb KS 350'
+  doc_type: 8D-Bericht
+  revision: '2'
+  status: released
+  lang: de
+  date: '2026-10-21'
 - doc: dms/8d/8D-2026-012_Vibration_KB600.docx
   source: corpus_src/dms/8d_2026_012.md
   doc_no: 8D-2026-012
@@ -111,6 +120,15 @@ documents:
     We confirm that the delivered products comply with the requirements of the order.
 
     Inspection representative: M. Rhyner'
+- doc: dms/sops/QM-RM-002_Freigabeliste_Reinigungsmittel_KM200_KB600.pdf
+  source: corpus_src/dms/cleaning_agents.md
+  doc_no: QM-RM-002
+  title: Freigabeliste Reinigungs- und Desinfektionsmittel KM 200 / KB 600
+  doc_type: Freigabeliste
+  revision: '2'
+  status: released
+  lang: de
+  date: '2026-03-01'
 - doc: dms/datasheets/DS_KB600_Conveyor_EN.pdf
   source: corpus_src/dms/datasheet_kb600_en.md
   doc_no: DS-KB600-EN
@@ -147,6 +165,24 @@ documents:
   status: released
   lang: en
   date: '2026-01-12'
+- doc: dms/compliance/DoC_KB600_EU_Declaration_of_Conformity.pdf
+  source: corpus_src/dms/doc_kb600.md
+  doc_no: KE-KB600
+  title: EU Declaration of Conformity Belt Conveyor KB 600
+  doc_type: Konformitätserklärung
+  revision: '1'
+  status: released
+  lang: en
+  date: '2025-01-20'
+- doc: dms/compliance/KE_KD40_EU-Konformitaetserklaerung.pdf
+  source: corpus_src/dms/doc_kd40.md
+  doc_no: KE-KD40
+  title: EU-Konformitätserklärung Kolbendosiermaschine KD 40
+  doc_type: Konformitätserklärung
+  revision: '2'
+  status: released
+  lang: de
+  date: '2025-04-07'
 - doc: dms/compliance/DoC_KM200_EU_Declaration_of_Conformity.pdf
   source: corpus_src/dms/doc_km200.md
   doc_no: KE-KM200
@@ -174,6 +210,24 @@ documents:
   status: released
   lang: de
   date: '2026-05-20'
+- doc: dms/changes/ECN-2026-015_Wareneingang_Elastomere.pdf
+  source: corpus_src/dms/ecn_2026_015.md
+  doc_no: ECN-2026-015
+  title: 'Änderungsmitteilung ECN-2026-015: Wareneingangsprüfung Elastomerteile'
+  doc_type: Änderungsmitteilung
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-06-02'
+- doc: dms/changes/ECN-2026-016_Zahnriemen_KS350.pdf
+  source: corpus_src/dms/ecn_2026_016.md
+  doc_no: ECN-2026-016
+  title: 'Änderungsmitteilung ECN-2026-016: Zahnriemen und Riemenspannung KS 350'
+  doc_type: Änderungsmitteilung
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-07-14'
 - doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf
   source: corpus_src/dms/ecn_2026_017.md
   doc_no: ECN-2026-017
@@ -183,6 +237,15 @@ documents:
   status: released
   lang: de
   date: '2026-08-28'
+- doc: dms/compliance/FCM_KB600_Declaration_Food_Contact.pdf
+  source: corpus_src/dms/fcm_kb600.md
+  doc_no: LMK-KB600
+  title: Declaration of Compliance for Food Contact KB 600
+  doc_type: Lebensmittelkontakt-Erklärung
+  revision: '1'
+  status: released
+  lang: en
+  date: '2025-01-20'
 - doc: dms/compliance/LMK_KS350_Erklaerung_Lebensmittelkontakt.pdf
   source: corpus_src/dms/fcm_ks350.md
   doc_no: LMK-KS350
@@ -201,6 +264,42 @@ documents:
   status: released
   lang: de
   date: '2026-06-05'
+- doc: dms/quality/PM-REG_Pruefmittelliste_2026.xlsx
+  source: corpus_src/dms/gauge_register.xlsx.yaml
+  doc_no: PM-REG
+  title: Prüfmittelliste 2026
+  doc_type: Register
+  revision: '2026-10-01'
+  status: released
+  lang: de
+  date: '2026-10-01'
+- doc: dms/quality/PP-WE-001_Pruefplan_Wareneingang.xlsx
+  source: corpus_src/dms/inspection_plan.xlsx.yaml
+  doc_no: PP-WE-001
+  title: Prüfplan Wareneingang
+  doc_type: Prüfplan
+  revision: '9'
+  status: released
+  lang: de
+  date: '2026-07-20'
+- doc: dms/manuals/EW_KD40_Einstellwerte_Produkte.pdf
+  source: corpus_src/dms/kd40_settings.md
+  doc_no: KD40-EW
+  title: Einstellwerte Produkte Kolbendosiermaschine KD 40
+  doc_type: Technische Information
+  revision: '3'
+  status: released
+  lang: de
+  date: '2026-09-10'
+- doc: dms/specs/KN-100_Werknorm_Anzugsmomente.pdf
+  source: corpus_src/dms/kn_100.md
+  doc_no: KN-100
+  title: 'Werknorm KN-100: Anzugsmomente für Schraubenverbindungen'
+  doc_type: Werknorm
+  revision: '3'
+  status: released
+  lang: de
+  date: '2024-08-12'
 - doc: dms/complaints/QC-2026-031_Thread_Valcerro_EN.eml
   source: corpus_src/dms/mail_qc031_thread.eml.yaml
   doc_no: QC-2026-031-M4
@@ -237,6 +336,15 @@ documents:
   status: released
   lang: fr
   date: '2026-05-26'
+- doc: dms/complaints/QC-2026-040_Zahnriemenriss_Grossmann.eml
+  source: corpus_src/dms/mail_qc040_grossmann.eml.yaml
+  doc_no: QC-2026-040-M1
+  title: Zahnriemenriss an der Aufschnittmaschine KS 350
+  doc_type: E-Mail Kundenreklamation
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-06-15'
 - doc: dms/complaints/QC-2026-041_Vibration_Northfield.eml
   source: corpus_src/dms/mail_qc041_northfield.eml.yaml
   doc_no: QC-2026-041-M1
@@ -363,6 +471,24 @@ documents:
   status: released
   lang: de
   date: '2026-10-31'
+- doc: dms/quality/Reklamationsregister_2026_Stand_2026-06-30.xlsx
+  source: corpus_src/dms/qm_complaint_register_2026-06.xlsx.yaml
+  doc_no: QM-REG-2026
+  title: Reklamationsregister 2026 (Stand 30.06.2026)
+  doc_type: Register
+  revision: '2026-06-30'
+  status: superseded
+  lang: de
+  date: '2026-06-30'
+- doc: dms/software/KD-SW_2.8_Release_Notes_EN.pdf
+  source: corpus_src/dms/release_notes_kdsw28.md
+  doc_no: RN-KD-SW-2.8
+  title: Release Notes KD-SW 2.8
+  doc_type: Release Notes
+  revision: '2.8'
+  status: superseded
+  lang: en
+  date: '2026-06-30'
 - doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf
   source: corpus_src/dms/release_notes_kdsw29.md
   doc_no: RN-KD-SW-2.9
@@ -381,6 +507,15 @@ documents:
   status: released
   lang: de
   date: '2025-02-24'
+- doc: dms/quality/SW-IB-2026_Softwarestand_Feldmaschinen.xlsx
+  source: corpus_src/dms/software_installed_base.xlsx.yaml
+  doc_no: SW-IB-2026
+  title: Softwarestand ausgelieferte Maschinen KS 350 und KD 40
+  doc_type: Register
+  revision: '2026-10-31'
+  status: released
+  lang: de
+  date: '2026-10-31'
 - doc: dms/sops/SOP-PRD-021_Montage_Messerkopf_KS350_RevD.docx
   source: corpus_src/dms/sop_prd_021.md
   doc_no: SOP-PRD-021
@@ -399,6 +534,15 @@ documents:
   status: released
   lang: de
   date: '2026-06-18'
+- doc: dms/sops/SOP-PRD-034_Montage_Deckelscharnier_KM200_RevA.docx
+  source: corpus_src/dms/sop_prd_034_revA.md
+  doc_no: SOP-PRD-034
+  title: Montage Deckelscharnier KM 200
+  doc_type: SOP
+  revision: A
+  status: superseded
+  lang: de
+  date: '2022-03-01'
 - doc: dms/sops/SOP-QM-012_Reklamationsbearbeitung_RevE.docx
   source: corpus_src/dms/sop_qm_012.md
   doc_no: SOP-QM-012
@@ -426,6 +570,15 @@ documents:
   status: released
   lang: fr
   date: '2026-05-27'
+- doc: dms/sops/SOP-SAN-005_Reinigung_KS350_RevB_DE.docx
+  source: corpus_src/dms/sop_san_005_revB_de.md
+  doc_no: SOP-SAN-005
+  title: Reinigung Aufschnittmaschine KS 350
+  doc_type: SOP
+  revision: B
+  status: superseded
+  lang: de
+  date: '2023-02-08'
 - doc: dms/specs/SPEC_2002-2114_Wellendichtring.pdf
   source: corpus_src/dms/spec_2002-2114.md
   doc_no: SPEC-2002-2114
@@ -462,6 +615,15 @@ documents:
   status: released
   lang: de
   date: '2026-04-17'
+- doc: dms/service/SR-2026-0421_Servicebericht_Grossmann.docx
+  source: corpus_src/dms/sr_2026_0421.md
+  doc_no: SR-2026-0421
+  title: Servicebericht SR-2026-0421
+  doc_type: Servicebericht
+  revision: '1'
+  status: released
+  lang: de
+  date: '2026-06-17'
 - doc: dms/service/SR-2026-0430_Service_Report_Northfield.docx
   source: corpus_src/dms/sr_2026_0430.md
   doc_no: SR-2026-0430
@@ -471,6 +633,24 @@ documents:
   status: released
   lang: en
   date: '2026-07-21'
+- doc: dms/service/SR-2026-0449_Rapporto_intervento_Valcerro.docx
+  source: corpus_src/dms/sr_2026_0449.md
+  doc_no: SR-2026-0449
+  title: Rapporto di intervento SR-2026-0449
+  doc_type: Servicebericht
+  revision: '1'
+  status: released
+  lang: it
+  date: '2026-09-15'
+- doc: dms/service/SR-2026-0451_Rapport_service_Leman.docx
+  source: corpus_src/dms/sr_2026_0451.md
+  doc_no: SR-2026-0451
+  title: Rapport de service SR-2026-0451
+  doc_type: Servicebericht
+  revision: '1'
+  status: released
+  lang: fr
+  date: '2026-09-24'
 - doc: dms/service/SR-2026-0455_Rapport_service_Montbrun.docx
   source: corpus_src/dms/sr_2026_0455.md
   doc_no: SR-2026-0455
@@ -507,3 +687,21 @@ documents:
   status: released
   lang: de
   date: '2023-01-16'
+- doc: dms/sops/WI-SRV-011_Zahnriemen_KS350_RevA.docx
+  source: corpus_src/dms/wi_srv_011_revA.md
+  doc_no: WI-SRV-011
+  title: Arbeitsanweisung Zahnriemen wechseln und spannen KS 350
+  doc_type: Arbeitsanweisung
+  revision: A
+  status: superseded
+  lang: de
+  date: '2023-05-08'
+- doc: dms/sops/WI-SRV-011_Zahnriemen_KS350_RevB.docx
+  source: corpus_src/dms/wi_srv_011_revB.md
+  doc_no: WI-SRV-011
+  title: Arbeitsanweisung Zahnriemen wechseln und spannen KS 350
+  doc_type: Arbeitsanweisung
+  revision: B
+  status: released
+  lang: de
+  date: '2026-07-14'

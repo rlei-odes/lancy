@@ -3,7 +3,8 @@
 Usage: python check_labels.py <golden.yaml> <corpus_root>
 
 Uses the scorer's normalization, so text-layer artefacts ("V erwendungen") and
-parser markup do not cause misses. Supported formats: see doctext.py.
+parser markup do not cause misses. Supported formats: see doctext.py. Also
+checks that each golden answer contains its own `key_facts`.
 """
 
 import sys
@@ -13,6 +14,7 @@ import yaml
 
 from doctext import document_pages
 from score import normalize
+from score_answers import facts_found
 
 
 def main(golden_path: str, corpus_root: str) -> int:
@@ -30,8 +32,15 @@ def main(golden_path: str, corpus_root: str) -> int:
                     failures += 1
                     where = f"page {page}" if page else "any page"
                     print(f"MISS {q['id']}: {item['doc']} ({where}): {item['quote']!r}")
-    print(f"{checked} quotes checked, {failures} missing")
-    return 1 if failures else 0
+    facts = fact_failures = 0
+    for q in golden["questions"]:
+        for fact, ok in zip(q.get("key_facts", []), facts_found(q, q["answer"])):
+            facts += 1
+            if not ok:
+                fact_failures += 1
+                print(f"FACT {q['id']}: {fact!r} not in the golden answer")
+    print(f"{checked} quotes checked, {failures} missing; {facts} key facts checked, {fact_failures} not in the answer")
+    return 1 if failures or fact_failures else 0
 
 
 if __name__ == "__main__":

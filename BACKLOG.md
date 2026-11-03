@@ -262,7 +262,9 @@ history.
       asks (a date, a confirmation, lot numbers). The cross-encoder rewards the
       entity match; Gemma reads the question. Candidates: Qwen3-Reranker-8B as a
       ceiling check, a stricter reranker instruction ("contains the answer, not
-      only the same names"), the agent loop's sufficiency check.
+      only the same names"), the agent loop's sufficiency check. The
+      150-question set marks the questions where this trap applies in their
+      `notes` ("Ranking trap"); measure candidates on `dms2`.
 - [x] Reranker timeout: `JinaRanker` uses httpx's default 5 s timeout and does
       not check the HTTP status. `VllmRanker` (`backend/src/lancy/ranking.py`)
       subclasses it with `RERANK_TIMEOUT_S` (60) and `raise_for_status`; request
@@ -280,11 +282,15 @@ history.
       insufficient evidence plus what is missing. Eval without a judge
       (`eval/run_answers.py`, `eval/score_answers.py`); results in
       [docs/eval-plan.md](docs/eval-plan.md).
-- [ ] Answer correctness: the model's own status is not reliable (it can
-      answer "which products" with one of six and report "answered"). A
-      deterministic check from golden facts first (the DMS
-      golden-set expansion proposes the label), an LLM judge calibrated
-      against human labels later (P1).
+- [x] Answer correctness, deterministic: the model's own status is not
+      reliable (it can answer "which products" with one of six and report
+      "answered"). `key_facts` per question (label format in
+      [docs/eval-plan.md](docs/eval-plan.md)), scored by `score_answers.py`
+      as Facts and Correct; on `dms` for now.
+- [ ] `key_facts` for the SDS and private golden sets.
+- [ ] LLM judge for answer correctness and faithfulness, calibrated against
+      human labels (P1); key facts check what an answer must state, not what
+      else it claims.
 - [ ] Answer records (audit trail, P0): user, question, sources with chunk IDs
       and document revisions, claims, model, prompt version, timings. Needs
       Turso and the product core.
@@ -495,3 +501,17 @@ it. Docling models (~3 GB) run on the dev machine for the dev corpora.
       (`POST /api/v1/retrieve`, recorded by `eval/run_next.py`).
 - [ ] Langfuse tracing of the probe and ingest through Haystack's integration
       (the stack runs; nothing sends traces yet).
+- [x] DMS golden set at 150 questions in the taxonomy's shares, over a corpus
+      of 72 documents (KB `dms2`), with `key_facts` on every answerable
+      question; baselines and the effect on the first 48 questions in
+      [docs/eval-plan.md](docs/eval-plan.md). Retrieval and answer changes on
+      DMS are measured on `dms2` from now on; `dms` keeps the first corpus for
+      the earlier runs.
+- [ ] Repeated answer runs: two runs with the same prompt on the same KB
+      differ by 0.02 in Correct and miss different questions, so one run
+      cannot show a small answer change. Run each answer eval three times
+      and report the spread, as planned for the agent loop.
+- [ ] `render_dms.py` is not byte-stable: re-rendering writes new MIME
+      boundaries and ZIP timestamps for unchanged sources (text unchanged),
+      so every render shows all EML, DOCX and XLSX files as modified.
+      Unchanged files were restored from git after the corpus extension.

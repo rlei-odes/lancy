@@ -1,0 +1,39 @@
+out: dms/quality/SW-IB-2026_Softwarestand_Feldmaschinen.xlsx
+doc_no: SW-IB-2026
+title: Softwarestand ausgelieferte Maschinen KS 350 und KD 40
+doc_type: Register
+revision: "2026-10-31"
+status: released
+lang: de
+date: 2026-10-31
+sheets:
+  - name: KS 350
+    title: Softwarestand KS 350 – Firmware KS-FW (Stand 31.10.2026)
+    header: [Seriennummer, Kunde, Land, Auslieferung, Firmware, installiert am, Art, Bemerkung]
+    widths: [15, 34, 6, 12, 10, 14, 13, 40]
+    rows:
+      - [KS350-21-0009, Metzgerei Huwiler AG, CH, 11/2021, KS-FW 4.1, 14.03.2023, vor Ort, Update auf 4.3 beim nächsten Service]
+      - [KS350-22-0031, Käserei Alpenblick AG, CH, 05/2022, KS-FW 4.2, 02.06.2025, vor Ort, ""]
+      - [KS350-23-0064, Salumi Doria S.r.l., IT, 02/2023, KS-FW 4.2, 27.01.2025, Fernwartung, ""]
+      - [KS350-23-0102, Boucherie Chevalley SA, CH, 09/2023, KS-FW 4.1, 18.09.2023, Werk, ""]
+      - [KS350-24-0187, Salumificio Valcerro S.p.A., IT, 09/2024, KS-FW 4.3, 15.09.2026, vor Ort, SR-2026-0449]
+      - [KS350-24-0210, Wurstwaren Kessler GmbH, DE, 11/2024, KS-FW 4.2, 25.11.2024, Werk, ""]
+      - [KS350-25-0118, Fleischwaren Großmann GmbH, DE, 03/2025, KS-FW 4.2, 10.03.2025, Werk, ""]
+      - [KS350-25-0233, Charcuterie Montbrun SA, CH, 11/2025, KS-FW 4.3, 08.10.2026, vor Ort, SR-2026-0455]
+      - [KS350-26-0015, Fromagerie des Collines SA, CH, 05/2026, KS-FW 4.3, 12.05.2026, Werk, ""]
+      - [KS350-26-0042, Delikatessen Oberholzer AG, CH, 08/2026, KS-FW 4.3, 19.08.2026, Werk, ""]
+  - name: KD 40
+    title: Softwarestand KD 40 – Software KD-SW (Stand 31.10.2026)
+    header: [Seriennummer, Kunde, Land, Auslieferung, Software, installiert am, Art, Bemerkung]
+    widths: [15, 34, 6, 12, 10, 14, 13, 40]
+    rows:
+      - [KD40-24-0007, Traiteur Rochat SA, CH, 06/2024, KD-SW 2.7, 10.02.2025, Fernwartung, nicht betroffen von ECN-2026-017]
+      - [KD40-24-0012, Metzgerei Huwiler AG, CH, 08/2024, KD-SW 2.7, 10.02.2025, Fernwartung, nicht betroffen von ECN-2026-017]
+      - [KD40-24-0019, Feinkost Ammann AG, CH, 10/2024, KD-SW 2.9, 04.09.2026, Fernwartung, Update von KD-SW 2.8 (ECN-2026-017)]
+      - [KD40-25-0044, Feinkost Wendel GmbH, DE, 02/2025, KD-SW 2.9, 03.09.2026, Fernwartung, Update von KD-SW 2.8 (ECN-2026-017)]
+      - [KD40-25-0051, Salatküche Meyer GmbH, DE, 04/2025, KD-SW 2.9, 02.09.2026, Fernwartung, Update von KD-SW 2.8 (ECN-2026-017)]
+      - [KD40-25-0060, Harbour Deli Ltd, UK, 06/2025, KD-SW 2.9, 07.09.2026, Fernwartung, Update von KD-SW 2.8 (ECN-2026-017)]
+      - [KD40-25-0072, Delizie Ticinesi SA, CH, 09/2025, KD-SW 2.9, 08.09.2026, Fernwartung, Update von KD-SW 2.8 (ECN-2026-017)]
+      - [KD40-25-0088, Saucenmanufaktur Brändle AG, CH, 11/2025, KD-SW 2.9, 09.09.2026, Fernwartung, Update von KD-SW 2.8 (ECN-2026-017)]
+      - [KD40-26-0003, Hofmolkerei Steiner GmbH, AT, 01/2026, KD-SW 2.9, 10.09.2026, USB-Stick vor Ort, Update von KD-SW 2.8 (ECN-2026-017)]
+      - [KD40-26-0031, Traiteur du Lac SA, CH, 09/2026, KD-SW 2.9, 21.09.2026, Werk, ""]

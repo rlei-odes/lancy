@@ -1,0 +1,30 @@
+out: dms/quality/Reklamationsregister_2026_Stand_2026-06-30.xlsx
+doc_no: QM-REG-2026
+title: Reklamationsregister 2026 (Stand 30.06.2026)
+doc_type: Register
+revision: "2026-06-30"
+status: superseded
+lang: de
+date: 2026-06-30
+sheets:
+  - name: Reklamationen
+    title: Reklamationsregister 2026 – Kundenreklamationen (Stand 30.06.2026, Halbjahresauswertung)
+    header: [Nr., Kunde, Maschine, Seriennummer, Eingang, Baugruppe, Fehlerbild, Referenz, Status, Abschluss]
+    widths: [13, 30, 9, 15, 11, 26, 40, 30, 34, 11]
+    rows:
+      - [QC-2026-029, Northfield Foods Ltd, KB 600, KB600-25-0203, 17.02.2026, Steuerung – Schaltschrank, Lackschaden nach Transport, Gutschrift, abgeschlossen, 05.03.2026]
+      - [QC-2026-031, Salumificio Valcerro S.p.A., KS 350, KS350-24-0187, 09.03.2026, Oberteil – Kreismesser, Metallsplitter im Schnittgut, 8D-2026-007; ECN-2026-014, "Massnahmen umgesetzt, Wirksamkeitsprüfung bis 15.07.2026", ""]
+      - [QC-2026-034, Grossbäckerei Lindenhof AG, KM 200, KM200-23-0091, 14.04.2026, Antriebseinheit – Wellendichtring, Ölleck am Getriebeabtrieb, SR-2026-0412; 8D-2026-009, abgeschlossen, 02.06.2026]
+      - [QC-2026-036, Salumificio Valcerro S.p.A., KS 350, KS350-24-0187, 04.05.2026, Dokumentation, Anleitung nicht auf Italienisch, Ausgabe IT nachgeliefert, abgeschlossen, 12.05.2026]
+      - [QC-2026-038, Boulangerie Industrielle du Léman SA, KM 200, KM200-25-0012, 26.05.2026, Oberteil – Deckelscharnier, Scharnierschrauben gebrochen, 8D-2026-010, offen – Ursachenanalyse läuft, ""]
+      - [QC-2026-040, Fleischwaren Großmann GmbH, KS 350, KS350-25-0118, 15.06.2026, Antriebseinheit – Zahnriemen, Zahnriemen gerissen, SR-2026-0421; 8D-2026-011, offen – 8D-2026-011 in Bearbeitung, ""]
+  - name: Auswertung
+    title: Auswertung 1. Halbjahr 2026
+    header: [Maschine, Anzahl Reklamationen, davon abgeschlossen, davon offen]
+    widths: [14, 22, 22, 18]
+    rows:
+      - [KS 350, 3, 1, 2]
+      - [KM 200, 2, 1, 1]
+      - [KB 600, 1, 1, 0]
+      - [KD 40, 0, 0, 0]
+      - [Total, 6, 3, 3]

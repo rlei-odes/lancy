@@ -31,6 +31,7 @@ no judge, per question type:
 |---|---|
 | Abstain | `must_abstain` questions answered with status insufficient evidence |
 | Answered / Complete | other questions not answered with insufficient evidence / answered with status answered (the model's own judgement) |
+| Facts / Correct | share of the question's `key_facts` found in the text of the answer's claims / questions with all of them found |
 | Shown R | evidence groups satisfied by the passages the model was shown: the retrieval ceiling of the answer |
 | Cited R | evidence groups satisfied by the passages the answer cites |
 | Quote | citations whose quote occurs in the cited passage (letters and digits) |
@@ -56,6 +57,9 @@ questions:
     answer: HygiaSept (UN 1987) und KlarGlanz (UN 1993).
     must_abstain: false      # optional, default false
     notes: ...               # optional: why the question exists, known traps
+    key_facts:               # what a correct answer must state; a list item is satisfied by any one alternative
+      - "UN 1987"
+      - ["UN 1993", "UN1993"]
     evidence:                # all groups are required
       - any_of:              # any one item satisfies the group
           - {doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf, page: 2, quote: "UN-Nummer: UN 1987"}
@@ -73,6 +77,19 @@ questions:
   English version of the same sheet.
 - `quote` is verbatim document text, kept short: the smallest span that proves
   the fact.
+- `key_facts` is the deterministic correctness label for answers: short strings
+  or numbers, preferably language-neutral (numbers, IDs, names, dates), each
+  of which a correct answer must contain. Words and dates get alternatives in
+  the languages an answer may come in, since the model does not always answer
+  in the question's language. For a conflict question the key fact is the
+  current value; naming the superseded one is not required. Questions with
+  `must_abstain: true` have none; they are scored by Abstain. Key facts are
+  matched against the text of the answer's claims (not their quotes) with the
+  quote normalization, and a comma between two digits counts as a decimal
+  point ("4,5" = "4.5"). They are a lower bound: they show that a correct
+  answer states what it must, not that it claims nothing wrong.
+  `check_labels.py` checks that every golden answer contains its own key
+  facts.
 
 ### Matching rule
 
@@ -128,7 +145,7 @@ without access to the KB that holds the answer, they must return nothing.
 |---|---|---|
 | `sds` | 10 synthetic safety data sheets, German and English (from Lancy's test set) | yes |
 | `primepack` | Lancy 0.x demo dataset from the original SDSC project (`lancy/data/`): 35 files on packaging supplier claims, 5 existing Q&A. Its own `ART_` documents are synthetic; the rest are real third-party PDFs (tesa, GHG Protocol, EPDs) | Q&A yes; the third-party PDFs only after their licenses are checked |
-| `dms` | synthetic DMS corpus of a food processing machine manufacturer, 50 documents (below) | yes: sources, renderer and rendered files |
+| `dms` | synthetic DMS corpus of a food processing machine manufacturer, 72 documents (below) | yes: sources, renderer and rendered files |
 | `public` | public regulatory and standards documents | manifest + fetch script only; files downloaded, never committed |
 | `private` | real documents (`~/Documents/UF/Weiterbildung`) | **never**; golden set and manifest live outside the repo |
 
@@ -161,6 +178,7 @@ unit, control system, software, frame):
 | QC-2026-031 | KS 350, blade | metal fragments in sliced salami | resolved: blade too soft and chipped by a steel scraper; spec Rev C, ECN-2026-014 |
 | QC-2026-034 | KM 200, gearbox seal | oil leak | resolved: supplier delivered NBR instead of FKM |
 | QC-2026-038 | KM 200, lid hinge | two broken screws | root cause not confirmed; three suspected causes, under observation |
+| QC-2026-040 | KS 350, toothed belt | belt torn after 1411 h | resolved: the service work instruction gave 120 Hz belt tension instead of 85 Hz; WI-SRV-011 Rev B, new belt part, ECN-2026-016 |
 | QC-2026-041 | KB 600, drive bearing | vibration and noise | partially resolved: bearing replaced, vibration still above limit, open |
 | QC-2026-045 | KD 40, software | overdosing of cold product | resolved: sign error in KD-SW 2.8, fixed in 2.9 |
 | QC-2026-047 | KS 350, HMI | screen freezes | open: suspected EMC interference, not reproduced |
@@ -168,10 +186,11 @@ unit, control system, software, frame):
 Three minor complaints (transport damage, missing manual language) fill out the
 register.
 
-**Documents.** 50 files: 24 PDF (2 of them scans without a text layer), 11 DOCX,
-8 XLSX, 7 EML with PDF, XLSX and JPG attachments. Languages: 30 German, 14
-English, 5 French, 1 Italian, plus an Italian lab report attached to the Italian
-complaint.
+**Documents.** 72 files: 34 PDF (2 of them scans without a text layer), 18 DOCX,
+12 XLSX, 8 EML with PDF, XLSX and JPG attachments. Languages: 47 German, 17
+English, 6 French, 2 Italian, plus an Italian lab report attached to the Italian
+complaint. 6 documents are superseded revisions, kept next to the revision
+that replaced them, as a DMS keeps them.
 
 | Document type | Formats | Languages |
 |---|---|---|
@@ -179,15 +198,16 @@ complaint.
 | Product data sheets, part specifications | PDF | DE, EN |
 | Spare parts lists, one sheet per assembly | XLSX | DE, EN |
 | FMEA, risk assessment (ISO 12100) | XLSX | DE |
-| SOPs and work instructions | DOCX, PDF | DE, FR |
-| Declarations of conformity, food-contact and supplier declarations | PDF | DE, EN |
+| SOPs and work instructions, current and superseded revisions | DOCX, PDF | DE, FR |
+| Declarations of conformity (4 machines), food-contact and supplier declarations | PDF | DE, EN |
 | Material certificates EN 10204 3.1 | scanned PDF | DE, EN |
 | Customer complaints, including a reply thread with quoted messages | EML | DE, EN, FR, IT |
 | 8D reports | DOCX, PDF | DE, EN |
 | Change notices | PDF | DE |
-| Service reports | DOCX | DE, EN, FR |
-| Complaint register, training matrix | XLSX | DE |
-| Software release notes | PDF | EN |
+| Service reports | DOCX | DE, EN, FR, IT |
+| Complaint register (current and a half-year snapshot), training matrix, incoming inspection plan, gauge list, software status of field machines | XLSX | DE |
+| Torque standard, product settings, approved cleaning agents (long tables) | PDF | DE |
+| Software release notes, current and superseded | PDF | EN |
 
 **Traps built in on purpose:**
 - the blade specification in Rev B (superseded) and Rev C with changed hardness
@@ -202,7 +222,27 @@ complaint.
 - a suspected cause that must not be reported as confirmed, and a planned test
   whose result does not exist yet
 - the chain complaint → 8D → FMEA → change notice → spec and SOP revisions →
-  training matrix
+  training matrix, and two more: the torn belt (complaint with a fault log
+  attachment → service report → 8D → change notice → work instruction Rev A
+  and Rev B → inspection plan → gauge list) and the seal (8D → change notice →
+  inspection plan → gauge list)
+- superseded revisions next to current ones (cleaning SOP, hinge SOP, belt
+  work instruction, KD-SW 2.8 release notes, a register snapshot), and current
+  documents that a later change notice made outdated (the KS 350 spare parts
+  list and manuals still name the blocked belt 3502-2210)
+- boilerplate repeated with different values: four declarations of
+  conformity, two food-contact declarations
+- long tables where the answer is one row or one cell: two torque tables with
+  the same row labels, 24 product settings, inspection plan, gauge list with
+  near-identical instruments, software status per serial number
+- a German customer whose documents spell with ß (Großmann, gemäß), asked
+  about in Swiss spelling
+- two unexpected facts inside sections about something else (a cherry harvest
+  in the torque standard, a pear tree in the release notes), each asked in the
+  document's language and in another one
+- overview chunks that name the customer or machine of a question but not the
+  answer (8D cover tables, service report headers, declaration headers),
+  marked in the questions' `notes`
 
 **Source and rendering.** `eval/corpus_src/dms/facts.yaml` is the single source
 of truth. Each document is one source file there: Markdown with front matter for
@@ -298,8 +338,15 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   right sheet is always retrieved (Doc@10 1.00); the evidence passage is often
   not first. HTML-escaped chunk text ("&gt; 13") cost R@10 0.12 here before
   `escape_html` was switched off.
-- `eval/golden/dms.yaml`: 48 questions over the DMS corpus (46 with evidence),
-  104 quotes verified; every type, including 6 `multi_hop` and 4 `conflict`.
+- `eval/golden/dms.yaml`: 150 questions over the DMS corpus (143 with
+  evidence), 265 quotes and 218 key facts verified. Split as in the taxonomy:
+  30 `single_hop`, 22 `table`, 15 each `exact_id`, `multi_hop`,
+  `cross_lingual` and `unanswerable`, 12 `aggregation`, 11 `conflict`, 8
+  `attribution`, 7 `metadata`; 60 German, 56 English, 19 French, 15 Italian.
+  15 must abstain, 8 of them with evidence of what the documents do say.
+  `dms-001` to `dms-048` are the first set; the tables below for the KB `dms`
+  are scored on those, over the 50-document corpus. The 150 questions are
+  scored on the KB `dms2` (72 documents).
 - Lancy 0.x baseline on `dms` (KB `eval-dms`, same settings):
 
   | Run | R@1 | R@5 | R@10 | Full@10 | Doc@10 | MRR | nDCG@10 |
@@ -501,5 +548,83 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   claim, while it reports the status "answered". Its status is therefore no
   measure of completeness, and prompt changes wait for labels that measure
   answer correctness.
+- Baselines on the 150-question set (KB `dms2`, current defaults: min-max
+  hybrid, Qwen3-Reranker-4B over 50 candidates; answers with prompt
+  `cfc180ca2cca`). Retrieval, reranked, by type:
+
+  | Type | n | R@1 | R@5 | R@10 | Full@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|---|---|
+  | single_hop | 30 | 0.87 | 1.00 | 1.00 | 1.00 | 0.93 | 0.95 |
+  | table | 22 | 0.82 | 0.91 | 0.91 | 0.91 | 0.86 | 0.88 |
+  | exact_id | 15 | 0.73 | 0.93 | 1.00 | 1.00 | 0.82 | 0.86 |
+  | multi_hop | 15 | 0.46 | 0.71 | 0.84 | 0.73 | 0.82 | 0.74 |
+  | cross_lingual | 15 | 0.60 | 0.87 | 1.00 | 1.00 | 0.70 | 0.77 |
+  | aggregation | 12 | 0.58 | 0.94 | 1.00 | 1.00 | 0.86 | 0.92 |
+  | conflict | 11 | 0.50 | 0.95 | 1.00 | 1.00 | 0.91 | 0.92 |
+  | attribution | 8 | 0.75 | 1.00 | 1.00 | 1.00 | 0.84 | 0.88 |
+  | metadata | 7 | 0.79 | 1.00 | 1.00 | 1.00 | 0.93 | 0.94 |
+  | unanswerable (with evidence) | 8 | 0.38 | 0.62 | 0.88 | 0.88 | 0.52 | 0.59 |
+  | **all** | 143 | 0.68 | 0.91 | 0.96 | 0.95 | 0.84 | 0.86 |
+
+  Hybrid only: R@1 0.39, R@5 0.74, R@10 0.84, MRR 0.57, nDCG@10 0.63;
+  weakest `cross_lingual` (R@10 0.53) and `multi_hop` (0.69). By language,
+  reranked R@1 is lowest for Italian questions (0.46; German 0.71, English
+  0.72, French 0.67). Incomplete at k=10 after reranking: `dms-012`,
+  `-021`, `-023` (known), `dms-079` (the scanned certificate again), and
+  `dms-097`, `-103`, `-148`, where one of two or three groups is not
+  retrieved.
+
+  Answers, by type:
+
+  | Type | n | Abstain | Answered | Facts | Correct | Shown R | Cited R | Quote |
+  |---|---|---|---|---|---|---|---|---|
+  | single_hop | 30 | — | 0.97 | 0.95 | 0.93 | 1.00 | 0.93 | 0.97 |
+  | table | 22 | — | 1.00 | 0.93 | 0.91 | 0.91 | 0.91 | 0.80 |
+  | exact_id | 15 | — | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 |
+  | multi_hop | 15 | — | 0.80 | 0.70 | 0.67 | 0.84 | 0.63 | 0.96 |
+  | cross_lingual | 15 | — | 0.87 | 0.83 | 0.80 | 1.00 | 0.87 | 1.00 |
+  | aggregation | 12 | — | 1.00 | 0.86 | 0.83 | 1.00 | 0.90 | 0.93 |
+  | conflict | 11 | — | 1.00 | 0.82 | 0.82 | 1.00 | 0.68 | 0.89 |
+  | attribution | 8 | — | 1.00 | 0.94 | 0.88 | 1.00 | 1.00 | 1.00 |
+  | metadata | 7 | — | 0.86 | 0.79 | 0.71 | 1.00 | 0.79 | 1.00 |
+  | unanswerable | 15 | 0.93 | — | — | — | 0.88 | 0.12 | 1.00 |
+  | **all** | 150 | 0.93 | 0.95 | 0.88 | 0.86 | 0.96 | 0.83 | 0.94 |
+
+  The model often answers English and Italian questions in German, so key
+  facts carry alternatives in several languages. Of the 19 answers with a key
+  fact missing, 7 abstain: 5 with all evidence shown (`dms-032`, `-043`,
+  `-064`, `-105`, `-120`), 2 with part of it (`dms-021`, `-103`). The rest
+  leave out half of a two-part question (a date, the superseded value's
+  replacement, a second complaint) or, once, report a wrong value (`dms-079`:
+  the tensile strength as yield strength).
+
+  Runs: `runs/next-dms2-base-minmax.json`, `next-dms2-base-minmax-rerank.json`,
+  `answers-dms2.json`.
+- Effect of the corpus extension on the first 48 questions (46 with
+  evidence), `dms` against `dms2`. The `dms` runs were repeated on the day of
+  the `dms2` runs and match the stored baselines (hybrid R@1 0.47 → 0.46, one
+  tie; everything else equal), so the differences come from the corpus:
+
+  | Run, first 48 | R@1 | R@5 | R@10 | Full@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|---|
+  | hybrid, `dms` | 0.47 | 0.73 | 0.84 | 0.80 | 0.62 | 0.65 |
+  | hybrid, `dms2` | 0.40 | 0.71 | 0.84 | 0.80 | 0.57 | 0.62 |
+  | reranked, `dms` | 0.69 | 0.90 | 0.96 | 0.93 | 0.85 | 0.86 |
+  | reranked, `dms2` | 0.69 | 0.89 | 0.95 | 0.93 | 0.83 | 0.84 |
+
+  Reranked, one question is lost: `dms-023` (Montbrun firmware) falls out of
+  the top 20 behind the FMEA and the new 8D report on the belt; `dms-027` and
+  `dms-030` improve, because the register gained a row and is chunked
+  differently. Hybrid R@1 loses three questions to new distractors or that
+  re-chunking: `dms-006` (the gauge list ranks first), `dms-019` (the
+  register row moves to rank 10) and `dms-027` (the register snapshot of
+  30.06.2026 ranks first). Recall at 10 is unchanged.
+
+  Answers on the first 48 vary from run to run more than the corpus moves
+  them: two runs on `dms` with the same prompt score Correct 0.81 and 0.79
+  and miss different questions; `dms2` scores 0.86. Abstain drops from 1.00
+  to 0.80 (`dms-046`: the model states that the cause is suspected, not
+  confirmed, but with status partial; its sources are documents of the first
+  corpus). Answer comparisons therefore need repeated runs.
 - Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
   correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).
