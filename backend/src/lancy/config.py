@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,6 +28,17 @@ class Settings(BaseSettings):
     parse_timeout_s: float = 2700
     # Docling JSON per file content; None parses every time.
     parse_cache_dir: Path | None = Path("data/parsed")
+    # Docling's PDF text-layer reader: its own parser (docling-parse), or
+    # pypdfium2.
+    pdf_backend: Literal["docling_parse", "pypdfium2"] = "docling_parse"
+    # Table cells in PDFs read by a VLM (PaddleOCR-VL on vLLM) from each table
+    # region, instead of TableFormer placing text-layer words into cells; see
+    # lancy.tables. Off until measured.
+    table_vlm: bool = False
+    table_vlm_base_url: str = "http://spark:8003/v1"
+    table_vlm_model: str = "paddleocr-vl"
+    # Per table; the longest measured took 8 s.
+    table_vlm_timeout_s: float = 300
 
     # BM25 length normalisation on the keyword field. Below the usual 0.75:
     # chunk lengths range from a few lines to a full section, and one mention

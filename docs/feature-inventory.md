@@ -38,8 +38,9 @@ answers) goes to Gemma on the Spark over the network.
 | Qwen3-Embedding-4B | dense embeddings, resident | ~9 GB |
 | Qwen3-Reranker-4B | cross-encoder reranking, resident | ~9 GB |
 | Docling models (layout, tables, OCR) | ingest only | ~3 GB |
+| PaddleOCR-VL (table reader, `TABLE_VLM`) | ingest only | ~4–5 GB (6.3 GB measured on the Spark's unified memory, 1 GiB KV cache) |
 | NLI model (citation verifier, P1) | resident | < 1 GB |
-| Total | | ~21–22 GB |
+| Total | | ~21–22 GB; ~26 GB with the table reader |
 
 | RAM (64 GB) | Approx. memory |
 |---|---|
@@ -53,6 +54,9 @@ answers) goes to Gemma on the Spark over the network.
 
 The GPU fits tightly. If it lacks headroom, the eval decides between the 0.6B
 reranker and FP8 weights; FP8 needs a GPU of the Ada generation or newer. The
+table reader does not fit next to both 4B models in bf16: ingest and queries
+run at the same time, so neither model can be unloaded while it reads. With
+the 4B embedder and reranker in FP8 (about 4 GB less each) it fits. The
 RAM fits with vectors stored as fp16, which is measured on the golden sets
 before it is adopted. The 8B embedder runs only in the eval, to show how much
 quality the 4B gives up; deployments with more GPU memory can serve it. The
@@ -83,7 +87,7 @@ Lancy builds itself is mapped in [build-vs-use.md](build-vs-use.md).
 
 | Feature | Lancy 0.x | New Lancy | Status | Phase |
 |---|---|---|---|---|
-| Formats | PDF, MD, XLSX, EPUB, DOCX, EML with recursive attachments | PDF, DOCX, XLSX, EML with recursive attachments, MD. No `.msg`, no legacy `.doc`/`.xls`. PPTX only if a need appears | Rework | P0 |
+| Formats | PDF, MD, TXT, XLSX, XLS, EPUB, DOCX, DOC, EML with recursive attachments, images | PDF, DOCX, XLSX, EML with recursive attachments, MD, TXT; EPUB to check (see BACKLOG.md). Legacy `.doc`/`.xls` and `.msg` are skipped at ingest and listed as skipped. PPTX only if a need appears | Rework | P0 |
 | EML | message plus each attachment through its own chunker (Lancy 0.x since 0.4.0; also in lcf) | Carry: header and body as chunks, attachments as child documents with a parent pointer to the message | Carry | P0 |
 | Parsing | Docling, one path for everything | Native structure from born-digital files; layout model for PDFs; OCR only for pages without a text layer. Parser picked on table quality (see below) | Rework | P0 |
 | Structure-aware chunking | fixed-token chunks with a header splitter | Chunks follow parser structure: section, table, list item, figure caption, email header/body. Each chunk keeps a parent pointer (section → document), heading path, page and bounding boxes | New | P0 |
@@ -95,7 +99,7 @@ Lancy builds itself is mapped in [build-vs-use.md](build-vs-use.md).
 | Deduplication | SHA-256 per file, before parsing | Content hash per document and per chunk; only changed chunks re-embedded | Rework | P0 |
 | Versioning and deletion | planned (backlog: replace by `document_id`, delete endpoint, stale-version guard) | Documents have a DMS identity (number, revision, status, effective date). A new revision supersedes the old one; superseded documents stay searchable only on request. Explicit deletes and tombstones | New | P0 |
 | Index versioning | — | Index versioned by embedding model; blue/green swap when the model changes | New | P1 |
-| Ingest sanitization | — | Unicode normalization, removal of hidden text (zero-width, white-on-white), HTML/markdown sanitization, provenance logged per chunk | New | P0 |
+| Ingest sanitization | — | Unicode normalization, removal of hidden text (zero-width, white-on-white), HTML/markdown sanitization, provenance logged per chunk. In place: NFC and control-character removal; private-use glyphs and U+FFFD counted per document in the ingest report | New | P0 |
 | DMS intake | upload API with metadata schema | Push only: Lancy provides API endpoints, and the DMS, a middleware or a script pushes documents with their metadata (category, type, revision, version). Lancy builds no DMS connector or middleware | Rework | P0 |
 | Intake queries | — | Endpoints to list a KB's ingested documents with content hash, ingestion date and status, and the DMS metadata supplied with them, so the pushing side can reconcile what Lancy holds | New | P0 |
 | Parser upgrade check | manual, backlog practice note | Script that chunks a fixed sample before and after a parser upgrade and diffs counts, sizes and chunk hashes | Carry | P0 |
@@ -111,8 +115,12 @@ PPTX, where the structure is native. Measured so far: Docling's standard
 pipeline loses long cells in dense tables (ISO 27001 Annex A), in the step that
 places text-layer words into the predicted cells; PaddleOCR-VL reading each
 table region recovers them. It is served by vLLM, so PaddlePaddle is not
-needed; Docling's layout model finds the regions and keeps their boxes. Results
-and timings are in [BACKLOG.md](../BACKLOG.md) (parser comparison).
+needed; Docling's layout model finds the regions and keeps their boxes. It runs
+as Docling's table-structure model (`TABLE_VLM`, off by default until the
+production GPU budget is settled): on the private set, reranked, R@10 0.88 →
+0.94 and nDCG@10 0.84 → 0.90, the synthetic sets unchanged. Results and
+timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
+(parser comparison).
 
 ## Retrieval
 

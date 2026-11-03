@@ -421,5 +421,53 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   Spark next to Gemma; Lancy 0.x's reranking latency was not recorded.
   Without the title in the reranker input, `sds` R@1 is 0.39: the reranker
   cannot tell the sheets' identical sections apart.
-- Next: the `dms` ranking gap, the parser comparison on the hard PDFs, and the
-  open items in [BACKLOG.md](../BACKLOG.md).
+- Table reader (`TABLE_VLM`: PaddleOCR-VL reads each PDF table region, words
+  taken from the text layer where they differ; see
+  [build-vs-use.md](build-vs-use.md)) against the current defaults, through
+  the normal ingest:
+
+  | Corpus, run | R@1 | R@5 | R@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|
+  | `sds`, hybrid | 0.69 | 0.88 | 0.94 | 0.85 | 0.87 |
+  | `sds`, hybrid, table reader | 0.69 | 0.88 | 0.94 | 0.85 | 0.87 |
+  | `sds`, reranked | 0.77 | 1.00 | 1.00 | 0.96 | 0.96 |
+  | `sds`, reranked, table reader | 0.77 | 1.00 | 1.00 | 0.95 | 0.96 |
+  | `dms`, hybrid | 0.47 | 0.73 | 0.84 | 0.62 | 0.65 |
+  | `dms`, hybrid, table reader | 0.47 | 0.73 | 0.84 | 0.62 | 0.65 |
+  | `dms`, reranked | 0.69 | 0.90 | 0.96 | 0.85 | 0.86 |
+  | `dms`, reranked, table reader | 0.69 | 0.90 | 0.96 | 0.85 | 0.86 |
+  | `wb-local`, hybrid | 0.52 | 0.73 | 0.77 | 0.65 | 0.67 |
+  | `wb-local`, hybrid, table reader | 0.55 | 0.80 | 0.83 | 0.70 | 0.72 |
+  | `wb-local`, reranked | 0.75 | 0.88 | 0.88 | 0.83 | 0.84 |
+  | `wb-local`, reranked, table reader | 0.81 | 0.94 | 0.94 | 0.89 | 0.90 |
+
+  The synthetic tables are clean, and TableFormer already reads them; on the
+  private set, reranked, `table` R@10 goes 0.75 → 1.00 (R@1 0.50 → 0.75) and
+  `exact_id` 0.50 → 1.00, every other type unchanged; German questions R@10
+  0.88 → 0.96, English unchanged. Two private questions stay incomplete with
+  reranking (the `160‘000` glyph, see the PDF backend below, and one more),
+  against four before. Against Lancy 0.x with Gemma reranking on `wb-local`
+  (R@10 0.83, nDCG@10 0.82) the new stack is now above on every metric.
+  Without words from the text layer, the VLM's own spelling cost hybrid R@1 on
+  both synthetic sets (`sds` 0.69 → 0.67, `dms` 0.47 → 0.44): words joined at
+  a line wrap in 58 of 1,544 DMS table words, and "gemäss" written as "gemäß".
+- Ingest time of the table reader (requests in parallel per page batch, on the
+  Spark next to Gemma): `sds` 18 tables, median 0.7 s per table, 13 s added;
+  `dms` 45 tables, 0.7 s, 25 s added; `wb-local` 1,920 tables in 539 files,
+  median 1.5 s, max 60 s, 54 min added to the ingest. 48 private tables (2.5 %)
+  keep TableFormer's cells, where the model loops until its output limit; by
+  their output tokens (about 210,000) an estimated third of the added time
+  (see BACKLOG.md).
+- Character clean-up (NFC, control characters removed) on `wb-local`: 80 of
+  539 files changed (84 text items to NFC, 2,098 control characters); hybrid
+  R@1 0.52 → 0.58, MRR 0.65 → 0.69, nDCG@10 0.67 → 0.70, mostly `table` and
+  `single_hop`; reranked unchanged. `sds` and `dms` contain none of these
+  characters. 1,733 U+FFFD and 1,073 private-use glyphs remain, counted per
+  document in the ingest report.
+- PDF backend pypdfium2 against docling-parse (default), hybrid and reranked:
+  `dms` equal on every metric; `sds` equal except reranked R@5 1.00 → 0.94 (one
+  question). pypdfium2 keeps en dashes and reads `‘` right, but splits some
+  words ("v erursachen") and dropped one heading line. `wb-local` still to
+  measure.
+- Next: the `dms` ranking gap, the PDF backend on `wb-local`, and the open
+  items in [BACKLOG.md](../BACKLOG.md).

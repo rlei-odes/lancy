@@ -65,9 +65,9 @@ scans. Measured: page-level VLMs (granite-docling, LightOnOCR) give Markdown
 without per-element boxes, and granite-docling failed on the safety data sheets;
 Granite Vision for table regions takes minutes per document. PaddleOCR-VL on
 vLLM, reading the table regions Docling's layout found, recovers the cells the
-standard pipeline loses at about 2 s per table; it is the candidate for a table
-reader inside the standard pipeline (a small component of Lancy's, since Docling
-has no API-based table-structure option).
+standard pipeline loses; it is the table reader (`TABLE_VLM`, see Build).
+Docling's PDF text-layer backend is a setting (`PDF_BACKEND`: docling-parse,
+the default, or pypdfium2).
 
 **Build:**
 - a table-serialization policy if HybridChunker's table output fails the eval
@@ -78,6 +78,32 @@ has no API-based table-structure option).
   HybridChunker's default table serialization separates cells that Docling
   split across rows. The first is a parser problem for the parser comparison;
   the second is what the own serializer addresses.
+- the table reader (`lancy.tables`). Docling's standard pipeline loses text in
+  dense tables in the step that places text-layer words into the cells
+  TableFormer predicts. Docling has a plugin point for table-structure models
+  (entry point group `docling`, `table_structure_engines`); its own VLM table
+  model (Granite Vision) runs the model in-process through transformers, and
+  none of its table models calls an OpenAI-compatible endpoint. Lancy's model
+  plugs in there: it runs TableFormer, then sends each table region the layout
+  model found to PaddleOCR-VL on vLLM ("Table Recognition:"), which returns the
+  grid with its text as OTSL, parsed by Docling's own OTSL parser. Docling's
+  page assembly then builds the table as usual, so its page and box come from
+  the layout model; cells carry no boxes of their own. Three things are
+  Lancy's:
+  - Crops are rendered with pdfium. Docling's default backend draws its own
+    page image, in which glyphs of fonts not embedded in the PDF are empty
+    boxes; the model then reads nothing and repeats empty cells to its output
+    limit.
+  - Words come from the text layer where the VLM's differ: the VLM reads the
+    grid and which text belongs to which cell, the text layer has the exact
+    characters. The VLM joins words where a cell's text wraps, writes "gemäss"
+    as "gemäß" and drops letters; a word with digits is only split or joined,
+    never replaced, since the text layer itself can hold a wrong glyph.
+  - The output limit per table follows the text-layer words in the region (512
+    plus 16 tokens per word, at most 8192): a region with almost no text can
+    send the model into a loop until the limit. A table the VLM does not
+    finish keeps TableFormer's cells and is counted in the ingest report. An
+    unreachable endpoint fails the document.
 - EML attachments. Docling's email backend converts the message (headers, body,
   HTML parts) but lists attachments by name only and never parses their content.
   Lancy splits the attachments off with Python's `email` module and converts
@@ -147,7 +173,11 @@ and a reranker chat template: the one shipped in the vLLM image, with an
 instruction for this domain instead of "Given a web search query"
 (`deploy/spark/qwen3_reranker.jinja`). Verified on the Spark (ARM64), not yet on
 the Threadripper. vLLM rejects an input over `--max-model-len` instead of
-truncating it, so every chunk is reranked whole.
+truncating it, so every chunk is reranked whole. PaddleOCR-VL (0.9B, the table
+reader) runs as its own instance with `--trust-remote-code` (its processor
+ships with the checkpoint), prefix caching and the multimodal processor cache
+off (every request is a new image), and 1 GiB of KV cache (about 18 KiB per
+token, so several 16k-token requests fit). It is needed only while ingesting.
 
 **Build:** the per-model capability profile (context length, tool calling,
 structured output) as configuration, read by Lancy's thin client.
@@ -254,7 +284,8 @@ is declared stable.
 | Chunk handles, citation mapping, quote verification | The handle scheme and its mapping back to stable chunk IDs is Lancy's design; vLLM only enforces the schema |
 | Citation verifier orchestration | The NLI model is served (vLLM or in-process); deciding to regenerate or flag a claim is Lancy's |
 | Agent tools | Thin wrappers; the loop is Haystack's |
-| Ingest sanitization | Unicode normalization and hidden-text removal on Docling's output, a few dozen lines |
+| Ingest sanitization | Unicode normalization and hidden-text removal on Docling's output, a few dozen lines. In place: NFC and control characters removed when a document is chunked (the parse cache keeps Docling's output); private-use glyphs and U+FFFD counted per document in the ingest report |
+| Table reader | A Docling table-structure plugin calling PaddleOCR-VL on vLLM; Docling's own VLM table model runs in-process only. See Docling above |
 | Answer records (audit trail plus troubleshooting data) | Regulated environment: who asked what, which document revisions were shown and cited. Extended with timings, search hits, feedback and switchable raw LLM I/O, they replace a production trace stack |
 | Eval harness | Chunker-independent span labels; see [eval-plan.md](eval-plan.md) |
 | UI, including the citation viewer | Custom by design; it renders the document and highlights from Docling's provenance |
@@ -288,16 +319,17 @@ from the Spark:
 | opensearch | search engine, single node |
 | vllm-embed | Qwen3-Embedding |
 | vllm-rerank | Qwen3-Reranker |
+| vllm-ocr | PaddleOCR-VL, the table reader; while ingesting |
 | proxy | TLS termination and routing (Caddy or nginx); optional if the site already has one |
 
-Six containers, seven with the proxy. Turso adds none, since it is embedded in
-the backend. The NLI model for the citation verifier (P1) adds an eighth
+Seven containers, eight with the proxy. Turso adds none, since it is embedded in
+the backend. The NLI model for the citation verifier (P1) adds one more
 container (each vLLM instance serves one model), unless a small NLI model runs
 in-process in the backend; the eval decides which model it is.
 
 Development on the Spark adds Langfuse with its own six containers (web, worker,
 Postgres, ClickHouse, Redis, MinIO), next to Gemma.
 
-The price is operating more services than Lancy 0.x: OpenSearch and two vLLM
+The price is operating more services than Lancy 0.x: OpenSearch and three vLLM
 instances in production, Langfuse in development. The Docker Compose setup and
 the target environment (a dedicated GPU host) carry that.

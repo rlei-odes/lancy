@@ -14,7 +14,9 @@ the LLM; embedder, reranker, Docling and NLI run on the Threadripper GPU (about
 21–22 GB of 24 GB).
 
 - [ ] Check the GPU model: FP8 support (Ada generation or newer) gives headroom
-      if the 4B + 4B combination is too tight in practice.
+      if the 4B + 4B combination is too tight in practice. The table reader
+      (PaddleOCR-VL, ~4–5 GB while ingesting) fits only with the 4B models in
+      FP8; in bf16 the total is ~26 GB.
 
 ### Vector dimensions and OpenSearch memory
 
@@ -174,6 +176,23 @@ history.
       were dropped. Content disappeared silently and headings attached to the
       wrong chunk. In 1.0: structure-aware chunks carry their heading path, and
       the ingest quality checks flag short chunks instead of dropping them.
+- [x] **Character clean-up after Docling** (0.x: `6f38040` stripped NUL bytes,
+      which Docling emitted for unmappable glyphs in chapter titles, from
+      content, title and metadata; `82b6699` normalised PDF and email text to
+      NFC because Docling returned decomposed umlauts). In 1.0
+      (`parsing.clean`, applied when a document is chunked): NFC and control
+      characters removed, private-use glyphs and U+FFFD counted per document
+      in the ingest report. Private set, hybrid: R@1 0.52 → 0.58, nDCG@10
+      0.67 → 0.70; reranked unchanged. Counted in the parse caches with
+      Docling 2.145: SDS and DMS clean; the private corpus has 85 of 512 files
+      affected: combining marks 240, control characters 4,120, private-use
+      glyphs (icon and bullet fonts) 6,083, U+FFFD 2,813, NUL 0. In 1.0: NFC,
+      control characters removed, private-use glyphs and U+FFFD counted per
+      document in the ingest checks, and the BM25 effect measured on the
+      private set (the scorer's NFKC hides decomposed umlauts from the eval,
+      but not from keyword search). A wrong but valid character (wb-018:
+      `‘` read as `Ô`) is not caught this way; see the PDF backend comparison
+      under parsing.
 - [ ] **Newline reflow and table flattening** (`_normalize_newlines`, 0.3.10): wrapped
       lines were joined, and an earlier version flattened every table to one
       line; the UI still rebuilds flattened tables at display time. In 1.0:
@@ -254,6 +273,19 @@ history.
 
 ## Parsing and chunking
 
+- [ ] Formats at least at Lancy 0.x's level (feature parity):
+  - [ ] MD: listed in the ingest (`SUFFIXES`) and converted by Docling's
+        Markdown backend, but not tested; add MD files to a test corpus.
+  - [ ] TXT: Docling has no plain-text format; read as Markdown, as Lancy 0.x
+        did, with its encoding fallback (UTF-8, then Latin-1) as a measured
+        heuristic.
+  - [ ] EPUB: Lancy 0.x ingested it (MarkItDown); Docling 2.145 lists EPUB as
+        an input format. Check it on a sample before adding it.
+  - [ ] Legacy `.doc` and `.xls` are not supported (decided): skipped at
+        ingest, and the ingest report and intake records list every skipped
+        file with its reason, so the pushing side sees what was not taken.
+  - [ ] Images as documents (PNG, JPG): Lancy 0.x captioned them; in 1.0 with
+        image captioning (P1).
 - [ ] Docling standard pipeline for every format: PDF with text layer, DOCX,
       XLSX, EML. It provides the structure (sections, tables, lists) and per
       element the page and bounding box the citation viewer needs.
@@ -296,19 +328,47 @@ history.
     cache). Its own layout pipeline (PaddlePaddle) has no ARM64 GPU wheel;
     Docling's layout stays.
   - LightOnOCR-2 (1B, on vLLM), whole pages (`ocr_probe.py pages`): 9 of 9,
-    including the one running-text quote whose text layer is damaged (wb-018,
-    missed by every text-layer setup). 9–12 s per page, 361 s for the three
-    documents. Page-level Markdown carries no per-element boxes, which the
-    citation viewer needs.
+    including one running-text quote every Docling setup misses (wb-018).
+    9–12 s per page, 361 s for the three documents. Page-level Markdown
+    carries no per-element boxes, which the citation viewer needs.
+  - wb-018 is not a table and not a damaged text layer: the PDF's text layer
+    holds `160‘000` (U+2018), pdfplumber reads it correctly, Docling's
+    default PDF backend (docling-parse v4) decodes the glyph as `Ô` (U+00D4).
+    Docling's pypdfium2 backend reads `160 ' 000` (right character, stray
+    spaces). Switching the backend changes the text of every PDF: measure it
+    on all golden sets, and see the ingest check for unusual glyphs inside
+    numbers. The backend is a setting (`PDF_BACKEND`). SDS and DMS measured
+    (equal, one SDS question lower at reranked R@5); private set still to
+    measure.
   - The VLM reader changes spellings the text layer has right: "gemäss" came
-    back as "gemäßs" in a DMS table. Swiss spelling has to survive; check on
-    the table chunks before adopting.
-  - Next: a table component inside the standard pipeline, PaddleOCR-VL reading
-    each table region with boxes kept, scored on all three golden sets
-    through the normal ingest; whole-page OCR (LightOnOCR) only for pages the
-    ingest checks flag as damaged text layer. Production budget: PaddleOCR-VL
-    runs at ingest only, next to Docling's models on the Threadripper GPU
-    (about 3 + 4–5 GB); check that it fits.
+    back as "gemäßs" in a DMS table. Solved in the table reader: words come
+    from the text layer where they differ; no ß left in the DMS tables.
+  - [x] Table reader inside the standard pipeline (`lancy.tables`,
+    `TABLE_VLM`, vLLM service `vllm-ocr`): Docling's table-structure plugin
+    point, PaddleOCR-VL per table region, words from the text layer, boxes
+    from the layout model. Scores in
+    [docs/eval-plan.md](docs/eval-plan.md): private set reranked R@10 0.88 →
+    0.94, nDCG@10 0.84 → 0.90; SDS and DMS unchanged.
+  - [ ] Default on: decided by the production GPU budget (the reader does not
+    fit next to both 4B models in bf16; see the Threadripper GPU type above).
+  - [ ] Table reader loops: 48 of 1,920 private tables (25 files) run to the
+    output limit and keep TableFormer's cells; retrieval is not affected,
+    the time is (about a third of the 54 min the reader adds). By pattern,
+    in the 42 that loop again when re-read: tables of contents with dot
+    leaders (14, Docling's `document_index` regions, which it sends to the
+    table model too), merged cells repeated (`lcel`/`ucel`, 13; 11 of them
+    the same page-header band in one handout), empty cells repeated (6), one
+    cell repeated (5), other (4). 8 of the 42 are regions without any
+    text-layer words on pages that have one (pictures labelled as tables).
+    Candidates: leave `document_index` regions to
+    TableFormer (no answers sit in a table of contents); skip regions with no
+    text-layer words on a page that has a text layer; a lower output limit
+    per word (measured up to about 5 tokens per word, the limit allows 16).
+    Each changes the parse: measure time and scores on the private set.
+  - [ ] Combined run on the private set: table reader plus character
+    clean-up (each measured alone so far).
+  - [ ] Whole-page OCR (LightOnOCR) only for pages the ingest checks flag as
+    damaged text layer.
 - [ ] Chunking strategy comparison: two or three settings (chunk size, table
       handling, with and without parent expansion) on all golden sets; keep the
       best. Chunk size measured on SDS and DMS: 1024 ≈ 2048 > 512 on DMS

@@ -28,6 +28,11 @@ cd ~/lancy-next/spark
 docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
 ```
 
+With `TABLE_VLM=true`, PDF table cells are read by PaddleOCR-VL instead of
+TableFormer; its vLLM instance runs only when started:
+`docker compose --profile ocr up -d vllm-ocr`, then
+`TABLE_VLM=true docker compose run --rm ingest …`.
+
 ## Name
 
 The product stays **Lancy**. This code base becomes the `lancy` repository and
@@ -44,7 +49,7 @@ called `lancy-next`.
 | [docs/build-vs-use.md](docs/build-vs-use.md) | What each component provides, what Lancy builds, deployment |
 | [BACKLOG.md](BACKLOG.md) | Next steps, open decisions, items to verify |
 | `backend/` | Backend (Python, Haystack): ingest and retrieval |
-| `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder and reranker, Langfuse); `.env.example` documents the memory settings |
+| `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder, reranker and table reader, Langfuse); `.env.example` documents the memory settings |
 | `eval/golden/` | Golden question sets |
 | `eval/corpus/` | Corpora that may be shared (synthetic, or reuse-permitted), with manifests |
 | `eval/corpus_src/dms/` | Sources of the synthetic DMS corpus: `facts.yaml` plus one file per document |

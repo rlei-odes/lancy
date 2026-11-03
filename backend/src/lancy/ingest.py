@@ -41,6 +41,7 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
             t0 = time.monotonic()
             try:
                 parsed = await asyncio.to_thread(parsing.parse, path)
+                chars = parsing.clean(parsed)
                 chunks = await asyncio.to_thread(parsing.chunk, parsed, kb, doc)
                 if not chunks:
                     raise ValueError("no chunks")
@@ -59,7 +60,15 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
                 "chars_max": max(sizes),
                 "empty": sum(1 for c in chunks if not c.content.strip()),
                 "seconds": round(time.monotonic() - t0, 1),
+                # Character clean-up: changed or removed, and kept but counted
+                # (private-use glyphs, U+FFFD) as signs of damaged text.
+                "chars": chars,
             }
+            if parsed.table_seconds:
+                report[doc]["table_vlm_seconds"] = parsed.table_seconds
+                report[doc]["table_vlm_added_s"] = round(parsed.table_added_s, 1)
+                report[doc]["table_vlm_fallbacks"] = parsed.table_fallbacks
+                report[doc]["table_vlm_words_fixed"] = parsed.table_words_fixed
             logger.info("[%d/%d] %s: %d chunks, %.1fs", n, len(files), doc, len(chunks), report[doc]["seconds"])
 
         out = Path("data") / f"ingest-{kb}.json"
@@ -67,6 +76,22 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
         out.write_text(json.dumps({"documents": report, "failures": failures}, indent=1, ensure_ascii=False))
         total = sum(r["chunks"] for r in report.values())
         logger.info("%d files, %d chunks, %d failures; report in %s", len(report), total, len(failures), out)
+        chars_total: dict[str, int] = {}
+        for r in report.values():
+            for k, v in r["chars"].items():
+                chars_total[k] = chars_total.get(k, 0) + v
+        logger.info(
+            "characters: %s; %d files affected", chars_total or "clean", sum(1 for r in report.values() if r["chars"])
+        )
+        if table_s :=[s for r in report.values() for s in r.get("table_vlm_seconds", [])]:
+            logger.info(
+                "VLM tables: %d read, per table median %.1fs, max %.1fs; %.0fs added to the ingest; "
+                "%d kept TableFormer's cells; %d words taken from the text layer",
+                len(table_s), sorted(table_s)[len(table_s) // 2], max(table_s),
+                sum(r.get("table_vlm_added_s", 0) for r in report.values()),
+                sum(r.get("table_vlm_fallbacks", 0) for r in report.values()),
+                sum(r.get("table_vlm_words_fixed", 0) for r in report.values()),
+            )
         for doc, error in failures.items():
             logger.error("FAILED %s: %s", doc, error)
         return 1 if failures else 0

@@ -9,6 +9,8 @@ import hashlib
 import json
 import logging
 import tempfile
+import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
 from email import message_from_bytes, policy
 from email.message import EmailMessage
@@ -16,6 +18,8 @@ from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
 
+from docling.backend.docling_parse_backend import ThreadedDoclingParseDocumentBackend
+from docling.backend.pypdfium2_backend import PyPdfiumDocumentBackend
 from docling.chunking import HybridChunker
 from docling.datamodel.backend_options import EmailBackendOptions
 from docling.datamodel.base_models import ConversionStatus, InputFormat
@@ -28,6 +32,7 @@ from docling_core.types.doc import DoclingDocument
 from haystack import Document
 from transformers import AutoTokenizer
 
+from lancy import tables
 from lancy.config import settings
 
 logger = logging.getLogger(__name__)
@@ -50,16 +55,41 @@ class Part:
 class ParseResult:
     parts: list[Part]
     skipped: list[str] = field(default_factory=list)  # attachments indexed by name only
+    # VLM table reader, from a fresh parse only (empty from the cache): seconds
+    # per table, seconds it added to the parse, tables that kept TableFormer's
+    # cells.
+    table_seconds: list[float] = field(default_factory=list)
+    table_added_s: float = 0
+    table_fallbacks: int = 0
+    table_words_fixed: int = 0  # VLM words replaced by the text layer's
+
+
+def _pdf_options() -> PdfPipelineOptions:
+    s = settings()
+    # The timeout applies to the page pipeline (PDF); DOCX, XLSX and email
+    # convert without a layout model and finish in seconds.
+    if not s.table_vlm:
+        return PdfPipelineOptions(document_timeout=s.parse_timeout_s)
+    return PdfPipelineOptions(
+        document_timeout=s.parse_timeout_s,
+        table_structure_options=tables.VlmTableOptions(
+            base_url=s.table_vlm_base_url, model=s.table_vlm_model, timeout_s=s.table_vlm_timeout_s
+        ),
+        # The table model is Lancy's plugin and calls the vLLM endpoint.
+        allow_external_plugins=True,
+        enable_remote_services=True,
+    )
+
+
+_PDF_BACKENDS = {"docling_parse": ThreadedDoclingParseDocumentBackend, "pypdfium2": PyPdfiumDocumentBackend}
 
 
 @lru_cache
 def _converter() -> DocumentConverter:
     return DocumentConverter(
         format_options={
-            # The timeout applies to the page pipeline (PDF); DOCX, XLSX and
-            # email convert without a layout model and finish in seconds.
             InputFormat.PDF: PdfFormatOption(
-                pipeline_options=PdfPipelineOptions(document_timeout=settings().parse_timeout_s)
+                pipeline_options=_pdf_options(), backend=_PDF_BACKENDS[settings().pdf_backend]
             ),
             InputFormat.EMAIL: EmailFormatOption(backend_options=EmailBackendOptions(list_attachments=True)),
         }
@@ -89,13 +119,18 @@ def _chunker() -> HybridChunker:
     return HybridChunker(tokenizer=tokenizer, serializer_provider=_ChunkSerializer())
 
 
-def _convert(path: Path) -> DoclingDocument:
+def _convert(path: Path, into: ParseResult) -> DoclingDocument:
     # raises_on_error=False so that a partial result (timeout) arrives here
     # with its status and errors, and is refused rather than indexed in part.
     result = _converter().convert(path, raises_on_error=False)
     if result.status != ConversionStatus.SUCCESS or result.errors:
         detail = result.errors[0].error_message if result.errors else "no error recorded"
         raise RuntimeError(f"{path.name}: Docling conversion {result.status.value}: {detail}")
+    if timing := result.timings.get(tables.TIMING_KEY):
+        into.table_seconds.extend(round(s, 2) for s in timing.times)
+        into.table_added_s += sum(result.timings[tables.WALL_KEY].times)
+        into.table_fallbacks += result.timings[tables.FALLBACK_KEY].count
+        into.table_words_fixed += result.timings[tables.FIXED_KEY].count
     return result.document
 
 
@@ -120,7 +155,15 @@ def parse(path: Path) -> ParseResult:
     cache_dir = settings().parse_cache_dir
     if cache_dir is None:
         return _parse(path)
-    key = hashlib.sha256(path.read_bytes() + version("docling").encode()).hexdigest()
+    # The PDF backend and the table reader change the parse of PDFs (also as
+    # email attachments); the defaults keep the original key.
+    reader = ""
+    if path.suffix.lower() in {".pdf", ".eml"}:
+        if settings().pdf_backend != "docling_parse":
+            reader += f"pdf_backend:{settings().pdf_backend}"
+        if settings().table_vlm:
+            reader += f"table_vlm:{settings().table_vlm_model}:{tables.READER_VERSION}"
+    key = hashlib.sha256(path.read_bytes() + version("docling").encode() + reader.encode()).hexdigest()
     cached = cache_dir / f"{key}.json"
     if cached.exists():
         data = json.loads(cached.read_text())
@@ -147,11 +190,12 @@ def parse(path: Path) -> ParseResult:
 
 
 def _parse(path: Path) -> ParseResult:
+    result = ParseResult([])
+    result.parts.append(Part(_convert(path, result)))
     if path.suffix.lower() != ".eml":
-        return ParseResult([Part(_convert(path))])
+        return result
 
     msg = message_from_bytes(path.read_bytes(), policy=policy.default)
-    result = ParseResult([Part(_convert(path))])
     with tempfile.TemporaryDirectory() as tmp:
         for attachment in msg.iter_attachments():
             name = attachment.get_filename()
@@ -163,8 +207,45 @@ def _parse(path: Path) -> ParseResult:
             payload = attachment.get_content()
             target = Path(tmp) / Path(name).name
             target.write_bytes(payload if isinstance(payload, bytes) else payload.encode())
-            result.parts.append(Part(_convert(target), attachment=name, envelope=_envelope(msg, name)))
+            result.parts.append(Part(_convert(target, result), attachment=name, envelope=_envelope(msg, name)))
     return result
+
+
+_KEEP_CONTROLS = {"\t", "\n", "\r"}
+
+
+def _clean_text(text: str, counts: Counter) -> str:
+    nfc = unicodedata.normalize("NFC", text)
+    counts["nfc_changed"] += nfc != text
+    out = []
+    for ch in nfc:
+        if unicodedata.category(ch) == "Cc" and ch not in _KEEP_CONTROLS:
+            counts["controls_removed"] += 1
+            continue
+        if unicodedata.category(ch) == "Co":
+            counts["private_use"] += 1
+        elif ch == "�":
+            counts["replacement_chars"] += 1
+        out.append(ch)
+    return "".join(out)
+
+
+def clean(result: ParseResult) -> dict[str, int]:
+    """Character clean-up on Docling's output, in place: NFC (Docling returns
+    decomposed umlauts from some PDFs and emails, which keyword search does not
+    match against composed ones) and control characters removed (some fonts
+    decode unmappable glyphs to them). Private-use glyphs (icon and bullet
+    fonts) and U+FFFD (undecodable characters) stay and are counted: they
+    mark text that may be damaged. The parse cache keeps Docling's output
+    unchanged. Returns the counts."""
+    counts: Counter = Counter()
+    for part in result.parts:
+        for item in part.doc.texts:
+            item.text = _clean_text(item.text, counts)
+        for table in part.doc.tables:
+            for cell in table.data.table_cells:
+                cell.text = _clean_text(cell.text, counts)
+    return {k: v for k, v in counts.items() if v}
 
 
 def _pages(chunk) -> tuple[int | None, int | None]:

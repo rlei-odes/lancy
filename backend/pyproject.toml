@@ -12,6 +12,9 @@ dependencies = [
     "jina-haystack==2.0.1",
     "opensearch-haystack==9.0.0",
     "pydantic-settings==2.16.2",
+    # Renders table regions for the VLM table reader (lancy.tables); also
+    # Docling's dependency, same version.
+    "pypdfium2==5.14.0",
     "pyyaml==6.0.3",
     "uvicorn==0.54.0",
 ]
@@ -23,6 +26,11 @@ dependencies = [
 [project.optional-dependencies]
 cpu = ["torch==2.15.0", "torchvision==0.29.2"]
 cuda = ["torch==2.15.0", "torchvision==0.29.2"]
+
+# Docling discovers table-structure models through this entry point group
+# (lancy.tables); it loads it only with allow_external_plugins.
+[project.entry-points.docling]
+lancy_tables = "lancy.tables"
 
 [build-system]
 requires = ["hatchling"]
