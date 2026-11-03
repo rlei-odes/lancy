@@ -372,8 +372,13 @@ history.
     spaces). Switching the backend changes the text of every PDF: measure it
     on all golden sets, and see the ingest check for unusual glyphs inside
     numbers. The backend is a setting (`PDF_BACKEND`). SDS and DMS measured
-    (equal, one SDS question lower at reranked R@5); private set still to
-    measure.
+    (equal, one SDS question lower at reranked R@5, on the 48-question DMS
+    set). Private set, both with the character clean-up and TableFormer:
+    reranked R@10 0.88 → 0.94, nDCG@10 0.84 → 0.89, wb-018 found; U+FFFD in
+    the parsed text 1,733 → 33, chunks 28,246 → 31,013.
+  - [ ] Combined run: pypdfium2 + table reader + clean-up on all three sets
+    (each measured alone so far; the table reader takes its reference words
+    from the backend's text layer), then decide the defaults.
   - The VLM reader changes spellings the text layer has right: "gemäss" came
     back as "gemäßs" in a DMS table. Solved in the table reader: words come
     from the text layer where they differ; no ß left in the DMS tables.

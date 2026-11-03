@@ -524,8 +524,19 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
 - PDF backend pypdfium2 against docling-parse (default), hybrid and reranked:
   `dms` equal on every metric; `sds` equal except reranked R@5 1.00 → 0.94 (one
   question). pypdfium2 keeps en dashes and reads `‘` right, but splits some
-  words ("v erursachen") and dropped one heading line. `wb-local` still to
-  measure.
+  words ("v erursachen") and dropped one heading line. On `wb-local` (both
+  with the character clean-up):
+
+  | Run | R@1 | R@5 | R@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|
+  | hybrid, docling-parse | 0.58 | 0.73 | 0.77 | 0.69 | 0.70 |
+  | hybrid, pypdfium2 | 0.61 | 0.77 | 0.83 | 0.73 | 0.75 |
+  | reranked, docling-parse | 0.75 | 0.88 | 0.88 | 0.83 | 0.84 |
+  | reranked, pypdfium2 | 0.78 | 0.94 | 0.94 | 0.88 | 0.89 |
+
+  The `160‘000` question (wb-018) is found; U+FFFD in the parsed private
+  corpus drops from 1,733 to 33, so docling-parse leaves many glyphs
+  undecoded. pypdfium2 gives 10 % more chunks (31,013 against 28,246).
 - Answers (`POST /api/v1/answer`: reranked top 10, Gemma 4 26B, prompt
   `cfc180ca2cca`), scored with `score_answers.py`; `wb-local` on the KB with
   the table reader:
