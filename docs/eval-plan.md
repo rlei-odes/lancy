@@ -22,9 +22,19 @@ Questions with `must_abstain: true` and no evidence are excluded from retrieval
 metrics. Every report breaks results down by question `type` and `lang`, because
 an average hides a regression in one category.
 
-**Generation** (P1, needs the answer pipeline): answer correctness, faithfulness,
-citation precision and recall, abstention accuracy. The LLM judge is calibrated
-against human labels before its scores gate anything.
+**Generation**: answer correctness, faithfulness, citation precision and recall,
+abstention accuracy. The LLM judge is calibrated against human labels before
+its scores gate anything. Until then `eval/score_answers.py` measures what needs
+no judge, per question type:
+
+| Metric | Definition |
+|---|---|
+| Abstain | `must_abstain` questions answered with status insufficient evidence |
+| Answered / Complete | other questions not answered with insufficient evidence / answered with status answered (the model's own judgement) |
+| Shown R | evidence groups satisfied by the passages the model was shown: the retrieval ceiling of the answer |
+| Cited R | evidence groups satisfied by the passages the answer cites |
+| Quote | citations whose quote occurs in the cited passage (letters and digits) |
+| Cit. doc | citations to a document of the question's evidence; a lower bound of citation precision, since other documents can support a claim too |
 
 **Agent loop:** retrieval metrics are computed over the set of passages the agent
 actually read, plus step count and latency. The loop is non-deterministic, so it
@@ -469,5 +479,27 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   question). pypdfium2 keeps en dashes and reads `‘` right, but splits some
   words ("v erursachen") and dropped one heading line. `wb-local` still to
   measure.
-- Next: the `dms` ranking gap, the PDF backend on `wb-local`, and the open
-  items in [BACKLOG.md](../BACKLOG.md).
+- Answers (`POST /api/v1/answer`: reranked top 10, Gemma 4 26B, prompt
+  `cfc180ca2cca`), scored with `score_answers.py`; `wb-local` on the KB with
+  the table reader:
+
+  | Corpus | n | Abstain | Answered | Complete | Shown R | Cited R | Quote | Cit. doc |
+  |---|---|---|---|---|---|---|---|---|
+  | `sds` | 18 | 1.00 | 1.00 | 1.00 | 1.00 | 0.94 | 1.00 | 0.97 |
+  | `dms` | 48 | 1.00 | 0.95 | 0.91 | 0.96 | 0.80 | 0.90 | 0.93 |
+  | `wb-local` | 34 | 0.50 | 1.00 | 1.00 | 0.94 | 0.91 | 0.97 | 0.94 |
+
+  Generation took a median of about 4 s per answer, measured while an ingest
+  shared the Spark's GPU. Every must-abstain question abstains except one
+  private question, answered from a filled-in exercise sheet. On `dms` the
+  weak types are `table` (half of the quotes not found: the model joins cells
+  from different columns into one quote), `multi_hop` (Cited R 0.67) and the
+  must-abstain questions with evidence, which abstain without citing what the
+  documents do say (a planned but not yet done test). Under the JSON schema
+  Gemma is sensitive to added prompt rules: rules that target these types
+  can make it answer "which products" questions with one product, or with no
+  claim, while it reports the status "answered". Its status is therefore no
+  measure of completeness, and prompt changes wait for labels that measure
+  answer correctness.
+- Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
+  correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).

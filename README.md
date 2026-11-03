@@ -16,6 +16,10 @@ cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images 
 .venv/bin/uvicorn lancy.api:app --port 8090 --reload
 ```
 
+`POST /api/v1/answer` answers a question from a KB (`{"question": …, "kb": …}`):
+claims, each cited by source handle and verbatim quote, a status (answered,
+partial, insufficient evidence) and the passages shown to the LLM (Gemma on the
+Spark, `LLM_BASE_URL`).
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
 KB.
@@ -59,6 +63,8 @@ called `lancy-next`.
 | `eval/score.py` | Scores retrieval runs against a golden set |
 | `eval/run_lancy.py` | Lancy 0.x adapter: builds an eval KB, records Retrieval Probe runs |
 | `eval/run_next.py` | New-stack adapter: records Retrieval Probe runs of the backend |
+| `eval/run_answers.py` | Records the backend's answers for a golden set |
+| `eval/score_answers.py` | Scores answer runs without a judge (abstention, cited evidence, quotes); writes a review file |
 | `eval/runs/` | Recorded runs |
 
 Private documents and their golden sets never enter this folder; see the eval

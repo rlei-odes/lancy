@@ -143,12 +143,12 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 
 | Feature | Lancy 0.x | New Lancy | Status | Phase |
 |---|---|---|---|---|
-| Chunk citations | sources by UUID in a JSON field; the model mixes up filenames and UUIDs, so the sources panel is sometimes empty | Each chunk gets a short handle (`S1`, `S2`, …) when it enters the evidence pool, stable for the whole answer including agent iterations. The model never sees internal IDs; the server maps handles back. Guided JSON limits the citation field to handles actually issued, so an invalid citation cannot be produced | Rework | P0 |
-| Quote matching | — | Each claim carries a verbatim supporting quote, string-matched against the cited chunk. Drives the highlight in the citation viewer | New | P0 |
+| Chunk citations | sources by UUID in a JSON field; the model mixes up filenames and UUIDs, so the sources panel is sometimes empty | Each chunk gets a short handle (`S1`, `S2`, …) when it enters the evidence pool, stable for the whole answer including agent iterations. The model never sees internal IDs; the server maps handles back. Guided JSON limits the citation field to handles actually issued, so an invalid citation cannot be produced. In place: `POST /api/v1/answer` | Rework | P0 |
+| Quote matching | — | Each claim carries a verbatim supporting quote, string-matched against the cited chunk. Drives the highlight in the citation viewer. In place: one contiguous span per citation, matched on letters and digits | New | P0 |
 | Evidence levels | VERIFIED / CLAIMED / MISSING / MIXED per claim | Claim status from the verifier: supported, unsupported, or insufficient evidence | Rework | P1 |
-| Abstention | prompt-level | "Insufficient evidence" as a first-class output, triggered by the sufficiency check or a low reranker score | New | P0 |
+| Abstention | prompt-level | "Insufficient evidence" as a first-class output, triggered by the sufficiency check or a low reranker score. In place: status answered / partial / insufficient evidence from the model, with what the sources do say still cited; a reranker-score threshold only once calibrated on the golden sets | New | P0 |
 | Citation verifier | — | Entailment check per claim against the concatenated cited chunks (NLI model, LLM judge for multi-hop claims); unsupported claims are regenerated or flagged | New | P1 |
-| Prompt-injection defense | — | Retrieved text delimited and treated as data; document content never triggers tools or side effects | New | P0 |
+| Prompt-injection defense | — | Retrieved text delimited and treated as data; document content never triggers tools or side effects. In place for answers: sources in delimited blocks a passage cannot close, the model told to ignore instructions in them, no tools in the call | New | P0 |
 
 ## UI
 

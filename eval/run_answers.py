@@ -1,0 +1,53 @@
+"""Record answers of the new stack for a golden set.
+
+    python run_answers.py --golden golden/dms.yaml --kb dms --out runs/answers-dms.json
+
+Talks to the backend's answer endpoint (LANCY_NEXT_URL, default
+http://localhost:8090). Writes every response whole; `score_answers.py` reads
+the file.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+from statistics import median, quantiles
+
+import httpx
+import yaml
+
+BASE = os.environ.get("LANCY_NEXT_URL", "http://localhost:8090").rstrip("/") + "/api/v1"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--golden", required=True)
+    ap.add_argument("--kb", required=True)
+    ap.add_argument("--label", default="", help="appended to the system name")
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+
+    golden = yaml.safe_load(Path(args.golden).read_text())
+    results = {}
+    with httpx.Client(base_url=BASE, timeout=900) as client:
+        for q in golden["questions"]:
+            resp = client.post("/answer", json={"question": q["question"], "kb": args.kb}).raise_for_status().json()
+            results[q["id"]] = resp
+            print(f"{q['id']}: {resp['status']}, {len(resp['claims'])} claims, "
+                  f"{resp['timings_ms']['generate'] / 1000:.1f}s", flush=True)
+
+    first = next(iter(results.values()))
+    out = {
+        "system": f"lancy-next-answer{'-' + args.label if args.label else ''}",
+        "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"]},
+        "results": results,
+    }
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=1))
+    print(f"Wrote {args.out}")
+    values = [r["timings_ms"]["generate"] for r in results.values()]
+    print(f"generate ms: median {median(values):.0f}, p95 {quantiles(values, n=20)[-1]:.0f}")
+
+
+if __name__ == "__main__":
+    main()

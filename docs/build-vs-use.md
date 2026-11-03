@@ -206,6 +206,9 @@ structured output) as configuration, read by Lancy's thin client.
 - `LLMMetadataExtractor`: candidate for contextual blurbs (one LLM call per
   chunk with the document as context). *Verify* it can carry the document prefix
   for prefix caching; otherwise a small custom component.
+- `OpenAIChatGenerator` pointed at vLLM for answers; it passes a JSON-schema
+  `response_format` per call, which vLLM enforces with xgrammar. No retries:
+  a retry would repeat a long generation, so a failure surfaces instead.
 - `ChatPromptBuilder` with Jinja templates for all prompts.
 - Tracing through the OpenTelemetry or Langfuse integration: every component run
   becomes a span.
@@ -281,7 +284,7 @@ is declared stable.
 |---|---|
 | DMS intake API: push endpoints, document identity, revisions and supersede rules, per-document status, metadata queries | Product logic of this deployment; components see documents, not DMS revisions |
 | KBs, groups and permissions; the KB filter on every query | Per-KB access with groups from the IdP is application logic. OpenSearch document-level security needs the user's identity at OpenSearch; Lancy queries as a service account, so the filter is added by Lancy and tested with restricted golden queries |
-| Chunk handles, citation mapping, quote verification | The handle scheme and its mapping back to stable chunk IDs is Lancy's design; vLLM only enforces the schema |
+| Chunk handles, citation mapping, quote verification | The handle scheme and its mapping back to stable chunk IDs is Lancy's design; vLLM only enforces the schema. In place (`lancy.answer`, `POST /api/v1/answer`): handles S1… in rank order, a JSON schema per request whose citation field is an enum of those handles, quotes matched against the cited passage on letters and digits only (the model rewrites the punctuation of table rows and writes Swiss spelling, also inside quotes) |
 | Citation verifier orchestration | The NLI model is served (vLLM or in-process); deciding to regenerate or flag a claim is Lancy's |
 | Agent tools | Thin wrappers; the loop is Haystack's |
 | Ingest sanitization | Unicode normalization and hidden-text removal on Docling's output, a few dozen lines. In place: NFC and control characters removed when a document is chunked (the parse cache keeps Docling's output); private-use glyphs and U+FFFD counted per document in the ingest report |

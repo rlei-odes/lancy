@@ -271,6 +271,34 @@ history.
       the Spark (shared with Gemma): median 0.5 s (SDS), 1.2 s (DMS), 2.3 s
       (private, p95 3.7 s); embedding about 85 ms, search about 30 ms.
 
+## Answers
+
+- [x] Answer path (`lancy.answer`, `POST /api/v1/answer`): the reranked top 10
+      passages get handles S1…; Gemma writes claims under a JSON schema whose
+      citation field is an enum of those handles, each citation with a verbatim
+      quote matched against the cited passage; status answered / partial /
+      insufficient evidence plus what is missing. Eval without a judge
+      (`eval/run_answers.py`, `eval/score_answers.py`); results in
+      [docs/eval-plan.md](docs/eval-plan.md).
+- [ ] Answer correctness: the model's own status is not reliable (it can
+      answer "which products" with one of six and report "answered"). A
+      deterministic check from golden facts first (the DMS
+      golden-set expansion proposes the label), an LLM judge calibrated
+      against human labels later (P1).
+- [ ] Answer records (audit trail, P0): user, question, sources with chunk IDs
+      and document revisions, claims, model, prompt version, timings. Needs
+      Turso and the product core.
+- [ ] Abstention by reranker score: a threshold only once it is calibrated on
+      the golden sets' must-abstain questions.
+- [ ] Answer latency on an idle Spark: the eval runs so far shared the GPU with
+      an ingest (generation median about 4 s, max about 35 s).
+- [ ] Prompts as Haystack `ChatPromptBuilder` templates
+      ([docs/build-vs-use.md](docs/build-vs-use.md)); the answer prompt is a
+      Python format string so far.
+- [ ] Streaming the answer to the UI.
+- [ ] One private must-abstain question is answered from a filled-in exercise
+      sheet: check the label or the table's header before tuning for it.
+
 ## Parsing and chunking
 
 - [ ] Formats at least at Lancy 0.x's level (feature parity):

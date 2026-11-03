@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     # OpenSearch search pipeline, one of `lancy.search.SEARCH_PIPELINES`.
     search_pipeline: str = "lancy-minmax"
 
+    # The LLM on an OpenAI-compatible endpoint (Gemma on vLLM, on the Spark).
+    llm_base_url: str = "http://spark:8000/v1"
+    llm_model: str = "gemma-4-26b"
+    llm_timeout_s: float = 300
+    # Reranked passages the answer is written from.
+    answer_passages: int = 10
+    answer_max_tokens: int = 2048
+
 
 @lru_cache
 def settings() -> Settings:
