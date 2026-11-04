@@ -34,7 +34,7 @@ Try them before code depends on them, and update the entry with the result.
 
 - Dev: DGX Spark (ARM64), Gemma on vLLM, backend in the remaining memory.
 - Production: the Spark serves only the LLM. Backend, OpenSearch and all
-  retrieval models run on a Threadripper (x86-64, 64 GB RAM, 24 GB GPU).
+  retrieval models run on a Threadripper (x86-64, 64 GB RAM, 20 GB GPU).
 - No options for small hardware, no alternative backends. Scaling up is
   configuration only: model names and endpoint URLs are settings, so larger GPUs
   or more hosts need no separate code paths. One LLM client interface

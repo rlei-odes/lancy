@@ -20,6 +20,19 @@ cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images 
 claims, each cited by source handle and verbatim quote, a status (answered,
 partial, insufficient evidence) and the passages shown to the LLM (Gemma on the
 Spark, `LLM_BASE_URL`).
+Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
+are indexed by the ingest worker. The API is the only process on the app
+database (`data/lancy.db`; Turso locks the file per process), so the worker
+claims its jobs through the API's internal endpoints, with a shared token:
+
+```
+WORKER_TOKEN=… .venv/bin/uvicorn lancy.api:app --port 8090
+WORKER_TOKEN=… API_URL=http://localhost:8090 .venv/bin/python -m lancy.worker
+```
+
+The worker reads pushed files from the intake folder (`INTAKE_DIR`), so it runs
+on the API's host or shares that folder.
+`GET /api/v1/answers/{id}` returns the record of an answer.
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
 KB.
@@ -32,10 +45,9 @@ cd ~/lancy-next/spark
 docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
 ```
 
-With `TABLE_VLM=true`, PDF table cells are read by PaddleOCR-VL instead of
-TableFormer; its vLLM instance runs only when started:
-`docker compose --profile ocr up -d vllm-ocr`, then
-`TABLE_VLM=true docker compose run --rm ingest …`.
+PDFs are read with pypdfium2, and their table cells by PaddleOCR-VL
+(`vllm-ocr` on the Spark) instead of TableFormer, so every ingest needs that
+instance; `TABLE_VLM=false` falls back to TableFormer.
 
 ## Name
 

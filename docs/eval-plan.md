@@ -637,5 +637,48 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   to 0.80 (`dms-046`: the model states that the cause is suspected, not
   confirmed, but with status partial; its sources are documents of the first
   corpus). Answer comparisons therefore need repeated runs.
+- Answer language (`dms2`, 150 questions, three runs per setting; the runs
+  of a setting differ by at most 0.02). The question's language is detected
+  with py3langid (right for all 202 golden questions) and named in the user
+  message, "Answer in English.", after the question:
+
+  | Setting | Lang | Correct | Abstain | Cited R |
+  |---|---|---|---|---|
+  | language not named | 0.52 | 0.84–0.86 | 0.93 | 0.82–0.83 |
+  | language named after the question | 0.99 | 0.79 | 0.93 | 0.80 |
+
+  Without it, English questions got German answers in every case and French
+  ones in three of four. With it, answers lose parts of two-part questions
+  (the second complaint, a date, a hardness value), also for German questions
+  (Correct 0.86 → 0.78), while Italian ones gain (0.64 → 0.79). Named inside
+  the question line instead, Correct falls to 0.76 and Abstain to 0.87.
+  Runs: `runs/answers-dms2-base-r*.json`, `-lang-r*`, `-langq-r*`.
+- Combined parser setting: pypdfium2 + table reader + character clean-up,
+  against the current defaults (docling-parse, TableFormer; the private
+  rows with clean-up):
+
+  | Corpus, run | R@1 | R@5 | R@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|
+  | `sds`, hybrid, defaults | 0.69 | 0.88 | 0.94 | 0.85 | 0.87 |
+  | `sds`, hybrid, combined | 0.67 | 0.88 | 0.94 | 0.82 | 0.86 |
+  | `sds`, reranked, defaults | 0.77 | 1.00 | 1.00 | 0.96 | 0.96 |
+  | `sds`, reranked, combined | 0.77 | 0.94 | 1.00 | 0.95 | 0.95 |
+  | `dms2`, hybrid, defaults | 0.39 | 0.74 | 0.84 | 0.56 | 0.63 |
+  | `dms2`, hybrid, combined | 0.38 | 0.74 | 0.84 | 0.56 | 0.62 |
+  | `dms2`, reranked, defaults | 0.68 | 0.91 | 0.96 | 0.84 | 0.86 |
+  | `dms2`, reranked, combined | 0.68 | 0.91 | 0.96 | 0.83 | 0.86 |
+  | `wb-local`, hybrid, clean-up | 0.58 | 0.73 | 0.77 | 0.69 | 0.70 |
+  | `wb-local`, hybrid, combined | 0.61 | 0.80 | 0.86 | 0.75 | 0.77 |
+  | `wb-local`, reranked, clean-up | 0.75 | 0.88 | 0.88 | 0.83 | 0.84 |
+  | `wb-local`, reranked, table reader only | 0.81 | 0.94 | 0.94 | 0.89 | 0.90 |
+  | `wb-local`, reranked, pypdfium2 only | 0.78 | 0.94 | 0.94 | 0.88 | 0.89 |
+  | `wb-local`, reranked, combined | 0.78 | 0.97 | 0.97 | 0.89 | 0.91 |
+
+  On the private set one question stays incomplete at k=10 (four with the
+  defaults). The `sds` loss at R@5 is the question pypdfium2 alone loses. The
+  table reader with pypdfium2 takes its reference words from text lines,
+  since that backend has no word cells. Private ingest with the combination:
+  1,987 tables, median 1.8 s per table (one at 145 s), 80 min added, 54 kept
+  TableFormer's cells, 6,347 words taken from the text layer; U+FFFD 31.
 - Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
   correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).

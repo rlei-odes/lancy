@@ -1,0 +1,394 @@
+"""DMS intake: documents pushed by the DMS, one file per document version.
+
+A document is identified by its DMS document ID; a version by revision and
+version within the revision (DMS ID + revision + version is unique and
+stable). A push stores the file and queues a job; the ingest worker
+(`lancy.worker`) indexes it. The API is the only process on the app database
+(Turso locks the file per process): the worker claims jobs and reports their
+end through the API's internal endpoints, which call `claim_job`,
+`job_step`, `complete_job` and `fail_job` here. The current version of a document is the highest
+revision, and within it the highest version, among those indexed and not set
+invalid; Lancy keeps no other DMS state. Chunks of every other version carry
+`superseded: true`, and chunks of an invalid version `invalid: true`; search
+leaves both out unless asked for them.
+
+Deleting removes the chunks from search and keeps the row as a tombstone for
+the audit trail. A push can ask for the document's other versions to be
+deleted once the new one is indexed.
+
+Metadata: a fixed set of fields as in Lancy 0.x's upload (`FIXED_FIELDS`),
+stored on every chunk; anything else in `extra`, stored as pushed.
+"""
+
+import asyncio
+import hashlib
+import json
+import re
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.parse import quote
+
+from opensearchpy import AsyncOpenSearch
+
+from lancy import db
+from lancy.config import settings
+
+FIXED_FIELDS = (
+    "title",
+    "document_class",  # the level above the document type
+    "document_type",  # the main type identifier
+    "status",  # the DMS's own status, as pushed
+    "author",
+    "document_created_at",  # YYYY-MM-DD
+    "document_released_at",  # YYYY-MM-DD
+    "language",
+    "external_url",  # deep link into the DMS
+)
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def order_key(label: str) -> tuple:
+    """Natural order of revision and version labels: "10" after "9", "C"
+    after "B", "1.10" after "1.9"."""
+    return tuple((0, int(p), "") if p.isdigit() else (1, 0, p.casefold()) for p in re.findall(r"\d+|\D+", label))
+
+
+def doc_path(doc_id: str, revision: str, version: str, filename: str) -> str:
+    """The `doc` of a pushed version's chunks: unique per version, readable,
+    ending in the file name (keyword search reads its words)."""
+    return "/".join(quote(p, safe=" ") for p in (doc_id, revision, version, Path(filename).name))
+
+
+def file_path(kb: str, doc_id: str, revision: str, version: str, filename: str) -> Path:
+    """Where a pushed file is kept: the source of its index, and of the
+    citation viewer later."""
+    return settings().intake_dir / quote(kb, safe="") / doc_path(doc_id, revision, version, filename)
+
+
+def split_metadata(metadata: dict) -> tuple[dict, dict, list[str]]:
+    """The fixed fields, `extra` (everything else) and the related document IDs."""
+    related = metadata.get("related") or []
+    if not isinstance(related, list) or not all(isinstance(r, str) for r in related):
+        raise ValueError("related must be a list of DMS document IDs")
+    fixed = {k: metadata[k] for k in FIXED_FIELDS if metadata.get(k) is not None}
+    extra = {k: v for k, v in metadata.items() if k not in FIXED_FIELDS and k != "related"}
+    return fixed, extra, related
+
+
+def chunk_meta(doc_id: str, revision: str, version: str, metadata: dict) -> dict:
+    """The DMS fields on every chunk of a version. A new version's chunks are
+    written superseded and become current when the worker has decided."""
+    fixed, extra, related = split_metadata(metadata)
+    return {
+        "doc_id": doc_id,
+        "revision": revision,
+        "version": version,
+        **fixed,
+        "related": related,
+        "extra": extra,
+        "superseded": True,
+        "invalid": False,
+    }
+
+
+# ── Push and jobs ────────────────────────────────────────────────────────────
+
+
+def push(
+    kb: str, doc_id: str, revision: str, version: str, filename: str, data: bytes, metadata: dict, delete_previous: bool
+) -> str | None:
+    """Store a pushed file and queue its job; returns the job ID (the waiting
+    one when the same file is queued already), or None when this version is
+    indexed with the same content. Blocking."""
+    split_metadata(metadata)  # rejects malformed metadata before anything is stored
+    content_hash = hashlib.sha256(data).hexdigest()
+
+    def tx(con) -> str | None:
+        row = con.execute(
+            "SELECT content_hash, status FROM document_version WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+            (kb, doc_id, revision, version),
+        ).fetchone()
+        if row is not None and row[0] == content_hash and row[1] in ("indexed", "invalid"):
+            return None
+        if row is not None and row[0] == content_hash and row[1] == "pending":
+            # The same file is waiting already: its job, not a second one.
+            waiting = con.execute(
+                "SELECT id FROM intake_job WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?"
+                " AND state IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
+                (kb, doc_id, revision, version),
+            ).fetchone()
+            if waiting is not None:
+                return waiting[0]
+        path = file_path(kb, doc_id, revision, version, filename)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        pushed = now()
+        con.execute(
+            """INSERT INTO document_version (kb, doc_id, revision, version, filename, content_hash, metadata,
+                   status, pushed_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+               ON CONFLICT (kb, doc_id, revision, version) DO UPDATE SET
+                   filename = excluded.filename, content_hash = excluded.content_hash,
+                   metadata = excluded.metadata, status = 'pending', error = NULL,
+                   pushed_at = excluded.pushed_at, deleted_at = NULL""",
+            (kb, doc_id, revision, version, Path(filename).name, content_hash, json.dumps(metadata, ensure_ascii=False),
+             pushed),
+        )
+        job_id = uuid.uuid4().hex
+        con.execute(
+            """INSERT INTO intake_job (id, kb, doc_id, revision, version, delete_previous, state, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)""",
+            (job_id, kb, doc_id, revision, version, int(delete_previous), pushed),
+        )
+        return job_id
+
+    return db.run(tx)
+
+
+_JOB_COLUMNS = [
+    "id", "kb", "doc_id", "revision", "version", "delete_previous", "state", "cancel_requested", "step", "error",
+    "created_at", "started_at", "finished_at",
+]
+
+
+def _job(row) -> dict:
+    job = dict(zip(_JOB_COLUMNS, row))
+    job["delete_previous"] = bool(job["delete_previous"])
+    job["cancel_requested"] = bool(job["cancel_requested"])
+    return job
+
+
+def get_job(job_id: str) -> dict | None:
+    row = db.run(lambda con: con.execute(
+        f"SELECT {', '.join(_JOB_COLUMNS)} FROM intake_job WHERE id = ?", (job_id,)).fetchone())
+    return _job(row) if row else None
+
+
+def cancel_job(job_id: str) -> dict | None:
+    """A queued job is cancelled at once; a running one at its next step."""
+    def tx(con):
+        queued = con.execute(
+            "SELECT kb, doc_id, revision, version FROM intake_job WHERE id = ? AND state = 'queued'", (job_id,)
+        ).fetchone()
+        con.execute("UPDATE intake_job SET state = 'cancelled', finished_at = ? WHERE id = ? AND state = 'queued'",
+                    (now(), job_id))
+        if queued is not None:
+            # Never indexed: the version records the cancel, as after a running job.
+            con.execute(
+                "UPDATE document_version SET status = 'failed', error = 'cancelled'"
+                " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ? AND status = 'pending'",
+                queued,
+            )
+        con.execute("UPDATE intake_job SET cancel_requested = 1 WHERE id = ? AND state = 'running'", (job_id,))
+    db.run(tx)
+    return get_job(job_id)
+
+
+def claim_job() -> dict | None:
+    """Take the oldest queued job and mark it running (worker). One worker
+    takes jobs, so a document is never indexed by two jobs at once."""
+    def tx(con):
+        row = con.execute(
+            f"SELECT {', '.join(_JOB_COLUMNS)} FROM intake_job WHERE state = 'queued' ORDER BY created_at LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return None
+        con.execute("UPDATE intake_job SET state = 'running', started_at = ? WHERE id = ?", (now(), row[0]))
+        return _job(row)
+    return db.run(tx)
+
+
+def job_step(job_id: str, step: str) -> bool:
+    """Record the running job's step; False when a cancel was requested."""
+    def tx(con):
+        con.execute("UPDATE intake_job SET step = ? WHERE id = ?", (step, job_id))
+        return not con.execute("SELECT cancel_requested FROM intake_job WHERE id = ?", (job_id,)).fetchone()[0]
+    return db.run(tx)
+
+
+def finish_job(job_id: str, state: str, error: str | None = None) -> None:
+    db.run(lambda con: con.execute(
+        "UPDATE intake_job SET state = ?, error = ?, step = NULL, finished_at = ? WHERE id = ?",
+        (state, error, now(), job_id)))
+
+
+# ── Document versions ────────────────────────────────────────────────────────
+
+_VERSION_COLUMNS = [
+    "kb", "doc_id", "revision", "version", "filename", "content_hash", "metadata", "status", "current", "chunks",
+    "error", "pushed_at", "indexed_at", "deleted_at",
+]
+
+
+def _version(row) -> dict:
+    v = dict(zip(_VERSION_COLUMNS, row))
+    v["metadata"] = json.loads(v["metadata"])
+    v["current"] = bool(v["current"])
+    return v
+
+
+def get_version(kb: str, doc_id: str, revision: str, version: str) -> dict | None:
+    row = db.run(lambda con: con.execute(
+        f"SELECT {', '.join(_VERSION_COLUMNS)} FROM document_version"
+        " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+        (kb, doc_id, revision, version)).fetchone())
+    return _version(row) if row else None
+
+
+def list_versions(kb: str, doc_id: str | None = None) -> list[dict]:
+    """Every version of the KB's documents, tombstones included; with
+    `doc_id`, of one document. Each with its related document IDs."""
+    def tx(con):
+        where, args = ("kb = ?", (kb,)) if doc_id is None else ("kb = ? AND doc_id = ?", (kb, doc_id))
+        rows = con.execute(
+            f"SELECT {', '.join(_VERSION_COLUMNS)} FROM document_version WHERE {where} ORDER BY doc_id", args
+        ).fetchall()
+        links = con.execute(f"SELECT doc_id, related_id FROM document_link WHERE {where}", args).fetchall()
+        return rows, links
+    rows, links = db.run(tx)
+    related: dict[str, list[str]] = {}
+    for d, r in links:
+        related.setdefault(d, []).append(r)
+    versions = [_version(r) for r in rows]
+    for v in versions:
+        v["related"] = sorted(related.get(v["doc_id"], []))
+    return sorted(versions, key=lambda v: (v["doc_id"], order_key(v["revision"]), order_key(v["version"])))
+
+
+def related_to(kb: str, doc_id: str) -> list[str]:
+    """Documents linked to `doc_id` in either direction."""
+    rows = db.run(lambda con: con.execute(
+        "SELECT related_id FROM document_link WHERE kb = ? AND doc_id = ?"
+        " UNION SELECT doc_id FROM document_link WHERE kb = ? AND related_id = ?",
+        (kb, doc_id, kb, doc_id)).fetchall())
+    return sorted(r[0] for r in rows)
+
+
+def mark_indexed(kb: str, doc_id: str, revision: str, version: str, chunks: int, related: list[str]) -> None:
+    def tx(con):
+        con.execute(
+            "UPDATE document_version SET status = 'indexed', chunks = ?, error = NULL, indexed_at = ?"
+            " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+            (chunks, now(), kb, doc_id, revision, version))
+        # The latest push names the document's links.
+        con.execute("DELETE FROM document_link WHERE kb = ? AND doc_id = ?", (kb, doc_id))
+        for r in related:
+            con.execute("INSERT INTO document_link VALUES (?, ?, ?) ON CONFLICT DO NOTHING", (kb, doc_id, r))
+    db.run(tx)
+
+
+def mark_failed(kb: str, doc_id: str, revision: str, version: str, error: str) -> None:
+    db.run(lambda con: con.execute(
+        "UPDATE document_version SET status = 'failed', error = ?"
+        " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+        (error, kb, doc_id, revision, version)))
+
+
+def set_invalid(kb: str, doc_id: str, revision: str, version: str, invalid: bool) -> None:
+    """Set a version invalid (it stays indexed, never searched by default) or
+    valid again. Call `refresh` afterwards."""
+    old, new = ("indexed", "invalid") if invalid else ("invalid", "indexed")
+    db.run(lambda con: con.execute(
+        "UPDATE document_version SET status = ? WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ? AND status = ?",
+        (new, kb, doc_id, revision, version, old)))
+
+
+def _version_query(kb: str, doc_id: str, revision: str | None = None, version: str | None = None) -> dict:
+    terms = [{"term": {"kb": kb}}, {"term": {"doc_id": doc_id}}]
+    if revision is not None:
+        terms += [{"term": {"revision": revision}}, {"term": {"version": version}}]
+    return {"bool": {"filter": terms}}
+
+
+async def refresh(os_client: AsyncOpenSearch, kb: str, doc_id: str) -> dict | None:
+    """Decide the document's current version and set the chunk flags of every
+    version to match. Returns the current version, or None."""
+    versions = [v for v in await asyncio.to_thread(list_versions, kb, doc_id) if v["status"] in ("indexed", "invalid")]
+    valid = [v for v in versions if v["status"] == "indexed"]
+    current = max(valid, key=lambda v: (order_key(v["revision"]), order_key(v["version"])), default=None)
+    index = settings().index
+    for v in versions:
+        is_current = current is not None and (v["revision"], v["version"]) == (current["revision"], current["version"])
+        await os_client.update_by_query(
+            index=index,
+            body={
+                "query": _version_query(kb, doc_id, v["revision"], v["version"]),
+                "script": {
+                    "source": "ctx._source.superseded = params.superseded; ctx._source.invalid = params.invalid",
+                    "params": {"superseded": not is_current, "invalid": v["status"] == "invalid"},
+                },
+            },
+            params={"refresh": "true", "conflicts": "proceed"},
+        )
+
+    def tx(con):
+        con.execute("UPDATE document_version SET current = 0 WHERE kb = ? AND doc_id = ?", (kb, doc_id))
+        if current is not None:
+            con.execute(
+                "UPDATE document_version SET current = 1 WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+                (kb, doc_id, current["revision"], current["version"]))
+    await db.run_async(tx)
+    return current
+
+
+async def delete_chunks(
+    os_client: AsyncOpenSearch, kb: str, doc_id: str, revision: str | None = None, version: str | None = None
+) -> int:
+    """Remove the chunks of a document, or of one of its versions, from the index."""
+    response = await os_client.delete_by_query(
+        index=settings().index, body={"query": _version_query(kb, doc_id, revision, version)},
+        params={"refresh": "true", "conflicts": "proceed"},
+    )
+    return response["deleted"]
+
+
+async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, related: list[str]) -> dict | None:
+    """The worker has indexed a job's version: record it, decide the current
+    version, delete the document's other versions if the push asked for it,
+    finish the job. Returns the current version."""
+    kb, doc_id, revision, version = job["kb"], job["doc_id"], job["revision"], job["version"]
+    await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related)
+    current = await refresh(os_client, kb, doc_id)
+    if job["delete_previous"]:
+        for other in await asyncio.to_thread(list_versions, kb, doc_id):
+            if (other["revision"], other["version"]) != (revision, version) and other["status"] != "deleted":
+                await delete(os_client, kb, doc_id, other["revision"], other["version"])
+    await asyncio.to_thread(finish_job, job["id"], "done")
+    return current
+
+
+async def fail_job(os_client: AsyncOpenSearch, job: dict, error: str, cancelled: bool) -> None:
+    """A job did not finish: no chunks of its version stay, the version
+    records the error, the current version is decided without it."""
+    kb, doc_id, revision, version = job["kb"], job["doc_id"], job["revision"], job["version"]
+    await delete_chunks(os_client, kb, doc_id, revision, version)
+    await asyncio.to_thread(mark_failed, kb, doc_id, revision, version, "cancelled" if cancelled else error)
+    await refresh(os_client, kb, doc_id)
+    await asyncio.to_thread(finish_job, job["id"], "cancelled" if cancelled else "failed", None if cancelled else error)
+
+
+async def delete(
+    os_client: AsyncOpenSearch, kb: str, doc_id: str, revision: str | None = None, version: str | None = None
+) -> int:
+    """Delete a document, or one version: chunks out of the index, rows kept
+    as tombstones, the current version decided again. Returns the number of
+    versions deleted."""
+    await delete_chunks(os_client, kb, doc_id, revision, version)
+
+    def tx(con):
+        where = "kb = ? AND doc_id = ? AND status != 'deleted'"
+        args: tuple = (kb, doc_id)
+        if revision is not None:
+            where += " AND revision = ? AND version = ?"
+            args += (revision, version)
+        n = con.execute(f"SELECT count(*) FROM document_version WHERE {where}", args).fetchone()[0]
+        con.execute(f"UPDATE document_version SET status = 'deleted', current = 0, deleted_at = ? WHERE {where}",
+                    (now(), *args))
+        return n
+    n = await db.run_async(tx)
+    await refresh(os_client, kb, doc_id)
+    return n

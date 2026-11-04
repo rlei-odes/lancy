@@ -10,6 +10,8 @@ Deterministic metrics (docs/eval-plan.md, "Generation"), per question type:
 - Facts / Correct: share of the question's `key_facts` found in the text of the
   answer's claims / questions with all of them found. Matched like quotes, with
   a comma between two digits read as a decimal point.
+- Lang: answers with claims written in the question's language (`lang`),
+  told by the function words of the four golden-set languages.
 - Shown R: evidence groups satisfied by the passages the model was shown (the
   retrieval ceiling of the answer), matched as in score.py.
 - Cited R: evidence groups satisfied by the passages the answer cites.
@@ -34,8 +36,25 @@ import yaml
 
 from score import group_ranks, normalize
 
-COLUMNS = ["Abstain", "Answered", "Complete", "Facts", "Correct", "Shown R", "Cited R", "Quote", "Cit. doc"]
+COLUMNS = ["Abstain", "Answered", "Complete", "Facts", "Correct", "Lang", "Shown R", "Cited R", "Quote", "Cit. doc"]
 DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
+# Function words per language of the golden sets: enough to tell which of the
+# four an answer is written in.
+STOPWORDS = {
+    "de": set("der die das und ist nicht mit für von wird werden ein eine im auf zu des den dem bei nach wurde sind oder auch".split()),
+    "en": set("the and is not with for of are was be to in on by a an this that at were has or".split()),
+    "fr": set("le la les et est pas avec pour des une un du dans sur par au aux ce qui sont été ou".split()),
+    "it": set("il lo gli e è non con per di del della dei un una nel sul da che sono stato o".split()),
+}
+WORD = re.compile(r"[^\W\d_]+")
+
+
+def text_lang(text: str) -> str | None:
+    """The golden-set language whose function words occur most in `text`."""
+    words = [w.casefold() for w in WORD.findall(text)]
+    counts = {lang: sum(w in stop for w in words) for lang, stop in STOPWORDS.items()}
+    best = max(counts, key=counts.get)
+    return best if counts[best] else None
 
 
 def mean(values: list) -> float | None:
@@ -68,6 +87,8 @@ def score_question(q: dict, r: dict) -> dict:
         if found := facts_found(q, " ".join(c["text"] for c in r["claims"])):
             out["Facts"] = mean([float(f) for f in found])
             out["Correct"] = float(all(found))
+    if (lang := text_lang(" ".join(c["text"] for c in r["claims"]))) is not None:
+        out["Lang"] = float(lang == q["lang"])
     if q.get("evidence"):
         shown = [(s["doc"], normalize(s["text"])) for s in r["sources"]]
         used = [(sources[h]["doc"], normalize(sources[h]["text"])) for h in cited]

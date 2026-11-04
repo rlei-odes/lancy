@@ -10,13 +10,87 @@ do next and what is still undecided.
 
 Production placement is decided (see the production budget in
 [docs/feature-inventory.md](docs/feature-inventory.md)): the Spark serves only
-the LLM; embedder, reranker, Docling and NLI run on the Threadripper GPU (about
-21–22 GB of 24 GB).
+the LLM; embedder, reranker, Docling and NLI run on the Threadripper GPU.
+The GPU is an NVIDIA RTX 4000 Ada (20 GB, Ada Lovelace, so FP8 is supported);
+about 4.6 GB of it were in use by other processes when it was checked.
 
-- [ ] Check the GPU model: FP8 support (Ada generation or newer) gives headroom
-      if the 4B + 4B combination is too tight in practice. The table reader
-      (PaddleOCR-VL, ~4–5 GB while ingesting) fits only with the 4B models in
-      FP8; in bf16 the total is ~26 GB.
+- [x] Check the GPU model: RTX 4000 Ada, 20 GB, FP8-capable.
+- [ ] Rework the production budget: the bf16 plan (~21–22 GB, ~26 GB with
+      the table reader) does not fit in 20 GB. Candidates: the 4B embedder
+      and reranker in FP8 (about 4 GB less each), and one vLLM instance on
+      the Spark next to Gemma. Deferred: development continues on the
+      current setup.
+
+### DMS intake API
+
+Decided (2026-11-03) and built (`lancy.intake`, `lancy.worker`, endpoints in
+`lancy.api`), tested against the DMS corpus: two revisions, current and
+superseded in search, invalid and valid again, delete earlier versions on
+push, delete with tombstones, links, a filter on an `extra` key. Open:
+
+- [ ] **Bug, first:** the superseded and invalid flags are set with
+      `update_by_query`, which fails on chunks that are flushed to disk: the
+      index has k-NN derived source on (`index.knn.derived_source.enabled`,
+      OpenSearch 3's default), so the vector is not in the stored source and
+      the rewritten document fails to parse (`failed to parse field
+      [embedding] of type [knn_vector]`). Found 2026-11-04 on every KB; the
+      intake tests passed because their chunks were seconds old. So a
+      version set invalid, or superseded by a later push, days after it was
+      indexed is not hidden. Fix candidates: no flags on chunks, the search
+      filter built from the app database (the current version per document,
+      e.g. a `must_not` on the `doc` paths of hidden versions, or a terms
+      lookup); or derived source off, which needs a new index. Test with
+      flushed chunks (`_flush`) before and after.
+- [ ] Service tokens per KB for the pushing side (with auth).
+- [x] Turso locks the app database per process (a second process is refused
+      while the first holds a connection). Decided and built: the API is the
+      only process on the database; the worker claims jobs and reports their
+      end over internal endpoints (`/api/v1/internal/jobs/…`, `WORKER_TOKEN`),
+      and reads pushed files from the intake folder. Tested with a second API
+      instance: two revisions, a corrupt file (failed, no chunks), a cancel
+      while queued, delete earlier versions on push, wrong token refused.
+- [ ] The worker reads pushed files from the API's intake folder: on another
+      host (the ingest container on the Spark in dev) that folder has to be
+      shared, or the worker fetches the file over an internal endpoint.
+- [ ] Document IDs with a "/" do not fit the URL path; assumed absent.
+- [ ] Answers mark superseded sources (the flags are on the passages; the
+      prompt and UI do not use them yet).
+- [ ] Tests for the intake flow in the backend's test suite (none exists yet).
+
+The decisions:
+
+- Identity: DMS document ID + revision + version is unique and stable. A
+  version lies within a revision. The current one of a document is the
+  highest revision, and within it the highest version, unless it is set
+  invalid; Lancy keeps no DMS state beyond that rule.
+- Push: `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`,
+  the KB named in every push. Multipart: one file (preferably the PDF; an
+  email is the exception, with its attachments as child documents) and a
+  `metadata` JSON part, as Lancy 0.x's upload did. Returns 202 with a job ID;
+  the ingest worker takes jobs from a queue table in Turso (progress, cancel,
+  one job per document at a time). The same file content again is a no-op
+  (content hash).
+- Option per push: delete the document's earlier revisions and versions once
+  the new one is indexed. Without it they stay in the index, searchable on
+  request and flagged in answers as superseded.
+- Status: a document version can be set invalid (stays in the index, never
+  searched by default, flagged if shown) or deleted (chunks removed from
+  search at once, a tombstone kept in the intake records for the audit
+  trail).
+- Links: the push may name related documents by their DMS document IDs
+  (`related`); stored with the document and resolvable in both directions.
+- Metadata: a fixed set, everything else kept as pushed. Fixed: `title`,
+  `document_class` (the level above the type), `document_type` (the main
+  type identifier), `status`, `author`, `document_created_at`,
+  `document_released_at`, `language`, `external_url` (deep link into the
+  DMS), `related`. Any other field goes into `extra`, stored on every chunk
+  and returned as pushed. *Verify* OpenSearch's `flat_object` type for
+  `extra`: free keys without one mapping field each, still filterable.
+- Queries: `GET /api/v1/kbs/{kb}/documents` lists ID, revision, version,
+  status, content hash, ingest date, job state and the metadata as pushed, so
+  the pushing side can reconcile.
+- The pushing side authenticates with a service token per KB, not with user
+  accounts.
 
 ### Vector dimensions and OpenSearch memory
 
@@ -273,6 +347,19 @@ history.
       the Spark (shared with Gemma): median 0.5 s (SDS), 1.2 s (DMS), 2.3 s
       (private, p95 3.7 s); embedding about 85 ms, search about 30 ms.
 
+- [ ] BM25 statistics are index-wide: all KBs share `lancy-chunks-v2`, so the
+      ranking inside one KB shifts when another KB is added or removed (and
+      the approximate k-NN graph changes as the index grows). Measured
+      2026-11-03 after adding about 120,000 chunks of experiment KBs: SDS
+      scores unchanged, 14 of 18 hybrid passage lists in a different order
+      below the evidence. Eval comparisons are therefore run side by side.
+      In production the KBs share the index the same way; if per-KB ranking
+      matters, measure an index per KB (the index has one shard, so the
+      statistics are index-wide already; `dfs_query_then_fetch` only evens
+      them out across shards).
+      The experiment KBs (`wb-cc`, `wb-tv`, `wb-pp`, `*-tw`, `*-tv`, …) can be
+      removed once their results are recorded.
+
 ## Answers
 
 - [x] Answer path (`lancy.answer`, `POST /api/v1/answer`): the reranked top 10
@@ -296,6 +383,15 @@ history.
       Turso and the product core.
 - [ ] Abstention by reranker score: a threshold only once it is calibrated on
       the golden sets' must-abstain questions.
+- [ ] Answer language: named in the prompt, answers are in the question's
+      language 99 % of the time (52 % without), but key facts drop from 0.85
+      to 0.79, as answers leave out parts of two-part questions (eval-plan).
+      Kept (decided 2026-11-04): the right language is the more visible
+      defect. Proposal to win the facts back: write the answer without naming
+      the language (as before), then translate only the claim texts into the
+      question's language in a second LLM call, quotes and citations
+      unchanged; measure Correct and Lang with three runs, and the added
+      latency.
 - [ ] Answer latency on an idle Spark: the eval runs so far shared the GPU with
       an ingest (generation median about 4 s, max about 35 s).
 - [ ] Prompts as Haystack `ChatPromptBuilder` templates
@@ -376,9 +472,13 @@ history.
     set). Private set, both with the character clean-up and TableFormer:
     reranked R@10 0.88 → 0.94, nDCG@10 0.84 → 0.89, wb-018 found; U+FFFD in
     the parsed text 1,733 → 33, chunks 28,246 → 31,013.
-  - [ ] Combined run: pypdfium2 + table reader + clean-up on all three sets
-    (each measured alone so far; the table reader takes its reference words
-    from the backend's text layer), then decide the defaults.
+  - [x] Combined run: pypdfium2 + table reader + clean-up on all three sets
+    (docs/eval-plan.md): private reranked R@10 0.97 (0.88 with the defaults),
+    DMS equal, SDS one question lower at reranked R@5.
+  - [x] Defaults (decided 2026-11-04): pypdfium2 and the table reader, with
+    the clean-up; development and the eval run with them. The table reader
+    needs the PaddleOCR-VL instance at every ingest (`vllm-ocr`, started with
+    the Spark stack) and a place in the production GPU budget.
   - The VLM reader changes spellings the text layer has right: "gemäss" came
     back as "gemäßs" in a DMS table. Solved in the table reader: words come
     from the text layer where they differ; no ß left in the DMS tables.
@@ -443,6 +543,102 @@ history.
 - [ ] Oversized chunks: a chunk of 4,663 characters at the 512-token limit in
       the private corpus; check what it contains (code, a table, repeated
       characters) as part of the ingest quality checks.
+
+## Regression tests for component quirks
+
+Lancy's code works around behaviour of its components. An upgrade that changes
+that behaviour, fix or not, can silently undo a workaround or make it harmful.
+Each entry below becomes a test that fails when the behaviour changes, so an
+upgrade is checked before it is merged. Offline tests use files from the
+synthetic corpora; tests marked (service) need the vLLM instances and run in
+the eval environment. Ticked entries are in `backend/tests/`
+(`.venv/bin/python -m pytest tests`, offline, seconds). Together with the parser upgrade check (chunk diffs on a
+fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
+
+**Docling**
+
+- [ ] docling-parse renders glyphs of fonts not embedded in the PDF as empty
+      boxes in its page images; the table reader crops with pdfium
+      (`lancy.tables._crops`). Test: a PDF without embedded fonts (to add to
+      the test files), Docling's page image vs pdfium's, non-blank pixels.
+- [ ] docling-parse decodes `‘` (U+2018) in `160‘000` as `Ô` and leaves many
+      glyphs as U+FFFD (1,733 against 33 with pypdfium2 on the private set).
+      Test: a synthetic PDF with typographic quotes inside numbers, text per
+      backend.
+- [x] The pypdfium2 backend gives text lines only, no word cells
+      (`has_words` false); `lancy.tables._layer_words` splits lines. Test:
+      `has_words` per backend, and the reconciliation fixes a joined word
+      with either.
+- [ ] pypdfium2 splits some words ("v erursachen") and dropped a heading
+      line on one SDS sheet. Test: the known SDS sheet, expected text.
+- [ ] The table-structure plugin point: entry point group `docling`,
+      attribute `table_structure_engines`, loaded only with
+      `allow_external_plugins`; `TableStructureModel`'s constructor and
+      `predict_tables` signature. Test: the plugin registers only with
+      external plugins allowed (in place); it runs on one DMS table (service,
+      or a stubbed VLM response; open).
+- [x] `parse_otsl_output` reads PaddleOCR-VL's open-tag OTSL (`<fcel>text`
+      without closing tags). Test: a recorded PaddleOCR-VL answer, expected
+      grid.
+- [ ] Docling sends `document_index` regions (tables of contents) to the
+      table model. Test: the region labels on a PDF with a table of contents.
+- [x] `MarkdownTableSerializer` escapes HTML by default ("> 13" as "&gt;
+      13"); `escape_html=False` is set. Test: chunk text of an SDS sheet
+      contains "> 13".
+- [ ] HybridChunker's default table serialization is "row, column = value"
+      triplets; Lancy passes compact Markdown rows. Test: a table chunk holds
+      a quoted row contiguously.
+- [x] The email backend lists attachments by name only and parses none of
+      them; Lancy converts attachments itself. Test: an EML from the DMS
+      corpus, attachment text in the child document. If Docling starts
+      parsing attachments, the test shows it and Lancy's code can go.
+- [x] Decomposed umlauts and control characters in Docling's output
+      (`parsing.clean`). Test: counts on a fixture with both.
+
+**OpenSearch**
+
+- [ ] OpenSearch k-NN derived source (on by default): `update_by_query` and
+      reindexing fail on flushed chunks, since the stored source has no
+      vector. Test: index, `_flush`, update one chunk.
+
+**vLLM and the models it serves**
+
+- [ ] vLLM rejects an input over `--max-model-len` (HTTP 400) instead of
+      truncating it (reranker budget). Test (service): an over-long rerank
+      request returns 400.
+- [ ] `--kv-cache-memory-bytes` skips profiling, and `--gpu-memory-utilization`
+      still gates startup (deployment notes). Checked by the compose health
+      checks; no separate test.
+- [ ] PaddleOCR-VL: joins words where a cell's text wraps, writes "gemäss"
+      as "gemäß", drops letters, loops on near-empty regions and tables of
+      contents. Test (service): recorded crops, words reconciled, output
+      limit reached only on the known loop crops.
+- [ ] Gemma under the JSON schema: answers English and French questions in
+      German unless the language is named; reacts to added prompt rules by
+      writing fewer claims. Covered by the answer eval (Lang, Correct), run
+      on every model or prompt change, three runs per variant.
+
+**Libraries**
+
+- [x] `JinaRanker`: httpx's 5 s default timeout, no status check
+      (`VllmRanker` adds both). Test: the subclass raises on HTTP 400 and
+      passes its timeout.
+- [ ] Haystack's `OpenAIChatGenerator` passes a JSON-schema `response_format`
+      dict through to vLLM. Test (service): one structured call.
+- [x] py3langid names the language of short questions correctly (all 202
+      golden questions). Test: the golden questions, offline.
+- [x] pyturso: WAL by default, a file the sqlite3 tools open, one connection
+      per thread (`threadsafety` 1).
+- [x] pyturso locks the database file per process: a second process is refused
+      while the first holds a connection. Test: two processes, the second
+      refused; when this changes, the worker could open the database itself. Test: write, read from other threads,
+      open with `sqlite3`.
+
+**Development environment**
+
+- [ ] `uv add` and `uv sync` without `--extra cpu` install the CUDA torch
+      build on the dev machine. Use `uv add --no-sync`, then
+      `uv sync --extra cpu`.
 
 ## Development environment
 

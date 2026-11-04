@@ -66,8 +66,8 @@ without per-element boxes, and granite-docling failed on the safety data sheets;
 Granite Vision for table regions takes minutes per document. PaddleOCR-VL on
 vLLM, reading the table regions Docling's layout found, recovers the cells the
 standard pipeline loses; it is the table reader (`TABLE_VLM`, see Build).
-Docling's PDF text-layer backend is a setting (`PDF_BACKEND`: docling-parse,
-the default, or pypdfium2).
+PDFs are read with Docling's pypdfium2 backend (`PDF_BACKEND`; docling-parse
+leaves many glyphs undecoded on the private corpus: 1,733 U+FFFD against 31).
 
 **Build:**
 - a table-serialization policy if HybridChunker's table output fails the eval
@@ -134,6 +134,10 @@ the default, or pypdfium2).
   Replaces the precomputed statistics sidecar.
 - `search_after` pagination for browsing large KBs.
 - Index aliases: blue/green swap when the embedding model changes.
+- `flat_object` fields for metadata the DMS pushes outside Lancy's fixed set:
+  any number of keys in one mapping field, each still filterable by its path
+  (`extra.plant.site`). Verified on OpenSearch 3.9: term filters on a key, a
+  nested key, an array value and any key's value.
 
 **Configure:** analyzers per language field, the hybrid search pipeline, index
 templates, aliases. Keyword search runs one `cross_fields` query over two
@@ -278,18 +282,28 @@ early preview on Turso Cloud, and Turso's own repository marks the embedded MVCC
 mode as work in progress. Turso runs in WAL mode; MVCC can be switched on once it
 is declared stable.
 
+**Configure:** `pyturso` (Turso's embedded engine for Python, wheels for
+`linux/arm64` and `linux/amd64`). Verified: WAL is its default, readers on
+other connections see the committed state while a writer works, JSON
+functions are there, and the file opens with the standard `sqlite3` tools
+(backups, inspection). A connection is not shared across threads
+(`threadsafety` 1), so every blocking call opens its own in a worker thread
+(`lancy.db`). One process owns the file: while it holds a connection, Turso
+refuses connections from any other process, so the API is the only process on
+the app database. In use: answer records, intake records and the intake queue.
+
 ## What Lancy builds, and why
 
 | Lancy builds | Why no component covers it |
 |---|---|
-| DMS intake API: push endpoints, document identity, revisions and supersede rules, per-document status, metadata queries | Product logic of this deployment; components see documents, not DMS revisions |
+| DMS intake API: push endpoints, document identity, revisions and supersede rules, per-document status, metadata queries | Product logic of this deployment; components see documents, not DMS revisions. In place (`lancy.intake`, `lancy.worker`): one push per document version (DMS ID + revision + version), a queue in Turso taken by the ingest worker, the highest revision and version that is not invalid is current, other versions' chunks flagged superseded and left out of search by default, invalid and delete (tombstones kept), links between documents, a fixed metadata set plus `extra` as pushed |
 | KBs, groups and permissions; the KB filter on every query | Per-KB access with groups from the IdP is application logic. OpenSearch document-level security needs the user's identity at OpenSearch; Lancy queries as a service account, so the filter is added by Lancy and tested with restricted golden queries |
 | Chunk handles, citation mapping, quote verification | The handle scheme and its mapping back to stable chunk IDs is Lancy's design; vLLM only enforces the schema. In place (`lancy.answer`, `POST /api/v1/answer`): handles S1… in rank order, a JSON schema per request whose citation field is an enum of those handles, quotes matched against the cited passage on letters and digits only (the model rewrites the punctuation of table rows and writes Swiss spelling, also inside quotes) |
 | Citation verifier orchestration | The NLI model is served (vLLM or in-process); deciding to regenerate or flag a claim is Lancy's |
 | Agent tools | Thin wrappers; the loop is Haystack's |
 | Ingest sanitization | Unicode normalization and hidden-text removal on Docling's output, a few dozen lines. In place: NFC and control characters removed when a document is chunked (the parse cache keeps Docling's output); private-use glyphs and U+FFFD counted per document in the ingest report |
 | Table reader | A Docling table-structure plugin calling PaddleOCR-VL on vLLM; Docling's own VLM table model runs in-process only. See Docling above |
-| Answer records (audit trail plus troubleshooting data) | Regulated environment: who asked what, which document revisions were shown and cited. Extended with timings, search hits, feedback and switchable raw LLM I/O, they replace a production trace stack |
+| Answer records (audit trail plus troubleshooting data) | Regulated environment: who asked what, which document revisions were shown and cited. Extended with timings, search hits, feedback and switchable raw LLM I/O, they replace a production trace stack. In place (`lancy.records`): question, KB, language, status, claims, every passage shown with its text, model, prompt version, timings, token counts; user, document revisions, feedback and raw LLM I/O follow with their features |
 | Eval harness | Chunker-independent span labels; see [eval-plan.md](eval-plan.md) |
 | UI, including the citation viewer | Custom by design; it renders the document and highlights from Docling's provenance |
 | Authentication glue | OIDC/LDAP via existing libraries; Lancy maps IdP groups to KB permissions |
@@ -318,7 +332,7 @@ from the Spark:
 |---|---|
 | frontend | Next.js UI |
 | backend | API, Haystack query pipelines, agent loop; Turso embedded |
-| ingest worker | same image as the backend: Docling conversion (GPU), chunking, enrichment, indexing |
+| ingest worker | same image as the backend: Docling conversion (GPU), chunking, enrichment, indexing. It never opens the app database (Turso locks the file per process): it claims jobs and reports their end through the backend's internal endpoints, and reads pushed files from the intake volume it shares with the backend |
 | opensearch | search engine, single node |
 | vllm-embed | Qwen3-Embedding |
 | vllm-rerank | Qwen3-Reranker |

@@ -14,6 +14,7 @@ import sys
 import time
 from pathlib import Path
 
+from haystack import Document
 from haystack.document_stores.types import DuplicatePolicy
 
 from lancy import parsing, search
@@ -22,6 +23,21 @@ from lancy.embedding import document_embedder
 logger = logging.getLogger("lancy.ingest")
 
 SUFFIXES = {".pdf", ".docx", ".xlsx", ".eml", ".md"}
+
+
+async def index_file(
+    path: Path, kb: str, doc: str, store, embedder, meta: dict | None = None
+) -> tuple[parsing.ParseResult, list[Document], dict[str, int]]:
+    """Parse, clean, chunk, embed and write one file; returns the parse, the
+    chunks and the character clean-up counts."""
+    parsed = await asyncio.to_thread(parsing.parse, path)
+    chars = parsing.clean(parsed)
+    chunks = await asyncio.to_thread(parsing.chunk, parsed, kb, doc, meta)
+    if not chunks:
+        raise ValueError("no chunks")
+    embedded = (await embedder.run_async(documents=chunks))["documents"]
+    await store.write_documents_async(embedded, policy=DuplicatePolicy.OVERWRITE)
+    return parsed, chunks, chars
 
 
 async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
@@ -40,13 +56,7 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
             doc = path.relative_to(corpus_root).as_posix()
             t0 = time.monotonic()
             try:
-                parsed = await asyncio.to_thread(parsing.parse, path)
-                chars = parsing.clean(parsed)
-                chunks = await asyncio.to_thread(parsing.chunk, parsed, kb, doc)
-                if not chunks:
-                    raise ValueError("no chunks")
-                embedded = (await embedder.run_async(documents=chunks))["documents"]
-                await store.write_documents_async(embedded, policy=DuplicatePolicy.OVERWRITE)
+                parsed, chunks, chars = await index_file(path, kb, doc, store, embedder)
             except Exception as exc:
                 logger.exception("%s failed", doc)
                 failures[doc] = f"{type(exc).__name__}: {exc}"

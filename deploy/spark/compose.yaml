@@ -69,11 +69,9 @@ services:
       - --kv-cache-memory-bytes=${VLLM_RERANK_KV_BYTES:?}
     healthcheck: *vllm-health
 
-  # Table reader for the ingest (TABLE_VLM), started on demand:
-  #   docker compose --profile ocr up -d vllm-ocr
+  # Table reader for every PDF ingest (TABLE_VLM, on by default).
   vllm-ocr:
     <<: *vllm
-    profiles: [ocr]
     ports:
       - 8003:8000
     command:
@@ -100,11 +98,11 @@ services:
     depends_on:
       opensearch: { condition: service_healthy }
       vllm-embed: { condition: service_healthy }
+      vllm-ocr: { condition: service_healthy }
     environment:
       OPENSEARCH_URL: http://opensearch:9200
       EMBED_BASE_URL: http://vllm-embed:8000/v1
       TABLE_VLM_BASE_URL: http://vllm-ocr:8000/v1
-      TABLE_VLM: ${TABLE_VLM:-false}
     volumes:
       - ${HF_CACHE:?}:/root/.cache/huggingface:ro
       - ${CORPUS_DIR:?}:/corpus:ro

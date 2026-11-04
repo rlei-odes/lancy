@@ -20,7 +20,7 @@ models on other hosts, without separate code paths.
 | | Dev | Production |
 |---|---|---|
 | LLM host | DGX Spark (GB10, ARM64, 128 GB unified memory); Gemma on vLLM uses 77 GB | DGX Spark, LLM only: Gemma on vLLM |
-| Retrieval host | the same Spark, in the remaining ~50 GB; Lancy 0.x and the new backend run one at a time | Threadripper, x86-64, 64 GB RAM, 24 GB GPU: backend, OpenSearch, all retrieval models |
+| Retrieval host | the same Spark, in the remaining ~50 GB; Lancy 0.x and the new backend run one at a time | Threadripper, x86-64, 64 GB RAM, 20 GB GPU (RTX 4000 Ada): backend, OpenSearch, all retrieval models |
 | Retrieval models | the production models, plus the 8B variants as a quality ceiling for the eval | Qwen3-Embedding-4B and Qwen3-Reranker-4B by default |
 | Corpus | eval corpora | tens of thousands of documents, about 0.5–2.5 million chunks |
 
@@ -33,7 +33,7 @@ All retrieval models stay on the Threadripper, so the Spark remains a pure LLM
 host. Work that needs the LLM (contextual blurbs, captions, query planning,
 answers) goes to Gemma on the Spark over the network.
 
-| GPU (24 GB) | Role | Approx. memory |
+| GPU (20 GB) | Role | Approx. memory |
 |---|---|---|
 | Qwen3-Embedding-4B | dense embeddings, resident | ~9 GB |
 | Qwen3-Reranker-4B | cross-encoder reranking, resident | ~9 GB |
@@ -52,11 +52,12 @@ answers) goes to Gemma on the Spark over the network.
 | Operating system | ~4 GB |
 | Total | ~45–50 GB |
 
-The GPU fits tightly. If it lacks headroom, the eval decides between the 0.6B
-reranker and FP8 weights; FP8 needs a GPU of the Ada generation or newer. The
-table reader does not fit next to both 4B models in bf16: ingest and queries
-run at the same time, so neither model can be unloaded while it reads. With
-the 4B embedder and reranker in FP8 (about 4 GB less each) it fits. The
+The GPU does not fit this plan: the table above, in bf16, needs ~21–22 GB of
+the 20 GB, ~26 GB with the table reader, and ingest and queries run at the
+same time, so no model can be unloaded while another works. The GPU is an Ada
+generation card, so FP8 weights are possible (the 4B embedder and reranker
+about 4 GB less each); one vLLM instance can also run on the Spark next to
+Gemma. The budget is reworked before production; see BACKLOG.md. The
 RAM fits with vectors stored as fp16, which is measured on the golden sets
 before it is adopted. The 8B embedder runs only in the eval, to show how much
 quality the 4B gives up; deployments with more GPU memory can serve it. The
@@ -97,13 +98,13 @@ Lancy builds itself is mapped in [build-vs-use.md](build-vs-use.md).
 | Image retrieval | separate Qwen3-VL image collection | Visual late-interaction retrieval (ColQwen class) only if the eval shows a gap on slides or scans | Drop → P2 | P2 |
 | Language detection | per document, counted per KB | Per chunk; picks the OpenSearch analyzer field | Carry | P0 |
 | Deduplication | SHA-256 per file, before parsing | Content hash per document and per chunk; only changed chunks re-embedded | Rework | P0 |
-| Versioning and deletion | planned (backlog: replace by `document_id`, delete endpoint, stale-version guard) | Documents have a DMS identity (number, revision, status, effective date). A new revision supersedes the old one; superseded documents stay searchable only on request. Explicit deletes and tombstones | New | P0 |
+| Versioning and deletion | planned (backlog: replace by `document_id`, delete endpoint, stale-version guard) | Documents have a DMS identity (number, revision, status, effective date). A new revision supersedes the old one; superseded documents stay searchable only on request. Explicit deletes and tombstones. In place: identity DMS ID + revision + version; the highest revision and version that is not invalid is current; earlier versions searchable on request; set invalid, delete (tombstones), or delete earlier versions on push | New | P0 |
 | Index versioning | — | Index versioned by embedding model; blue/green swap when the model changes | New | P1 |
 | Ingest sanitization | — | Unicode normalization, removal of hidden text (zero-width, white-on-white), HTML/markdown sanitization, provenance logged per chunk. In place: NFC and control-character removal; private-use glyphs and U+FFFD counted per document in the ingest report | New | P0 |
-| DMS intake | upload API with metadata schema | Push only: Lancy provides API endpoints, and the DMS, a middleware or a script pushes documents with their metadata (category, type, revision, version). Lancy builds no DMS connector or middleware | Rework | P0 |
-| Intake queries | — | Endpoints to list a KB's ingested documents with content hash, ingestion date and status, and the DMS metadata supplied with them, so the pushing side can reconcile what Lancy holds | New | P0 |
+| DMS intake | upload API with metadata schema | Push only: Lancy provides API endpoints, and the DMS, a middleware or a script pushes documents with their metadata (category, type, revision, version). Lancy builds no DMS connector or middleware. In place: `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`, file plus metadata (fixed set, the rest kept in `extra`), links to related documents | Rework | P0 |
+| Intake queries | — | Endpoints to list a KB's ingested documents with content hash, ingestion date and status, and the DMS metadata supplied with them, so the pushing side can reconcile what Lancy holds. In place: `GET /api/v1/kbs/{kb}/documents` | New | P0 |
 | Parser upgrade check | manual, backlog practice note | Script that chunks a fixed sample before and after a parser upgrade and diffs counts, sizes and chunk hashes | Carry | P0 |
-| Indexing control | progress, cancel, guard against concurrent runs | Background job queue with progress and cancel | Carry | P0 |
+| Indexing control | progress, cancel, guard against concurrent runs | Background job queue with progress and cancel. In place: the intake queue in Turso, one worker, job state and step, cancel | Carry | P0 |
 
 **Parser choice.** Most PDFs carry a text layer, so OCR is a fallback. Tables
 are the real criterion: specs, FMEAs and standards are mostly tables, and
@@ -116,9 +117,11 @@ pipeline loses long cells in dense tables (ISO 27001 Annex A), in the step that
 places text-layer words into the predicted cells; PaddleOCR-VL reading each
 table region recovers them. It is served by vLLM, so PaddlePaddle is not
 needed; Docling's layout model finds the regions and keeps their boxes. It runs
-as Docling's table-structure model (`TABLE_VLM`, off by default until the
-production GPU budget is settled): on the private set, reranked, R@10 0.88 →
-0.94 and nDCG@10 0.84 → 0.90, the synthetic sets unchanged. Results and
+as Docling's table-structure model (`TABLE_VLM`), and PDFs are read with
+the pypdfium2 backend; both are the defaults. Together, on the private set,
+reranked: R@10 0.88 → 0.97, nDCG@10 0.84 → 0.91; the synthetic sets about
+equal. Where the table reader runs in production is part of the GPU budget
+rework. Results and
 timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 (parser comparison).
 
@@ -175,7 +178,7 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 | Auth | shared password, role-separated passwords, or SSO (OIDC / LDAP / AD) | Individual accounts only (regulated environment, audit trail): OIDC / LDAP / AD, plus local accounts in Turso for dev | Rework | P0 |
 | Roles | admin / user | Carry; ACL groups from the IdP | Carry | P0 |
 | Conversation ownership | checked on every route | Carry | Carry | P0 |
-| Answer records | — | Per answer: user, question, retrieved and cited chunk IDs with document revisions, model, prompt version (audit trail), plus timings, token counts, search hits and feedback. Answers stay reproducible and reviewable | New | P0 |
+| Answer records | — | Per answer: user, question, retrieved and cited chunk IDs with document revisions, model, prompt version (audit trail), plus timings, token counts, search hits and feedback. Answers stay reproducible and reviewable. In place without user, document revisions and feedback, which follow with auth, intake metadata in answers and the UI | New | P0 |
 | Tracing | per-conversation config snapshot | Langfuse traces via Haystack's tracing integration in development and eval; in production, optionally to an existing OpenTelemetry backend | Rework | P0 |
 | LLM debug | admin switch; raw LLM prompts and responses in a log file | Admin switch: while on, every LLM call's raw input and output is stored with the answer record and shown in the admin UI | Carry | P0 |
 | Troubleshooting tools | keyword-search debug recording, ingest event log, usage and per-model performance statistics | Search hits per step, timings and token counts in the answer records; ingest event log in the intake records; usage and performance statistics computed from both, shown in the admin UI | Carry | P0 |

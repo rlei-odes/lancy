@@ -21,6 +21,7 @@ from haystack.components.generators.chat import OpenAIChatGenerator
 from haystack.dataclasses import ChatMessage
 from haystack.utils import Secret
 
+from lancy import language
 from lancy.config import settings
 
 SYSTEM_PROMPT = """\
@@ -48,7 +49,9 @@ what the sources do say about it; name what is missing in "missing".
 "missing" is an empty string when the status is "answered".
 """
 
-USER_TEMPLATE = "{sources}\n\nQuestion: {question}"
+# The language is named explicitly: with sources mostly in German, "the
+# language of the question" alone gets German answers to English questions.
+USER_TEMPLATE = "{sources}\n\nQuestion: {question}\n\nAnswer in {language}."
 
 # Recorded with each answer, so an answer can be traced to the prompt that
 # produced it.
@@ -137,6 +140,7 @@ class Answer:
     claims: list[Claim]
     missing: str
     sources: dict[str, Document]  # handle -> passage, every passage shown to the model
+    language: str = ""  # ISO 639-1 code of the question, the answer's language
     usage: dict = field(default_factory=dict)
 
 
@@ -157,12 +161,13 @@ def generator() -> OpenAIChatGenerator:
 async def answer(llm: OpenAIChatGenerator, question: str, documents: list[Document]) -> Answer:
     """Answer `question` from `documents` (ranked, best first)."""
     sources = {handle(i): d for i, d in enumerate(documents, start=1)}
+    lang = language.detect(question)
     if not sources:
-        return Answer("insufficient_evidence", [], "No passages were retrieved for the question.", {})
+        return Answer("insufficient_evidence", [], "No passages were retrieved for the question.", {}, lang)
     blocks = "\n\n".join(_source_block(h, d) for h, d in sources.items())
     messages = [
         ChatMessage.from_system(SYSTEM_PROMPT),
-        ChatMessage.from_user(USER_TEMPLATE.format(sources=blocks, question=question)),
+        ChatMessage.from_user(USER_TEMPLATE.format(sources=blocks, question=question, language=language.name(lang))),
     ]
     response_format = {
         "type": "json_schema",
@@ -184,4 +189,4 @@ async def answer(llm: OpenAIChatGenerator, question: str, documents: list[Docume
         )
         for c in data["claims"]
     ]
-    return Answer(data["status"], claims, data["missing"], sources, usage=reply.meta.get("usage") or {})
+    return Answer(data["status"], claims, data["missing"], sources, lang, usage=reply.meta.get("usage") or {})

@@ -259,8 +259,10 @@ def doc_title(doc: str) -> str:
     return Path(doc).stem.replace("_", " ")
 
 
-def chunk(result: ParseResult, kb: str, doc: str) -> list[Document]:
-    """Chunk every part; `doc` is the corpus-relative path of the source file. Blocking."""
+def chunk(result: ParseResult, kb: str, doc: str, meta: dict | None = None) -> list[Document]:
+    """Chunk every part; `doc` is the corpus-relative path of the source file,
+    or the intake path of a pushed one. `meta` goes on every chunk (the DMS
+    fields of a pushed document). Blocking."""
     chunker = _chunker()
     title = doc_title(doc)
     documents = []
@@ -294,6 +296,7 @@ def chunk(result: ParseResult, kb: str, doc: str) -> list[Document]:
                         "headings": c.meta.headings or [],
                         "page_start": page_start,
                         "page_end": page_end,
+                        **(meta or {}),
                     },
                 )
             )

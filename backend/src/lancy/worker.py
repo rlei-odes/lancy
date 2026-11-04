@@ -1,0 +1,101 @@
+"""Ingest worker: indexes the documents pushed through the DMS intake.
+
+    WORKER_TOKEN=… python -m lancy.worker
+
+The API is the only process on the app database (Turso locks the file per
+process), so the worker never opens it: it claims jobs and reports their end
+through the API's internal endpoints (`API_URL`, `WORKER_TOKEN`), reads the
+pushed file from the intake folder, and writes the chunks to OpenSearch. One
+job at a time, so a document is never indexed by two jobs at once. Chunks are
+written superseded; the API decides the current version when the worker
+reports the job indexed. A cancel requested while a job runs takes effect at
+its next step; a cancelled or failed job leaves no chunks of its version (the
+API removes them).
+"""
+
+import asyncio
+import logging
+
+import httpx
+
+from lancy import intake, search
+from lancy.config import settings
+from lancy.embedding import document_embedder
+from lancy.ingest import index_file
+
+logger = logging.getLogger("lancy.worker")
+
+POLL_S = 2.0
+
+
+class Cancelled(Exception):
+    pass
+
+
+async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embedder, os_client) -> None:
+    kb, doc_id, revision, ver = job["kb"], job["doc_id"], job["revision"], job["version"]
+
+    async def step(name: str) -> None:
+        resp = (await api.post(f"/internal/jobs/{job['id']}/step", json={"step": name})).raise_for_status()
+        if resp.json()["cancel"]:
+            raise Cancelled
+
+    path = intake.file_path(kb, doc_id, revision, ver, version["filename"])
+    meta = intake.chunk_meta(doc_id, revision, ver, version["metadata"])
+    await step("indexing")
+    # A version pushed again replaces its earlier chunks.
+    await intake.delete_chunks(os_client, kb, doc_id, revision, ver)
+    _, chunks, _ = await index_file(path, kb, intake.doc_path(doc_id, revision, ver, version["filename"]), store,
+                                    embedder, meta)
+    await step("superseding")
+    resp = await api.post(f"/internal/jobs/{job['id']}/indexed", json={"chunks": len(chunks), "related": meta["related"]})
+    current = resp.raise_for_status().json()["current"]
+    logger.info("%s %s/%s: %d chunks; current %s", doc_id, revision, ver, len(chunks),
+                f"{current['revision']}/{current['version']}" if current else "none")
+
+
+async def main() -> None:
+    s = settings()
+    if s.worker_token is None:
+        raise SystemExit("WORKER_TOKEN is not set: the worker cannot reach the API's job endpoints")
+    store = search.document_store()
+    os_client = search.client()
+    embedder = document_embedder()
+    headers = {"Authorization": f"Bearer {s.worker_token.get_secret_value()}"}
+    async with httpx.AsyncClient(base_url=f"{s.api_url.rstrip('/')}/api/v1", headers=headers, timeout=120) as api:
+        try:
+            logger.info("waiting for jobs at %s", s.api_url)
+            while True:
+                try:
+                    resp = (await api.post("/internal/jobs/claim")).raise_for_status()
+                except httpx.TransportError as exc:
+                    # The API restarting is no reason to stop; it is logged.
+                    logger.warning("API not reachable (%s); retrying", exc)
+                    await asyncio.sleep(POLL_S * 5)
+                    continue
+                if resp.status_code == 204:
+                    await asyncio.sleep(POLL_S)
+                    continue
+                job, version = resp.json()["job"], resp.json()["version"]
+                try:
+                    await run_job(api, job, version, store, embedder, os_client)
+                except Exception as exc:
+                    # The API records the error and removes the version's
+                    # chunks; the worker goes on with the next job.
+                    cancelled = isinstance(exc, Cancelled)
+                    if cancelled:
+                        logger.info("job %s cancelled", job["id"])
+                    else:
+                        logger.exception("job %s failed", job["id"])
+                    (await api.post(
+                        f"/internal/jobs/{job['id']}/failed",
+                        json={"error": f"{type(exc).__name__}: {exc}", "cancelled": cancelled},
+                    )).raise_for_status()
+        finally:
+            await os_client.close()
+            await store.close_async()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    asyncio.run(main())

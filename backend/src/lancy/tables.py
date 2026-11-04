@@ -44,7 +44,7 @@ from PIL import Image
 logger = logging.getLogger(__name__)
 
 # Part of the parse cache key: raise it when a change here changes the output.
-READER_VERSION = 2
+READER_VERSION = 3
 # PaddleOCR-VL's task prompt for tables; it answers in OTSL.
 PROMPT = "Table Recognition:"
 # Crop as in the parser comparison (eval/ocr_probe.py): page rendered at scale
@@ -166,11 +166,14 @@ def _max_tokens(words: list[str]) -> int:
 
 
 def _layer_words(page: Page, table: Table) -> list[str]:
-    """The text layer's words in the table region; OCR words are no reference."""
+    """The text layer's words in the table region; OCR words are no reference.
+    Docling's pypdfium2 backend gives text lines only, no word cells: their
+    text is split into words."""
     if page.parsed_page is None:
         return []
-    cells = page.parsed_page.get_cells_in_bbox(cell_unit=TextCellUnit.WORD, bbox=table.cluster.bbox)
-    return [normalize_extracted_text(c.text.strip()) for c in cells if not c.from_ocr and c.text.strip()]
+    unit = TextCellUnit.WORD if page.parsed_page.has_words else TextCellUnit.LINE
+    cells = page.parsed_page.get_cells_in_bbox(cell_unit=unit, bbox=table.cluster.bbox)
+    return [normalize_extracted_text(w) for c in cells if not c.from_ocr for w in c.text.split()]
 
 
 def _reconcile(text: str, layer: set[str]) -> tuple[str, int]:

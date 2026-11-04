@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,13 +29,15 @@ class Settings(BaseSettings):
     parse_timeout_s: float = 2700
     # Docling JSON per file content; None parses every time.
     parse_cache_dir: Path | None = Path("data/parsed")
-    # Docling's PDF text-layer reader: its own parser (docling-parse), or
-    # pypdfium2.
-    pdf_backend: Literal["docling_parse", "pypdfium2"] = "docling_parse"
+    # Docling's PDF text-layer reader: pypdfium2, or Docling's own parser
+    # (docling-parse), which leaves many glyphs undecoded (U+FFFD, `‘` read
+    # as `Ô`); see docs/eval-plan.md.
+    pdf_backend: Literal["docling_parse", "pypdfium2"] = "pypdfium2"
     # Table cells in PDFs read by a VLM (PaddleOCR-VL on vLLM) from each table
     # region, instead of TableFormer placing text-layer words into cells; see
-    # lancy.tables. Off until measured.
-    table_vlm: bool = False
+    # lancy.tables. Measured with pypdfium2: private set reranked R@10 0.88 ->
+    # 0.97; every ingest needs the vLLM instance (vllm-ocr).
+    table_vlm: bool = True
     table_vlm_base_url: str = "http://spark:8003/v1"
     table_vlm_model: str = "paddleocr-vl"
     # Per table; the longest measured took 8 s.
@@ -66,6 +69,16 @@ class Settings(BaseSettings):
 
     # OpenSearch search pipeline, one of `lancy.search.SEARCH_PIPELINES`.
     search_pipeline: str = "lancy-minmax"
+
+    # App database (Turso, embedded): answer records, intake records, queue.
+    app_db_path: Path = Path("data/lancy.db")
+    # Files pushed through the DMS intake, kept per KB and document version;
+    # the API writes them, the ingest worker reads them.
+    intake_dir: Path = Path("data/intake")
+    # The ingest worker reaches the API's internal job endpoints here, with
+    # this token. Without a token the internal endpoints refuse every call.
+    api_url: str = "http://localhost:8090"
+    worker_token: SecretStr | None = None
 
     # The LLM on an OpenAI-compatible endpoint (Gemma on vLLM, on the Spark).
     llm_base_url: str = "http://spark:8000/v1"

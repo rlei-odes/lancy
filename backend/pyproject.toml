@@ -11,10 +11,17 @@ dependencies = [
     # JinaRanker speaks the Jina rerank format that vLLM's /v1/rerank serves.
     "jina-haystack==2.0.1",
     "opensearch-haystack==9.0.0",
+    # Language of a question, so the answer is written in it (lancy.language);
+    # its model ships inside the package.
+    "py3langid==0.4.0",
     "pydantic-settings==2.16.2",
     # Renders table regions for the VLM table reader (lancy.tables); also
     # Docling's dependency, same version.
     "pypdfium2==5.14.0",
+    # Turso, the embedded app database (answer records, lancy.records).
+    # File uploads in FastAPI (the DMS intake push).
+    "python-multipart==0.0.32",
+    "pyturso==0.8.3",
     "pyyaml==6.0.3",
     "uvicorn==0.54.0",
 ]
@@ -50,3 +57,8 @@ torchvision = [{ index = "pytorch-cpu", extra = "cpu" }]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest==9.1.1",
+]

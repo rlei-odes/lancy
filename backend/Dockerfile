@@ -18,7 +18,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-install-project --extra cuda
+RUN uv sync --frozen --no-install-project --no-dev --extra cuda
 
 # Docling's models are baked in so that ingest needs no downloads at runtime.
 RUN docling-tools models download layout tableformer rapidocr -o /opt/docling-models
@@ -27,6 +27,6 @@ ENV DOCLING_ARTIFACTS_PATH=/opt/docling-models \
     HAYSTACK_TELEMETRY_ENABLED=False
 
 COPY src ./src
-RUN uv sync --frozen --extra cuda
+RUN uv sync --frozen --no-dev --extra cuda
 
 CMD ["uvicorn", "lancy.api:app", "--host", "0.0.0.0", "--port", "8090"]

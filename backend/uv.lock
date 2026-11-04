@@ -867,6 +867,15 @@ wheels = [
 ]
 
 [[package]]
+name = "iniconfig"
+version = "2.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/01/e1/2069291243c926a2ff1cd706c7f3eeb9b62144bf60f77c9fb9ff2fb26bd3/iniconfig-2.3.1.tar.gz", hash = "sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960", size = 21209, upload-time = "2026-10-06T22:48:38.076Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/56/43/4ca9e49d27a1fcf6bece6f6aec0ea46bb9112489b93d4b688fb415457bdb/iniconfig-2.3.1-py3-none-any.whl", hash = "sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7", size = 7552, upload-time = "2026-10-06T22:48:36.959Z" },
+]
+
+[[package]]
 name = "jina-haystack"
 version = "2.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -978,8 +987,11 @@ dependencies = [
     { name = "httpx" },
     { name = "jina-haystack" },
     { name = "opensearch-haystack" },
+    { name = "py3langid" },
     { name = "pydantic-settings" },
     { name = "pypdfium2" },
+    { name = "python-multipart" },
+    { name = "pyturso" },
     { name = "pyyaml" },
     { name = "uvicorn" },
 ]
@@ -996,6 +1008,11 @@ cuda = [
     { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" } },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "docling", specifier = "==2.145.0" },
@@ -1004,8 +1021,11 @@ requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "jina-haystack", specifier = "==2.0.1" },
     { name = "opensearch-haystack", specifier = "==9.0.0" },
+    { name = "py3langid", specifier = "==0.4.0" },
     { name = "pydantic-settings", specifier = "==2.16.2" },
     { name = "pypdfium2", specifier = "==5.14.0" },
+    { name = "python-multipart", specifier = "==0.0.32" },
+    { name = "pyturso", specifier = "==0.8.3" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "torch", marker = "extra == 'cpu'", specifier = "==2.15.0", index = "https://download.pytorch.org/whl/cpu", conflict = { package = "lancy", extra = "cpu" } },
     { name = "torch", marker = "extra == 'cuda'", specifier = "==2.15.0" },
@@ -1014,6 +1034,9 @@ requires-dist = [
     { name = "uvicorn", specifier = "==0.54.0" },
 ]
 provides-extras = ["cpu", "cuda"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = "==9.1.1" }]
 
 [[package]]
 name = "langcodes"
@@ -1800,6 +1823,18 @@ wheels = [
 ]
 
 [[package]]
+name = "py3langid"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/16/fc/51c88e5ef8346878ae6c09e1f7c86c6e6308c57794723bf423a72ddba4dd/py3langid-0.4.0.tar.gz", hash = "sha256:5924159039b5cc282c2edc10a7ea9363b2099834a0e99ed8d5bea3cc435d7871", size = 4604185, upload-time = "2026-09-02T09:10:53.983Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/69/2d/0eeff2727c970b1d553be70d15ba2d84e3830696c09a79d954c5ae3d5212/py3langid-0.4.0-py3-none-any.whl", hash = "sha256:c25bd038147951ba3a89efe9ec12cc7d2116cb6f311ff8af84ade398a8bc0616", size = 4600605, upload-time = "2026-09-02T09:10:49.54Z" },
+]
+
+[[package]]
 name = "pyclipper"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1943,6 +1978,22 @@ wheels = [
 ]
 
 [[package]]
+name = "pytest"
+version = "9.1.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "iniconfig" },
+    { name = "packaging" },
+    { name = "pluggy" },
+    { name = "pygments" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e4/47/b9efed96c114afcfa3c9d3fe98a76a1d14c74a9e266d397cf6eb64be5e01/pytest-9.1.1.tar.gz", hash = "sha256:1088fbde8f2b49d95a549a195707afa7a76a3ce9bcadc26b6d71f0ffda5fe313", size = 1636369, upload-time = "2026-06-19T10:58:32.857Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/24/25/1de2678b631f5a49215c6c96fff41ba892b0a34df68d6d80292b1b48aa7f/pytest-9.1.1-py3-none-any.whl", hash = "sha256:37a86b45efb9a47a61a36449063e8e18d0cab3161329fc099eb21783169c4f0c", size = 386536, upload-time = "2026-06-19T10:58:31.347Z" },
+]
+
+[[package]]
 name = "python-dateutil"
 version = "4.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1977,6 +2028,15 @@ wheels = [
 ]
 
 [[package]]
+name = "python-multipart"
+version = "0.0.32"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/5b/42/55c32bb9b12693c092ad250a0e82edb5b31ddeda6eb772de5f308b3804ad/python_multipart-0.0.32.tar.gz", hash = "sha256:be54b7f3fa167bb83e4fcd936b887b708f4e57fe75911c02aebf53efaf8d938e", size = 46881, upload-time = "2026-06-04T16:18:58.647Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e1/04/e8135ebd1ad02c56ec633277529b2602ff99ff634be76cdba5744cf554fd/python_multipart-0.0.32-py3-none-any.whl", hash = "sha256:ff6d3f776f16878c894e52e107296ffc890e913c611b1a4ec6c44e2821fe2e23", size = 30042, upload-time = "2026-06-04T16:18:57.319Z" },
+]
+
+[[package]]
 name = "python-oxmsg"
 version = "0.0.2"
 source = { registry = "https://pypi.org/simple" }
@@ -2003,6 +2063,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/52/a9/0c0db8d37b2b8a645666f7fd8accea4c6224e013c42b1d5c17c93590cd06/python_pptx-1.0.2.tar.gz", hash = "sha256:479a8af0eaf0f0d76b6f00b0887732874ad2e3188230315290cd1f9dd9cc7095", size = 10109297, upload-time = "2024-08-07T17:33:37.772Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d9/4f/00be2196329ebbff56ce564aa94efb0fbc828d00de250b1980de1a34ab49/python_pptx-1.0.2-py3-none-any.whl", hash = "sha256:160838e0b8565a8b1f67947675886e9fea18aa5e795db7ae531606d68e785cba", size = 472788, upload-time = "2024-08-07T17:33:28.192Z" },
+]
+
+[[package]]
+name = "pyturso"
+version = "0.8.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f3/26/da3ff5e767ff1d8018fe635d6a703ff1c89ede60d21b225ce93d5f925bea/pyturso-0.8.3.tar.gz", hash = "sha256:4a30e0441dff270e2f28cf06c09cbcff958fa9c0f156547f0b0f9a6601be6622", size = 3327117, upload-time = "2026-10-12T14:53:23.983Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8a/09/8bdeb9683455222fdcb0de798cfe9cb6f23372b8fdbcd368785ed25ca107/pyturso-0.8.3-cp310-abi3-macosx_10_12_x86_64.whl", hash = "sha256:7464f9aa3a2a69fc1848b00f5950cf37e05624b8bb1d5bbe2b7a62e14fce3483", size = 9422599, upload-time = "2026-10-12T14:53:11.352Z" },
+    { url = "https://files.pythonhosted.org/packages/2f/ad/e29c81ba2795d0d6dff497a17d485206ed3c73a1d0b0ecfb6a40531b9a05/pyturso-0.8.3-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:1038aeeaa788e1633c437e3076de90ea6753a3fccb93f2f2ff93e4dbc4075db1", size = 8262096, upload-time = "2026-10-12T14:53:14.632Z" },
+    { url = "https://files.pythonhosted.org/packages/a8/5a/4f59f9ff84237f49f66f1e4eee337cbf446b438e80e3d53076d040b757a0/pyturso-0.8.3-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:e7c9382df866dac2abf90bad6f5d8da14c309c525f349aeb6dce66e37e3be449", size = 27661232, upload-time = "2026-10-12T14:53:17.355Z" },
+    { url = "https://files.pythonhosted.org/packages/47/f5/8d5515d382350be43bbaf0319ff74aa12ccce3a07d636f6c799b12968b07/pyturso-0.8.3-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:8ad417fb991351daf9fd6fbd984f16504da3f398137653a2b89cefed03d18616", size = 28137972, upload-time = "2026-10-12T14:53:20.862Z" },
 ]
 
 [[package]]

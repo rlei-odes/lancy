@@ -63,8 +63,25 @@ MAPPINGS: dict[str, Any] = {
         "chunk_index": {"type": "integer"},
         "page_start": {"type": "integer"},
         "page_end": {"type": "integer"},
+        **{
+            # Pushed documents (lancy.intake). The DMS fields are keywords
+            # through the dynamic template; these need their own types.
+            # Metadata outside the fixed set, as pushed: one field however
+            # many keys arrive, each key still filterable (extra.<key>).
+            "extra": {"type": "flat_object"},
+            # Set on every chunk of a version that is not the document's
+            # current one, or that was set invalid; such chunks are not
+            # searched unless asked for. Chunks without the fields (corpus
+            # ingests) are searched.
+            "superseded": {"type": "boolean"},
+            "invalid": {"type": "boolean"},
+        },
     },
 }
+
+# Added to an index created before them; OpenSearch adds new fields to an
+# existing mapping in place.
+_ADDED_FIELDS = ("extra", "superseded", "invalid")
 
 SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
     "lancy-rrf": {
@@ -99,6 +116,14 @@ def client() -> AsyncOpenSearch:
     return AsyncOpenSearch(hosts=settings().opensearch_url)
 
 
+async def ensure_mapping(os_client: AsyncOpenSearch) -> None:
+    """Add the fields of pushed documents to the index if it exists already."""
+    index = settings().index
+    if await os_client.indices.exists(index=index):
+        properties = {f: MAPPINGS["properties"][f] for f in _ADDED_FIELDS}
+        await os_client.indices.put_mapping(index=index, body={"properties": properties})
+
+
 async def ensure_search_pipelines(os_client: AsyncOpenSearch) -> None:
     for name, body in SEARCH_PIPELINES.items():
         await os_client.transport.perform_request("PUT", f"/_search/pipeline/{name}", body=body)
@@ -115,15 +140,28 @@ class HybridRetriever:
 
     @component.output_types(documents=list[Document])
     def run(
-        self, query: str, query_embedding: list[float], kb: str, top_k: int = 20, title_boost: float = 1.0
+        self,
+        query: str,
+        query_embedding: list[float],
+        kb: str,
+        top_k: int = 20,
+        title_boost: float = 1.0,
+        include_superseded: bool = False,
     ) -> dict[str, list[Document]]:
         raise NotImplementedError("HybridRetriever is async only; use run_async")
 
     @component.output_types(documents=list[Document])
     async def run_async(
-        self, query: str, query_embedding: list[float], kb: str, top_k: int = 20, title_boost: float = 1.0
+        self,
+        query: str,
+        query_embedding: list[float],
+        kb: str,
+        top_k: int = 20,
+        title_boost: float = 1.0,
+        include_superseded: bool = False,
     ) -> dict[str, list[Document]]:
-        kb_filter = {"term": {"kb": kb}}
+        hidden = [] if include_superseded else [{"term": {"superseded": True}}, {"term": {"invalid": True}}]
+        kb_filter = {"bool": {"filter": [{"term": {"kb": kb}}], "must_not": hidden}}
         body = {
             "size": top_k,
             "_source": {"excludes": ["embedding"]},
