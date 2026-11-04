@@ -111,7 +111,8 @@ _SCHEMA = [
     """CREATE TABLE IF NOT EXISTS kb (
         name TEXT PRIMARY KEY,
         title TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        created_at TEXT NOT NULL,
+        rerank_instruction TEXT            -- NULL: the deployment's RERANK_INSTRUCTION
     )""",
     """CREATE TABLE IF NOT EXISTS kb_access (
         kb TEXT NOT NULL,
@@ -133,6 +134,7 @@ _ADDED_COLUMNS = [
     ("answer_record", "user_id", "TEXT"),  # NULL on records from before accounts
     ("answer_record", "steps", "TEXT"),  # NULL on records from before the agent loop
     ("answer_record", "agent", "TEXT"),  # NULL without the agent
+    ("kb", "rerank_instruction", "TEXT"),  # NULL: the deployment's default
 ]
 
 

@@ -216,7 +216,8 @@ async def _retrieve(
     )["documents"]
     t2 = time.perf_counter()
     if rerank and documents:
-        documents = (await app.state.ranker.run_async(query=query, documents=documents, top_k=top_k))["documents"]
+        instruction = await asyncio.to_thread(kbs.rerank_instruction, kb)
+        documents = await app.state.ranker.rerank(query, documents, top_k, instruction)
     t3 = time.perf_counter()
     timings = {"embed": t1 - t0, "search": t2 - t1, "rerank": t3 - t2}
     return documents, {k: round(v * 1000, 1) for k, v in timings.items()}
@@ -339,6 +340,14 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(curr
             return found
 
         gathered = await agent.gather(app.state.llm, request.question, retrieve)
+        if s.agent_order_by_parts:
+            instruction = await asyncio.to_thread(kbs.rerank_instruction, request.kb)
+            t_order = time.perf_counter()
+            await agent.order_by_parts(
+                gathered, request.question,
+                lambda q, docs: app.state.ranker.rerank(q, docs, len(docs), instruction),
+            )
+            timings["order"] = round((time.perf_counter() - t_order) * 1000, 1)
         documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
         agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
                      "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}
@@ -610,6 +619,9 @@ _admin = [Depends(admin_user)]
 
 class KbRequest(BaseModel):
     title: str = ""
+    # What the reranker judges this KB's passages by; null: the deployment's
+    # RERANK_INSTRUCTION. The request replaces both fields.
+    rerank_instruction: str | None = None
 
 
 class GroupsRequest(BaseModel):
@@ -625,8 +637,9 @@ async def admin_kbs() -> list[dict]:
 
 @app.put("/api/v1/admin/kbs/{kb}", dependencies=_admin)
 async def admin_register_kb(kb: str, request: KbRequest) -> dict:
-    """Create a KB (readable by nobody until it has groups), or change its title."""
-    await asyncio.to_thread(kbs.register, kb, request.title)
+    """Create a KB (readable by nobody until it has groups), or change its
+    title and reranker instruction."""
+    await asyncio.to_thread(kbs.register, kb, request.title, request.rerank_instruction)
     return {"name": kb}
 
 

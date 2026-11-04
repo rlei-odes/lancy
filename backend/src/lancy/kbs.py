@@ -11,13 +11,23 @@ from datetime import UTC, datetime
 
 from lancy import db
 from lancy.auth import User
+from lancy.config import settings
 
 
-def register(name: str, title: str) -> None:
-    """Create a KB, or change its title. Blocking."""
+def register(name: str, title: str, rerank_instruction: str | None = None) -> None:
+    """Create a KB, or change its title and reranker instruction (None: the
+    deployment's). Blocking."""
     db.run(lambda con: con.execute(
-        "INSERT INTO kb VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET title = excluded.title",
-        (name, title or name, datetime.now(UTC).isoformat(timespec="milliseconds"))))
+        "INSERT INTO kb (name, title, created_at, rerank_instruction) VALUES (?, ?, ?, ?)"
+        " ON CONFLICT (name) DO UPDATE SET title = excluded.title, rerank_instruction = excluded.rerank_instruction",
+        (name, title or name, datetime.now(UTC).isoformat(timespec="milliseconds"), rerank_instruction or None)))
+
+
+def rerank_instruction(name: str) -> str:
+    """What the reranker judges this KB's passages by: the KB's own
+    instruction, or the deployment's. Blocking."""
+    row = db.run(lambda con: con.execute("SELECT rerank_instruction FROM kb WHERE name = ?", (name,)).fetchone())
+    return (row[0] if row and row[0] else None) or settings().rerank_instruction
 
 
 def exists(name: str) -> bool:
@@ -39,13 +49,14 @@ def set_groups(name: str, groups: list[str]) -> bool:
 def list_kbs() -> list[dict]:
     """Every KB with its groups (admin)."""
     def tx(con):
-        return (con.execute("SELECT name, title, created_at FROM kb ORDER BY name").fetchall(),
+        return (con.execute("SELECT name, title, created_at, rerank_instruction FROM kb ORDER BY name").fetchall(),
                 con.execute("SELECT kb, group_name FROM kb_access ORDER BY group_name").fetchall())
     rows, access = db.run(tx)
     groups: dict[str, list[str]] = {}
     for kb, g in access:
         groups.setdefault(kb, []).append(g)
-    return [{"name": n, "title": t, "created_at": c, "groups": groups.get(n, [])} for n, t, c in rows]
+    return [{"name": n, "title": t, "created_at": c, "rerank_instruction": i, "groups": groups.get(n, [])}
+            for n, t, c, i in rows]
 
 
 def readable(user: User) -> list[dict]:

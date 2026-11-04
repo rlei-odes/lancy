@@ -115,3 +115,46 @@ def test_superseded_sources_are_marked_only_when_present():
     assert marked.endswith(answer.SUPERSEDED_NOTE)
     assert '<source id="S2" document="Spec RevB" revision="B" status="superseded">' in marked
     assert '<source id="S1" document="Spec RevC">' in marked
+
+
+def test_reranker_template_takes_the_instruction_from_the_query():
+    """deploy/spark/qwen3_reranker.jinja, rendered as vLLM renders chat
+    templates (trim_blocks, lstrip_blocks): a query with Lancy's instruction
+    lines passes through as written; any other query gets the generic default."""
+    from pathlib import Path
+
+    import jinja2
+
+    template = (Path(__file__).resolve().parents[2] / "deploy/spark/qwen3_reranker.jinja").read_text()
+    env = jinja2.Environment(trim_blocks=True, lstrip_blocks=True)
+
+    def user_part(query: str) -> str:
+        out = env.from_string(template).render(messages=[{"role": "query", "content": query},
+                                                         {"role": "document", "content": "Ölfüllung 4,5 l"}])
+        return out.split("<|im_start|>user\n")[1].split("<|im_end|>")[0]
+
+    assert user_part("<Instruct>: Judge X\n<Query>: Wie viel Öl?") == (
+        "<Instruct>: Judge X\n<Query>: Wie viel Öl?\n<Document>: Ölfüllung 4,5 l")
+    assert user_part("Wie viel Öl?").startswith("<Instruct>: Given a question, judge whether")
+
+
+def test_rerank_sends_the_instruction_in_the_query(monkeypatch):
+    import asyncio
+    import json
+
+    import httpx
+    from haystack import Document
+
+    from lancy import ranking
+
+    sent = {}
+    real_client = httpx.AsyncClient
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, json={"model": "m", "results": [{"index": 0, "relevance_score": 0.9}], "usage": {}})
+
+    monkeypatch.setattr(ranking.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler)))
+    ranker = ranking.VllmRanker(model="m", base_url="http://vllm/v1/rerank", timeout_s=5, doc_title=False)
+    docs = asyncio.run(ranker.rerank("Wie viel Öl?", [Document(content="a")], 1, "Judge X"))
+    assert sent["query"] == "<Instruct>: Judge X\n<Query>: Wie viel Öl?" and docs[0].score == 0.9

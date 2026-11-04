@@ -60,11 +60,9 @@ services:
       # The original checkpoint is a causal LM; vLLM turns the "yes"/"no" token
       # logits into a sequence-classification head.
       - '--hf-overrides={"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
-      # The template shipped in the vLLM image, with an instruction for this
-      # domain instead of "Given a web search query" (measured: DMS nDCG@10
-      # 0.83 -> 0.86). A stricter one ("the specific information the question
-      # asks for, not only the same names") was neutral in retrieval but
-      # lowered DMS answers (Correct 0.79 -> 0.76); see docs/eval-plan.md.
+      # The template shipped in the vLLM image, generic: Lancy sends the
+      # instruction for its corpus with each request (RERANK_INSTRUCTION, or
+      # a KB's own), and the template passes it through.
       - --chat-template=/templates/qwen3_reranker.jinja
       - --max-model-len=4096
       - --gpu-memory-utilization=${VLLM_RERANK_GPU_UTIL:?}

@@ -204,9 +204,12 @@ structured output) as configuration, read by Lancy's thin client.
 - `JinaRanker` (`jina-haystack`) pointed at vLLM's `/v1/rerank`, which serves
   the Jina request and response format. Lancy subclasses it (`VllmRanker`) for
   two things it lacks: a request timeout (its client uses httpx's 5 s default)
-  and raising on HTTP errors. The subclass also prepends the document title to
-  each candidate it sends, so the reranker can tell apart documents with
-  identical sections.
+  and raising on HTTP errors. It also sends the instruction the reranker
+  judges by (`RERANK_INSTRUCTION`, or the KB's own) inside the query, in
+  Qwen3-Reranker's prompt lines, since vLLM's `/v1/rerank` has no field for
+  it; the chat template passes such a query through. The subclass also
+  prepends the document title to each candidate it sends, so the reranker can
+  tell apart documents with identical sections.
 - `LLMMetadataExtractor`: candidate for contextual blurbs (one LLM call per
   chunk with the document as context). *Verify* it can carry the document prefix
   for prefix caching; otherwise a small custom component.

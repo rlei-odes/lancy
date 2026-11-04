@@ -347,12 +347,17 @@ one KB per question, fixed for a conversation.
       answers too from now on, not on evidence ranks alone. The rest of the
       gap goes to the agent loop and to reranking against the question's
       parts; the 8B reranker as a ceiling check stays open.
-- [ ] The reranker instruction describes the corpus ("a manufacturer's
-      technical, quality or regulatory documents"), so another deployment's
-      KBs need their own: an admin setting (per deployment, or per KB if KBs
-      differ much), sent with each rerank request instead of fixed in the
-      vLLM template, which then keeps only the generic default. With the P1
-      admin RAG settings, each change backed by an eval run.
+- [x] The reranker instruction describes the corpus ("a manufacturer's
+      technical, quality or regulatory documents"), so it is configuration:
+      `RERANK_INSTRUCTION` per deployment, and per KB through
+      `PUT /api/v1/admin/kbs/{kb}` (`rerank_instruction`). vLLM's
+      `/v1/rerank` passes only query and document to the chat template, so
+      Lancy sends the instruction in the query, in Qwen3-Reranker's
+      `<Instruct>:`/`<Query>:` lines, and the template passes such a query
+      through; it keeps only a generic default. With the deployment's text
+      the prompt is the same as before, byte for byte (test). The admin UI
+      sets it with the P1 admin RAG settings, each change backed by an eval
+      run.
 - [x] Reranker timeout: `JinaRanker` uses httpx's default 5 s timeout and does
       not check the HTTP status. `VllmRanker` (`backend/src/lancy/ranking.py`)
       subclasses it with `RERANK_TIMEOUT_S` (60) and `raise_for_status`; request

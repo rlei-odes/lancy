@@ -10,6 +10,10 @@ from haystack_integrations.components.rankers.jina import JinaRanker
 
 from lancy.config import settings
 
+# Qwen3-Reranker's instruction line; the template passes a query starting
+# with it through as written.
+INSTRUCT_PREFIX = "<Instruct>: "
+
 
 @component
 class VllmRanker(JinaRanker):
@@ -20,6 +24,12 @@ class VllmRanker(JinaRanker):
     long candidates can exceed, and it does not check the status, so a vLLM
     error (an input over the model's length limit) would surface as a missing
     key instead of vLLM's message.
+
+    `rerank` also carries the instruction the reranker judges by. vLLM's
+    `/v1/rerank` passes only a query and a document to the chat template, so
+    the instruction travels in the query, in Qwen3-Reranker's own prompt
+    lines (`INSTRUCT_PREFIX`); the template passes such a query through, and
+    the prompt is the same as with the instruction in the template.
     """
 
     def __init__(self, *, model: str, base_url: str, timeout_s: float, doc_title: bool) -> None:
@@ -28,6 +38,10 @@ class VllmRanker(JinaRanker):
         JinaRanker.__init__(self, model=model, api_key=Secret.from_token("unused"), base_url=base_url)
         self.timeout_s = timeout_s
         self.doc_title = doc_title
+
+    async def rerank(self, query: str, documents: list[Document], top_k: int | None, instruction: str) -> list[Document]:
+        """The documents best first, scored against `query` as `instruction` says."""
+        return (await self.run_async(f"{INSTRUCT_PREFIX}{instruction}\n<Query>: {query}", documents, top_k))["documents"]
 
     @component.output_types(documents=list[Document], meta=dict[str, Any])
     async def run_async(

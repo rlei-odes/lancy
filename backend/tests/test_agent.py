@@ -83,3 +83,22 @@ def test_a_repeated_query_is_refused_and_counted():
     gathered = asyncio.run(agent.gather(llm, "Warum riss der Zahnriemen?", retrieve))
     assert [(st.by, st.passages) for st in gathered.steps][1:] == [("agent", ["S3", "S1"]), ("agent", [])]
     assert "already" in llm.tool_results[1]
+
+
+def test_pool_ordered_by_the_best_part_with_handles_renumbered():
+    llm = ScriptedLlm(["Spannfrequenz WI-SRV-011 Rev. B"])
+    gathered = asyncio.run(agent.gather(llm, "Warum riss der Zahnriemen?", retrieve))
+    gathered.parts = [{"part": "Warum riss er?", "source": "S1"}, {"part": "Welche Frequenz gilt?", "source": "S3"}]
+    scores = {"Warum riss der Zahnriemen?": {"a": 0.9, "b": 0.2, "c": 0.1},
+              "Warum riss er?": {"a": 0.8, "b": 0.3, "c": 0.1},
+              "Welche Frequenz gilt?": {"a": 0.1, "b": 0.1, "c": 0.95}}
+
+    async def rerank(query, docs):
+        return sorted((Document(id=d.id, content=d.content, meta=d.meta, score=scores[query][d.id]) for d in docs),
+                      key=lambda d: -d.score)
+
+    asyncio.run(agent.order_by_parts(gathered, "Warum riss der Zahnriemen?", rerank))
+    assert [d.id for d in gathered.documents] == ["c", "a", "b"]  # c answers one part best of all
+    assert [d.score for d in gathered.documents] == [0.95, 0.9, 0.3]
+    assert gathered.steps[0].passages == ["S2", "S3"] and gathered.steps[1].passages == ["S1", "S2"]
+    assert [p["source"] for p in gathered.parts] == ["S2", "S1"]

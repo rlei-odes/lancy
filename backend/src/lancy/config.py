@@ -66,6 +66,16 @@ class Settings(BaseSettings):
     rerank_timeout_s: float = 60
     # Prepend the document title to each candidate the reranker scores.
     rerank_doc_title: bool = True
+    # What the reranker judges a passage by; it describes the corpus, so
+    # another deployment sets its own, and a KB can override it (lancy.kbs).
+    # Sent with every request in Qwen3-Reranker's prompt format; the vLLM
+    # template only has a generic default (deploy/spark/qwen3_reranker.jinja).
+    # A stricter wording ("the specific information the question asks for,
+    # not only the same names") lowered DMS answers 0.79 -> 0.76.
+    rerank_instruction: str = (
+        "Given a question about a manufacturer's technical, quality or regulatory documents, "
+        "judge whether the passage contains information that answers it"
+    )
 
     # OpenSearch search pipeline, one of `lancy.search.SEARCH_PIPELINES`.
     search_pipeline: str = "lancy-minmax"
@@ -119,6 +129,10 @@ class Settings(BaseSettings):
     # reranked passages each of them returns.
     agent_searches: int = 3
     agent_search_passages: int = 5
+    # Order the evidence pool by each passage's best reranker score against
+    # the question or any part the agent named (being measured; the losing
+    # variant goes).
+    agent_order_by_parts: bool = False
 
 
 @lru_cache

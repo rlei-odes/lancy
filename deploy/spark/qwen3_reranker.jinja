@@ -1,8 +1,7 @@
 <|im_start|>system
 Judge whether the Document meets the requirements based on the Query and the Instruct provided. Note that the answer can only be "yes" or "no".<|im_end|>
 <|im_start|>user
-<Instruct>: {{ messages | selectattr("role", "eq", "system") | map(attribute="content") | first | default("Given a question about a manufacturer's technical, quality or regulatory documents, judge whether the passage contains information that answers it") }}
-<Query>: {{ messages | selectattr("role", "eq", "query") | map(attribute="content") | first }}
+{% set query = messages | selectattr("role", "eq", "query") | map(attribute="content") | first %}{{ query if query.startswith("<Instruct>: ") else "<Instruct>: Given a question, judge whether the passage contains information that answers it\n<Query>: " ~ query }}
 <Document>: {{ messages | selectattr("role", "eq", "document") | map(attribute="content") | first }}<|im_end|>
 <|im_start|>assistant
 <think>
