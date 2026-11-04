@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from haystack import Document
 from ldap3.core.exceptions import LDAPBindError
 
-from lancy import api, auth, records, search
+from lancy import api, auth, directory, records, search
 from lancy.answer import Answer
 from lancy.config import settings
 
@@ -140,7 +140,7 @@ def test_answer_records_carry_the_user_and_stay_theirs(client, setup):
 
 
 @pytest.fixture
-def directory(app_db, monkeypatch):
+def mock_directory(app_db, monkeypatch):
     monkeypatch.setenv("LDAP_URL", "ldaps://dc.test:636")
     monkeypatch.setenv("LDAP_BIND_TEMPLATE", "uid={username},ou=people,dc=test")
     monkeypatch.setenv("LDAP_BASE_DN", "dc=test")
@@ -151,14 +151,14 @@ def directory(app_db, monkeypatch):
     server = ldap3.Server("mock")
     dit = ldap3.Connection(server, client_strategy=ldap3.MOCK_SYNC).strategy
 
-    def connection(server_, user, password):
+    def connection(server_, user, password, d):
         conn = ldap3.Connection(server, user=user, password=password, client_strategy=ldap3.MOCK_SYNC)
         if not conn.bind():
             raise LDAPBindError("invalid credentials")
         return conn
 
-    monkeypatch.setattr(auth, "_server", lambda: server)
-    monkeypatch.setattr(auth, "_connection", connection)
+    monkeypatch.setattr(directory, "_server", lambda d: server)
+    monkeypatch.setattr(directory, "_connection", connection)
     return dit
 
 
@@ -169,8 +169,8 @@ def _person(dit, uid, groups):
     return dn
 
 
-def test_ldap_login_takes_direct_groups_and_admin_rights(directory):
-    _person(directory, "carla", ["CN=QM,OU=Groups,DC=test", "CN=Lancy-Admins,OU=Groups,DC=test"])
+def test_ldap_login_takes_direct_groups_and_admin_rights(mock_directory):
+    _person(mock_directory, "carla", ["CN=QM,OU=Groups,DC=test", "CN=Lancy-Admins,OU=Groups,DC=test"])
     token = auth.login("Carla", PASSWORD)
     user = auth.session_user(token)
     assert (user.source, user.username, user.display_name, user.is_admin) == ("ldap", "carla", "Carla", True)
@@ -180,24 +180,21 @@ def test_ldap_login_takes_direct_groups_and_admin_rights(directory):
     assert auth.login("nobody", PASSWORD) is None
 
 
-def test_ldap_groups_change_at_the_next_login(directory):
-    dn = _person(directory, "dora", ["CN=QM,OU=Groups,DC=test"])
+def test_ldap_groups_change_at_the_next_login(mock_directory):
+    dn = _person(mock_directory, "dora", ["CN=QM,OU=Groups,DC=test"])
     first = auth.session_user(auth.login("dora", PASSWORD))
-    directory.remove_entry(dn)
-    _person(directory, "dora", ["CN=HR,OU=Groups,DC=test"])
+    mock_directory.remove_entry(dn)
+    _person(mock_directory, "dora", ["CN=HR,OU=Groups,DC=test"])
     assert first.groups == {"cn=qm,ou=groups,dc=test"}
     second = auth.session_user(auth.login("dora", PASSWORD))
     assert second.id == first.id and second.groups == {"cn=hr,ou=groups,dc=test"}
 
 
-def test_ldap_url_must_be_ldaps(monkeypatch):
-    monkeypatch.setenv("LDAP_URL", "ldap://dc.test:389")
-    settings.cache_clear()
-    try:
-        with pytest.raises(ValueError, match="ldaps"):
-            auth._server()
-    finally:
-        settings.cache_clear()
+def test_directory_settings_are_checked_before_connecting():
+    d = directory.Directory(url="ldap://dc.test:389", bind_template="uid=x", base_dn="")
+    assert len(d.problems()) == 3
+    with pytest.raises(ValueError, match="ldaps"):
+        directory._server(d)
 
 
 # ── The KB filter inside the query ───────────────────────────────────────────
@@ -222,3 +219,31 @@ def test_kb_filter_is_in_both_sub_queries():
     assert knn["knn"]["embedding"]["filter"]["bool"]["filter"] == [expected]
     with pytest.raises(ValueError):
         asyncio.run(retriever.run_async(query="q", query_embedding=[0.0], kbs=[]))
+
+
+# ── Directory settings (the setup page) ──────────────────────────────────────
+
+
+def test_saved_directory_settings_overlay_the_environment(client, setup, monkeypatch):
+    admin, anna = setup
+    monkeypatch.setenv("LDAP_BASE_DN", "dc=from-env")
+    settings.cache_clear()
+    assert client.get("/api/v1/admin/directory", headers=admin).json()["base_dn"] == "dc=from-env"
+    assert client.get("/api/v1/admin/directory", headers=anna).status_code == 403
+    body = {"url": "ldaps://dc.test:636", "bind_template": "{username}@corp.test", "base_dn": "dc=corp,dc=test",
+            "admin_group": "CN=Admins,DC=corp,DC=test"}
+    saved = client.put("/api/v1/admin/directory", headers=admin, json=body).json()
+    assert (saved["base_dn"], saved["search_bind_password_set"]) == ("dc=corp,dc=test", False)
+    assert directory.load().bind_template == "{username}@corp.test"
+    # Settings that cannot work are refused, and the saved ones stay.
+    r = client.put("/api/v1/admin/directory", headers=admin, json={**body, "url": "ldap://dc.test"})
+    assert r.status_code == 422 and "ldaps" in r.json()["detail"]
+    assert directory.load().url == "ldaps://dc.test:636"
+
+
+def test_directory_test_stops_at_the_first_failing_step(client, setup):
+    admin, _ = setup
+    steps = client.post("/api/v1/admin/directory/test", headers=admin, json={
+        "settings": {"url": "ldap://dc.test", "base_dn": "dc=t"}, "username": "anna", "password": "x"}).json()
+    assert steps[0]["step"] == "settings" and steps[0]["ok"] is False
+    assert {s["ok"] for s in steps[1:]} == {None}

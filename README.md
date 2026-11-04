@@ -56,6 +56,19 @@ The eval scripts send `LANCY_TOKEN` as their Bearer token.
 [deploy/spark/ldap-test/](deploy/spark/ldap-test/) runs a test directory
 (lldap over LDAPS) with users in two KB groups and the admin group.
 
+The frontend (Next.js) runs locally too and forwards `/api` to the backend:
+
+```
+cd frontend && npm ci
+BACKEND_URL=http://localhost:8090 npm run dev   # http://localhost:3000
+```
+
+It has the login page, the chat (KB picker, the agent and superseded
+options, answers with citation chips, the documents panel with the cited
+quotes highlighted, the agent's searches and its check of the question's
+parts) and, for admins, the setup page for the directory with a
+step-by-step test.
+
 `GET /api/v1/answers/{id}` returns the record of an answer.
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
@@ -89,6 +102,7 @@ called `lancy-next`.
 | [docs/build-vs-use.md](docs/build-vs-use.md) | What each component provides, what Lancy builds, deployment |
 | [BACKLOG.md](BACKLOG.md) | Next steps, open decisions, items to verify |
 | `backend/` | Backend (Python, Haystack): ingest and retrieval |
+| `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |
 | `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder, reranker and table reader, Langfuse); `.env.example` documents the memory settings |
 | `eval/golden/` | Golden question sets |
 | `eval/corpus/` | Corpora that may be shared (synthetic, or reuse-permitted), with manifests |

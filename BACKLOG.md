@@ -467,6 +467,39 @@ in [docs/eval-plan.md](docs/eval-plan.md).
       failures show a need; large results through Haystack's tool result
       offloading.
 
+## Frontend
+
+Built (`frontend/`, Next.js App Router, Tailwind; the layout of Lancy 0.x's
+chat): login, the chat with KB picker (fixed once a chat has a question),
+the agent and superseded options, answers as claims with citation chips,
+the documents panel (passages by document, cited ones framed, cited quotes
+highlighted, superseded and invalid marked, revisions), the agent's searches
+and part check, and the setup page for the directory (settings, a step-by-step
+test with a test user, save). English and German (Swiss spelling). The
+browser never holds the token: login sets the HttpOnly cookie, and Next.js
+forwards `/api` to the backend. Checked in headless Chromium.
+
+- [ ] Conversations in the backend (stored per user, ownership checked on
+      every route, follow-up questions); the sidebar lists this page's
+      questions only until then.
+- [ ] Streaming: the answer and the agent's steps live (SSE); now the
+      answer arrives whole, 20 s and more with the agent.
+- [ ] Tables in passages are shown as Markdown source; render them.
+- [ ] Answer rendering: claims run together as one paragraph, and a
+      citation chip at the end of a line wraps on its own, so lines break
+      after the citations. Render the answer as formatted text (Markdown:
+      paragraphs, lists for enumerations, emphasis), with the chips inline at
+      the end of the sentence they support and never on a line of their own.
+      The answer schema may need a structure hint (paragraph or list item per
+      claim); measure any prompt change on the answer eval.
+- [ ] The citation viewer: the source document with the cited passage's
+      page and box (Docling has the boxes; the chunks do not keep them yet).
+- [ ] Admin screens: KBs and their groups, service tokens, local accounts,
+      the reranker instruction per KB (the endpoints exist).
+- [ ] Limit failed logins before the login page faces users (see KBs and
+      permissions).
+- [ ] Multi-arch image for the frontend, with the backend's.
+
 ## Parsing and chunking
 
 - [ ] Formats at least at Lancy 0.x's level (feature parity):

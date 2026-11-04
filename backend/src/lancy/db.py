@@ -119,6 +119,14 @@ _SCHEMA = [
         group_name TEXT NOT NULL,          -- lower case
         PRIMARY KEY (kb, group_name)
     )""",
+    # Settings an admin changes at runtime (the setup page), as JSON per key;
+    # they take precedence over the environment. Never credentials: those
+    # stay in environment variables.
+    """CREATE TABLE IF NOT EXISTS app_setting (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )""",
     # Service tokens of the pushing side, one KB each.
     """CREATE TABLE IF NOT EXISTS service_token (
         id TEXT PRIMARY KEY,

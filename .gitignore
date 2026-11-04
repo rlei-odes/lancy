@@ -10,6 +10,7 @@ __pycache__/
 node_modules/
 .next/
 out/
+*.tsbuildinfo
 
 # Local configuration and secrets (commit a .example template instead)
 .env

@@ -1,10 +1,10 @@
 """Accounts, logins, sessions and service tokens.
 
-Users log in with their directory account: a bind over LDAPS as the user
-(`LDAP_URL`, `LDAP_BIND_TEMPLATE`), then their entry's display name and
-direct groups (`memberOf`, no nested groups). An LDAP user's row is created at
-the first login, and groups and admin rights (`ADMIN_GROUP`) are taken anew at
-every login; a change in the directory takes effect at the next one. Local
+Users log in with their directory account (`lancy.directory`: a bind over
+LDAPS as the user, then their entry's display name and direct groups). An
+LDAP user's row is created at the first login, and groups and admin rights
+(the directory's admin group) are taken anew at every login; a change in the
+directory takes effect at the next one. Local
 accounts, with a password hash in the app database, exist for development
 and the eval (`LOCAL_LOGIN`); an admin sets their groups.
 
@@ -27,16 +27,14 @@ import logging
 import os
 import re
 import secrets
-import ssl
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-import ldap3
-from ldap3.core.exceptions import LDAPBindError, LDAPException
-from ldap3.utils.conv import escape_filter_chars
 
-from lancy import db
+from ldap3.core.exceptions import LDAPException
+
+from lancy import db, directory
 from lancy.config import settings
 
 logger = logging.getLogger("lancy.auth")
@@ -100,63 +98,6 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(candidate.hex(), digest)
 
 
-# ── LDAP ─────────────────────────────────────────────────────────────────────
-
-
-def _server() -> ldap3.Server:
-    s = settings()
-    if not s.ldap_url.startswith("ldaps://"):
-        raise ValueError("LDAP_URL must be ldaps://: passwords never cross the network in clear text")
-    tls = ldap3.Tls(
-        validate=ssl.CERT_REQUIRED,
-        version=ssl.PROTOCOL_TLS_CLIENT,
-        ca_certs_file=str(s.ldap_ca_file) if s.ldap_ca_file else None,
-    )
-    return ldap3.Server(s.ldap_url, use_ssl=True, tls=tls, connect_timeout=s.ldap_timeout_s)
-
-
-def _connection(server: ldap3.Server, user: str, password: str) -> ldap3.Connection:
-    """A bound connection; raises LDAPBindError on wrong credentials."""
-    return ldap3.Connection(
-        server, user=user, password=password, auto_bind=True, receive_timeout=settings().ldap_timeout_s
-    )
-
-
-def ldap_identity(username: str, password: str) -> tuple[str, list[str]] | None:
-    """The display name and direct groups (lower case) of a directory user
-    whose password is right; None when the bind is refused or the user's
-    entry is not found exactly once. Blocking; raises when the directory
-    cannot be reached."""
-    s = settings()
-    if not password:
-        return None  # an empty password is an anonymous bind, which LDAP servers accept
-    server = _server()
-    try:
-        conn = _connection(server, s.ldap_bind_template.format(username=username), password)
-    except LDAPBindError:
-        return None
-    search = conn
-    try:
-        if s.ldap_search_bind_dn:
-            search = _connection(server, s.ldap_search_bind_dn, s.ldap_search_bind_password.get_secret_value())
-        search.search(
-            s.ldap_base_dn,
-            f"({s.ldap_user_attribute}={escape_filter_chars(username)})",
-            attributes=[s.ldap_display_name_attribute, "memberOf"],
-        )
-        if len(search.entries) != 1:
-            logger.warning("login refused: %d directory entries match the user name", len(search.entries))
-            return None
-        attrs = search.entries[0].entry_attributes_as_dict
-        names = attrs.get(s.ldap_display_name_attribute) or [username]
-        groups = [str(g).casefold() for k, v in attrs.items() if k.casefold() == "memberof" for g in v]
-        return str(names[0]), groups
-    finally:
-        if search is not conn:
-            search.unbind()
-        conn.unbind()
-
-
 # ── Logins and sessions ──────────────────────────────────────────────────────
 
 
@@ -169,10 +110,9 @@ def _local_login(con, username: str, password: str) -> str | None:
     return row[0]
 
 
-def _ldap_user(con, username: str, display_name: str, groups: list[str]) -> str | None:
+def _ldap_user(con, username: str, display_name: str, groups: list[str], admin: str | None) -> str | None:
     """Create or update the LDAP user's row with this login's groups; None
     when an admin disabled the account."""
-    admin = settings().admin_group
     is_admin = admin is not None and admin.casefold() in groups
     row = con.execute("SELECT id, disabled FROM app_user WHERE source = 'ldap' AND username = ?", (username,)).fetchone()
     if row is not None and row[1]:
@@ -206,14 +146,15 @@ def login(username: str, password: str) -> str | None:
     user_id = None
     if s.local_login:
         user_id = db.run(lambda con: _local_login(con, name, password))
-    if user_id is None and s.ldap_url:
+    d = directory.load() if user_id is None else None
+    if d is not None and d.url:
         try:
-            identity = ldap_identity(name, password)
+            identity = directory.identity(name, password, d)
         except LDAPException as exc:
             logger.error("directory not reachable: %s", type(exc).__name__)
             raise
         if identity is not None:
-            user_id = db.run(lambda con: _ldap_user(con, name, *identity))
+            user_id = db.run(lambda con: _ldap_user(con, name, *identity, d.admin_group))
     if user_id is None:
         return None
     token = _new_token(SESSION_PREFIX)

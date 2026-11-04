@@ -16,7 +16,9 @@ from haystack import Document
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
-from lancy import agent, answer, auth, db, intake, kbs, ranking, records, search, stats
+from dataclasses import asdict
+
+from lancy import agent, answer, auth, db, directory, intake, kbs, ranking, records, search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -720,3 +722,64 @@ async def admin_user_status(user_id: str, request: UserStatusRequest) -> dict:
     if not await asyncio.to_thread(auth.set_disabled, user_id, request.disabled):
         raise HTTPException(status_code=404, detail="no such account")
     return {"id": user_id, "disabled": request.disabled}
+
+
+# ── Admin: the directory users log in against (the setup page) ──────────────
+
+
+class DirectorySettings(BaseModel):
+    url: str | None = None
+    bind_template: str = "{username}"
+    base_dn: str = ""
+    user_attribute: str = "sAMAccountName"
+    display_name_attribute: str = "displayName"
+    search_bind_dn: str | None = None
+    ca_pem: str | None = None
+    admin_group: str | None = None
+    timeout_s: int = Field(default=10, ge=1, le=120)
+
+
+class DirectoryOut(DirectorySettings):
+    # The lookup account's password is never saved or shown: only whether
+    # LDAP_SEARCH_BIND_PASSWORD is set.
+    search_bind_password_set: bool
+    local_login: bool
+
+
+class DirectoryTestRequest(BaseModel):
+    settings: DirectorySettings
+    username: str
+    password: str
+
+
+@app.get("/api/v1/admin/directory", dependencies=_admin)
+async def admin_directory() -> DirectoryOut:
+    """The directory settings in use: the environment's, overlaid by the saved ones."""
+    d = await asyncio.to_thread(directory.load)
+    s = settings()
+    return DirectoryOut(**asdict(d), search_bind_password_set=s.ldap_search_bind_password is not None,
+                        local_login=s.local_login)
+
+
+@app.put("/api/v1/admin/directory", dependencies=_admin)
+async def admin_save_directory(request: DirectorySettings) -> DirectoryOut:
+    """Save the directory settings; they apply from the next login. Refused
+    while they could not work (no ldaps URL, no {username} in the template,
+    no base DN, a lookup account without its password)."""
+    d = directory.Directory(**request.model_dump())
+    if problems := d.problems():
+        raise HTTPException(status_code=422, detail="; ".join(problems))
+    await asyncio.to_thread(directory.save, d)
+    return await admin_directory()
+
+
+@app.post("/api/v1/admin/directory/test", dependencies=_admin)
+async def admin_test_directory(request: DirectoryTestRequest) -> list[dict]:
+    """Each step of a login with these settings, unsaved, as a test user:
+    settings, connection (TLS, certificate), bind, entry, groups, admin group."""
+    name = auth.normalize_username(request.username)
+    if name is None:
+        raise HTTPException(status_code=422, detail="not a usable user name")
+    return await asyncio.to_thread(
+        directory.test, directory.Directory(**request.settings.model_dump()), name, request.password
+    )
