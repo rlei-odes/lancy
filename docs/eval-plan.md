@@ -656,6 +656,26 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   (Correct 0.86 → 0.78), while Italian ones gain (0.64 → 0.79). Named inside
   the question line instead, Correct falls to 0.76 and Abstain to 0.87.
   Runs: `runs/answers-dms2-base-r*.json`, `-lang-r*`, `-langq-r*`.
+- Answer language, written freely and the claim texts translated in a second
+  call when they are not in the question's language (quotes and citations
+  unchanged), against the language named (`dms2-all`, 150 questions, three
+  runs each, recorded side by side; every run of a variant scores the same):
+
+  | Variant | Correct | Lang | de / en / fr / it Correct | Generate median, p95 |
+  |---|---|---|---|---|
+  | language named | 0.79 | 0.98 | 0.80–0.82 / 0.80 / 0.75–0.81 / 0.71 | 2.8 s, 9.0 s |
+  | translated | 0.81 | 0.99 | 0.80 / 0.86 / 0.88 / 0.64 | 3.4 s, 9.3 s |
+
+  66 of 150 answers were translated (median 1.1 s). German questions are
+  never translated, and score the same both ways: with the current corpus
+  and parser defaults, naming the language no longer costs German answers
+  (the earlier 0.86 → 0.78). The variants trade questions, 6 one way and 9
+  the other, five of them German, where only "Answer in German." differs:
+  much of the difference is the prompt's wording, not the language. The
+  translation dropped a value once (`dms-066`: "2,4 mm/s" missing from the
+  French claim), which the quote check cannot see; it also left a German
+  date in an English claim ("3. März 2025"). The language stays named. Runs:
+  `runs/answers-dms2-named-r*.json`, `-translated-r*`.
 - Combined parser setting: pypdfium2 + table reader + character clean-up,
   against the current defaults (docling-parse, TableFormer; the private
   rows with clean-up):

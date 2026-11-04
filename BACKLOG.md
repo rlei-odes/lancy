@@ -384,15 +384,13 @@ one KB per question, fixed for a conversation.
       superseded or invalid.
 - [ ] Abstention by reranker score: a threshold only once it is calibrated on
       the golden sets' must-abstain questions.
-- [ ] Answer language: named in the prompt, answers are in the question's
-      language 99 % of the time (52 % without), but key facts drop from 0.85
-      to 0.79, as answers leave out parts of two-part questions (eval-plan).
-      Kept (decided 2026-11-04): the right language is the more visible
-      defect. Proposal to win the facts back: write the answer without naming
-      the language (as before), then translate only the claim texts into the
-      question's language in a second LLM call, quotes and citations
-      unchanged; measure Correct and Lang with three runs, and the added
-      latency.
+- [x] Answer language: named in the prompt (decided 2026-11-05). Writing
+      freely and translating the claim texts in a second call scored Correct
+      0.81 against 0.79 and Lang 0.99 against 0.98, at +0.6 s median; the
+      variants trade questions mostly through the prompt's wording, and the
+      translation once dropped a measured value, which no check catches. With
+      the current corpus and parser defaults, naming the language no longer
+      costs German answers (eval-plan).
 - [ ] Answer latency on an idle Spark: the eval runs so far shared the GPU with
       an ingest (generation median about 4 s, max about 35 s).
 - [ ] Prompts as Haystack `ChatPromptBuilder` templates
