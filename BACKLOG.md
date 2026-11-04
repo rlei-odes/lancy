@@ -339,6 +339,10 @@ one KB per question, fixed for a conversation.
       only the same names"), the agent loop's sufficiency check. The
       150-question set marks the questions where this trap applies in their
       `notes` ("Ranking trap"); measure candidates on `dms2`.
+      Stricter instruction measured and kept (2026-11-05): DMS R@1 unchanged
+      (6 questions gain rank 1, 6 lose it), SDS nDCG@10 0.95 → 0.97, private
+      R@1 0.78 → 0.81. The rest of the gap goes to the agent loop's
+      sufficiency check; the 8B reranker as a ceiling check stays open.
 - [x] Reranker timeout: `JinaRanker` uses httpx's default 5 s timeout and does
       not check the HTTP status. `VllmRanker` (`backend/src/lancy/ranking.py`)
       subclasses it with `RERANK_TIMEOUT_S` (60) and `raise_for_status`; request

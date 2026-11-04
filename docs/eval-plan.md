@@ -733,6 +733,25 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   has no earlier revision to set it apart from. `dms-128` fails in every
   variant (closed, without the date). The lower Quote marked: table rows the
   model rebuilt in `dms-125`. Runs: `runs/answers-conflict-*-r*.json`.
+- Stricter reranker instruction ("states the specific information the
+  question asks for (a value, date, name, reason, confirmation or step), not
+  only the same products, customers or documents the question names"),
+  against the domain instruction, reranked min-max, side by side:
+
+  | Corpus, instruction | R@1 | R@5 | R@10 | MRR | nDCG@10 |
+  |---|---|---|---|---|---|
+  | `dms2`, domain | 0.68 | 0.91 | 0.97 | 0.84 | 0.86 |
+  | `dms2`, stricter | 0.68 | 0.92 | 0.97 | 0.84 | 0.86 |
+  | `sds`, domain | 0.77 | 0.94 | 1.00 | 0.95 | 0.95 |
+  | `sds`, stricter | 0.77 | 1.00 | 1.00 | 0.97 | 0.97 |
+  | private, domain | 0.78 | 0.97 | 0.97 | 0.89 | 0.91 |
+  | private, stricter | 0.81 | 0.96 | 0.97 | 0.90 | 0.92 |
+
+  It does not close the `dms2` gap at rank 1: 27 questions change their
+  first evidence rank, 6 gain rank 1 and 6 lose it. Of the 7 ranking-trap
+  questions, 3 are at rank 1 with either instruction (`dms-051`, `-066`,
+  `-101`), `dms-116` moves 7 → 5, `dms-120` 4 → 2, two stay at 2. Runs:
+  `runs/next-*-instr0-rerank.json`, `-instr1-`.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:
