@@ -55,8 +55,15 @@ push, delete with tombstones, links, a filter on an `extra` key. Open:
       host (the ingest container on the Spark in dev) that folder has to be
       shared, or the worker fetches the file over an internal endpoint.
 - [ ] Document IDs with a "/" do not fit the URL path; assumed absent.
-- [ ] Answers mark superseded sources (the flags are on the passages; the
-      prompt and UI do not use them yet).
+- [x] Answers mark superseded sources: on request (`include_superseded`),
+      such a source carries its revision and status in the prompt, a note on
+      how to treat it is added only then, and its citations are marked in the
+      response. Conflict questions: Correct 0.82 → 0.91 (eval-plan).
+- [ ] Decide whether answers include superseded versions by default (marked):
+      on the conflict questions that scores 0.91 against 0.73 left out, but
+      superseded chunks then take places in the top 10 of every question and
+      the note changes those prompts; measure on the whole `dms` set (three
+      runs) before changing the default. The UI shows the marks.
 - [ ] Tests for the intake flow in the backend's test suite. In place
       (`tests/test_intake.py`, service): two revisions, invalid and valid
       again, delete earlier versions on push, delete, each on flushed chunks.
@@ -321,6 +328,14 @@ one KB per question, fixed for a conversation.
 - [ ] No limit on failed logins yet; every attempt is a bind against AD, so a
       guessing attacker can lock AD accounts. Per-user and per-address limits
       with the P1 rate limiting, or earlier.
+- [ ] Setup page at installation (with the frontend): the admin enters the
+      directory settings (URL, bind name template, base DN, attributes,
+      optional lookup account, CA certificate, admin group) and tests them
+      step by step before saving, as Lancy 0.x's `ldap-test` does: TLS and
+      certificate, a bind as a test user, the user's entry, its groups, admin
+      group membership. The settings then live in the app database instead of
+      environment variables; the first admin is a local account until the
+      directory login works.
 - [ ] OIDC: not needed for the AD deployment; add it when an IdP needs it.
 - [ ] Several KBs in one question: `HybridRetriever` filters on a list
       already; the API and conversations take one KB.
@@ -411,7 +426,8 @@ one KB per question, fixed for a conversation.
       else it claims.
 - [ ] Answer records (audit trail, P0): user, question, sources with chunk IDs
       and document revisions, claims, model, prompt version, timings. In
-      place except the document revisions of the sources.
+      place; each source records DMS ID, revision, version and whether it was
+      superseded or invalid.
 - [ ] Abstention by reranker score: a threshold only once it is calibrated on
       the golden sets' must-abstain questions.
 - [ ] Answer language: named in the prompt, answers are in the question's

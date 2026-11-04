@@ -19,7 +19,9 @@ cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images 
 `POST /api/v1/answer` answers a question from a KB (`{"question": …, "kb": …}`):
 claims, each cited by source handle and verbatim quote, a status (answered,
 partial, insufficient evidence) and the passages shown to the LLM (Gemma on the
-Spark, `LLM_BASE_URL`).
+Spark, `LLM_BASE_URL`). With `"include_superseded": true` superseded and
+invalid versions of pushed documents are searched too, marked as such in the
+prompt and on every citation.
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
 are indexed by the ingest worker. The API is the only process on the app
 database (`data/lancy.db`; Turso locks the file per process), so the worker
@@ -96,6 +98,7 @@ called `lancy-next`.
 | `eval/run_next.py` | New-stack adapter: records Retrieval Probe runs of the backend |
 | `eval/run_answers.py` | Records the backend's answers for a golden set |
 | `eval/score_answers.py` | Scores answer runs without a judge (abstention, key facts, cited evidence, quotes); writes a review file |
+| `eval/push_dms.py` | Pushes the DMS corpus through the intake with DMS numbers and revisions from the manifest |
 | `eval/check_access.py` | Restricted golden questions: asked by an account without access to the KB, every question must return nothing |
 | `eval/runs/` | Recorded runs |
 

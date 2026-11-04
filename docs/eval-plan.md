@@ -689,6 +689,30 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   R@1 0.68, R@5 0.91, R@10 0.96, nDCG@10 0.86). 148 of 150 `dms2` passage
   lists identical; in the other two, neighbouring passages trade ranks 5 and
   6. Runs: `runs/next-*-authbefore-rerank.json`, `-authafter-`.
+- Superseded sources in answers, on the 11 `conflict` questions of `dms`,
+  three runs per variant. KB `dms-intake` is the DMS corpus pushed through
+  the intake (`push_dms.py`: DMS number and revision from the manifest; 72
+  versions, 67 current); `run_answers.py --manifest` maps its paths back to
+  corpus paths. Key facts count only claims that cite a current version.
+
+  | Variant | Correct | Shown R | Cited R | Quote |
+  |---|---|---|---|---|
+  | `dms2-all` (corpus ingest, no revision data) | 0.82 | 1.00 | 0.73–0.77 | 0.97–1.00 |
+  | `dms-intake`, superseded left out (default) | 0.73 | 0.86 | 0.64 | 0.99–1.00 |
+  | `dms-intake`, superseded included, not marked | 0.82 | 1.00 | 0.77 | 0.97 |
+  | `dms-intake`, superseded included and marked | 0.91 | 1.00 | 0.82–0.86 | 0.95 |
+
+  Every run of a variant fails the same questions. Marked, every claim that
+  cites a superseded source says so in the question's language ("überholte
+  Revision B", "superata", "version obsolète"), in 6–8 answers per run;
+  unmarked, three claims give the old value by its revision ("In der
+  Revision A …") and none calls it superseded. Marked, `dms-129` also names
+  the replacement part (3502-2211); its sources are current, the note's
+  "answer from the other sources" changes how the model reads them. Left out,
+  `dms-124` loses its key fact "Rev. B": the answer is right ("required") but
+  has no earlier revision to set it apart from. `dms-128` fails in every
+  variant (closed, without the date). The lower Quote marked: table rows the
+  model rebuilt in `dms-125`. Runs: `runs/answers-conflict-*-r*.json`.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:

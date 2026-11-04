@@ -8,7 +8,8 @@ Deterministic metrics (docs/eval-plan.md, "Generation"), per question type:
 - Answered / Complete: other questions with a status other than
   insufficient_evidence / with status answered.
 - Facts / Correct: share of the question's `key_facts` found in the text of the
-  answer's claims / questions with all of them found. Matched like quotes, with
+  answer's claims / questions with all of them found. Claims that cite only
+  superseded or invalid document versions do not count. Matched like quotes, with
   a comma between two digits read as a decimal point.
 - Lang: answers with claims written in the question's language (`lang`),
   told by the function words of the four golden-set languages.
@@ -84,7 +85,11 @@ def score_question(q: dict, r: dict) -> dict:
     else:
         out["Answered"] = float(not abstained)
         out["Complete"] = float(r["status"] == "answered")
-        if found := facts_found(q, " ".join(c["text"] for c in r["claims"])):
+        # A claim citing only superseded or invalid versions states an earlier
+        # value; it cannot supply a key fact of the current one.
+        current = [c for c in r["claims"]
+                   if any(not (x.get("superseded") or x.get("invalid")) for x in c["citations"])]
+        if found := facts_found(q, " ".join(c["text"] for c in current)):
             out["Facts"] = mean([float(f) for f in found])
             out["Correct"] = float(all(found))
     if (lang := text_lang(" ".join(c["text"] for c in r["claims"]))) is not None:

@@ -27,6 +27,12 @@ def _row(
             "attachment": d.meta.get("attachment"),
             "page_start": d.meta.get("page_start"),
             "page_end": d.meta.get("page_end"),
+            # Pushed documents: the version shown, and whether it was current.
+            "doc_id": d.meta.get("doc_id"),
+            "revision": d.meta.get("revision"),
+            "version": d.meta.get("version"),
+            "superseded": bool(d.meta.get("superseded")),
+            "invalid": bool(d.meta.get("invalid")),
             "score": d.score,
             "cited": h in cited,
             "text": d.content,

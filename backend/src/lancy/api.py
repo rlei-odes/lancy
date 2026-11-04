@@ -260,6 +260,9 @@ async def retrieve(request: RetrieveRequest, user: auth.User = Depends(current_u
 class AnswerRequest(BaseModel):
     question: str = Field(min_length=1)
     kb: str
+    # Also answer from superseded and invalid versions of pushed documents;
+    # their citations are marked.
+    include_superseded: bool = False
 
 
 class Source(Passage):
@@ -272,6 +275,9 @@ class CitationOut(BaseModel):
     # The quote's letters and digits occur in the cited passage, in order
     # (see lancy.answer.quote_found).
     quote_found: bool
+    # The cited passage is from a superseded or invalid document version.
+    superseded: bool = False
+    invalid: bool = False
 
 
 class ClaimOut(BaseModel):
@@ -302,7 +308,9 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(curr
     claims, each cited by source handle and verbatim quote."""
     await _readable_kb(request.kb, user)
     s = settings()
-    documents, timings = await _retrieve(request.question, request.kb, s.answer_passages, rerank=True)
+    documents, timings = await _retrieve(
+        request.question, request.kb, s.answer_passages, rerank=True, include_superseded=request.include_superseded
+    )
     t0 = time.perf_counter()
     result = await answer.answer(app.state.llm, request.question, documents)
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
@@ -316,7 +324,18 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(curr
         status=result.status,
         language=result.language,
         claims=[
-            ClaimOut(text=c.text, citations=[CitationOut(**vars(x)) for x in c.citations]) for c in result.claims
+            ClaimOut(
+                text=c.text,
+                citations=[
+                    CitationOut(
+                        **vars(x),
+                        superseded=bool(result.sources[x.source].meta.get("superseded")),
+                        invalid=bool(result.sources[x.source].meta.get("invalid")),
+                    )
+                    for x in c.citations
+                ],
+            )
+            for c in result.claims
         ],
         missing=result.missing,
         sources=[Source(handle=h, **_passage(d).model_dump()) for h, d in result.sources.items()],

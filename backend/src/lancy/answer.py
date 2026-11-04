@@ -53,9 +53,19 @@ what the sources do say about it; name what is missing in "missing".
 # language of the question" alone gets German answers to English questions.
 USER_TEMPLATE = "{sources}\n\nQuestion: {question}\n\nAnswer in {language}."
 
+# Added to the user message only when a source is from a superseded or invalid
+# document version (searched only on request), so every other prompt stays as
+# it was. The citations to such sources are marked by the server as well.
+SUPERSEDED_NOTE = (
+    "\n\nSources with status=\"superseded\" are from a revision that a newer revision of the same document "
+    "replaced; status=\"invalid\" marks a version the document management system withdrew. Answer from the "
+    "other sources. If a superseded or invalid source says something different, state it only as the earlier "
+    "value of that revision, and say that it is superseded."
+)
+
 # Recorded with each answer, so an answer can be traced to the prompt that
 # produced it.
-PROMPT_VERSION = hashlib.sha256((SYSTEM_PROMPT + USER_TEMPLATE).encode()).hexdigest()[:12]
+PROMPT_VERSION = hashlib.sha256((SYSTEM_PROMPT + USER_TEMPLATE + SUPERSEDED_NOTE).encode()).hexdigest()[:12]
 
 STATUSES = ["answered", "partial", "insufficient_evidence"]
 
@@ -97,14 +107,23 @@ def _schema(handles: list[str]) -> dict:
     }
 
 
+def _hidden(doc: Document) -> bool:
+    """From a superseded or invalid version of a pushed document."""
+    return bool(doc.meta.get("superseded") or doc.meta.get("invalid"))
+
+
 def _source_block(h: str, doc: Document) -> str:
     pages = ""
     if (start := doc.meta.get("page_start")) is not None:
         end = doc.meta.get("page_end")
         pages = f' pages="{start}-{end}"' if end not in (None, start) else f' pages="{start}"'
+    status = ""
+    if _hidden(doc):
+        state = "invalid" if doc.meta.get("invalid") else "superseded"
+        status = f' revision="{doc.meta.get("revision")}" status="{state}"'
     # A passage cannot close its own block.
     text = doc.content.replace("</source", "</ source")
-    return f'<source id="{h}" document="{doc.meta["doc_title"]}"{pages}>\n{text}\n</source>'
+    return f'<source id="{h}" document="{doc.meta["doc_title"]}"{pages}{status}>\n{text}\n</source>'
 
 
 def _normalize(text: str) -> str:
@@ -167,7 +186,10 @@ async def answer(llm: OpenAIChatGenerator, question: str, documents: list[Docume
     blocks = "\n\n".join(_source_block(h, d) for h, d in sources.items())
     messages = [
         ChatMessage.from_system(SYSTEM_PROMPT),
-        ChatMessage.from_user(USER_TEMPLATE.format(sources=blocks, question=question, language=language.name(lang))),
+        ChatMessage.from_user(
+            USER_TEMPLATE.format(sources=blocks, question=question, language=language.name(lang))
+            + (SUPERSEDED_NOTE if any(_hidden(d) for d in documents) else "")
+        ),
     ]
     response_format = {
         "type": "json_schema",

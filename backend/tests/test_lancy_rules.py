@@ -81,3 +81,37 @@ def test_character_clean_up():
     text = parsing._clean_text("gëmäss\x00 a\tb\x07  �", counts)
     assert text == "gëmäss a\tb  �"
     assert counts == Counter(nfc_changed=1, controls_removed=2, private_use=1, replacement_chars=1)
+
+
+class _CaptureLlm:
+    """Stands in for the generator: keeps the messages, answers one claim citing S1."""
+
+    def __init__(self):
+        self.messages = None
+
+    async def run_async(self, messages, generation_kwargs):
+        from haystack.dataclasses import ChatMessage
+
+        self.messages = messages
+        reply = '{"status": "answered", "claims": [{"text": "t", "citations": [{"source": "S1", "quote": "x"}]}], "missing": ""}'
+        return {"replies": [ChatMessage.from_assistant(reply, meta={"finish_reason": "stop"})]}
+
+
+def test_superseded_sources_are_marked_only_when_present():
+    import asyncio
+
+    from haystack import Document
+
+    from lancy import answer
+
+    current = Document(content="x 250 h", meta={"doc_title": "Spec RevC", "revision": "C"})
+    old = Document(content="x 500 h", meta={"doc_title": "Spec RevB", "revision": "B", "superseded": True})
+    llm = _CaptureLlm()
+    asyncio.run(answer.answer(llm, "Welches Intervall?", [current]))
+    plain = llm.messages[1].text
+    assert answer.SUPERSEDED_NOTE not in plain and "status=" not in plain and "revision=" not in plain
+    asyncio.run(answer.answer(llm, "Welches Intervall?", [current, old]))
+    marked = llm.messages[1].text
+    assert marked.endswith(answer.SUPERSEDED_NOTE)
+    assert '<source id="S2" document="Spec RevB" revision="B" status="superseded">' in marked
+    assert '<source id="S1" document="Spec RevC">' in marked

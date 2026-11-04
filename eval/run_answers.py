@@ -26,13 +26,26 @@ def main() -> None:
     ap.add_argument("--kb", required=True)
     ap.add_argument("--label", default="", help="appended to the system name")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--types", help="only these question types, comma-separated")
+    ap.add_argument("--include-superseded", action="store_true", help="answer from superseded versions too")
+    ap.add_argument("--manifest", help="map pushed documents back to corpus paths by file name (a KB from push_dms.py)")
     args = ap.parse_args()
 
     golden = yaml.safe_load(Path(args.golden).read_text())
+    types = set(args.types.split(",")) if args.types else None
+    by_name = {}
+    if args.manifest:
+        by_name = {Path(d["doc"]).name: d["doc"] for d in yaml.safe_load(Path(args.manifest).read_text())["documents"]}
     results = {}
     with httpx.Client(base_url=BASE, headers=HEADERS, timeout=900) as client:
         for q in golden["questions"]:
-            resp = client.post("/answer", json={"question": q["question"], "kb": args.kb}).raise_for_status().json()
+            if types and q["type"] not in types:
+                continue
+            body = {"question": q["question"], "kb": args.kb, "include_superseded": args.include_superseded}
+            resp = client.post("/answer", json=body).raise_for_status().json()
+            for source in resp["sources"]:
+                # A pushed document's path is DMS ID/revision/version/file name.
+                source["doc"] = by_name.get(Path(source["doc"]).name, source["doc"])
             results[q["id"]] = resp
             print(f"{q['id']}: {resp['status']}, {len(resp['claims'])} claims, "
                   f"{resp['timings_ms']['generate'] / 1000:.1f}s", flush=True)
@@ -40,7 +53,8 @@ def main() -> None:
     first = next(iter(results.values()))
     out = {
         "system": f"lancy-next-answer{'-' + args.label if args.label else ''}",
-        "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"]},
+        "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"],
+                   "include_superseded": args.include_superseded},
         "results": results,
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
