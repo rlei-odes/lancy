@@ -5,6 +5,7 @@ checked before the upgrade is merged. Offline, on the synthetic corpora.
 """
 
 import asyncio
+import json
 import sqlite3
 import threading
 from pathlib import Path
@@ -83,6 +84,71 @@ def test_email_backend_does_not_parse_attachments():
     attachment_text = [t.text for t in result.parts[1].doc.texts if len(t.text) > 40]
     assert attachment_text
     assert not any(t in message for t in attachment_text)
+
+
+@pytest.mark.service
+def test_table_plugin_reads_a_dms_table(monkeypatch):
+    """lancy.tables in Docling's standard pipeline, with PaddleOCR-VL on
+    vllm-ocr: every table of the blade specification read by the VLM (none
+    left to TableFormer), the cells as in the PDF."""
+    from lancy.config import settings
+
+    monkeypatch.setenv("TABLE_VLM", "true")
+    settings.cache_clear()
+    parsing._converter.cache_clear()
+    try:
+        result = parsing._parse(EVAL / "corpus/dms/specs/SPEC_3501-1104_Kreismesser_RevC.pdf")
+    finally:
+        settings.cache_clear()
+        parsing._converter.cache_clear()
+    doc = result.parts[0].doc
+    assert len(result.table_seconds) == len(doc.tables) == 3
+    assert result.table_fallbacks == 0
+    material, dimensions = doc.tables[0].data, doc.tables[1].data
+    assert (material.num_rows, material.num_cols, dimensions.num_rows, dimensions.num_cols) == (7, 2, 6, 3)
+    cells = {c.text for t in doc.tables for c in t.data.table_cells}
+    assert {"X39Cr13 (1.4034) nach EN 10088-3", "Aussendurchmesser", "± 0,05 mm"} <= cells
+    # The VLM writes the range's en dash (text layer "55–57") as a hyphen, and
+    # the reconciliation never replaces numbers. Keyword search splits both
+    # into 55 and 57, and quotes match on letters and digits only.
+    assert "55-57 HRC" in cells
+
+
+# ── vLLM and the models it serves ────────────────────────────────────────────
+
+
+@pytest.mark.service
+def test_vllm_rejects_an_over_long_rerank_input():
+    """vLLM answers an input over --max-model-len with HTTP 400 instead of
+    truncating it, so every chunk has to fit the reranker's budget
+    (RERANK_MAX_TOKENS, the KB statistics count chunks over it)."""
+    from lancy.config import settings
+
+    s = settings()
+    body = {"model": s.rerank_model, "query": "Härte", "documents": ["Härte 55 HRC " * (s.rerank_max_tokens // 2)]}
+    r = httpx.post(s.rerank_url, json=body, timeout=60)
+    assert r.status_code == 400
+    ok = httpx.post(s.rerank_url, json={**body, "documents": ["Härte 55 HRC"]}, timeout=60)
+    assert ok.status_code == 200
+
+
+@pytest.mark.service
+def test_haystack_passes_a_json_schema_through_to_vllm():
+    """OpenAIChatGenerator hands a json_schema response_format to vLLM, which
+    enforces it: lancy.answer relies on that for the handle enum. The schema
+    allows one value no model would write by itself."""
+    from haystack.dataclasses import ChatMessage
+
+    from lancy import answer
+
+    schema = {"type": "object", "additionalProperties": False, "required": ["result"],
+              "properties": {"result": {"enum": ["zebra-42"]}}}
+    response_format = {"type": "json_schema", "json_schema": {"name": "t", "schema": schema, "strict": True}}
+    reply = asyncio.run(answer.generator().run_async(
+        messages=[ChatMessage.from_user("What is 2 + 2? Answer as JSON.")],
+        generation_kwargs={"response_format": response_format, "max_tokens": 50},
+    ))["replies"][0]
+    assert json.loads(reply.text) == {"result": "zebra-42"}
 
 
 # ── Libraries ────────────────────────────────────────────────────────────────

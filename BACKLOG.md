@@ -59,63 +59,17 @@ push, delete with tombstones, links, a filter on an `extra` key. Open:
       such a source carries its revision and status in the prompt, a note on
       how to treat it is added only then, and its citations are marked in the
       response. Conflict questions: Correct 0.82 → 0.91 (eval-plan).
-- [ ] Decide whether answers include superseded versions by default (marked):
-      on the conflict questions that scores 0.91 against 0.73 left out, but
-      superseded chunks then take places in the top 10 of every question and
-      the note changes those prompts; measure on the whole `dms` set (three
-      runs) before changing the default. The UI shows the marks.
-- [ ] Tests for the intake flow in the backend's test suite. In place
+- [x] Default (decided 2026-11-05): superseded and invalid versions are
+      left out of retrieval and answers; only `include_superseded` brings
+      them in, marked. The UI offers the option and shows the marks.
+- [x] Tests for the intake flow in the backend's test suite
       (`tests/test_intake.py`, service): two revisions, invalid and valid
-      again, delete earlier versions on push, delete, each on flushed chunks.
-      Open: push and job endpoints over HTTP (same content again, cancel,
-      a failed job, the worker token).
-
-The decisions:
-
-- Identity: DMS document ID + revision + version is unique and stable. A
-  version lies within a revision. The current one of a document is the
-  highest revision, and within it the highest version, unless it is set
-  invalid; Lancy keeps no DMS state beyond that rule.
-- Push: `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`,
-  the KB named in every push. Multipart: one file (preferably the PDF; an
-  email is the exception, with its attachments as child documents) and a
-  `metadata` JSON part, as Lancy 0.x's upload did. Returns 202 with a job ID;
-  the ingest worker takes jobs from a queue table in Turso (progress, cancel,
-  one job per document at a time). The same file content again is a no-op
-  (content hash).
-- Option per push: delete the document's earlier revisions and versions once
-  the new one is indexed. Without it they stay in the index, searchable on
-  request and flagged in answers as superseded.
-- Status: a document version can be set invalid (stays in the index, never
-  searched by default, flagged if shown) or deleted (chunks removed from
-  search at once, a tombstone kept in the intake records for the audit
-  trail).
-- Links: the push may name related documents by their DMS document IDs
-  (`related`); stored with the document and resolvable in both directions.
-- Metadata: a fixed set, everything else kept as pushed. Fixed: `title`,
-  `document_class` (the level above the type), `document_type` (the main
-  type identifier), `status`, `author`, `document_created_at`,
-  `document_released_at`, `language`, `external_url` (deep link into the
-  DMS), `related`. Any other field goes into `extra`, stored on every chunk
-  and returned as pushed. *Verify* OpenSearch's `flat_object` type for
-  `extra`: free keys without one mapping field each, still filterable.
-- Queries: `GET /api/v1/kbs/{kb}/documents` lists ID, revision, version,
-  status, content hash, ingest date, job state and the metadata as pushed, so
-  the pushing side can reconcile.
-- The pushing side authenticates with a service token per KB, not with user
-  accounts.
-
-### Vector dimensions and OpenSearch memory
-
-k-NN vectors live in memory outside the OpenSearch heap. Raw size per chunk is
-dimensions × 4 bytes: Qwen3-Embedding 0.6B / 4B / 8B produce 1024 / 2560 / 4096
-dimensions, so one million chunks take 4 / 10 / 16 GB at fp32. Production
-expects tens of thousands of documents, about 0.5–2.5 million chunks; with the 4B
-embedder that is up to ~26 GB at fp32 or ~13 GB at fp16, against 64 GB of RAM.
-Levers:
-Qwen3-Embedding's Matryoshka dimensions (shorter vectors from the same model)
-and OpenSearch k-NN quantization (fp16, byte, binary with on-disk mode).
-
+      again, delete earlier versions on push, delete, each on flushed chunks;
+      the endpoints with a service token and the worker token (same content
+      again, cancel while queued, a failed job, an indexed one). The failed
+      job before the index exists found that `delete_chunks` raised on the
+      missing index, leaving the job running; a missing index now means
+      nothing to delete.
 - [ ] Measure fp16 vectors against fp32 on the golden sets; fp16 is the planned
       default
 - [ ] Measure 2560 vs shorter Matryoshka dimensions, in case RAM gets tight
@@ -620,12 +574,13 @@ fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
       with either.
 - [ ] pypdfium2 splits some words ("v erursachen") and dropped a heading
       line on one SDS sheet. Test: the known SDS sheet, expected text.
-- [ ] The table-structure plugin point: entry point group `docling`,
+- [x] The table-structure plugin point: entry point group `docling`,
       attribute `table_structure_engines`, loaded only with
       `allow_external_plugins`; `TableStructureModel`'s constructor and
-      `predict_tables` signature. Test: the plugin registers only with
-      external plugins allowed (in place); it runs on one DMS table (service,
-      or a stubbed VLM response; open).
+      `predict_tables` signature. Tests: the plugin registers only with
+      external plugins allowed; it reads the three tables of the Rev C blade
+      specification (service), none left to TableFormer, cells as in the PDF.
+      PaddleOCR-VL writes the range "55–57" with a hyphen; the test pins it.
 - [x] `parse_otsl_output` reads PaddleOCR-VL's open-tag OTSL (`<fcel>text`
       without closing tags). Test: a recorded PaddleOCR-VL answer, expected
       grid.
@@ -655,9 +610,9 @@ fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
 
 **vLLM and the models it serves**
 
-- [ ] vLLM rejects an input over `--max-model-len` (HTTP 400) instead of
+- [x] vLLM rejects an input over `--max-model-len` (HTTP 400) instead of
       truncating it (reranker budget). Test (service): an over-long rerank
-      request returns 400.
+      request returns 400. In place.
 - [ ] `--kv-cache-memory-bytes` skips profiling, and `--gpu-memory-utilization`
       still gates startup (deployment notes). Checked by the compose health
       checks; no separate test.
@@ -675,8 +630,9 @@ fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
 - [x] `JinaRanker`: httpx's 5 s default timeout, no status check
       (`VllmRanker` adds both). Test: the subclass raises on HTTP 400 and
       passes its timeout.
-- [ ] Haystack's `OpenAIChatGenerator` passes a JSON-schema `response_format`
-      dict through to vLLM. Test (service): one structured call.
+- [x] Haystack's `OpenAIChatGenerator` passes a JSON-schema `response_format`
+      dict through to vLLM. Test (service): one structured call, with an
+      enum value no model writes by itself.
 - [x] py3langid names the language of short questions correctly (all 202
       golden questions). Test: the golden questions, offline.
 - [x] pyturso: WAL by default, a file the sqlite3 tools open, one connection

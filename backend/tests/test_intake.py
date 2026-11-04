@@ -1,6 +1,9 @@
-"""The DMS intake flow against OpenSearch (service): two revisions, invalid
-and valid again, delete earlier versions on push, delete. Every chunk is
-flushed before the next step, as chunks indexed days earlier are."""
+"""The DMS intake against OpenSearch (service).
+
+The flow: two revisions, invalid and valid again, delete earlier versions on
+push, delete; every chunk is flushed before the next step, as chunks indexed
+days earlier are. The endpoints: pushes with a service token, the worker's
+side with WORKER_TOKEN (same file again, cancel, failed and indexed jobs)."""
 
 import asyncio
 
@@ -100,3 +103,66 @@ def test_intake_flow_on_flushed_chunks(test_index):
             await store.close_async()
 
     asyncio.run(run())
+
+
+def test_intake_endpoints(test_index, monkeypatch):
+    """The push and job endpoints with a service token, and the worker's side
+    over the internal endpoints with WORKER_TOKEN: the same file again, a
+    cancel while queued, a failed job, an indexed one."""
+    from fastapi.testclient import TestClient
+
+    from lancy import api, auth, kbs
+
+    monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
+    settings.cache_clear()
+    path = f"/api/v1/kbs/{KB}/documents/{DOC}/revisions/C/versions/1"
+    worker = {"Authorization": "Bearer worker-secret"}
+
+    def push(data: bytes, headers):
+        return client.put(path, headers=headers, files={"file": ("Spec_RevC.pdf", data)},
+                          data={"metadata": '{"title": "Spec", "department": "QM"}'})
+
+    with TestClient(api.app) as client:
+        kbs.register(KB, "Test")
+        service = {"Authorization": f"Bearer {auth.create_service_token(KB, 'test')[1]}"}
+
+        # Queued; the same file again is the same job; a cancel ends it.
+        job = push(b"one", service).json()["job_id"]
+        assert push(b"one", service).json()["job_id"] == job
+        assert client.post(f"/api/v1/jobs/{job}/cancel", headers=service).json()["state"] == "cancelled"
+        assert client.get(f"/api/v1/kbs/{KB}/documents", headers=service).json()[0]["error"] == "cancelled"
+
+        # The worker's endpoints take only the worker token.
+        job = push(b"one", service).json()["job_id"]
+        assert client.post("/api/v1/internal/jobs/claim").status_code == 401
+        assert client.post("/api/v1/internal/jobs/claim", headers=service).status_code == 401
+        claimed = client.post("/api/v1/internal/jobs/claim", headers=worker).json()
+        assert claimed["job"]["id"] == job and claimed["version"]["metadata"]["department"] == "QM"
+        assert client.post("/api/v1/internal/jobs/claim", headers=worker).status_code == 204
+        client.post(f"/api/v1/internal/jobs/{job}/failed", headers=worker, json={"error": "ValueError: no chunks"})
+        assert client.get(f"/api/v1/jobs/{job}", headers=service).json()["state"] == "failed"
+        version = client.get(f"/api/v1/kbs/{KB}/documents", headers=service).json()[0]
+        assert (version["status"], version["error"]) == ("failed", "ValueError: no chunks")
+
+        # Indexed: the worker writes the chunks, then reports; the version is
+        # current, and the same file again changes nothing.
+        job = push(b"two", service).json()["job_id"]
+        claimed = client.post("/api/v1/internal/jobs/claim", headers=worker).json()
+
+        async def write_chunks():
+            store = search.document_store()
+            meta = {"kb": KB, "doc": intake.doc_path(DOC, "C", "1", "Spec_RevC.pdf"),
+                    **intake.chunk_meta(DOC, "C", "1", claimed["version"]["metadata"])}
+            await store.write_documents_async(
+                [Document(content="Klingenhärte", embedding=[1.0] * settings().embed_dim, meta=meta)])
+            await store.close_async()
+
+        asyncio.run(write_chunks())
+        r = client.post(f"/api/v1/internal/jobs/{job}/indexed", headers=worker, json={"chunks": 1, "related": []})
+        assert r.json()["current"] == {"revision": "C", "version": "1"}
+        assert push(b"two", service).status_code == 200 and push(b"two", service).json()["unchanged"]
+        assert client.post(f"/api/v1/internal/jobs/{job}/indexed", headers=worker,
+                           json={"chunks": 1, "related": []}).status_code == 409
+        version = client.get(f"/api/v1/kbs/{KB}/documents", headers=service).json()[0]
+        assert (version["status"], version["current"], version["chunks"]) == ("indexed", True, 1)
+    settings.cache_clear()

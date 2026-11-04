@@ -349,10 +349,12 @@ async def refresh(os_client: AsyncOpenSearch, kb: str, doc_id: str) -> dict | No
 async def delete_chunks(
     os_client: AsyncOpenSearch, kb: str, doc_id: str, revision: str | None = None, version: str | None = None
 ) -> int:
-    """Remove the chunks of a document, or of one of its versions, from the index."""
+    """Remove the chunks of a document, or of one of its versions, from the
+    index. Before the first chunk is written there is no index, and nothing
+    to remove."""
     response = await os_client.delete_by_query(
         index=settings().index, body={"query": _version_query(kb, doc_id, revision, version)},
-        params={"refresh": "true"},
+        params={"refresh": "true", "ignore_unavailable": "true"},
     )
     return _checked("delete chunks", response)["deleted"]
 
