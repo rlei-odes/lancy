@@ -115,6 +115,10 @@ class Settings(BaseSettings):
     # Reranked passages the answer is written from.
     answer_passages: int = 10
     answer_max_tokens: int = 2048
+    # Agent loop (lancy.agent): searches the LLM may add to the first one, and
+    # reranked passages each of them returns.
+    agent_searches: int = 3
+    agent_search_passages: int = 5
 
 
 @lru_cache

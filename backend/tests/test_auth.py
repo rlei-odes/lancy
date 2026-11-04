@@ -129,7 +129,7 @@ def test_answer_records_carry_the_user_and_stay_theirs(client, setup):
     anna_id = client.get("/api/v1/auth/me", headers=anna).json()["id"]
     result = Answer(status="answered", language="de", claims=[], missing="",
                     sources={"S1": Document(id="c1", content="t", meta={"doc": "d"})})
-    record_id = asyncio.run(records.write(anna_id, "a", "Frage?", result, "m", "p", {}, {}))
+    record_id = asyncio.run(records.write(anna_id, "a", "Frage?", result, "m", "p", {}, {}, []))
     assert client.get(f"/api/v1/answers/{record_id}", headers=anna).json()["user_id"] == anna_id
     assert client.get(f"/api/v1/answers/{record_id}", headers=admin).status_code == 200
     client.post("/api/v1/admin/users", json={"username": "ben", "password": PASSWORD, "groups": ["qm"]}, headers=admin)

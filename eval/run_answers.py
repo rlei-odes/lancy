@@ -28,6 +28,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--types", help="only these question types, comma-separated")
     ap.add_argument("--include-superseded", action="store_true", help="answer from superseded versions too")
+    ap.add_argument("--agent", action="store_true", help="the LLM may search again (agent loop)")
     ap.add_argument("--manifest", help="map pushed documents back to corpus paths by file name (a KB from push_dms.py)")
     args = ap.parse_args()
 
@@ -41,20 +42,21 @@ def main() -> None:
         for q in golden["questions"]:
             if types and q["type"] not in types:
                 continue
-            body = {"question": q["question"], "kb": args.kb, "include_superseded": args.include_superseded}
+            body = {"question": q["question"], "kb": args.kb, "include_superseded": args.include_superseded,
+                    "agent": args.agent}
             resp = client.post("/answer", json=body).raise_for_status().json()
             for source in resp["sources"]:
                 # A pushed document's path is DMS ID/revision/version/file name.
                 source["doc"] = by_name.get(Path(source["doc"]).name, source["doc"])
             results[q["id"]] = resp
-            print(f"{q['id']}: {resp['status']}, {len(resp['claims'])} claims, "
+            print(f"{q['id']}: {resp['status']}, {len(resp['claims'])} claims, {len(resp['steps']) - 1} agent searches, "
                   f"{resp['timings_ms']['generate'] / 1000:.1f}s", flush=True)
 
     first = next(iter(results.values()))
     out = {
         "system": f"lancy-next-answer{'-' + args.label if args.label else ''}",
         "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"],
-                   "include_superseded": args.include_superseded},
+                   "include_superseded": args.include_superseded, "agent": args.agent},
         "results": results,
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

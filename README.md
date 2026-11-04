@@ -21,7 +21,10 @@ claims, each cited by source handle and verbatim quote, a status (answered,
 partial, insufficient evidence) and the passages shown to the LLM (Gemma on the
 Spark, `LLM_BASE_URL`). With `"include_superseded": true` superseded and
 invalid versions of pushed documents are searched too, marked as such in the
-prompt and on every citation.
+prompt and on every citation. With `"agent": true` the LLM may search again
+for parts of the question the first passages do not cover (up to
+`AGENT_SEARCHES` more searches); the response lists every search (`steps`)
+and the LLM's check of the question's parts (`parts`).
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
 are indexed by the ingest worker. The API is the only process on the app
 database (`data/lancy.db`; Turso locks the file per process), so the worker

@@ -750,8 +750,44 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   It does not close the `dms2` gap at rank 1: 27 questions change their
   first evidence rank, 6 gain rank 1 and 6 lose it. Of the 7 ranking-trap
   questions, 3 are at rank 1 with either instruction (`dms-051`, `-066`,
-  `-101`), `dms-116` moves 7 → 5, `dms-120` 4 → 2, two stay at 2. Runs:
-  `runs/next-*-instr0-rerank.json`, `-instr1-`.
+  `-101`), `dms-116` moves 7 → 5, `dms-120` 4 → 2, two stay at 2. On
+  answers it costs `dms2` Correct 0.79 → 0.76 (see the agent loop below), so
+  the domain instruction stays. Runs: `runs/next-*-instr0-rerank.json`,
+  `-instr1-`.
+- Agent loop (`lancy.agent`) against the plain answer, `dms2-all`, 150
+  questions, three runs each, side by side with the stricter reranker
+  instruction; "named" is the plain answer with the earlier domain
+  instruction, recorded the same day before the reranker change:
+
+  | Type | n | named | plain | agent | agent searches per question |
+  |---|---|---|---|---|---|
+  | aggregation | 12 | 0.75 | 0.67 | 0.67 | 1.1 |
+  | attribution | 8 | 0.88 | 0.88 | 0.88 | 0.2 |
+  | conflict | 11 | 0.82 | 0.82 | 0.82 | 0.5 |
+  | cross_lingual | 15 | 0.73 | 0.80 | 0.87 | 0.5 |
+  | exact_id | 15 | 0.80 | 0.80 | 0.80 | 0.1 |
+  | metadata | 7 | 0.43 | 0.43 | 0.43 | 0.0 |
+  | multi_hop | 15 | 0.60 | 0.33 | 0.60 | 1.3 |
+  | single_hop | 30 | 0.90 | 0.90 | 0.87 | 0.3 |
+  | table | 22 | 0.91 | 0.91 | 0.91 | 0.4 |
+  | unanswerable (Abstain) | 15 | 0.93 | 1.00 | 1.00 | 1.7 |
+  | **all** (Correct) | 150 | 0.79 | 0.76 | 0.79 | |
+
+  The agent searched in 36 of 150 questions; per answer the median latency
+  goes from 4.3 s to 6.8 s, p95 from 10.7 s to 19.1 s. Shown R 0.97 → 0.98,
+  Cited R 0.80 → 0.82. On `multi_hop` alone (15 questions, earlier the same
+  evening) the agent's searches complete the evidence of `dms-023`, `-097`,
+  `-103` (Shown R 0.88 → 0.97). The stricter reranker instruction, neutral
+  in the retrieval scores, costs answers: Correct 0.79 → 0.76, `multi_hop`
+  0.60 → 0.33, `aggregation` 0.75 → 0.67 (`cross_lingual` 0.73 → 0.80
+  gains): it changes what else fills the top 10, which the evidence ranks do
+  not show. Three runs of the same sequence score the same, but the
+  `multi_hop` questions run on their own scored plain 0.47 against 0.33 in
+  the full run: the spread between runs is about two questions per type, more
+  than the identical repeats suggest. The first agent version, which let
+  Gemma end a turn with text, searched in 1 of 15 `multi_hop` questions: it
+  answered instead. Runs: `runs/answers-dms2-plain-r*.json`, `-agent-r*`,
+  `runs/answers-multihop-*`.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:

@@ -339,10 +339,20 @@ one KB per question, fixed for a conversation.
       only the same names"), the agent loop's sufficiency check. The
       150-question set marks the questions where this trap applies in their
       `notes` ("Ranking trap"); measure candidates on `dms2`.
-      Stricter instruction measured and kept (2026-11-05): DMS R@1 unchanged
-      (6 questions gain rank 1, 6 lose it), SDS nDCG@10 0.95 → 0.97, private
-      R@1 0.78 → 0.81. The rest of the gap goes to the agent loop's
-      sufficiency check; the 8B reranker as a ceiling check stays open.
+      A stricter instruction ("the specific information the question asks
+      for, not only the same names") left DMS R@1 unchanged (6 questions gain
+      rank 1, 6 lose it), raised SDS nDCG@10 0.95 → 0.97 and private R@1
+      0.78 → 0.81, but lowered DMS answers (Correct 0.79 → 0.76, `multi_hop`
+      0.60 → 0.33): reverted (2026-11-05). Reranker changes are scored on
+      answers too from now on, not on evidence ranks alone. The rest of the
+      gap goes to the agent loop and to reranking against the question's
+      parts; the 8B reranker as a ceiling check stays open.
+- [ ] The reranker instruction describes the corpus ("a manufacturer's
+      technical, quality or regulatory documents"), so another deployment's
+      KBs need their own: an admin setting (per deployment, or per KB if KBs
+      differ much), sent with each rerank request instead of fixed in the
+      vLLM template, which then keeps only the generic default. With the P1
+      admin RAG settings, each change backed by an eval run.
 - [x] Reranker timeout: `JinaRanker` uses httpx's default 5 s timeout and does
       not check the HTTP status. `VllmRanker` (`backend/src/lancy/ranking.py`)
       subclasses it with `RERANK_TIMEOUT_S` (60) and `raise_for_status`; request
@@ -403,6 +413,54 @@ one KB per question, fixed for a conversation.
 - [ ] Streaming the answer to the UI.
 - [ ] One private must-abstain question is answered from a filled-in exercise
       sheet: check the label or the table's header before tuning for it.
+
+## Agent loop
+
+Built (`lancy.agent`, `"agent": true` on the answer request): the first search
+is the question; Gemma, through Haystack's `Agent` with every turn a tool call,
+either searches for a missing part (up to `AGENT_SEARCHES`, a repeated query
+refused) or calls `done` with each part of the question and its source; the
+answer is written over the whole evidence pool. Steps, exit reason, tool calls,
+tokens and the part check are in the response and the answer record. Measured
+in [docs/eval-plan.md](docs/eval-plan.md).
+
+- [ ] Default on or off: decided by the full `dms` runs (three per variant)
+      and their latency.
+- [ ] Rerank against the parts, not the whole question. The reranker scores
+      every passage against the full multi-hop question, so a later hop's
+      evidence scores low. Checking a passage against the sub-question
+      instead raised entailment for later hops from 0.55 (near chance) to
+      0.84 on MuSiQue; a decomposer that has seen the retrieved passages
+      does far better than one decomposing blind
+      ([arXiv 2608.00585](https://arxiv.org/abs/2608.00585)). The parts are
+      in `done`'s arguments already; candidate: order the pool for the answer
+      by each passage's best score against any part. Measure on `multi_hop`
+      and the rank-1 gap.
+- [ ] Multi_hop failures split by cause: evidence never in the pool (the
+      agent's job) or in the pool and not used (`dms-098`, `-105` with every
+      group shown). The second needs other levers (the answer prompt, the
+      pool's order, fewer passages). Check also whether each `multi_hop`
+      question needs its hops; benchmarks find many answerable without them
+      ([AgenticRAGTracer, arXiv 2602.19127](https://arxiv.org/abs/2602.19127)).
+- [ ] Over-extension: agents stop too early or search too long (same
+      source). Stopping early is blocked by the required tool call; watch
+      searches per question type in the runs, and whether easy types gain
+      anything for their extra turn. Agentic RAG commonly costs 3–5 times
+      the tokens of a plain answer; if easy types gain nothing, route them to
+      the plain path.
+- [ ] UI: the agent's steps live. Haystack's `streaming_callback` emits tool
+      calls and results as they happen; the transport to the browser (SSE)
+      is Lancy's. The steps are already in the response for after the fact.
+- [ ] The evidence pool as Haystack agent state (`state_schema`,
+      `outputs_to_state`) and the request's KB through `hook_context`,
+      instead of a closure: the native form once hooks or more tools need
+      the pool. Equivalent today.
+- [ ] Endpoints without `tool_choice: required`: Haystack's `on_exit` hook
+      can send the model back when it stops without calling `done`. Only if
+      another LLM endpoint is added.
+- [ ] More tools (`read_document`, `expand`, `exact_search`) only where the
+      failures show a need; large results through Haystack's tool result
+      offloading.
 
 ## Parsing and chunking
 

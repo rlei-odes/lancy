@@ -16,7 +16,7 @@ from haystack import Document
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
-from lancy import answer, auth, db, intake, kbs, ranking, records, search, stats
+from lancy import agent, answer, auth, db, intake, kbs, ranking, records, search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -263,6 +263,9 @@ class AnswerRequest(BaseModel):
     # Also answer from superseded and invalid versions of pushed documents;
     # their citations are marked.
     include_superseded: bool = False
+    # The LLM may search again for what the first passages lack (lancy.agent);
+    # being measured before it becomes the default.
+    agent: bool = False
 
 
 class Source(Passage):
@@ -285,6 +288,15 @@ class ClaimOut(BaseModel):
     citations: list[CitationOut]
 
 
+class StepOut(BaseModel):
+    """One search of the answer: the question's own, or one the agent issued."""
+    query: str
+    by: Literal["question", "agent"]
+    passages: list[str]  # handles in `sources`, best first
+    new: int  # passages not found by an earlier step
+    ms: float
+
+
 class AnswerResponse(BaseModel):
     # ID of the answer record (`GET /api/v1/answers/{id}`).
     answer_id: str
@@ -293,8 +305,16 @@ class AnswerResponse(BaseModel):
     language: str
     claims: list[ClaimOut]
     missing: str
-    # Every passage the model was shown, by handle, in rank order.
+    # Every passage the model was shown, by handle, in rank order (with the
+    # agent: in the order found).
     sources: list[Source]
+    # The searches behind the sources; one without the agent.
+    steps: list[StepOut]
+    # With the agent: why it stopped (exit_reason "done" or
+    # "max_agent_steps"), its LLM turns, calls per tool, the tokens of its
+    # turns (also counted in `usage`), and its closing check of the question's
+    # parts, each with the source it named or null.
+    agent: dict | None = None
     model: str
     prompt_version: str
     # Wall time per step: embed, search, rerank, generate.
@@ -308,16 +328,41 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(curr
     claims, each cited by source handle and verbatim quote."""
     await _readable_kb(request.kb, user)
     s = settings()
-    documents, timings = await _retrieve(
-        request.question, request.kb, s.answer_passages, rerank=True, include_superseded=request.include_superseded
-    )
+    if request.agent:
+        timings: dict[str, float] = {}
+
+        async def retrieve(query: str, top_k: int) -> list[Document]:
+            found, t = await _retrieve(query, request.kb, top_k, rerank=True,
+                                       include_superseded=request.include_superseded)
+            for k, v in t.items():
+                timings[k] = round(timings.get(k, 0) + v, 1)
+            return found
+
+        gathered = await agent.gather(app.state.llm, request.question, retrieve)
+        documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
+        agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
+                     "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}
+        timings["agent"] = gathered.agent_ms  # the LLM's turns, with the searches it issued
+    else:
+        documents, timings = await _retrieve(
+            request.question, request.kb, s.answer_passages, rerank=True,
+            include_superseded=request.include_superseded,
+        )
+        agent_run = None
+        steps = [StepOut(query=request.question, by="question", passages=[answer.handle(i + 1) for i in
+                                                                          range(len(documents))],
+                         new=len(documents), ms=sum(timings.values()))]
     t0 = time.perf_counter()
     result = await answer.answer(app.state.llm, request.question, documents)
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
+    if agent_run:
+        for k, v in agent_run["token_usage"].items():
+            usage[k] = usage.get(k, 0) + v
     answer_id = await records.write(
         user.id,
-        request.kb, request.question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage
+        request.kb, request.question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
+        [st.model_dump() for st in steps], agent_run,
     )
     return AnswerResponse(
         answer_id=answer_id,
@@ -339,6 +384,8 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(curr
         ],
         missing=result.missing,
         sources=[Source(handle=h, **_passage(d).model_dump()) for h, d in result.sources.items()],
+        steps=steps,
+        agent=agent_run,
         model=s.llm_model,
         prompt_version=answer.PROMPT_VERSION,
         timings_ms=timings,

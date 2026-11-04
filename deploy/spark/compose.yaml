@@ -62,9 +62,9 @@ services:
       - '--hf-overrides={"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
       # The template shipped in the vLLM image, with an instruction for this
       # domain instead of "Given a web search query" (measured: DMS nDCG@10
-      # 0.83 -> 0.86), asking for the information the question asks for, not
-      # only its names (SDS nDCG@10 0.95 -> 0.97, private R@1 0.78 -> 0.81,
-      # DMS unchanged).
+      # 0.83 -> 0.86). A stricter one ("the specific information the question
+      # asks for, not only the same names") was neutral in retrieval but
+      # lowered DMS answers (Correct 0.79 -> 0.76); see docs/eval-plan.md.
       - --chat-template=/templates/qwen3_reranker.jinja
       - --max-model-len=4096
       - --gpu-memory-utilization=${VLLM_RERANK_GPU_UTIL:?}

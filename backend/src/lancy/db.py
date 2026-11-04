@@ -33,7 +33,9 @@ _SCHEMA = [
         prompt_version TEXT NOT NULL,
         timings_ms TEXT NOT NULL,          -- JSON: embed, search, rerank, generate
         usage TEXT NOT NULL,               -- JSON: token counts
-        user_id TEXT                       -- app_user.id; NULL on records from before accounts
+        user_id TEXT,                      -- app_user.id; NULL on records from before accounts
+        steps TEXT,                        -- JSON: [{query, by, passages, new, ms}]; NULL on records from before
+        agent TEXT                         -- JSON: {exit_reason, llm_steps, tool_calls, token_usage, parts}; NULL without the agent
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # One row per pushed document version; deleted ones stay as tombstones.
@@ -129,6 +131,8 @@ _SCHEMA = [
 # Columns added to a table created before them: (table, column, definition).
 _ADDED_COLUMNS = [
     ("answer_record", "user_id", "TEXT"),  # NULL on records from before accounts
+    ("answer_record", "steps", "TEXT"),  # NULL on records from before the agent loop
+    ("answer_record", "agent", "TEXT"),  # NULL without the agent
 ]
 
 
