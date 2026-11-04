@@ -1,0 +1,224 @@
+"""Accounts, KB access and service tokens (lancy.auth, lancy.kbs, the API's
+checks). Offline: a fresh app database, ldap3's mock directory for LDAP, and
+no lifespan, so no service is reached; every request here is refused or
+answered before retrieval."""
+
+import asyncio
+
+import ldap3
+import pytest
+from fastapi.testclient import TestClient
+from haystack import Document
+from ldap3.core.exceptions import LDAPBindError
+
+from lancy import api, auth, records, search
+from lancy.answer import Answer
+from lancy.config import settings
+
+PASSWORD = "correct horse battery"
+
+
+@pytest.fixture
+def client(app_db):
+    return TestClient(api.app)
+
+
+def _login(client, username, password=PASSWORD) -> dict:
+    r = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    assert r.status_code == 200, r.text
+    client.cookies.clear()  # the tests send the token as a Bearer header
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+@pytest.fixture
+def setup(client):
+    """An admin, KBs `a` and `b`, and a user of group `qm` that may read `a` only."""
+    auth.create_local_user("admin", PASSWORD, "Admin", [], is_admin=True)
+    admin = _login(client, "admin")
+    for kb in ("a", "b"):
+        assert client.put(f"/api/v1/admin/kbs/{kb}", json={"title": kb.upper()}, headers=admin).status_code == 200
+    client.put("/api/v1/admin/kbs/a/groups", json={"groups": ["QM"]}, headers=admin)
+    client.put("/api/v1/admin/kbs/b/groups", json={"groups": ["hr"]}, headers=admin)
+    r = client.post("/api/v1/admin/users", json={"username": "Anna", "password": PASSWORD, "groups": ["qm"]},
+                    headers=admin)
+    assert r.status_code == 201
+    return admin, _login(client, "anna")
+
+
+def test_password_hash():
+    stored = auth.hash_password(PASSWORD)
+    assert stored.startswith("scrypt$") and PASSWORD not in stored
+    assert auth.verify_password(PASSWORD, stored)
+    assert not auth.verify_password(PASSWORD + "x", stored)
+
+
+@pytest.mark.parametrize("name", ["*", "anna)(uid=*", "a,b", "a b", "", "x" * 105, "anna\x00"])
+def test_usernames_that_could_rewrite_a_filter_or_dn_are_refused(name):
+    assert auth.normalize_username(name) is None
+
+
+def test_login_me_and_logout(client, setup):
+    _, anna = setup
+    me = client.get("/api/v1/auth/me", headers=anna).json()
+    assert (me["username"], me["groups"], me["is_admin"]) == ("anna", ["qm"], False)
+    assert me["kbs"] == [{"name": "a", "title": "A"}]
+    assert client.post("/api/v1/auth/login", json={"username": "anna", "password": "wrong"}).status_code == 401
+    assert client.get("/api/v1/auth/me").status_code == 401
+    client.post("/api/v1/auth/logout", headers=anna)
+    assert client.get("/api/v1/auth/me", headers=anna).status_code == 401
+
+
+def test_cookie_session(client, setup):
+    client.cookies.clear()
+    client.post("/api/v1/auth/login", json={"username": "anna", "password": PASSWORD})
+    assert client.get("/api/v1/auth/me").json()["username"] == "anna"
+
+
+def test_kb_access(client, setup):
+    admin, anna = setup
+    assert client.get("/api/v1/kbs", headers=anna).json() == [{"name": "a", "title": "A"}]
+    # A KB the user may not read looks like one that does not exist.
+    for kb in ("b", "nonexistent"):
+        assert client.post("/api/v1/retrieve", json={"query": "x", "kb": kb}, headers=anna).status_code == 404
+        assert client.post("/api/v1/answer", json={"question": "x", "kb": kb}, headers=anna).status_code == 404
+        assert client.get(f"/api/v1/kbs/{kb}/stats", headers=anna).status_code == 404
+    assert client.post("/api/v1/retrieve", json={"query": "x", "kb": "a"}).status_code == 401
+    # Being an admin does not grant reading.
+    assert client.get("/api/v1/kbs", headers=admin).json() == []
+    assert client.post("/api/v1/retrieve", json={"query": "x", "kb": "a"}, headers=admin).status_code == 404
+
+
+def test_admin_endpoints_need_an_admin(client, setup):
+    _, anna = setup
+    assert client.get("/api/v1/admin/kbs", headers=anna).status_code == 403
+    assert client.post("/api/v1/admin/users", json={"username": "x", "password": PASSWORD}, headers=anna).status_code == 403
+    assert client.get("/api/v1/admin/users").status_code == 401
+
+
+def test_group_change_and_disable(client, setup):
+    admin, anna = setup
+    users = {u["username"]: u for u in client.get("/api/v1/admin/users", headers=admin).json()}
+    anna_id = users["anna"]["id"]
+    client.put(f"/api/v1/admin/users/{anna_id}/groups", json={"groups": ["hr"]}, headers=admin)
+    assert [kb["name"] for kb in client.get("/api/v1/kbs", headers=anna).json()] == ["b"]
+    client.patch(f"/api/v1/admin/users/{anna_id}", json={"disabled": True}, headers=admin)
+    assert client.get("/api/v1/auth/me", headers=anna).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"username": "anna", "password": PASSWORD}).status_code == 401
+
+
+def test_service_token_is_bound_to_its_kb(client, setup):
+    admin, anna = setup
+    token = client.post("/api/v1/admin/kbs/a/tokens", json={"label": "DMS"}, headers=admin).json()["token"]
+    service = {"Authorization": f"Bearer {token}"}
+    assert client.get("/api/v1/kbs/a/documents", headers=service).json() == []
+    assert client.get("/api/v1/kbs/b/documents", headers=service).status_code == 403
+    push = {"files": {"file": ("x.pdf", b"%PDF")}, "data": {"metadata": "{}"}}
+    assert client.put("/api/v1/kbs/b/documents/D/revisions/A/versions/1", headers=service, **push).status_code == 403
+    # A token is no session, a session of a non-admin no intake caller.
+    assert client.get("/api/v1/auth/me", headers=service).status_code == 401
+    assert client.get("/api/v1/kbs/a/documents", headers=anna).status_code == 403
+    assert client.get("/api/v1/kbs/a/documents", headers={"Authorization": "Bearer lk_wrong"}).status_code == 401
+    # Revoked.
+    token_id = client.get("/api/v1/admin/kbs/a/tokens", headers=admin).json()[0]["id"]
+    client.delete(f"/api/v1/admin/kbs/a/tokens/{token_id}", headers=admin)
+    assert client.get("/api/v1/kbs/a/documents", headers=service).status_code == 401
+
+
+def test_answer_records_carry_the_user_and_stay_theirs(client, setup):
+    admin, anna = setup
+    anna_id = client.get("/api/v1/auth/me", headers=anna).json()["id"]
+    result = Answer(status="answered", language="de", claims=[], missing="",
+                    sources={"S1": Document(id="c1", content="t", meta={"doc": "d"})})
+    record_id = asyncio.run(records.write(anna_id, "a", "Frage?", result, "m", "p", {}, {}))
+    assert client.get(f"/api/v1/answers/{record_id}", headers=anna).json()["user_id"] == anna_id
+    assert client.get(f"/api/v1/answers/{record_id}", headers=admin).status_code == 200
+    client.post("/api/v1/admin/users", json={"username": "ben", "password": PASSWORD, "groups": ["qm"]}, headers=admin)
+    assert client.get(f"/api/v1/answers/{record_id}", headers=_login(client, "ben")).status_code == 404
+
+
+# ── LDAP, against ldap3's mock directory ─────────────────────────────────────
+
+
+@pytest.fixture
+def directory(app_db, monkeypatch):
+    monkeypatch.setenv("LDAP_URL", "ldaps://dc.test:636")
+    monkeypatch.setenv("LDAP_BIND_TEMPLATE", "uid={username},ou=people,dc=test")
+    monkeypatch.setenv("LDAP_BASE_DN", "dc=test")
+    monkeypatch.setenv("LDAP_USER_ATTRIBUTE", "uid")
+    monkeypatch.setenv("ADMIN_GROUP", "CN=Lancy-Admins,OU=Groups,DC=test")
+    monkeypatch.setenv("LOCAL_LOGIN", "false")
+    settings.cache_clear()
+    server = ldap3.Server("mock")
+    dit = ldap3.Connection(server, client_strategy=ldap3.MOCK_SYNC).strategy
+
+    def connection(server_, user, password):
+        conn = ldap3.Connection(server, user=user, password=password, client_strategy=ldap3.MOCK_SYNC)
+        if not conn.bind():
+            raise LDAPBindError("invalid credentials")
+        return conn
+
+    monkeypatch.setattr(auth, "_server", lambda: server)
+    monkeypatch.setattr(auth, "_connection", connection)
+    return dit
+
+
+def _person(dit, uid, groups):
+    dn = f"uid={uid},ou=people,dc=test"
+    dit.add_entry(dn, {"uid": uid, "userPassword": PASSWORD, "displayName": uid.title(), "memberOf": groups,
+                       "objectClass": "person"})
+    return dn
+
+
+def test_ldap_login_takes_direct_groups_and_admin_rights(directory):
+    _person(directory, "carla", ["CN=QM,OU=Groups,DC=test", "CN=Lancy-Admins,OU=Groups,DC=test"])
+    token = auth.login("Carla", PASSWORD)
+    user = auth.session_user(token)
+    assert (user.source, user.username, user.display_name, user.is_admin) == ("ldap", "carla", "Carla", True)
+    assert user.groups == {"cn=qm,ou=groups,dc=test", "cn=lancy-admins,ou=groups,dc=test"}
+    assert auth.login("carla", "wrong") is None
+    assert auth.login("carla", "") is None  # never an anonymous bind
+    assert auth.login("nobody", PASSWORD) is None
+
+
+def test_ldap_groups_change_at_the_next_login(directory):
+    dn = _person(directory, "dora", ["CN=QM,OU=Groups,DC=test"])
+    first = auth.session_user(auth.login("dora", PASSWORD))
+    directory.remove_entry(dn)
+    _person(directory, "dora", ["CN=HR,OU=Groups,DC=test"])
+    assert first.groups == {"cn=qm,ou=groups,dc=test"}
+    second = auth.session_user(auth.login("dora", PASSWORD))
+    assert second.id == first.id and second.groups == {"cn=hr,ou=groups,dc=test"}
+
+
+def test_ldap_url_must_be_ldaps(monkeypatch):
+    monkeypatch.setenv("LDAP_URL", "ldap://dc.test:389")
+    settings.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="ldaps"):
+            auth._server()
+    finally:
+        settings.cache_clear()
+
+
+# ── The KB filter inside the query ───────────────────────────────────────────
+
+
+class _Capture:
+    def __init__(self):
+        self.body = None
+
+    async def search(self, index, body, params):
+        self.body = body
+        return {"hits": {"hits": []}}
+
+
+def test_kb_filter_is_in_both_sub_queries():
+    os_client = _Capture()
+    retriever = search.HybridRetriever(os_client, "i", "lancy-minmax")
+    asyncio.run(retriever.run_async(query="q", query_embedding=[0.0], kbs=["a"]))
+    bm25, knn = os_client.body["query"]["hybrid"]["queries"]
+    expected = {"terms": {"kb": ["a"]}}
+    assert bm25["bool"]["filter"][0]["bool"]["filter"] == [expected]
+    assert knn["knn"]["embedding"]["filter"]["bool"]["filter"] == [expected]
+    with pytest.raises(ValueError):
+        asyncio.run(retriever.run_async(query="q", query_embedding=[0.0], kbs=[]))

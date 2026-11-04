@@ -41,3 +41,6 @@ private/
 .idea/
 .DS_Store
 CLAUDE.local.md
+
+# Test directory (deploy/spark/ldap-test): certificate and key
+deploy/spark/ldap-test/certs/

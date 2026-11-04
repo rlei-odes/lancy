@@ -136,8 +136,11 @@ Target mix for the first 200 questions:
 Languages: German (Swiss spelling in questions), English, French, Italian.
 German and English dominate, as in the target DMS.
 
-Access-restricted questions are added once KB permissions exist: asked by a user
-without access to the KB that holds the answer, they must return nothing.
+Access-restricted questions: every answerable question of a golden set, asked
+by an account without access to the KB that holds the answer, must return
+nothing (`eval/check_access.py`): the retrieval probe and the answer endpoint
+refuse the KB as unknown, and a search in a KB the account may read returns
+no passage of the question's evidence documents. Results per question type.
 
 ## Corpora
 
@@ -680,5 +683,16 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   since that backend has no word cells. Private ingest with the combination:
   1,987 tables, median 1.8 s per table (one at 145 s), 80 min added, 54 kept
   TableFormer's cells, 6,347 words taken from the text layer; U+FFFD 31.
+- KB filter as a list of readable KBs (`terms` instead of `term`), logged in
+  as an eval account, reranked min-max, side by side with the earlier probe:
+  `dms2` and `sds` scores identical on every metric and question type (`dms2`
+  R@1 0.68, R@5 0.91, R@10 0.96, nDCG@10 0.86). 148 of 150 `dms2` passage
+  lists identical; in the other two, neighbouring passages trade ranks 5 and
+  6. Runs: `runs/next-*-authbefore-rerank.json`, `-authafter-`.
+- Restricted questions (`check_access.py`): the 135 answerable `dms2`
+  questions asked by an account that reads `sds` only, and the 16 answerable
+  `sds` questions by an account without any KB. No leak in any question type:
+  every probe and answer request refused as an unknown KB (404), and no
+  passage of a question's evidence documents in the `sds` search.
 - Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
   correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).

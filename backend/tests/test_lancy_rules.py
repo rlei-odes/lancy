@@ -58,6 +58,16 @@ def test_metadata_split_keeps_unknown_fields_in_extra():
         intake.split_metadata({"related": "ECN-1"})
 
 
+def test_by_query_failures_raise():
+    """A chunk left out of a flag update or delete is an error, not a count."""
+    assert intake._checked("x", {"deleted": 2, "failures": []})["deleted"] == 2
+    failure = {"id": "c1", "cause": {"type": "mapper_parsing_exception", "reason": "failed to parse field [embedding]"}}
+    with pytest.raises(RuntimeError, match="1 documents failed, first: mapper_parsing_exception"):
+        intake._checked("x", {"updated": 0, "failures": [failure]})
+    with pytest.raises(RuntimeError, match="timed out"):
+        intake._checked("x", {"timed_out": True, "failures": []})
+
+
 def test_doc_path_is_unique_per_version_and_ends_in_the_file_name():
     a = intake.doc_path("SPEC-1", "C", "1", "Spec_RevC.pdf")
     b = intake.doc_path("SPEC-1", "C", "2", "Spec_RevC.pdf")

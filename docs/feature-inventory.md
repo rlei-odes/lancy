@@ -136,7 +136,7 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 | Metadata filters | planned chat pre-filter | Filters in the `search` tool and in the UI: document type, product, status, date, language | Rework | P0 |
 | Neighbour expansion | backlog | Parent pointers and the `expand` tool | Rework | P0 |
 | Follow-up questions | always search again (backlog: decide) | The agent decides; the conversation's evidence pool stays available | Rework | P1 |
-| Access control | — (everyone with the password sees everything) | Per knowledge base: each KB grants access to IdP groups. Every search is filtered inside the query to the KBs the user may access; restricted golden queries must return nothing | New | P0 |
+| Access control | — (everyone with the password sees everything) | Per knowledge base: each KB grants access to IdP groups. Every search is filtered inside the query to the KBs the user may access; restricted golden queries must return nothing. In place: KB registry and groups per KB in Turso (`lancy.kbs`), admin endpoints, the KB filter inside both sub-queries of every search, a KB the user may not read answered like an unknown one (404), admin rights not granting reading, `eval/check_access.py`. One KB per question; the filter takes several | New | P0 |
 | Read documents in passes | picked documents larger than the context are read in passes | `read_document` tool plus map-reduce for whole-document questions | Carry | P1 |
 | Document actuality | backlog | Effective date and status as filters; superseded revisions flagged in answers | Rework | P0 |
 | Learned sparse (bge-m3) | backlog | Eval candidate alongside BM25 | — | P2 |
@@ -175,10 +175,10 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 
 | Feature | Lancy 0.x | New Lancy | Status | Phase |
 |---|---|---|---|---|
-| Auth | shared password, role-separated passwords, or SSO (OIDC / LDAP / AD) | Individual accounts only (regulated environment, audit trail): OIDC / LDAP / AD, plus local accounts in Turso for dev | Rework | P0 |
-| Roles | admin / user | Carry; ACL groups from the IdP | Carry | P0 |
+| Auth | shared password, role-separated passwords, or SSO (OIDC / LDAP / AD) | Individual accounts only (regulated environment, audit trail): OIDC / LDAP / AD, plus local accounts in Turso for dev. In place (`lancy.auth`): LDAPS bind as the user against AD, direct groups from `memberOf` taken at every login, sessions (cookie or Bearer, SHA-256 of the token stored), local accounts with scrypt hashes, service tokens per KB for the pushing side. OIDC open | Rework | P0 |
+| Roles | admin / user | Carry; ACL groups from the IdP. In place: admin from one directory group (`ADMIN_GROUP`); admins manage KBs, groups, tokens and accounts | Carry | P0 |
 | Conversation ownership | checked on every route | Carry | Carry | P0 |
-| Answer records | — | Per answer: user, question, retrieved and cited chunk IDs with document revisions, model, prompt version (audit trail), plus timings, token counts, search hits and feedback. Answers stay reproducible and reviewable. In place without user, document revisions and feedback, which follow with auth, intake metadata in answers and the UI | New | P0 |
+| Answer records | — | Per answer: user, question, retrieved and cited chunk IDs with document revisions, model, prompt version (audit trail), plus timings, token counts, search hits and feedback. Answers stay reproducible and reviewable. In place with the user; document revisions and feedback follow with intake metadata in answers and the UI. A user reads their own records, an admin every record | New | P0 |
 | Tracing | per-conversation config snapshot | Langfuse traces via Haystack's tracing integration in development and eval; in production, optionally to an existing OpenTelemetry backend | Rework | P0 |
 | LLM debug | admin switch; raw LLM prompts and responses in a log file | Admin switch: while on, every LLM call's raw input and output is stored with the answer record and shown in the admin UI | Carry | P0 |
 | Troubleshooting tools | keyword-search debug recording, ingest event log, usage and per-model performance statistics | Search hits per step, timings and token counts in the answer records; ingest event log in the intake records; usage and performance statistics computed from both, shown in the admin UI | Carry | P0 |

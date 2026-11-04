@@ -80,6 +80,34 @@ class Settings(BaseSettings):
     api_url: str = "http://localhost:8090"
     worker_token: SecretStr | None = None
 
+    # Login (lancy.auth). LDAP over TLS against the company's AD: a bind as
+    # the user, then the user's entry with its direct groups (`memberOf`).
+    # Without `ldap_url` only local accounts can log in.
+    ldap_url: str | None = None  # ldaps://host:636
+    # The bind name; `{username}` is replaced, e.g. "{username}@corp.example"
+    # (AD user principal name) or "uid={username},ou=people,dc=corp,dc=example".
+    ldap_bind_template: str = "{username}"
+    ldap_base_dn: str = ""
+    ldap_user_attribute: str = "sAMAccountName"
+    ldap_display_name_attribute: str = "displayName"
+    # Optional service account for the entry lookup; without it the user's
+    # own bind searches.
+    ldap_search_bind_dn: str | None = None
+    ldap_search_bind_password: SecretStr | None = None
+    # CA certificate of the directory's TLS certificate; the system's CAs
+    # without it. The certificate is always verified.
+    ldap_ca_file: Path | None = None
+    ldap_timeout_s: int = 10  # whole seconds: ldap3 packs it into a socket option
+    # Members of this group (its DN, as `memberOf` names it) administer
+    # Lancy: KBs, their groups, service tokens, local accounts. Reading a KB
+    # still needs one of its groups.
+    admin_group: str | None = None
+    # Local accounts in the app database, for development and the eval.
+    local_login: bool = False
+    session_hours: float = 8
+    # Send the session cookie over HTTPS only; off for local development.
+    cookie_secure: bool = True
+
     # The LLM on an OpenAI-compatible endpoint (Gemma on vLLM, on the Spark).
     llm_base_url: str = "http://spark:8000/v1"
     llm_model: str = "gemma-4-26b"

@@ -4,7 +4,8 @@
     python run_next.py --golden golden/dms.yaml --kb dms --pipeline lancy-minmax --out runs/next-dms-minmax.json
     python run_next.py --golden golden/dms.yaml --kb dms --rerank --out runs/next-dms-rrf-rerank.json
 
-Talks to the backend's probe (LANCY_NEXT_URL, default http://localhost:8090).
+Talks to the backend's probe (LANCY_NEXT_URL, default http://localhost:8090), logged in with
+LANCY_TOKEN (a session token of an account that may read the KB).
 Passages carry the corpus-relative `doc` the KB was ingested with, so no
 filename mapping is needed. Writes the run format `score.py` reads.
 """
@@ -19,6 +20,7 @@ import httpx
 import yaml
 
 BASE = os.environ.get("LANCY_NEXT_URL", "http://localhost:8090").rstrip("/") + "/api/v1"
+HEADERS = {"Authorization": f"Bearer {os.environ['LANCY_TOKEN']}"} if "LANCY_TOKEN" in os.environ else {}
 
 
 def main() -> None:
@@ -37,7 +39,7 @@ def main() -> None:
     golden = yaml.safe_load(Path(args.golden).read_text())
     results = {}
     timings = {}
-    with httpx.Client(base_url=BASE, timeout=120) as client:
+    with httpx.Client(base_url=BASE, headers=HEADERS, timeout=120) as client:
         for q in golden["questions"]:
             resp = client.post(
                 "/retrieve",

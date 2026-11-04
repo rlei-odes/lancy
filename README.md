@@ -32,6 +32,25 @@ WORKER_TOKEN=… API_URL=http://localhost:8090 .venv/bin/python -m lancy.worker
 
 The worker reads pushed files from the intake folder (`INTAKE_DIR`), so it runs
 on the API's host or shares that folder.
+
+Every endpoint needs a login, except the worker's. Users log in with their
+directory account over LDAPS (`LDAP_URL`, `LDAP_BIND_TEMPLATE`,
+`LDAP_BASE_DN`; see `lancy/config.py`) at `POST /api/v1/auth/login`, which
+sets a session cookie and returns the token for a Bearer header. A KB is read
+by the members of its groups; admins (`ADMIN_GROUP`) register KBs and set
+their groups under `/api/v1/admin/`, issue the pushing side's service token
+per KB, and manage local accounts. Local accounts exist for development and
+the eval (`LOCAL_LOGIN=true`); the first admin is created with the API
+stopped:
+
+```
+LOCAL_LOGIN=true .venv/bin/python -m lancy.auth add-user admin --admin
+```
+
+The eval scripts send `LANCY_TOKEN` as their Bearer token.
+[deploy/spark/ldap-test/](deploy/spark/ldap-test/) runs a test directory
+(lldap over LDAPS) with users in two KB groups and the admin group.
+
 `GET /api/v1/answers/{id}` returns the record of an answer.
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
@@ -77,6 +96,7 @@ called `lancy-next`.
 | `eval/run_next.py` | New-stack adapter: records Retrieval Probe runs of the backend |
 | `eval/run_answers.py` | Records the backend's answers for a golden set |
 | `eval/score_answers.py` | Scores answer runs without a judge (abstention, key facts, cited evidence, quotes); writes a review file |
+| `eval/check_access.py` | Restricted golden questions: asked by an account without access to the KB, every question must return nothing |
 | `eval/runs/` | Recorded runs |
 
 Private documents and their golden sets never enter this folder; see the eval

@@ -1,9 +1,9 @@
 """Answer records: the audit trail of every answer, in the app database.
 
-One row per answer: the question and KB, the answer's status and claims, every
-passage the model was shown (chunk ID, document, pages, score, whether it was
-cited, and the text as shown, since chunk IDs change when a KB is re-indexed),
-the model and prompt version, timings and token counts. An answer whose record
+One row per answer: the user, the question and KB, the answer's status and
+claims, every passage the model was shown (chunk ID, document, pages, score,
+whether it was cited, and the text as shown, since chunk IDs change when a KB
+is re-indexed), the model and prompt version, timings and token counts. An answer whose record
 cannot be written is not returned. The table is defined in `lancy.db`.
 """
 
@@ -15,7 +15,9 @@ from lancy import db
 from lancy.answer import Answer
 
 
-def _row(kb: str, question: str, a: Answer, model: str, prompt_version: str, timings_ms: dict, usage: dict) -> tuple:
+def _row(
+    user_id: str, kb: str, question: str, a: Answer, model: str, prompt_version: str, timings_ms: dict, usage: dict
+) -> tuple:
     cited = {x.source for c in a.claims for x in c.citations}
     sources = [
         {
@@ -46,23 +48,26 @@ def _row(kb: str, question: str, a: Answer, model: str, prompt_version: str, tim
         prompt_version,
         json.dumps(timings_ms),
         json.dumps(usage),
+        user_id,
     )
-
-
-async def write(
-    kb: str, question: str, a: Answer, model: str, prompt_version: str, timings_ms: dict, usage: dict
-) -> str:
-    """Store the record of one answer; returns its ID."""
-    row = _row(kb, question, a, model, prompt_version, timings_ms, usage)
-    placeholders = ", ".join("?" * len(row))
-    await db.run_async(lambda con: con.execute(f"INSERT INTO answer_record VALUES ({placeholders})", row))
-    return row[0]
 
 
 _COLUMNS = [
     "id", "created_at", "kb", "question", "language", "status", "claims", "missing",
-    "sources", "model", "prompt_version", "timings_ms", "usage",
+    "sources", "model", "prompt_version", "timings_ms", "usage", "user_id",
 ]
+
+
+async def write(
+    user_id: str, kb: str, question: str, a: Answer, model: str, prompt_version: str, timings_ms: dict, usage: dict
+) -> str:
+    """Store the record of one answer; returns its ID."""
+    row = _row(user_id, kb, question, a, model, prompt_version, timings_ms, usage)
+    placeholders = ", ".join("?" * len(row))
+    await db.run_async(
+        lambda con: con.execute(f"INSERT INTO answer_record ({', '.join(_COLUMNS)}) VALUES ({placeholders})", row)
+    )
+    return row[0]
 _JSON = {"claims", "sources", "timings_ms", "usage"}
 
 

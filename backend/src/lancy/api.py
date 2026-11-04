@@ -11,11 +11,12 @@ import asyncio
 import json
 import secrets
 
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response, UploadFile
 from haystack import Document
+from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
-from lancy import answer, db, intake, ranking, records, search, stats
+from lancy import answer, auth, db, intake, kbs, ranking, records, search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -35,6 +36,114 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Lancy", lifespan=lifespan)
+
+
+# ── Accounts and access (lancy.auth, lancy.kbs) ──────────────────────────────
+
+SESSION_COOKIE = "lancy_session"
+
+
+def _token(request: Request) -> str | None:
+    """The caller's token: the session cookie, or a Bearer header."""
+    header = request.headers.get("authorization", "")
+    if header.startswith("Bearer "):
+        return header.removeprefix("Bearer ").strip()
+    return request.cookies.get(SESSION_COOKIE)
+
+
+async def current_user(request: Request) -> auth.User:
+    token = _token(request)
+    user = None
+    if token and token.startswith(auth.SESSION_PREFIX):
+        user = await asyncio.to_thread(auth.session_user, token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="not logged in, or the session has ended")
+    return user
+
+
+async def admin_user(user: auth.User = Depends(current_user)) -> auth.User:
+    if not user.is_admin:
+        raise HTTPException(status_code=403, detail="admins only")
+    return user
+
+
+async def _readable_kb(kb: str, user: auth.User) -> None:
+    """404 for a KB the user may not read, as for one that does not exist."""
+    if not await asyncio.to_thread(kbs.can_read, user, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+
+
+async def intake_caller(request: Request) -> str | None:
+    """The pushing side's KB (service token), or None for an admin session."""
+    token = _token(request)
+    if token and token.startswith(auth.SERVICE_PREFIX):
+        kb = await asyncio.to_thread(auth.service_token_kb, token)
+        if kb is None:
+            raise HTTPException(status_code=401, detail="invalid service token")
+        return kb
+    await admin_user(await current_user(request))
+    return None
+
+
+def _intake_kb(caller: str | None, kb: str) -> None:
+    if caller is not None and caller != kb:
+        raise HTTPException(status_code=403, detail="the service token is for another KB")
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class Me(BaseModel):
+    id: str
+    username: str
+    display_name: str
+    source: str
+    is_admin: bool
+    groups: list[str]
+    kbs: list[dict]
+
+
+async def _me(user: auth.User) -> Me:
+    return Me(id=user.id, username=user.username, display_name=user.display_name, source=user.source,
+              is_admin=user.is_admin, groups=sorted(user.groups), kbs=await asyncio.to_thread(kbs.readable, user))
+
+
+@app.post("/api/v1/auth/login")
+async def login(request: LoginRequest, response: Response) -> dict:
+    """Log in with the directory account (or a local one, in development).
+    Sets the session cookie and returns the token for Bearer use."""
+    try:
+        token = await asyncio.to_thread(auth.login, request.username, request.password)
+    except LDAPException as exc:
+        raise HTTPException(status_code=503, detail="directory not reachable") from exc
+    if token is None:
+        raise HTTPException(status_code=401, detail="wrong user name or password")
+    s = settings()
+    response.set_cookie(SESSION_COOKIE, token, max_age=int(s.session_hours * 3600), httponly=True,
+                        secure=s.cookie_secure, samesite="lax")
+    user = await asyncio.to_thread(auth.session_user, token)
+    return {"token": token, "user": await _me(user)}
+
+
+@app.post("/api/v1/auth/logout", status_code=204)
+async def logout(request: Request, response: Response) -> None:
+    if token := _token(request):
+        await asyncio.to_thread(auth.logout, token)
+    response.delete_cookie(SESSION_COOKIE)
+
+
+@app.get("/api/v1/auth/me")
+async def me(user: auth.User = Depends(current_user)) -> Me:
+    """The logged-in user, their groups and the KBs they may read."""
+    return await _me(user)
+
+
+@app.get("/api/v1/kbs")
+async def readable_kbs(user: auth.User = Depends(current_user)) -> list[dict]:
+    """The KBs the user may read."""
+    return await asyncio.to_thread(kbs.readable, user)
 
 
 class RetrieveRequest(BaseModel):
@@ -99,7 +208,7 @@ async def _retrieve(
         await retriever.run_async(
             query=query,
             query_embedding=embedding,
-            kb=kb,
+            kbs=[kb],
             top_k=max(top_k, pool) if rerank else top_k,
             title_boost=s.title_boost if title_boost is None else title_boost,
             include_superseded=include_superseded,
@@ -132,8 +241,9 @@ def _passage(d: Document) -> Passage:
 
 
 @app.post("/api/v1/retrieve")
-async def retrieve(request: RetrieveRequest) -> RetrieveResponse:
+async def retrieve(request: RetrieveRequest, user: auth.User = Depends(current_user)) -> RetrieveResponse:
     """Retrieval Probe: ranked passages for a query. Also feeds the eval harness."""
+    await _readable_kb(request.kb, user)
     documents, timings = await _retrieve(
         request.query,
         request.kb,
@@ -187,9 +297,10 @@ class AnswerResponse(BaseModel):
 
 
 @app.post("/api/v1/answer")
-async def answer_question(request: AnswerRequest) -> AnswerResponse:
+async def answer_question(request: AnswerRequest, user: auth.User = Depends(current_user)) -> AnswerResponse:
     """Answer a question from the KB: retrieve and rerank, then the LLM writes
     claims, each cited by source handle and verbatim quote."""
+    await _readable_kb(request.kb, user)
     s = settings()
     documents, timings = await _retrieve(request.question, request.kb, s.answer_passages, rerank=True)
     t0 = time.perf_counter()
@@ -197,6 +308,7 @@ async def answer_question(request: AnswerRequest) -> AnswerResponse:
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
     answer_id = await records.write(
+        user.id,
         request.kb, request.question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage
     )
     return AnswerResponse(
@@ -216,10 +328,11 @@ async def answer_question(request: AnswerRequest) -> AnswerResponse:
 
 
 @app.get("/api/v1/answers/{answer_id}")
-async def answer_record(answer_id: str) -> dict:
-    """The stored record of an answer: question, claims, every passage shown, model, prompt version, timings."""
+async def answer_record(answer_id: str, user: auth.User = Depends(current_user)) -> dict:
+    """The stored record of an answer: question, claims, every passage shown,
+    model, prompt version, timings. The asking user's own, or any for an admin."""
     record = await records.get(answer_id)
-    if record is None:
+    if record is None or (record["user_id"] != user.id and not user.is_admin):
         raise HTTPException(status_code=404, detail="no answer record with this ID")
     return record
 
@@ -245,9 +358,14 @@ async def push_document(
     file: UploadFile,
     metadata: str = Form("{}", description="JSON: the fixed fields (lancy.intake.FIXED_FIELDS), `related`, anything else"),
     delete_previous: bool = Form(False, description="delete the document's other versions once this one is indexed"),
+    caller: str | None = Depends(intake_caller),
 ) -> PushResponse:
     """Push one document version (the PDF, or an email with its attachments).
-    Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it."""
+    Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
+    The KB's service token, or an admin session."""
+    _intake_kb(caller, kb)
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
     try:
         meta = json.loads(metadata)
         if not isinstance(meta, dict):
@@ -265,17 +383,18 @@ async def push_document(
 
 
 @app.get("/api/v1/jobs/{job_id}")
-async def intake_job(job_id: str) -> dict:
+async def intake_job(job_id: str, caller: str | None = Depends(intake_caller)) -> dict:
     """State of an intake job: queued, running (with its step), done, failed, cancelled."""
     job = await asyncio.to_thread(intake.get_job, job_id)
-    if job is None:
+    if job is None or caller not in (None, job["kb"]):
         raise HTTPException(status_code=404, detail="no intake job with this ID")
     return job
 
 
 @app.post("/api/v1/jobs/{job_id}/cancel")
-async def cancel_intake_job(job_id: str) -> dict:
+async def cancel_intake_job(job_id: str, caller: str | None = Depends(intake_caller)) -> dict:
     """Cancel a queued job at once, a running one at its next step."""
+    await intake_job(job_id, caller)
     job = await asyncio.to_thread(intake.cancel_job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="no intake job with this ID")
@@ -283,16 +402,18 @@ async def cancel_intake_job(job_id: str) -> dict:
 
 
 @app.get("/api/v1/kbs/{kb}/documents")
-async def kb_documents(kb: str, doc_id: str | None = None) -> list[dict]:
+async def kb_documents(kb: str, doc_id: str | None = None, caller: str | None = Depends(intake_caller)) -> list[dict]:
     """Every pushed version of the KB's documents, tombstones included, with
     status, current flag, content hash, dates, metadata as pushed and links:
     what the pushing side reconciles against."""
+    _intake_kb(caller, kb)
     return await asyncio.to_thread(intake.list_versions, kb, doc_id)
 
 
 @app.get("/api/v1/kbs/{kb}/documents/{doc_id}/related")
-async def related_documents(kb: str, doc_id: str) -> list[str]:
+async def related_documents(kb: str, doc_id: str, caller: str | None = Depends(intake_caller)) -> list[str]:
     """Documents linked to this one, in either direction."""
+    _intake_kb(caller, kb)
     return await asyncio.to_thread(intake.related_to, kb, doc_id)
 
 
@@ -301,8 +422,12 @@ class StatusRequest(BaseModel):
 
 
 @app.patch(_VERSION_PATH)
-async def set_version_status(kb: str, doc_id: str, revision: str, version: str, request: StatusRequest) -> dict:
+async def set_version_status(
+    kb: str, doc_id: str, revision: str, version: str, request: StatusRequest,
+    caller: str | None = Depends(intake_caller),
+) -> dict:
     """Set a version invalid (kept, never searched by default) or valid again."""
+    _intake_kb(caller, kb)
     v = await asyncio.to_thread(intake.get_version, kb, doc_id, revision, version)
     if v is None or v["status"] not in ("indexed", "invalid"):
         raise HTTPException(status_code=409, detail="only an indexed version can be set invalid or valid")
@@ -312,8 +437,11 @@ async def set_version_status(kb: str, doc_id: str, revision: str, version: str, 
 
 
 @app.delete(_VERSION_PATH)
-async def delete_version(kb: str, doc_id: str, revision: str, version: str) -> dict:
+async def delete_version(
+    kb: str, doc_id: str, revision: str, version: str, caller: str | None = Depends(intake_caller)
+) -> dict:
     """Delete one version: chunks out of search, the record kept as a tombstone."""
+    _intake_kb(caller, kb)
     n = await intake.delete(app.state.os_client, kb, doc_id, revision, version)
     if n == 0:
         raise HTTPException(status_code=404, detail="no such version, or deleted already")
@@ -321,8 +449,9 @@ async def delete_version(kb: str, doc_id: str, revision: str, version: str) -> d
 
 
 @app.delete("/api/v1/kbs/{kb}/documents/{doc_id}")
-async def delete_document(kb: str, doc_id: str) -> dict:
+async def delete_document(kb: str, doc_id: str, caller: str | None = Depends(intake_caller)) -> dict:
     """Delete every version of a document; the records stay as tombstones."""
+    _intake_kb(caller, kb)
     n = await intake.delete(app.state.os_client, kb, doc_id)
     if n == 0:
         raise HTTPException(status_code=404, detail="no such document, or deleted already")
@@ -402,6 +531,113 @@ async def job_failed(job_id: str, request: FailedRequest) -> dict:
 
 
 @app.get("/api/v1/kbs/{kb}/stats")
-async def kb_stats(kb: str) -> stats.KbStats:
+async def kb_stats(kb: str, user: auth.User = Depends(current_user)) -> stats.KbStats:
     """Chunk counts and size distribution of a knowledge base."""
+    await _readable_kb(kb, user)
     return await stats.kb_stats(app.state.os_client, settings().index, kb)
+
+
+# ── Admin: KBs, their groups and service tokens, local accounts ──────────────
+
+_admin = [Depends(admin_user)]
+
+
+class KbRequest(BaseModel):
+    title: str = ""
+
+
+class GroupsRequest(BaseModel):
+    # Group DNs as the directory's `memberOf` names them; compared in lower case.
+    groups: list[str]
+
+
+@app.get("/api/v1/admin/kbs", dependencies=_admin)
+async def admin_kbs() -> list[dict]:
+    """Every KB with the groups that may read it."""
+    return await asyncio.to_thread(kbs.list_kbs)
+
+
+@app.put("/api/v1/admin/kbs/{kb}", dependencies=_admin)
+async def admin_register_kb(kb: str, request: KbRequest) -> dict:
+    """Create a KB (readable by nobody until it has groups), or change its title."""
+    await asyncio.to_thread(kbs.register, kb, request.title)
+    return {"name": kb}
+
+
+@app.put("/api/v1/admin/kbs/{kb}/groups", dependencies=_admin)
+async def admin_kb_groups(kb: str, request: GroupsRequest) -> dict:
+    """Replace the groups that may read the KB."""
+    if not await asyncio.to_thread(kbs.set_groups, kb, request.groups):
+        raise HTTPException(status_code=404, detail="no such KB")
+    return {"name": kb, "groups": sorted({g.casefold() for g in request.groups})}
+
+
+class TokenRequest(BaseModel):
+    label: str = Field(min_length=1)
+
+
+@app.get("/api/v1/admin/kbs/{kb}/tokens", dependencies=_admin)
+async def admin_tokens(kb: str) -> list[dict]:
+    return await asyncio.to_thread(auth.list_service_tokens, kb)
+
+
+@app.post("/api/v1/admin/kbs/{kb}/tokens", dependencies=_admin, status_code=201)
+async def admin_create_token(kb: str, request: TokenRequest) -> dict:
+    """A service token for the pushing side of this KB; shown only in this response."""
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    token_id, token = await asyncio.to_thread(auth.create_service_token, kb, request.label)
+    return {"id": token_id, "token": token}
+
+
+@app.delete("/api/v1/admin/kbs/{kb}/tokens/{token_id}", dependencies=_admin, status_code=204)
+async def admin_delete_token(kb: str, token_id: str) -> None:
+    if not await asyncio.to_thread(auth.delete_service_token, kb, token_id):
+        raise HTTPException(status_code=404, detail="no such token")
+
+
+@app.get("/api/v1/admin/users", dependencies=_admin)
+async def admin_users() -> list[dict]:
+    """Every account with its groups (LDAP users' as of their last login)."""
+    return await asyncio.to_thread(auth.list_users)
+
+
+class LocalUserRequest(BaseModel):
+    username: str
+    password: str
+    display_name: str = ""
+    groups: list[str] = []
+    is_admin: bool = False
+
+
+@app.post("/api/v1/admin/users", dependencies=_admin, status_code=201)
+async def admin_create_user(request: LocalUserRequest) -> dict:
+    """A local account (development and the eval; needs LOCAL_LOGIN to log in)."""
+    try:
+        user_id = await asyncio.to_thread(
+            auth.create_local_user, request.username, request.password, request.display_name, request.groups,
+            request.is_admin,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"id": user_id}
+
+
+@app.put("/api/v1/admin/users/{user_id}/groups", dependencies=_admin)
+async def admin_user_groups(user_id: str, request: GroupsRequest) -> dict:
+    """Replace a local account's groups; LDAP users' groups come from the directory."""
+    if not await asyncio.to_thread(auth.set_local_groups, user_id, request.groups):
+        raise HTTPException(status_code=404, detail="no such local account")
+    return {"id": user_id, "groups": sorted({g.casefold() for g in request.groups})}
+
+
+class UserStatusRequest(BaseModel):
+    disabled: bool
+
+
+@app.patch("/api/v1/admin/users/{user_id}", dependencies=_admin)
+async def admin_user_status(user_id: str, request: UserStatusRequest) -> dict:
+    """Disable an account (its sessions end at once) or enable it again."""
+    if not await asyncio.to_thread(auth.set_disabled, user_id, request.disabled):
+        raise HTTPException(status_code=404, detail="no such account")
+    return {"id": user_id, "disabled": request.disabled}

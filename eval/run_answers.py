@@ -3,8 +3,8 @@
     python run_answers.py --golden golden/dms.yaml --kb dms --out runs/answers-dms.json
 
 Talks to the backend's answer endpoint (LANCY_NEXT_URL, default
-http://localhost:8090). Writes every response whole; `score_answers.py` reads
-the file.
+http://localhost:8090), logged in with LANCY_TOKEN. Writes every response
+whole; `score_answers.py` reads the file.
 """
 
 import argparse
@@ -17,6 +17,7 @@ import httpx
 import yaml
 
 BASE = os.environ.get("LANCY_NEXT_URL", "http://localhost:8090").rstrip("/") + "/api/v1"
+HEADERS = {"Authorization": f"Bearer {os.environ['LANCY_TOKEN']}"} if "LANCY_TOKEN" in os.environ else {}
 
 
 def main() -> None:
@@ -29,7 +30,7 @@ def main() -> None:
 
     golden = yaml.safe_load(Path(args.golden).read_text())
     results = {}
-    with httpx.Client(base_url=BASE, timeout=900) as client:
+    with httpx.Client(base_url=BASE, headers=HEADERS, timeout=900) as client:
         for q in golden["questions"]:
             resp = client.post("/answer", json={"question": q["question"], "kb": args.kb}).raise_for_status().json()
             results[q["id"]] = resp

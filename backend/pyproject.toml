@@ -10,6 +10,9 @@ dependencies = [
     "httpx==0.28.1",
     # JinaRanker speaks the Jina rerank format that vLLM's /v1/rerank serves.
     "jina-haystack==2.0.1",
+    # Login against the company's AD over LDAPS (lancy.auth), as in Lancy
+    # 0.x; pure Python.
+    "ldap3==2.9.1",
     "opensearch-haystack==9.0.0",
     # Language of a question, so the answer is written in it (lancy.language);
     # its model ships inside the package.

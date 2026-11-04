@@ -297,6 +297,17 @@ def set_invalid(kb: str, doc_id: str, revision: str, version: str, invalid: bool
         (new, kb, doc_id, revision, version, old)))
 
 
+def _checked(action: str, response: dict) -> dict:
+    """Raise when a by-query call left documents out. A version conflict
+    raises in the client already (no `conflicts: proceed`)."""
+    if failures := response.get("failures"):
+        cause = failures[0].get("cause", {})
+        raise RuntimeError(f"{action}: {len(failures)} documents failed, first: {cause.get('type')}: {cause.get('reason')}")
+    if response.get("timed_out"):
+        raise RuntimeError(f"{action}: timed out")
+    return response
+
+
 def _version_query(kb: str, doc_id: str, revision: str | None = None, version: str | None = None) -> dict:
     terms = [{"term": {"kb": kb}}, {"term": {"doc_id": doc_id}}]
     if revision is not None:
@@ -313,7 +324,7 @@ async def refresh(os_client: AsyncOpenSearch, kb: str, doc_id: str) -> dict | No
     index = settings().index
     for v in versions:
         is_current = current is not None and (v["revision"], v["version"]) == (current["revision"], current["version"])
-        await os_client.update_by_query(
+        _checked("set version flags", await os_client.update_by_query(
             index=index,
             body={
                 "query": _version_query(kb, doc_id, v["revision"], v["version"]),
@@ -322,8 +333,8 @@ async def refresh(os_client: AsyncOpenSearch, kb: str, doc_id: str) -> dict | No
                     "params": {"superseded": not is_current, "invalid": v["status"] == "invalid"},
                 },
             },
-            params={"refresh": "true", "conflicts": "proceed"},
-        )
+            params={"refresh": "true"},
+        ))
 
     def tx(con):
         con.execute("UPDATE document_version SET current = 0 WHERE kb = ? AND doc_id = ?", (kb, doc_id))
@@ -341,9 +352,9 @@ async def delete_chunks(
     """Remove the chunks of a document, or of one of its versions, from the index."""
     response = await os_client.delete_by_query(
         index=settings().index, body={"query": _version_query(kb, doc_id, revision, version)},
-        params={"refresh": "true", "conflicts": "proceed"},
+        params={"refresh": "true"},
     )
-    return response["deleted"]
+    return _checked("delete chunks", response)["deleted"]
 
 
 async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, related: list[str]) -> dict | None:

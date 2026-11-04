@@ -28,20 +28,22 @@ Decided (2026-11-03) and built (`lancy.intake`, `lancy.worker`, endpoints in
 superseded in search, invalid and valid again, delete earlier versions on
 push, delete with tombstones, links, a filter on an `extra` key. Open:
 
-- [ ] **Bug, first:** the superseded and invalid flags are set with
-      `update_by_query`, which fails on chunks that are flushed to disk: the
-      index has k-NN derived source on (`index.knn.derived_source.enabled`,
-      OpenSearch 3's default), so the vector is not in the stored source and
-      the rewritten document fails to parse (`failed to parse field
-      [embedding] of type [knn_vector]`). Found 2026-11-04 on every KB; the
-      intake tests passed because their chunks were seconds old. So a
-      version set invalid, or superseded by a later push, days after it was
-      indexed is not hidden. Fix candidates: no flags on chunks, the search
-      filter built from the app database (the current version per document,
-      e.g. a `must_not` on the `doc` paths of hidden versions, or a terms
-      lookup); or derived source off, which needs a new index. Test with
-      flushed chunks (`_flush`) before and after.
-- [ ] Service tokens per KB for the pushing side (with auth).
+- [ ] `update_by_query` failed once on `lancy-chunks-v2` (`failed to parse
+      field [embedding] of type [knn_vector]`; k-NN derived source is on,
+      OpenSearch 3's default): a KB rename over whole KBs (up to 31,000
+      chunks), run right after a `delete_by_query` that removed about 53,000
+      chunks. Not reproduced: flushed, merged, and reopened indexes, chunks
+      updated before and after a flush, whole KBs copied and updated, and
+      single live chunks all update, and `_reindex` works. The flag updates
+      and deletes of `lancy.intake` now raise on any failed document instead
+      of counting it (`intake._checked`), and `tests/test_intake.py` runs
+      the intake flow on flushed chunks. If it recurs: the same delete and
+      rename on a copy of the index. Should flags on chunks have to go, the
+      search filter can come from the app database instead (a `must_not` on
+      the `doc` paths of hidden versions, kept per KB in the API process).
+- [x] Service tokens per KB for the pushing side: issued by an admin
+      (`/api/v1/admin/kbs/{kb}/tokens`), bound to their KB; the intake
+      endpoints take the KB's token or an admin session.
 - [x] Turso locks the app database per process (a second process is refused
       while the first holds a connection). Decided and built: the API is the
       only process on the database; the worker claims jobs and reports their
@@ -55,7 +57,11 @@ push, delete with tombstones, links, a filter on an `extra` key. Open:
 - [ ] Document IDs with a "/" do not fit the URL path; assumed absent.
 - [ ] Answers mark superseded sources (the flags are on the passages; the
       prompt and UI do not use them yet).
-- [ ] Tests for the intake flow in the backend's test suite (none exists yet).
+- [ ] Tests for the intake flow in the backend's test suite. In place
+      (`tests/test_intake.py`, service): two revisions, invalid and valid
+      again, delete earlier versions on push, delete, each on flushed chunks.
+      Open: push and job endpoints over HTTP (same content again, cancel,
+      a failed job, the worker token).
 
 The decisions:
 
@@ -295,6 +301,31 @@ history.
       `AutoMergingRetriever` and the `read_document` tool; the part-key issue
       above applies.
 
+## KBs and permissions
+
+Decided (2026-11-05): login against the company's AD over LDAPS, as in Lancy
+0.x, direct groups only (`memberOf`, no nested groups); group changes take
+effect at the next login; admins map groups to KBs through admin endpoints;
+one KB per question, fixed for a conversation.
+
+- [x] Accounts, sessions, KB registry and groups per KB, admin endpoints,
+      service tokens, the KB filter inside every search, the user on answer
+      records (`lancy.auth`, `lancy.kbs`; `tests/test_auth.py`, offline, with
+      ldap3's mock directory). LDAPS verified against the lldap test directory
+      on the Spark ([deploy/spark/ldap-test/](deploy/spark/ldap-test/)).
+- [x] Restricted golden questions (`eval/check_access.py`): results in
+      [docs/eval-plan.md](docs/eval-plan.md).
+- [ ] Against the company's AD: bind name (`{username}@domain` as UPN or a
+      DN template), base DN, whether a service account is needed for the
+      lookup, the CA certificate, the admin group's DN.
+- [ ] No limit on failed logins yet; every attempt is a bind against AD, so a
+      guessing attacker can lock AD accounts. Per-user and per-address limits
+      with the P1 rate limiting, or earlier.
+- [ ] OIDC: not needed for the AD deployment; add it when an IdP needs it.
+- [ ] Several KBs in one question: `HybridRetriever` filters on a list
+      already; the API and conversations take one KB.
+- [ ] The test directory in the service tests (now checked by hand).
+
 ## Retrieval
 
 - [ ] German decompounding: OpenSearch's `hyphenation_decompounder` needs a
@@ -379,8 +410,8 @@ history.
       human labels (P1); key facts check what an answer must state, not what
       else it claims.
 - [ ] Answer records (audit trail, P0): user, question, sources with chunk IDs
-      and document revisions, claims, model, prompt version, timings. Needs
-      Turso and the product core.
+      and document revisions, claims, model, prompt version, timings. In
+      place except the document revisions of the sources.
 - [ ] Abstention by reranker score: a threshold only once it is calibrated on
       the golden sets' must-abstain questions.
 - [ ] Answer language: named in the prompt, answers are in the question's
@@ -552,7 +583,9 @@ Each entry below becomes a test that fails when the behaviour changes, so an
 upgrade is checked before it is merged. Offline tests use files from the
 synthetic corpora; tests marked (service) need the vLLM instances and run in
 the eval environment. Ticked entries are in `backend/tests/`
-(`.venv/bin/python -m pytest tests`, offline, seconds). Together with the parser upgrade check (chunk diffs on a
+(`.venv/bin/python -m pytest tests`, offline, seconds; `--service` adds
+the tests marked (service), against the Spark's OpenSearch on a throwaway
+index). Together with the parser upgrade check (chunk diffs on a
 fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
 
 **Docling**
@@ -597,9 +630,12 @@ fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
 
 **OpenSearch**
 
-- [ ] OpenSearch k-NN derived source (on by default): `update_by_query` and
-      reindexing fail on flushed chunks, since the stored source has no
-      vector. Test: index, `_flush`, update one chunk.
+- [x] OpenSearch k-NN derived source (on by default) keeps the vector out of
+      the stored source; `lancy.intake` updates flags on indexed chunks with
+      `update_by_query`, which has to restore it. Test:
+      `tests/test_intake.py` (service), chunks flushed before every update.
+      One unexplained failure on the live index is under the DMS intake API
+      above.
 
 **vLLM and the models it serves**
 

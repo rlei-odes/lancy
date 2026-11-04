@@ -143,7 +143,7 @@ class HybridRetriever:
         self,
         query: str,
         query_embedding: list[float],
-        kb: str,
+        kbs: list[str],
         top_k: int = 20,
         title_boost: float = 1.0,
         include_superseded: bool = False,
@@ -155,13 +155,17 @@ class HybridRetriever:
         self,
         query: str,
         query_embedding: list[float],
-        kb: str,
+        kbs: list[str],
         top_k: int = 20,
         title_boost: float = 1.0,
         include_superseded: bool = False,
     ) -> dict[str, list[Document]]:
+        # The KBs the user may read (lancy.kbs), filtered inside both
+        # sub-queries: a chunk of any other KB is never a candidate.
+        if not kbs:
+            raise ValueError("a search names the KBs it may read")
         hidden = [] if include_superseded else [{"term": {"superseded": True}}, {"term": {"invalid": True}}]
-        kb_filter = {"bool": {"filter": [{"term": {"kb": kb}}], "must_not": hidden}}
+        kb_filter = {"bool": {"filter": [{"terms": {"kb": kbs}}], "must_not": hidden}}
         body = {
             "size": top_k,
             "_source": {"excludes": ["embedding"]},

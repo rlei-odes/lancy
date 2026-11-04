@@ -32,7 +32,8 @@ _SCHEMA = [
         model TEXT NOT NULL,
         prompt_version TEXT NOT NULL,
         timings_ms TEXT NOT NULL,          -- JSON: embed, search, rerank, generate
-        usage TEXT NOT NULL                -- JSON: token counts
+        usage TEXT NOT NULL,               -- JSON: token counts
+        user_id TEXT                       -- app_user.id; NULL on records from before accounts
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # One row per pushed document version; deleted ones stay as tombstones.
@@ -77,6 +78,57 @@ _SCHEMA = [
         finished_at TEXT
     )""",
     "CREATE INDEX IF NOT EXISTS intake_job_state ON intake_job (state, created_at)",
+    # Accounts (lancy.auth): LDAP users are created at their first login;
+    # local accounts, for development and the eval, carry a password hash.
+    """CREATE TABLE IF NOT EXISTS app_user (
+        id TEXT PRIMARY KEY,
+        source TEXT NOT NULL,              -- ldap, local
+        username TEXT NOT NULL,            -- lower case
+        display_name TEXT NOT NULL,
+        password_hash TEXT,                -- local accounts only
+        is_admin INTEGER NOT NULL DEFAULT 0, -- LDAP: from ADMIN_GROUP at each login
+        disabled INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        last_login_at TEXT,
+        UNIQUE (source, username)
+    )""",
+    # A user's groups (lower case): LDAP users' direct groups as of their
+    # last login, local accounts' as an admin set them.
+    """CREATE TABLE IF NOT EXISTS user_group (
+        user_id TEXT NOT NULL,
+        group_name TEXT NOT NULL,
+        PRIMARY KEY (user_id, group_name)
+    )""",
+    """CREATE TABLE IF NOT EXISTS session (
+        token_hash TEXT PRIMARY KEY,       -- SHA-256 of the token; the token itself is not stored
+        user_id TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+    )""",
+    # The KB registry; a KB is read by the members of its groups.
+    """CREATE TABLE IF NOT EXISTS kb (
+        name TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS kb_access (
+        kb TEXT NOT NULL,
+        group_name TEXT NOT NULL,          -- lower case
+        PRIMARY KEY (kb, group_name)
+    )""",
+    # Service tokens of the pushing side, one KB each.
+    """CREATE TABLE IF NOT EXISTS service_token (
+        id TEXT PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        kb TEXT NOT NULL,
+        label TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )""",
+]
+
+# Columns added to a table created before them: (table, column, definition).
+_ADDED_COLUMNS = [
+    ("answer_record", "user_id", "TEXT"),  # NULL on records from before accounts
 ]
 
 
@@ -105,6 +157,9 @@ async def run_async(fn: Callable[[turso.Connection], T]) -> T:
 def _init(con: turso.Connection) -> None:
     for statement in _SCHEMA:
         con.execute(statement)
+    for table, column, definition in _ADDED_COLUMNS:
+        if column not in {r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()}:
+            con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 async def init() -> None:
