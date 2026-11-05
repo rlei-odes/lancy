@@ -165,6 +165,8 @@ def test_rerank_sends_the_instruction_in_the_query(monkeypatch):
     ('Der Kessel (KM 200) ("Zwei gebrochene Schrauben", "S2"), dann', "Der Kessel (KM 200), dann"),
     ('Eingang ("Eingang (Stand) 26.05.2026" (S2)).', "Eingang."),
     ("Modell S3 (Grösse S3) und Teil (Seite 3)", "Modell S3 (Grösse S3) und Teil (Seite 3)"),
+    ('a **service technician** ("Servicetechnikerin", "technicienne ... de service") for X', "a **service technician** for X"),
+    ('the hinge ("Scharnier") of the "KM 200" (model)', 'the hinge of the "KM 200" (model)'),
 ])
 def test_citations_written_into_a_claims_text_are_removed(text, cleaned):
     from lancy.answer import clean_text

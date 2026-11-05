@@ -44,8 +44,10 @@ of them, not only the first. Do not pad: no repetition, no labels such as \
 
 Write the answer as a list of claims. A claim is one statement, in the \
 language of the question; German in Swiss spelling (ss, never ß). The claim's \
-text is the statement only: no quotes, no source ids (the citations carry \
-them). Every claim \
+text states the fact itself in full, with its names, values and dates: a \
+reader sees only the text, the quote only proves it. So a claim never ends \
+with a colon, and an enumeration is several "bullet" claims, one item each. \
+No quotation marks or source ids in the text. Every claim \
 cites at least one source: its id, and a quote copied character for character \
 from that source, the shortest span that supports the claim. Do not state \
 anything the cited quotes do not support, and do not use outside knowledge.
@@ -187,13 +189,17 @@ def conversation_block(turns: list[Turn]) -> str:
 
 _HANDLE = re.compile(r"\bS\d+\b")
 _QUOTE_MARKS = "\"“”„«»'"
+# A parenthesis of quoted strings only: ("a", "b ... c")
+_ONLY_QUOTES = re.compile(r'\s*(?:["“„«][^"”“»]*["”“»]\s*[,;]?\s*)+')
 
 
 def clean_text(text: str) -> str:
     """The claim's text without the citations the model writes into it
     despite the prompt: a parenthesis (nested ones included) that names a
     source handle and holds nothing but handles or a quote, such as "(S3, S5)"
-    or '("Eingang 26.05.2026" (S2))'. The citations carry both."""
+    or '("Eingang 26.05.2026" (S2))', or that holds quoted strings only, such
+    as '("Servicetechnikerin", "technicienne de service")'. The citations
+    carry both."""
     out, i = [], 0
     while i < len(text):
         if text[i] == "(":
@@ -204,9 +210,9 @@ def clean_text(text: str) -> str:
                     break
                 j += 1
             inner = text[i + 1:j]
-            if depth == 0 and _HANDLE.search(inner) and (
+            if depth == 0 and (_ONLY_QUOTES.fullmatch(inner) or _HANDLE.search(inner) and (
                 any(q in inner for q in _QUOTE_MARKS) or not re.sub(r"[\sS\d,;()]|and|und", "", inner)
-            ):
+            )):
                 while out and out[-1] == " ":
                     out.pop()
                 i = j + 1

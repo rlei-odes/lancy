@@ -57,7 +57,8 @@ export function LiveAnswer({ live }: { live: Live }) {
               : t("chat.thinking");
     return (
         <div className="flex flex-col gap-3">
-            {live.steps.length > 0 && (
+            {/* The question's own search only repeats the question; steps show once the agent or the chat adds some. */}
+            {live.steps.some((step) => step.by !== "question") && (
                 <ol className="flex flex-col gap-1.5 text-[13px]">
                     {live.steps.map((step, i) => (
                         <StepLine key={i} step={step} />

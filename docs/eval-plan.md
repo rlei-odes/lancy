@@ -872,6 +872,16 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   overall gain is far beyond that. Prompt versions `9e959c174357` →
   `4d807d57028d`. Runs: `runs/answers-dms2-beforelayout-r1.json`,
   `runs/answers-dms2-fuller-r1.json`.
+- Fuller answers, claim text stated in full: the model had moved the facts
+  of a list into the quotes and left the claim text as a lead-in ("The
+  machines she worked on were:"; 44 claims ending with a colon). The prompt
+  now says the text states the fact itself, the quote only proves it, and an
+  enumeration is one bullet claim per item. One run: Correct 0.91 against
+  0.92 (123 against 124 of 135; `multi_hop` 0.73 → 0.67, `attribution` 0.88
+  → 1.00, within the run-to-run spread), Abstain 0.93 unchanged, claims
+  ending with a colon 44 → 15, no answer without claims (with the schema
+  requiring one). Generation median 4.6 s → 6.0 s. Prompt version `1b13f0564a1f`.
+  Run: `runs/answers-dms2-fullertext-r1.json`.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:

@@ -35,13 +35,16 @@ export type ClaimLike = { layout?: Layout; text: string; citations: { source: st
 
 type Block = { kind: "p" | "ul" | "ol"; claims: ClaimLike[] };
 
-/** Consecutive claims of one kind form a block; "paragraph" starts a new one. */
+/** Consecutive claims of one kind form a block; "paragraph" starts a new one.
+ *  A claim ending with a colon introduces what follows, so it is set as the
+ *  start of a paragraph even when the model marked it as a list item. */
 function blocks(claims: ClaimLike[]): Block[] {
     const out: Block[] = [];
     for (const claim of claims) {
-        const kind = claim.layout === "bullet" ? "ul" : claim.layout === "step" ? "ol" : "p";
+        const intro = claim.text.trim().endsWith(":");
+        const kind = intro ? "p" : claim.layout === "bullet" ? "ul" : claim.layout === "step" ? "ol" : "p";
         const last = out.at(-1);
-        if (last && last.kind === kind && claim.layout !== "paragraph") last.claims.push(claim);
+        if (last && last.kind === kind && claim.layout !== "paragraph" && !intro) last.claims.push(claim);
         else out.push({ kind, claims: [claim] });
     }
     return out;
