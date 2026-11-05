@@ -824,6 +824,20 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   `sds` score the same on every metric; 149 of 150 `dms2` passage lists
   and all 18 `sds` lists are identical (`dms-088` swaps two near-tied
   passages at rank 5). Runs: `runs/next-*-instrquery-rerank.json`.
+- Why `dms2` answers fail (plain answer, domain reranker instruction; the
+  29 answerable questions wrong in at least two of three runs). In 25 the
+  model was shown every evidence group; 4 miss evidence (`dms-021`, `-023`,
+  `-097`, `-103`). The 25 by cause:
+
+  | Cause | n | Questions |
+  |---|---|---|
+  | a part of a multi-part question left out ("who signed, and when": the name only; "which customers": one of three) | 9 | `dms-019`, `-042`, `-067`, `-073`, `-109`, `-110`, `-135`, `-136`, `-138` |
+  | a key fact asks for more than the question ("is it closed?" fails without the date) | 6 | `dms-017`, `-028`, `-069`, `-089`, `-128`, `-129` |
+  | abstains with the evidence shown ("the French bakery" not linked to the customer's name; "the current software" without knowing which version is current) | 5 | `dms-032`, `-043`, `-064`, `-105`, `-120` |
+  | the scorer misses a right answer ("the A value is 2" against "A 2"; "suspected, not confirmed" with status partial) | 3 | `dms-015`, `-056`, `-046` |
+  | other (the manufacturer's own name not recognised; the hours instead of the reason) | 2 | `dms-098`, `-116` |
+
+  Retrieval is not where answers fail (Shown R 0.97); reading is.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:

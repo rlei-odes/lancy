@@ -401,6 +401,18 @@ one KB per question, fixed for a conversation.
       and document revisions, claims, model, prompt version, timings. In
       place; each source records DMS ID, revision, version and whether it was
       superseded or invalid.
+- [ ] Multi-part questions answered in part (9 of the 25 failures with the
+      evidence shown, eval-plan): the answer schema lists the parts of the
+      question first, then answers each or names it missing, as the agent's
+      `done` does. Measure with three runs on the whole `dms` set.
+- [ ] Golden labels that ask for more than the question (6 failures, about
+      4 points of Correct no answer to the question as asked can reach):
+      phrase those questions explicitly, or drop the extra key facts.
+      Decision for the golden-set owner.
+- [ ] Document metadata in the source blocks (DMS ID, revision, type,
+      status, release date; corpus KBs from the manifest at ingest): for
+      questions about which version is current or replaces which (`dms-043`,
+      `-064`). The deployment's own company name in the prompt (`dms-098`).
 - [ ] Abstention by reranker score: a threshold only once it is calibrated on
       the golden sets' must-abstain questions.
 - [x] Answer language: named in the prompt (decided 2026-11-05). Writing
