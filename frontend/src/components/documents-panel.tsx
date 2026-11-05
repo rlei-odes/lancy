@@ -5,7 +5,8 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { Answer, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { citations, documents, fileName, marked, pages } from "@/lib/sources";
+import { citations, documents, fileName, pages } from "@/lib/sources";
+import { PassageMarkdown } from "@/components/markdown";
 
 /** Shown whole up to this length; longer passages start clamped. */
 const CLAMP_CHARS = 420;
@@ -41,16 +42,8 @@ function Passage({ source, quotes, focused }: { source: Source; quotes: string[]
                 <span className="min-w-0 flex-1 font-semibold">{heading}</span>
                 {where && <span className="shrink-0 text-muted-foreground">{where}</span>}
             </div>
-            <div className={cn("whitespace-pre-wrap text-[13px] leading-relaxed", clamped && "line-clamp-6")}>
-                {marked(source.text, quotes ?? []).map((part, i) =>
-                    part.quote ? (
-                        <mark key={i} className="rounded-sm bg-mark text-inherit">
-                            {part.text}
-                        </mark>
-                    ) : (
-                        <span key={i}>{part.text}</span>
-                    ),
-                )}
+            <div className={cn("text-[14px] leading-relaxed [overflow-wrap:break-word]", clamped && "max-h-36 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]")}>
+                <PassageMarkdown text={source.text} quotes={quotes ?? []} />
             </div>
             {long && (
                 <button type="button" onClick={() => setClamped((v) => !v)} className="self-start text-xs font-medium text-primary hover:underline">

@@ -838,6 +838,40 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   | other (the manufacturer's own name not recognised; the hours instead of the reason) | 2 | `dms-098`, `-116` |
 
   Retrieval is not where answers fail (Shown R 0.97); reading is.
+- Fuller answers with layout (plain answer, `dms2`, one run each, side by
+  side on the same index): the prompt asks for the direct answer, then the
+  details the asker will want next and every matching case, without labels
+  or padding; each claim carries a `layout` (`sentence`, `paragraph`,
+  `bullet`, `step`) and `**bold**` for the value asked for. Before: the
+  prompt asked for "one short statement" per claim, and answers had a median
+  of 1 claim.
+
+  | Type | n | before | after |
+  |---|---|---|---|
+  | aggregation | 12 | 0.75 | 0.92 |
+  | attribution | 8 | 0.88 | 0.88 |
+  | conflict | 11 | 0.82 | 1.00 |
+  | cross_lingual | 15 | 0.73 | 0.80 |
+  | exact_id | 15 | 0.80 | 1.00 |
+  | metadata | 7 | 0.43 | 0.86 |
+  | multi_hop | 15 | 0.60 | 0.73 |
+  | single_hop | 30 | 0.90 | 1.00 |
+  | table | 22 | 0.91 | 0.95 |
+  | unanswerable (Abstain) | 15 | 0.93 | 0.93 |
+  | **all** (Correct) | 135 | 0.79 | 0.92 |
+
+  Claims 228 → 399 (median 1 → 2 per answer), generation median 2.8 s →
+  4.6 s, max 35 s. Most of the gain is the left-out part of multi-part
+  questions and key facts beyond the question's letter (the two largest
+  causes above): a fuller answer states them. Quote 0.92–1.00 per type
+  against 0.88–1.00, and citations to the evidence's own document lower on
+  `conflict` (0.90 → 0.71). Two answers reported "answered" with no claims;
+  the schema now requires a claim unless the status is
+  `insufficient_evidence` (checked on those two, not on a full run). One run
+  per variant, so a type moves by about two questions between runs; the
+  overall gain is far beyond that. Prompt versions `9e959c174357` →
+  `4d807d57028d`. Runs: `runs/answers-dms2-beforelayout-r1.json`,
+  `runs/answers-dms2-fuller-r1.json`.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:

@@ -7,7 +7,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 from haystack import Document, component
-from haystack.dataclasses import ChatMessage, ToolCall
+from haystack.dataclasses import ChatMessage, StreamingChunk, ToolCall
 
 from lancy import answer, api, auth, search
 
@@ -44,9 +44,13 @@ class ScriptedLlm:
             else:
                 call = ToolCall(tool_name="done", arguments={"parts": [{"part": "all", "source": "S1"}]})
             return {"replies": [ChatMessage.from_assistant(tool_calls=[call])]}
-        data = {"status": "answered", "claims": [{"text": "Claim.", "citations": [{"source": self.cite, "quote": ""}]}],
+        data = {"status": "answered", "claims": [{"layout": "sentence", "text": "Claim.", "citations": [{"source": self.cite, "quote": ""}]}],
                 "missing": ""}
-        return {"replies": [ChatMessage.from_assistant(json.dumps(data), meta={"finish_reason": "stop"})]}
+        text = json.dumps(data)
+        if callback := kwargs.get("streaming_callback"):
+            for i in range(0, len(text), 7):
+                await callback(StreamingChunk(content=text[i:i + 7]))
+        return {"replies": [ChatMessage.from_assistant(text, meta={"finish_reason": "stop"})]}
 
 
 @pytest.fixture
@@ -205,3 +209,53 @@ def test_a_short_follow_up_keeps_the_previous_language(users, llm):
     second = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Welche Charge?"},
                          headers=anna).json()
     assert second["language"] == "de"
+
+
+def _events(response) -> list[tuple[str, dict]]:
+    events = []
+    for block in response.text.split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line and not line.startswith(":"))
+        if "event" in lines:
+            events.append((lines["event"], json.loads(lines["data"])))
+    return events
+
+
+def test_a_streamed_turn_reports_its_progress_and_ends_with_the_answer(users, llm):
+    client, _, anna, ben, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    r = client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Warum riss der Zahnriemen?"},
+                    headers=anna)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+    # Not to be compressed (and so held back) by a proxy.
+    assert "no-transform" in r.headers["cache-control"]
+    events = _events(r)
+    assert [e for e, _ in events] == ["search", "step", "sources", "claim", "answer"]
+    assert events[0][1] == {"query": "Warum riss der Zahnriemen?", "by": "question"}
+    assert [x["handle"] for x in events[2][1]["sources"]] == ["S1", "S2"]
+    assert events[3][1] == {"layout": "sentence", "text": "Claim.", "citations": [{"source": "S1", "quote": ""}]}
+    final = events[-1][1]
+    assert final["claims"][0]["layout"] == "sentence"
+
+    llm.searches = ["Freigabe WI-SRV-011 Rev. B"]
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Und wer?"},
+                                 headers=anna))
+    assert [e for e, _ in events] == ["step", "search", "step", "parts", "sources", "claim", "answer"]
+    assert events[0][1]["by"] == "conversation"
+    # Both turns are recorded, as with the JSON route.
+    assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 2
+    # The owner check comes before the stream.
+    assert client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"},
+                       headers=ben).status_code == 404
+
+
+def test_a_failed_streamed_turn_ends_with_an_error_event(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(api, "_retrieve", broken)
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"}, headers=anna))
+    assert events[-1] == ("error", {"detail": "the answer failed (RuntimeError)"})
+    assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 0

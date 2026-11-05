@@ -78,8 +78,10 @@ def test_no_agent_turn_without_passages():
     assert gathered.documents == [] and len(gathered.steps) == 1 and llm.queries == ["anything"]
 
 
-def test_a_repeated_query_is_refused_and_counted():
-    llm = ScriptedLlm(["Spannfrequenz WI-SRV-011 Rev. B", "Spannfrequenz WI-SRV-011 Rev. B"])
+def test_a_repeated_query_ends_the_loop():
+    llm = ScriptedLlm(["Spannfrequenz WI-SRV-011 Rev. B", "spannfrequenz  WI-SRV-011 rev. b", "x", "y"])
     gathered = asyncio.run(agent.gather(llm, "Warum riss der Zahnriemen?", retrieve))
-    assert [(st.by, st.passages) for st in gathered.steps][1:] == [("agent", ["S3", "S1"]), ("agent", [])]
-    assert "already" in llm.tool_results[1]
+    # The repeat is neither searched nor recorded, and no LLM turn follows it.
+    assert [(st.by, st.passages) for st in gathered.steps][1:] == [("agent", ["S3", "S1"])]
+    assert gathered.exit_reason == "repeated_search" and gathered.llm_steps == 2
+    assert llm.queries == ["x", "y"]

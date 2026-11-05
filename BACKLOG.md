@@ -405,9 +405,9 @@ one KB per question, fixed for a conversation.
       place; each source records DMS ID, revision, version and whether it was
       superseded or invalid.
 - [ ] Multi-part questions answered in part (9 of the 25 failures with the
-      evidence shown, eval-plan): the answer schema lists the parts of the
-      question first, then answers each or names it missing, as the agent's
-      `done` does. Measure with three runs on the whole `dms` set.
+      evidence shown, eval-plan): mostly closed by fuller answers (Correct
+      0.79 → 0.92). Check which of the 9 still fail before adding a list of
+      the question's parts to the schema.
 - [ ] Golden labels that ask for more than the question (6 failures, about
       4 points of Correct no answer to the question as asked can reach):
       phrase those questions explicitly, or drop the extra key facts.
@@ -430,7 +430,7 @@ one KB per question, fixed for a conversation.
 - [ ] Prompts as Haystack `ChatPromptBuilder` templates
       ([docs/build-vs-use.md](docs/build-vs-use.md)); the answer prompt is a
       Python format string so far.
-- [ ] Streaming the answer to the UI.
+- [x] Streaming the answer to the UI (see Frontend).
 - [ ] One private must-abstain question is answered from a filled-in exercise
       sheet: check the label or the table's header before tuning for it.
 
@@ -463,15 +463,18 @@ in [docs/eval-plan.md](docs/eval-plan.md).
       pool's order, fewer passages). Check also whether each `multi_hop`
       question needs its hops; benchmarks find many answerable without them
       ([AgenticRAGTracer, arXiv 2602.19127](https://arxiv.org/abs/2602.19127)).
+- [x] A repeated query ends the loop (a `before_tool` hook sets Haystack's
+      `stop_run`, exit reason `repeated_search`): Gemma, once it repeats a
+      query, repeats it until the step limit. The answer is written from the
+      pool as it is.
 - [ ] Over-extension: agents stop too early or search too long (same
       source). Stopping early is blocked by the required tool call; watch
       searches per question type in the runs, and whether easy types gain
       anything for their extra turn. Agentic RAG commonly costs 3–5 times
       the tokens of a plain answer; if easy types gain nothing, route them to
       the plain path.
-- [ ] UI: the agent's steps live. Haystack's `streaming_callback` emits tool
-      calls and results as they happen; the transport to the browser (SSE)
-      is Lancy's. The steps are already in the response for after the fact.
+- [x] UI: the agent's steps live, reported by the tools as they run and
+      sent as server-sent events ([docs/build-vs-use.md](docs/build-vs-use.md)).
 - [ ] The evidence pool as Haystack agent state (`state_schema`,
       `outputs_to_state`) and the request's KB through `hook_context`,
       instead of a closure: the native form once hooks or more tools need
@@ -504,16 +507,19 @@ forwards `/api` to the backend. Checked in headless Chromium.
       questions. Write one (chains on the DMS corpus: references back,
       another aspect of the same document, topic switches) if follow-up
       answers show problems.
-- [ ] Streaming: the answer and the agent's steps live (SSE); now the
-      answer arrives whole, 20 s and more with the agent.
-- [ ] Tables in passages are shown as Markdown source; render them.
-- [ ] Answer rendering: claims run together as one paragraph, and a
-      citation chip at the end of a line wraps on its own, so lines break
-      after the citations. Render the answer as formatted text (Markdown:
-      paragraphs, lists for enumerations, emphasis), with the chips inline at
-      the end of the sentence they support and never on a line of their own.
-      The answer schema may need a structure hint (paragraph or list item per
-      claim); measure any prompt change on the answer eval.
+- [x] Streaming (`/answer/stream`, server-sent events): the searches as they
+      run, then each claim as it is written, then the whole answer.
+- [x] Passages rendered as Markdown (tables, lists, emphasis), the cited
+      quotes highlighted inside them.
+- [x] Answer rendering: a `layout` per claim in the answer schema
+      (`sentence`, `paragraph`, `bullet`, `step`) and `**bold**` for the
+      value asked for; the UI sets paragraphs, bulleted lists and numbered
+      steps, the first chip tied to the claim's last word. With it, fuller
+      answers (the direct answer, then the details and every matching case):
+      DMS Correct 0.79 → 0.92, one run each
+      ([docs/eval-plan.md](docs/eval-plan.md)).
+- [ ] Fuller answers on the SDS and private golden sets, and three runs on
+      `dms2` (one so far).
 - [ ] The citation viewer: the source document with the cited passage's
       page and box (Docling has the boxes; the chunks do not keep them yet).
 - [ ] Admin screens: KBs and their groups, service tokens, local accounts,

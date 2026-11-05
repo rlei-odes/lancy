@@ -32,7 +32,9 @@ from dataclasses import dataclass, field
 from haystack import Document
 from haystack.components.agents import Agent
 from haystack.components.generators.chat import OpenAIChatGenerator
+from haystack.components.agents.state import State
 from haystack.dataclasses import ChatMessage
+from haystack.hooks import hook
 from haystack.tools import Tool
 
 from lancy import answer
@@ -42,6 +44,13 @@ logger = logging.getLogger("lancy.agent")
 
 # query, top_k -> reranked passages, best first
 Retrieve = Callable[[str, int], Awaitable[list[Document]]]
+# event name, data: progress for a live view ("search" as a search starts,
+# "step" when it returns, "parts" with the closing check)
+Emit = Callable[[str, dict], Awaitable[None]]
+
+
+async def _no_emit(event: str, data: dict) -> None:
+    pass
 
 SYSTEM_PROMPT = """\
 You gather evidence for a question about the documents of a manufacturing \
@@ -109,8 +118,8 @@ class Gathered:
     # The LLM's closing check: each part of the question with the source it
     # named, or None; empty when the loop ended otherwise.
     parts: list[dict] = field(default_factory=list)
-    # Haystack's run metadata: why the loop ended ("done", or
-    # "max_agent_steps"), LLM turns, calls per tool, tokens of the agent turns.
+    # Haystack's run metadata: why the loop ended ("done", "max_agent_steps",
+    # or "repeated_search"), LLM turns, calls per tool, tokens of the agent turns.
     exit_reason: str | None = None
     llm_steps: int = 0
     tool_calls: dict[str, int] = field(default_factory=dict)
@@ -140,41 +149,46 @@ class _Pool:
         return "\n\n".join(answer._source_block(self._handles[d.id], d) for d in documents)
 
 
-async def _search(retrieve: Retrieve, pool: _Pool, query: str, top_k: int, by: str) -> tuple[Step, list[Document]]:
+async def _search(
+    retrieve: Retrieve, pool: _Pool, query: str, top_k: int, by: str, emit: Emit
+) -> tuple[Step, list[Document]]:
+    await emit("search", {"query": query, "by": by})
     t0 = time.perf_counter()
     found = await retrieve(query, top_k)
     handles, new = pool.add(found)
     step = Step(query, by, handles, len(new), round((time.perf_counter() - t0) * 1000, 1))
     logger.info("search %s: %d passages, %d new, %.0f ms", by, len(handles), len(new), step.ms)
+    await emit("step", vars(step))
     return step, new
 
 
 async def gather(
     llm: OpenAIChatGenerator, question: str, retrieve: Retrieve, conversation: str | None = None,
-    carried: list[Document] | None = None,
+    carried: list[Document] | None = None, emit: Emit = _no_emit,
 ) -> Gathered:
     """The evidence pool for `question`: the first search, then the agent's.
     For a follow-up, `conversation` is the earlier turns' block and `carried`
-    the previous turn's passages, which take the first search's place."""
+    the previous turn's passages, which take the first search's place. `emit`
+    reports each search as it starts and ends, and the closing check."""
     s = settings()
     pool = _Pool()
     if conversation is None:
-        first, _ = await _search(retrieve, pool, question, s.answer_passages, "question")
+        first, _ = await _search(retrieve, pool, question, s.answer_passages, "question", emit)
         if not pool.documents:
             return Gathered(pool.documents, [first])
     else:
         handles, _ = pool.add(carried or [])
         first = Step("", "conversation", handles, len(handles), 0)
+        await emit("step", vars(first))
     gathered = Gathered(pool.documents, [first])
 
     async def search(query: str) -> str:
         if sum(st.by == "agent" for st in gathered.steps) >= s.agent_searches:
             return "No searches left. Call done."
-        if any(st.query.casefold() == query.casefold() for st in gathered.steps):
-            # Counted like a search, so a repeating model still stops.
-            gathered.steps.append(Step(query, "agent", [], 0, 0))
-            return "You searched for this already. Search for a different missing part, or call done."
-        step, new = await _search(retrieve, pool, query, s.agent_search_passages, "agent")
+        if searched(query):
+            # The loop stops after this turn (`stop_on_repeat`); not a step.
+            return "You searched for this already."
+        step, new = await _search(retrieve, pool, query, s.agent_search_passages, "agent", emit)
         gathered.steps.append(step)
         seen = [h for h in step.passages if h not in {pool._handles[d.id] for d in new}]
         parts = [pool.blocks(new)] if new else ["No new passages."]
@@ -182,8 +196,23 @@ async def gather(
             parts.append(f"Also found, already shown: {', '.join(seen)}.")
         return "\n\n".join(parts)
 
+    def searched(query: str) -> bool:
+        key = " ".join(query.casefold().split())
+        return any(" ".join(st.query.casefold().split()) == key for st in gathered.steps)
+
+    # A model that repeats a query has nothing new to look for: Gemma, once
+    # it repeats, repeats until the step limit. The loop ends at the first
+    # repeat instead, before the next LLM turn; the answer is written from the
+    # pool as it is.
+    @hook
+    def stop_on_repeat(state: State) -> None:
+        calls = state.data["messages"][-1].tool_calls or []
+        if any(c.tool_name == "search" and searched(str(c.arguments.get("query", ""))) for c in calls):
+            state.set("stop_run", "repeated_search")
+
     async def done(parts: list[dict]) -> str:
         gathered.parts = [{"part": p.get("part", ""), "source": p.get("source")} for p in parts]
+        await emit("parts", {"parts": gathered.parts})
         return "Done."
 
     tools = [
@@ -200,7 +229,7 @@ async def gather(
     # search plus the one that calls done.
     system_prompt = SYSTEM_PROMPT if conversation is None else SYSTEM_PROMPT + FOLLOWUP_NOTE
     loop = Agent(chat_generator=llm, tools=tools, system_prompt=system_prompt, exit_conditions=["done"],
-                 max_agent_steps=s.agent_searches + 2)
+                 max_agent_steps=s.agent_searches + 2, hooks={"before_tool": [stop_on_repeat]})
     passages = pool.blocks(pool.documents) if pool.documents else "No passages yet."
     message = f"{passages}\n\nQuestion: {question}" if conversation is None else \
         f"{passages}\n\n{conversation}\n\nQuestion: {question}"

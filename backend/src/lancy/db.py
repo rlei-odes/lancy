@@ -26,7 +26,7 @@ _SCHEMA = [
         question TEXT NOT NULL,
         language TEXT NOT NULL,            -- ISO 639-1 code of the question
         status TEXT NOT NULL,
-        claims TEXT NOT NULL,              -- JSON: [{text, citations: [{source, quote, quote_found}]}]
+        claims TEXT NOT NULL,              -- JSON: [{text, layout, citations: [{source, quote, quote_found}]}]; layout absent on records from before
         missing TEXT NOT NULL,
         sources TEXT NOT NULL,             -- JSON: [{handle, chunk_id, doc, attachment, page_start, page_end, doc_id, revision, version, superseded, invalid, score, cited, text}]
         model TEXT NOT NULL,

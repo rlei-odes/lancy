@@ -10,10 +10,25 @@ import { AnswerView } from "@/components/answer-view";
 import { ChatSidebar } from "@/components/chat-sidebar";
 import { Composer, Options } from "@/components/composer";
 import { DocumentsPanel } from "@/components/documents-panel";
+import { applyEvent, emptyLive, Live, LiveAnswer } from "@/components/live-answer";
 
-type Turn = { id: number; question: string; kb: string; answer?: Answer; error?: string; seconds?: number };
+type Turn = { id: number; question: string; kb: string; answer?: Answer; live?: Live; error?: string; seconds?: number };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Why an answer failed, in words a user can act on; the server's detail follows in parentheses. */
+function answerError(e: unknown, t: ReturnType<typeof useI18n>["t"]): string {
+    const detail = errorText(e);
+    if (e instanceof ApiError) {
+        if (e.status === 401) return t("error.session");
+        if (e.status === 404) return t("error.gone", { detail });
+        if (e.status >= 500) return t("error.server", { detail });
+        return t("error.refused", { detail });
+    }
+    // fetch rejects with a TypeError when the server cannot be reached at all.
+    if (e instanceof TypeError) return t("error.unreachable");
+    return t("error.failed", { detail });
+}
 
 /** The chat: the user's conversations, the open one (at /c/{id}; / is a new
  *  one, created with its first question) and the documents panel. Mounted
@@ -116,14 +131,18 @@ export function Chat() {
                 setConversationId(conversation);
                 window.history.replaceState(null, "", `/c/${conversation}`);
             }
-            const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded);
+            const current = conversation;
+            const answer = await api.turn(current, question, options.agent, options.includeSuperseded, (e) => {
+                if (idRef.current !== current) return;
+                setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, live: applyEvent(turn.live ?? emptyLive, e) } : turn)));
+            });
             if (idRef.current !== conversation) return; // the user has moved on
             const seconds = (performance.now() - t0) / 1000;
-            setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, answer, seconds } : turn)));
+            setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, answer, live: undefined, seconds } : turn)));
             setPanel({ turn: id, focus: null });
         } catch (e) {
             if (conversation && idRef.current !== conversation) return;
-            setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, error: errorText(e) } : turn)));
+            setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, error: answerError(e, t) } : turn)));
         }
         refreshList();
     };
@@ -157,7 +176,7 @@ export function Chat() {
     const title = list.find((c) => c.id === conversationId)?.title || turns[0]?.question || "";
 
     return (
-        <main className="flex h-dvh w-full overflow-hidden text-[15px]">
+        <main className="flex h-dvh w-full overflow-hidden text-base">
             <ChatSidebar
                 me={me}
                 conversations={list}
@@ -218,13 +237,10 @@ export function Chat() {
                                             />
                                         ) : turn.error ? (
                                             <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                                                {t("chat.error", { detail: turn.error })}
+                                                {turn.error}
                                             </p>
                                         ) : (
-                                            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                                                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-foreground" />
-                                                {t("chat.thinking")}
-                                            </p>
+                                            <LiveAnswer live={turn.live ?? emptyLive} />
                                         )}
                                     </div>
                                 </div>

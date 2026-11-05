@@ -157,7 +157,7 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 
 | Feature | Lancy 0.x | New Lancy | Status | Phase |
 |---|---|---|---|---|
-| Chat | `/next` chat UI with document panel, conversations, streaming | Starting point, reshaped where needed | Carry | P0 |
+| Chat | `/next` chat UI with document panel, conversations, streaming | Starting point, reshaped where needed. In place: conversations, the answer streamed (searches as they run, then each claim as written), claims set as paragraphs, bulleted lists and numbered steps with emphasis (a `layout` per claim in the answer schema), citation chips tied to the end of their sentence, passages rendered as Markdown with tables | Carry | P0 |
 | Citation viewer | a citation opens its document in the panel | Full-screen view: cited chunks listed beside the rendered document; clicking a citation jumps to its position and highlights the quoted span. PDF first (page + bounding box); then renderers for DOCX, XLSX (sheet and cell range) and EML | New | P0 (PDF), P1 (other formats) |
 | Document panel | cited, sent, discarded passages; semantic vs keyword | Carry, plus the agent's steps (queries issued, documents read) | Carry | P1 |
 | Retrieval Probe | ranked chunks with per-method scores, top-k cut-off | Carry. The same endpoint feeds the eval harness | Carry | P0 |

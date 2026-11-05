@@ -45,7 +45,7 @@ def _row(
         }
         for h, d in a.sources.items()
     ]
-    claims = [{"text": c.text, "citations": [vars(x) for x in c.citations]} for c in a.claims]
+    claims = [{"text": c.text, "layout": c.layout, "citations": [vars(x) for x in c.citations]} for c in a.claims]
     return (
         uuid.uuid4().hex,
         datetime.now(UTC).isoformat(timespec="milliseconds"),

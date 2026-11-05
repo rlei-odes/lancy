@@ -3,7 +3,9 @@
     uvicorn lancy.api:app --reload
 """
 
+import logging
 import time
+from collections.abc import AsyncIterable
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -12,6 +14,7 @@ import json
 import secrets
 
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from haystack import Document
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
@@ -39,6 +42,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Lancy", lifespan=lifespan)
+logger = logging.getLogger("lancy.api")
 
 
 # ── Accounts and access (lancy.auth, lancy.kbs) ──────────────────────────────
@@ -288,8 +292,11 @@ class CitationOut(BaseModel):
 
 
 class ClaimOut(BaseModel):
-    text: str
+    text: str  # may hold **bold**
     citations: list[CitationOut]
+    # How the claim is set: continuing the paragraph, starting one, a list
+    # item, a numbered step (lancy.answer.LAYOUTS).
+    layout: Literal["sentence", "paragraph", "bullet", "step"] = "sentence"
 
 
 class StepOut(BaseModel):
@@ -349,11 +356,15 @@ async def _carried(previous: dict, kb: str, include_superseded: bool) -> list[Do
 
 async def _answer(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
-    conversation_id: str | None = None, earlier: list[dict] | None = None,
+    conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
-    returned. `earlier` holds a conversation's previous turns' records."""
+    returned. `earlier` holds a conversation's previous turns' records. With
+    `emit`, progress is reported as it happens: each search ("search",
+    "step"), the agent's check ("parts"), the passages the answer is written
+    from ("sources") and each claim as generated ("claim")."""
+    report = emit or agent._no_emit
     s = settings()
     t_start = time.perf_counter()
     timings: dict[str, float] = {}
@@ -371,21 +382,29 @@ async def _answer(
             return found
 
         carried = await _carried(earlier[-1], kb, include_superseded) if earlier else None
-        gathered = await agent.gather(app.state.llm, question, retrieve, conversation, carried)
+        gathered = await agent.gather(app.state.llm, question, retrieve, conversation, carried, report)
         documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
         agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
                      "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}
         timings["agent"] = gathered.agent_ms  # the LLM's turns, with the searches it issued
     else:
+        await report("search", {"query": question, "by": "question"})
         documents, timings = await _retrieve(question, kb, s.answer_passages, rerank=True,
                                              include_superseded=include_superseded)
         agent_run = None
         steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
                                                                   range(len(documents))],
                          new=len(documents), ms=sum(timings.values()))]
+        await report("step", steps[0].model_dump())
+    await report("sources", {"sources": [Source(handle=answer.handle(i), **_passage(d).model_dump()).model_dump()
+                                         for i, d in enumerate(documents, start=1)]})
+
+    async def on_claim(claim: dict) -> None:
+        await report("claim", claim | {"text": answer.clean_text(claim["text"])})
+
     t0 = time.perf_counter()
     result = await answer.answer(app.state.llm, question, documents, conversation,
-                                 earlier[-1]["language"] if earlier else None)
+                                 earlier[-1]["language"] if earlier else None, on_claim if emit else None)
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     timings["total"] = round((time.perf_counter() - t_start) * 1000, 1)
     usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
@@ -404,6 +423,7 @@ async def _answer(
         claims=[
             ClaimOut(
                 text=c.text,
+                layout=c.layout,
                 citations=[
                     CitationOut(
                         **vars(x),
@@ -435,7 +455,7 @@ def _from_record(r: dict) -> AnswerResponse:
         status=r["status"],
         language=r["language"],
         claims=[
-            ClaimOut(text=c["text"], citations=[
+            ClaimOut(text=c["text"], layout=c.get("layout", "sentence"), citations=[
                 CitationOut(**x, superseded=sources[x["source"]]["superseded"], invalid=sources[x["source"]]["invalid"])
                 for x in c["citations"]
             ])
@@ -510,6 +530,10 @@ async def _conversation(conversation_id: str, user: auth.User) -> dict:
     return found
 
 
+async def _owned_conversation(conversation_id: str, user: auth.User = Depends(current_user)) -> dict:
+    return await _conversation(conversation_id, user)
+
+
 @app.get("/api/v1/conversations")
 async def list_conversations(user: auth.User = Depends(current_user)) -> list[ConversationOut]:
     """The user's conversations with at least one answer, the most recent first."""
@@ -560,6 +584,57 @@ async def answer_in_conversation(
                            conversation_id, earlier)
     await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
     return result
+
+
+# Answers still running after their client left; kept so they finish and are
+# recorded.
+_running: set[asyncio.Task] = set()
+
+
+def _no_transform(response: Response) -> None:
+    """Proxies must pass the events on as they come: compressing middleware
+    (Next.js's among them) holds a gzipped stream back until it ends. Set in a
+    dependency, since a streaming route's own body runs after the headers."""
+    response.headers["Cache-Control"] = "no-transform"
+
+
+@app.post("/api/v1/conversations/{conversation_id}/answer/stream", response_class=EventSourceResponse,
+          dependencies=[Depends(_no_transform)])
+async def stream_in_conversation(
+    conversation_id: str, request: TurnRequest, user: auth.User = Depends(current_user),
+    c: dict = Depends(_owned_conversation),
+) -> AsyncIterable[ServerSentEvent]:
+    """The next turn, as server-sent events while it is answered: "search"
+    (a search starts: query, by), "step" (it returned: as in `steps`),
+    "parts" (the agent's check), "sources" (the passages the answer is
+    written from, by handle), "claim" (each claim as generated: layout, text,
+    citations without the quote check), then "answer" (the whole response,
+    as the JSON route returns it) or "error" (detail). The answer runs to the
+    end and is recorded even if the client leaves. The conversation is
+    checked by a dependency, so a refusal comes before the stream starts."""
+    earlier = await records.for_conversation(conversation_id)
+    queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
+
+    async def emit(event: str, data: dict) -> None:
+        await queue.put(ServerSentEvent(event=event, data=data))
+
+    async def run() -> None:
+        try:
+            result = await _answer(user, c["kb"], request.question, request.agent, request.include_superseded,
+                                   conversation_id, earlier, emit)
+            await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
+            await emit("answer", result.model_dump())
+        except Exception as exc:
+            logger.exception("answer in a conversation failed")
+            await emit("error", {"detail": f"the answer failed ({type(exc).__name__})"})
+        finally:
+            await queue.put(None)
+
+    task = asyncio.create_task(run())
+    _running.add(task)
+    task.add_done_callback(_running.discard)
+    while (event := await queue.get()) is not None:
+        yield event
 
 
 @app.get("/api/v1/answers/{answer_id}")

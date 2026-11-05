@@ -93,7 +93,7 @@ class _CaptureLlm:
         from haystack.dataclasses import ChatMessage
 
         self.messages = messages
-        reply = '{"status": "answered", "claims": [{"text": "t", "citations": [{"source": "S1", "quote": "x"}]}], "missing": ""}'
+        reply = '{"status": "answered", "claims": [{"layout": "sentence", "text": "t", "citations": [{"source": "S1", "quote": "x"}]}], "missing": ""}'
         return {"replies": [ChatMessage.from_assistant(reply, meta={"finish_reason": "stop"})]}
 
 
@@ -158,3 +158,15 @@ def test_rerank_sends_the_instruction_in_the_query(monkeypatch):
     ranker = ranking.VllmRanker(model="m", base_url="http://vllm/v1/rerank", timeout_s=5, doc_title=False)
     docs = asyncio.run(ranker.rerank("Wie viel Öl?", [Document(content="a")], 1, "Judge X"))
     assert sent["query"] == "<Instruct>: Judge X\n<Query>: Wie viel Öl?" and docs[0].score == 0.9
+
+
+@pytest.mark.parametrize("text, cleaned", [
+    ("Sie ist Technikerin (S3, S5, S6, S10).", "Sie ist Technikerin."),
+    ('Der Kessel (KM 200) ("Zwei gebrochene Schrauben", "S2"), dann', "Der Kessel (KM 200), dann"),
+    ('Eingang ("Eingang (Stand) 26.05.2026" (S2)).', "Eingang."),
+    ("Modell S3 (Grösse S3) und Teil (Seite 3)", "Modell S3 (Grösse S3) und Teil (Seite 3)"),
+])
+def test_citations_written_into_a_claims_text_are_removed(text, cleaned):
+    from lancy.answer import clean_text
+
+    assert clean_text(text) == cleaned

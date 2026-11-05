@@ -33,6 +33,10 @@ turns (questions and claims) and starts from the previous turn's passages,
 and the agent loop decides whether they suffice or searches for what they
 lack. Rename (`PATCH`) and delete (`DELETE`, which hides the conversation;
 its answer records stay). `POST /api/v1/answer` stays outside conversations.
+`POST /api/v1/conversations/{id}/answer/stream` answers the same way as
+server-sent events: each search as it starts and returns, the passages, each
+claim as it is written, then the whole answer. Each claim carries a `layout`
+(`sentence`, `paragraph`, `bullet`, `step`), and its text may hold `**bold**`.
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
 are indexed by the ingest worker. The API is the only process on the app
 database (`data/lancy.db`; Turso locks the file per process), so the worker
@@ -73,8 +77,9 @@ BACKEND_URL=http://localhost:8090 npm run dev   # http://localhost:3000
 
 It has the login page, the chat (the user's conversations by period in the
 sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker, the
-agent and superseded options, answers with citation chips, the documents
-panel with the cited quotes highlighted, the agent's searches and its check
+agent and superseded options, answers streamed and set as paragraphs and
+lists with citation chips, the documents panel with passages rendered as
+Markdown and the cited quotes highlighted, the agent's searches and its check
 of the question's parts) and, for admins, the setup page for the directory with a
 step-by-step test.
 
