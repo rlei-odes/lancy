@@ -63,9 +63,18 @@ SUPERSEDED_NOTE = (
     "value of that revision, and say that it is superseded."
 )
 
+# A follow-up in a conversation: the earlier turns before the question, as
+# context for reading it. The first turn's prompt stays as it was.
+FOLLOWUP_TEMPLATE = (
+    "{sources}\n\n{conversation}\n\nThe conversation above is context for reading the question, not a source: "
+    "state only what the sources support, and cite only them.\n\nQuestion: {question}\n\nAnswer in {language}."
+)
+
 # Recorded with each answer, so an answer can be traced to the prompt that
 # produced it.
-PROMPT_VERSION = hashlib.sha256((SYSTEM_PROMPT + USER_TEMPLATE + SUPERSEDED_NOTE).encode()).hexdigest()[:12]
+PROMPT_VERSION = hashlib.sha256(
+    (SYSTEM_PROMPT + USER_TEMPLATE + SUPERSEDED_NOTE + FOLLOWUP_TEMPLATE).encode()
+).hexdigest()[:12]
 
 STATUSES = ["answered", "partial", "insufficient_evidence"]
 
@@ -126,6 +135,28 @@ def _source_block(h: str, doc: Document) -> str:
     return f'<source id="{h}" document="{doc.meta["doc_title"]}"{pages}{status}>\n{text}\n</source>'
 
 
+@dataclass
+class Turn:
+    """An earlier turn of a conversation, as the next one sees it."""
+    question: str
+    claims: list[str]
+    missing: str
+
+
+def conversation_block(turns: list[Turn]) -> str:
+    """The earlier turns for a follow-up's prompts: each question and the
+    claims answering it (without their citations), and what was missing."""
+    lines = []
+    for t in turns:
+        lines.append(f"Question: {t.question}")
+        lines.append("Answer: " + (" ".join(t.claims) or "(none)"))
+        if t.missing:
+            lines.append(f"Missing: {t.missing}")
+    # The block cannot be closed from inside.
+    text = "\n".join(lines).replace("</conversation", "</ conversation")
+    return f"<conversation>\n{text}\n</conversation>"
+
+
 def _normalize(text: str) -> str:
     """Letters and digits only, case-folded, ß as ss. The model rewrites the
     punctuation of what it quotes (a table row's "|" as ":", dash and quotation
@@ -177,17 +208,28 @@ def generator() -> OpenAIChatGenerator:
     )
 
 
-async def answer(llm: OpenAIChatGenerator, question: str, documents: list[Document]) -> Answer:
-    """Answer `question` from `documents` (ranked, best first)."""
+async def answer(
+    llm: OpenAIChatGenerator, question: str, documents: list[Document], conversation: str | None = None,
+    previous_language: str | None = None,
+) -> Answer:
+    """Answer `question` from `documents` (ranked, best first). A follow-up
+    passes the earlier turns' `conversation_block`, and the language of the
+    previous turn for a question too short to tell its own (detected as one
+    no prompt names)."""
     sources = {handle(i): d for i, d in enumerate(documents, start=1)}
     lang = language.detect(question)
+    if previous_language and not language.named(lang):
+        lang = previous_language
     if not sources:
         return Answer("insufficient_evidence", [], "No passages were retrieved for the question.", {}, lang)
     blocks = "\n\n".join(_source_block(h, d) for h, d in sources.items())
     messages = [
         ChatMessage.from_system(SYSTEM_PROMPT),
         ChatMessage.from_user(
-            USER_TEMPLATE.format(sources=blocks, question=question, language=language.name(lang))
+            (USER_TEMPLATE.format(sources=blocks, question=question, language=language.name(lang))
+             if conversation is None else
+             FOLLOWUP_TEMPLATE.format(sources=blocks, conversation=conversation, question=question,
+                                      language=language.name(lang)))
             + (SUPERSEDED_NOTE if any(_hidden(d) for d in documents) else "")
         ),
     ]

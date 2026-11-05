@@ -45,6 +45,12 @@ def detect(text: str) -> str:
     return str(code)
 
 
+def named(code: str) -> bool:
+    """Whether the prompts name this language (a short question can be
+    detected as one they do not, such as Luxembourgish for German)."""
+    return code in _NAMES
+
+
 def name(code: str) -> str:
     """English name of a language code, for prompts; the code itself when it has none here."""
     return _NAMES.get(code, code)

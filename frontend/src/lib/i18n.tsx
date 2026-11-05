@@ -15,8 +15,20 @@ const en = {
     "login.wrong": "Wrong user name or password.",
     "login.unreachable": "The directory cannot be reached. Please try again later.",
     "chat.new": "New chat",
-    "chat.session": "This session",
-    "chat.sessionHint": "Questions are kept until the page is reloaded.",
+    "chat.searchChats": "Search chats",
+    "chat.conversationMenu": "Chat options",
+    "chat.rename": "Rename",
+    "chat.delete": "Delete",
+    "chat.deleteConfirm": "Delete this chat? It is removed from your list.",
+    "chat.cancel": "Cancel",
+    "chat.listError": "Chats could not be loaded: {detail}",
+    "chat.loading": "Loading the chat…",
+    "chat.notFound": "This chat does not exist, or you have no access to it.",
+    "chat.loadError": "The chat could not be loaded: {detail}",
+    "period.today": "Today",
+    "period.yesterday": "Yesterday",
+    "period.previous7Days": "Previous 7 days",
+    "period.previous30Days": "Previous 30 days",
     "chat.welcome": "Ask a question about your documents.",
     "chat.placeholder": "Ask a question…",
     "chat.send": "Send",
@@ -35,6 +47,9 @@ const en = {
     "answer.copied": "Copied",
     "answer.searches": "{count} searches",
     "answer.search": "1 search",
+    "answer.noSearch": "No new search",
+    "answer.stepConversation": "From the chat",
+    "answer.stepCarried": "{count} passages of the previous answer",
     "answer.stepQuestion": "Question",
     "answer.stepAgent": "Searched for",
     "answer.stepNew": "{count} new",
@@ -103,8 +118,20 @@ const de: Record<Key, string> = {
     "login.wrong": "Benutzername oder Passwort ist falsch.",
     "login.unreachable": "Das Verzeichnis ist nicht erreichbar. Bitte versuchen Sie es später erneut.",
     "chat.new": "Neuer Chat",
-    "chat.session": "Diese Sitzung",
-    "chat.sessionHint": "Fragen bleiben bis zum Neuladen der Seite erhalten.",
+    "chat.searchChats": "Chats durchsuchen",
+    "chat.conversationMenu": "Chat-Optionen",
+    "chat.rename": "Umbenennen",
+    "chat.delete": "Löschen",
+    "chat.deleteConfirm": "Diesen Chat löschen? Er wird aus Ihrer Liste entfernt.",
+    "chat.cancel": "Abbrechen",
+    "chat.listError": "Die Chats konnten nicht geladen werden: {detail}",
+    "chat.loading": "Chat wird geladen…",
+    "chat.notFound": "Diesen Chat gibt es nicht, oder Sie haben keinen Zugriff darauf.",
+    "chat.loadError": "Der Chat konnte nicht geladen werden: {detail}",
+    "period.today": "Heute",
+    "period.yesterday": "Gestern",
+    "period.previous7Days": "Letzte 7 Tage",
+    "period.previous30Days": "Letzte 30 Tage",
     "chat.welcome": "Stellen Sie eine Frage zu Ihren Dokumenten.",
     "chat.placeholder": "Frage stellen…",
     "chat.send": "Senden",
@@ -123,6 +150,9 @@ const de: Record<Key, string> = {
     "answer.copied": "Kopiert",
     "answer.searches": "{count} Suchen",
     "answer.search": "1 Suche",
+    "answer.noSearch": "Keine neue Suche",
+    "answer.stepConversation": "Aus dem Chat",
+    "answer.stepCarried": "{count} Passagen der vorherigen Antwort",
     "answer.stepQuestion": "Frage",
     "answer.stepAgent": "Gesucht nach",
     "answer.stepNew": "{count} neu",
@@ -186,7 +216,15 @@ export type Lang = "en" | "de";
 const dictionaries: Record<Lang, Record<Key, string>> = { en, de };
 const STORAGE_KEY = "lancy.lang";
 
-type I18n = { lang: Lang; setLang: (lang: Lang) => void; t: (key: Key, vars?: Record<string, string | number>) => string };
+// Dates and times: Swiss format in German (31.12.2026), day first in English.
+const locales: Record<Lang, string> = { en: "en-GB", de: "de-CH" };
+
+type I18n = {
+    lang: Lang;
+    locale: string;
+    setLang: (lang: Lang) => void;
+    t: (key: Key, vars?: Record<string, string | number>) => string;
+};
 
 const Context = createContext<I18n | null>(null);
 
@@ -218,7 +256,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         [lang],
     );
 
-    return <Context.Provider value={{ lang, setLang, t }}>{children}</Context.Provider>;
+    return <Context.Provider value={{ lang, locale: locales[lang], setLang, t }}>{children}</Context.Provider>;
 }
 
 export function useI18n(): I18n {

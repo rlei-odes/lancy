@@ -39,10 +39,18 @@ function Steps({ answer, onOpen }: { answer: Answer; onOpen: (handle: string) =>
                 {answer.steps.map((step, i) => (
                     <li key={i} className="flex items-baseline gap-2">
                         <Search className="h-3.5 w-3.5 shrink-0 translate-y-0.5 text-muted-foreground" />
-                        <span className="shrink-0 text-muted-foreground">{t(step.by === "question" ? "answer.stepQuestion" : "answer.stepAgent")}</span>
-                        <span className="min-w-0 flex-1 font-medium">{step.query}</span>
+                        <span className="shrink-0 text-muted-foreground">
+                            {t(step.by === "question" ? "answer.stepQuestion" : step.by === "agent" ? "answer.stepAgent" : "answer.stepConversation")}
+                        </span>
+                        <span className="min-w-0 flex-1 font-medium">
+                            {step.by === "conversation" ? t("answer.stepCarried", { count: step.passages.length }) : step.query}
+                        </span>
                         <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                            {step.by === "agent" && step.passages.length === 0 ? t("answer.stepRepeat") : t("answer.stepNew", { count: step.new })}
+                            {step.by === "agent" && step.passages.length === 0
+                                ? t("answer.stepRepeat")
+                                : step.by === "conversation"
+                                  ? ""
+                                  : t("answer.stepNew", { count: step.new })}
                         </span>
                     </li>
                 ))}
@@ -84,7 +92,7 @@ export function AnswerView({
 }: {
     answer: Answer;
     kbTitle: string;
-    seconds: number;
+    seconds?: number; // undefined for a stored answer from before total times were recorded
     active: boolean;
     onOpen: (handle?: string) => void;
 }) {
@@ -93,7 +101,7 @@ export function AnswerView({
     const [copied, setCopied] = useState(false);
     const byHandle = new Map(answer.sources.map((s) => [s.handle, s]));
     const docs = documents(answer);
-    const searches = answer.steps.length;
+    const searches = answer.steps.filter((step) => step.by !== "conversation").length;
     const text = answer.claims.map((c) => c.text).join(" ");
 
     const copy = () =>
@@ -142,7 +150,7 @@ export function AnswerView({
                 )}
                 <button type="button" onClick={() => setShowSteps((v) => !v)} className={iconButton}>
                     {showSteps ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    {searches === 1 ? t("answer.search") : t("answer.searches", { count: searches })}
+                    {searches === 0 ? t("answer.noSearch") : searches === 1 ? t("answer.search") : t("answer.searches", { count: searches })}
                 </button>
                 <button type="button" onClick={copy} className={iconButton} aria-label={copied ? t("answer.copied") : t("answer.copy")}>
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -151,7 +159,9 @@ export function AnswerView({
             {showSteps && <Steps answer={answer} onOpen={onOpen} />}
 
             <div className="select-none font-mono text-[11px] text-muted-foreground">
-                {[kbTitle, t("docs.passages", { count: answer.sources.length }), answer.model, `${seconds.toFixed(1)} s`].join(" · ")}
+                {[kbTitle, t("docs.passages", { count: answer.sources.length }), answer.model, seconds !== undefined && `${seconds.toFixed(1)} s`]
+                    .filter(Boolean)
+                    .join(" · ")}
             </div>
         </div>
     );

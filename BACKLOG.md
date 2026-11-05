@@ -293,6 +293,9 @@ one KB per question, fixed for a conversation.
 - [ ] OIDC: not needed for the AD deployment; add it when an IdP needs it.
 - [ ] Several KBs in one question: `HybridRetriever` filters on a list
       already; the API and conversations take one KB.
+- [ ] Conversations a user deleted stay in the app database (hidden) with
+      their answer records; a retention period for both is a decision for
+      the deployment.
 - [ ] The test directory in the service tests (now checked by hand).
 
 ## Retrieval
@@ -492,9 +495,15 @@ test with a test user, save). English and German (Swiss spelling). The
 browser never holds the token: login sets the HttpOnly cookie, and Next.js
 forwards `/api` to the backend. Checked in headless Chromium.
 
-- [ ] Conversations in the backend (stored per user, ownership checked on
-      every route, follow-up questions); the sidebar lists this page's
-      questions only until then.
+- [x] Conversations (`lancy.conversations`, `/api/v1/conversations`): per
+      user, ownership checked on every route, one KB each, turns as answer
+      records; the sidebar lists them by period with a filter, rename and
+      delete; each at `/c/{id}`. Follow-ups go through the agent loop,
+      starting from the previous turn's passages (feature-inventory).
+- [ ] Follow-ups are checked by hand only; no golden set has multi-turn
+      questions. Write one (chains on the DMS corpus: references back,
+      another aspect of the same document, topic switches) if follow-up
+      answers show problems.
 - [ ] Streaming: the answer and the agent's steps live (SSE); now the
       answer arrives whole, 20 s and more with the agent.
 - [ ] Tables in passages are shown as Markdown source; render them.

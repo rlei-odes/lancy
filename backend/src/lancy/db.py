@@ -35,9 +35,23 @@ _SCHEMA = [
         usage TEXT NOT NULL,               -- JSON: token counts
         user_id TEXT,                      -- app_user.id; NULL on records from before accounts
         steps TEXT,                        -- JSON: [{query, by, passages, new, ms}]; NULL on records from before
-        agent TEXT                         -- JSON: {exit_reason, llm_steps, tool_calls, token_usage, parts}; NULL without the agent
+        agent TEXT,                        -- JSON: {exit_reason, llm_steps, tool_calls, token_usage, parts}; NULL without the agent
+        conversation_id TEXT,              -- conversation.id; NULL for answers outside a conversation
+        include_superseded INTEGER         -- superseded and invalid versions searched; NULL on records from before
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
+    # A user's conversation: one KB, its turns are the answer records that
+    # name it. Deleting one hides it; its answer records stay (audit trail).
+    """CREATE TABLE IF NOT EXISTS conversation (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        kb TEXT NOT NULL,
+        title TEXT NOT NULL,               -- the first question until renamed; empty before it
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,          -- the last turn
+        deleted_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS conversation_user ON conversation (user_id, deleted_at, updated_at)",
     # One row per pushed document version; deleted ones stay as tombstones.
     """CREATE TABLE IF NOT EXISTS document_version (
         kb TEXT NOT NULL,
@@ -143,6 +157,13 @@ _ADDED_COLUMNS = [
     ("answer_record", "steps", "TEXT"),  # NULL on records from before the agent loop
     ("answer_record", "agent", "TEXT"),  # NULL without the agent
     ("kb", "rerank_instruction", "TEXT"),  # NULL: the deployment's default
+    ("answer_record", "conversation_id", "TEXT"),  # NULL outside a conversation
+    ("answer_record", "include_superseded", "INTEGER"),  # NULL on records from before
+]
+
+# Indexes on added columns, created once the columns exist.
+_LATE_INDEXES = [
+    "CREATE INDEX IF NOT EXISTS answer_record_conversation ON answer_record (conversation_id, created_at)",
 ]
 
 
@@ -174,6 +195,8 @@ def _init(con: turso.Connection) -> None:
     for table, column, definition in _ADDED_COLUMNS:
         if column not in {r[1] for r in con.execute(f"PRAGMA table_info({table})").fetchall()}:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+    for statement in _LATE_INDEXES:
+        con.execute(statement)
 
 
 async def init() -> None:

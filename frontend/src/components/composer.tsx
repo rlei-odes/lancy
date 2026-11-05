@@ -27,12 +27,14 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (on: boo
     );
 }
 
-/** The question box: KB picker (fixed once the chat has a question), the agent and superseded options, send. */
+/** The question box: KB picker (fixed once the chat has a question), the agent option (first questions only:
+ *  a follow-up always goes through the agent loop), the superseded option, send. */
 export function Composer({
     kbs,
     options,
     onOptions,
     kbLocked,
+    followUp,
     busy,
     onSend,
 }: {
@@ -40,6 +42,7 @@ export function Composer({
     options: Options;
     onOptions: (o: Options) => void;
     kbLocked: boolean;
+    followUp: boolean;
     busy: boolean;
     onSend: (question: string) => void;
 }) {
@@ -88,7 +91,9 @@ export function Composer({
                             ))}
                         </select>
                     </label>
-                    <Toggle on={options.agent} onChange={(agent) => onOptions({ ...options, agent })} label={t("chat.agent")} hint={t("chat.agentHint")} />
+                    {!followUp && (
+                        <Toggle on={options.agent} onChange={(agent) => onOptions({ ...options, agent })} label={t("chat.agent")} hint={t("chat.agentHint")} />
+                    )}
                     <Toggle
                         on={options.includeSuperseded}
                         onChange={(includeSuperseded) => onOptions({ ...options, includeSuperseded })}

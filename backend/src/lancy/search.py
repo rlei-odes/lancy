@@ -203,9 +203,33 @@ class HybridRetriever:
         response = await self.os_client.search(
             index=self.index, body=body, params={"search_pipeline": self.search_pipeline}
         )
-        documents = []
-        for hit in response["hits"]["hits"]:
-            source = hit["_source"]
-            content = source.pop("content")
-            documents.append(Document(id=hit["_id"], content=content, meta=source, score=hit["_score"]))
-        return {"documents": documents}
+        return {"documents": _documents(response)}
+
+
+def _documents(response: dict) -> list[Document]:
+    documents = []
+    for hit in response["hits"]["hits"]:
+        source = hit["_source"]
+        content = source.pop("content")
+        documents.append(Document(id=hit["_id"], content=content, meta=source, score=hit["_score"]))
+    return documents
+
+
+async def by_ids(
+    os_client: AsyncOpenSearch, index: str, ids: list[str], kbs: list[str], include_superseded: bool = False
+) -> list[Document]:
+    """The chunks with these IDs, in the order given, under the same KB and
+    version filter as a search: a chunk deleted, withdrawn or re-indexed
+    since is left out. Scores are not meaningful (a filter only)."""
+    if not kbs:
+        raise ValueError("a lookup names the KBs it may read")
+    if not ids:
+        return []
+    hidden = [] if include_superseded else [{"term": {"superseded": True}}, {"term": {"invalid": True}}]
+    body = {
+        "size": len(ids),
+        "_source": {"excludes": ["embedding"]},
+        "query": {"bool": {"filter": [{"ids": {"values": ids}}, {"terms": {"kb": kbs}}], "must_not": hidden}},
+    }
+    found = {d.id: d for d in _documents(await os_client.search(index=index, body=body))}
+    return [found[i] for i in ids if i in found]

@@ -16,9 +16,10 @@ from haystack import Document
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
+import dataclasses
 from dataclasses import asdict
 
-from lancy import agent, answer, auth, db, directory, intake, kbs, ranking, records, search, stats
+from lancy import agent, answer, auth, conversations, db, directory, intake, kbs, ranking, records, search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -292,9 +293,11 @@ class ClaimOut(BaseModel):
 
 
 class StepOut(BaseModel):
-    """One search of the answer: the question's own, or one the agent issued."""
+    """One search of the answer: the question's own, or one the agent issued;
+    in a follow-up, first the previous turn's passages (`by` "conversation",
+    no query)."""
     query: str
-    by: Literal["question", "agent"]
+    by: Literal["question", "agent", "conversation"]
     passages: list[str]  # handles in `sources`, best first
     new: int  # passages not found by an earlier step
     ms: float
@@ -303,6 +306,7 @@ class StepOut(BaseModel):
 class AnswerResponse(BaseModel):
     # ID of the answer record (`GET /api/v1/answers/{id}`).
     answer_id: str
+    question: str
     status: Literal["answered", "partial", "insufficient_evidence"]
     # ISO 639-1 code of the question; the claims are written in it.
     language: str
@@ -320,55 +324,81 @@ class AnswerResponse(BaseModel):
     agent: dict | None = None
     model: str
     prompt_version: str
-    # Wall time per step: embed, search, rerank, generate.
+    # Wall time per step: embed, search, rerank, generate; total for the whole
+    # answer.
     timings_ms: dict[str, float]
     usage: dict[str, int]
+    created_at: str | None = None
 
 
-@app.post("/api/v1/answer")
-async def answer_question(request: AnswerRequest, user: auth.User = Depends(current_user)) -> AnswerResponse:
-    """Answer a question from the KB: retrieve and rerank, then the LLM writes
-    claims, each cited by source handle and verbatim quote."""
-    await _readable_kb(request.kb, user)
+# A follow-up sees this many earlier turns of its conversation.
+FOLLOWUP_TURNS = 3
+
+
+async def _carried(previous: dict, kb: str, include_superseded: bool) -> list[Document]:
+    """The previous turn's passages for a follow-up: the cited ones first, then
+    the rest in their order, up to ANSWER_PASSAGES; as they are in the index
+    now, so a passage deleted or withdrawn since is left out. Each keeps the
+    score it had in that turn."""
+    shown = sorted(previous["sources"], key=lambda x: not x["cited"])[: settings().answer_passages]
+    found = await search.by_ids(app.state.os_client, settings().index, [x["chunk_id"] for x in shown], [kb],
+                                include_superseded)
+    scores = {x["chunk_id"]: x["score"] for x in shown}
+    return [dataclasses.replace(d, score=scores[d.id]) for d in found]
+
+
+async def _answer(
+    user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
+    conversation_id: str | None = None, earlier: list[dict] | None = None,
+) -> AnswerResponse:
+    """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
+    the LLM writes claims; the record is written before the answer is
+    returned. `earlier` holds a conversation's previous turns' records."""
     s = settings()
-    if request.agent:
-        timings: dict[str, float] = {}
-
+    t_start = time.perf_counter()
+    timings: dict[str, float] = {}
+    conversation = None
+    if earlier:
+        conversation = answer.conversation_block([
+            answer.Turn(r["question"], [c["text"] for c in r["claims"]], r["missing"])
+            for r in earlier[-FOLLOWUP_TURNS:]
+        ])
+    if use_agent or conversation:
         async def retrieve(query: str, top_k: int) -> list[Document]:
-            found, t = await _retrieve(query, request.kb, top_k, rerank=True,
-                                       include_superseded=request.include_superseded)
+            found, t = await _retrieve(query, kb, top_k, rerank=True, include_superseded=include_superseded)
             for k, v in t.items():
                 timings[k] = round(timings.get(k, 0) + v, 1)
             return found
 
-        gathered = await agent.gather(app.state.llm, request.question, retrieve)
+        carried = await _carried(earlier[-1], kb, include_superseded) if earlier else None
+        gathered = await agent.gather(app.state.llm, question, retrieve, conversation, carried)
         documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
         agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
                      "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}
         timings["agent"] = gathered.agent_ms  # the LLM's turns, with the searches it issued
     else:
-        documents, timings = await _retrieve(
-            request.question, request.kb, s.answer_passages, rerank=True,
-            include_superseded=request.include_superseded,
-        )
+        documents, timings = await _retrieve(question, kb, s.answer_passages, rerank=True,
+                                             include_superseded=include_superseded)
         agent_run = None
-        steps = [StepOut(query=request.question, by="question", passages=[answer.handle(i + 1) for i in
-                                                                          range(len(documents))],
+        steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
+                                                                  range(len(documents))],
                          new=len(documents), ms=sum(timings.values()))]
     t0 = time.perf_counter()
-    result = await answer.answer(app.state.llm, request.question, documents)
+    result = await answer.answer(app.state.llm, question, documents, conversation,
+                                 earlier[-1]["language"] if earlier else None)
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
+    timings["total"] = round((time.perf_counter() - t_start) * 1000, 1)
     usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
     if agent_run:
         for k, v in agent_run["token_usage"].items():
             usage[k] = usage.get(k, 0) + v
     answer_id = await records.write(
-        user.id,
-        request.kb, request.question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
-        [st.model_dump() for st in steps], agent_run,
+        user.id, kb, question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
+        [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded,
     )
     return AnswerResponse(
         answer_id=answer_id,
+        question=question,
         status=result.status,
         language=result.language,
         claims=[
@@ -394,6 +424,142 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(curr
         timings_ms=timings,
         usage=usage,
     )
+
+
+def _from_record(r: dict) -> AnswerResponse:
+    """A stored turn, as it was answered."""
+    sources = {x["handle"]: x for x in r["sources"]}
+    return AnswerResponse(
+        answer_id=r["id"],
+        question=r["question"],
+        status=r["status"],
+        language=r["language"],
+        claims=[
+            ClaimOut(text=c["text"], citations=[
+                CitationOut(**x, superseded=sources[x["source"]]["superseded"], invalid=sources[x["source"]]["invalid"])
+                for x in c["citations"]
+            ])
+            for c in r["claims"]
+        ],
+        missing=r["missing"],
+        sources=[
+            Source(handle=x["handle"], id=x["chunk_id"], doc=x["doc"], attachment=x["attachment"],
+                   page_start=x["page_start"], page_end=x["page_end"], headings=x.get("headings") or [],
+                   score=x["score"], text=x["text"], doc_id=x["doc_id"], revision=x["revision"],
+                   version=x["version"], superseded=x["superseded"], invalid=x["invalid"])
+            for x in r["sources"]
+        ],
+        steps=[StepOut(**st) for st in r["steps"] or []],
+        agent=r["agent"],
+        model=r["model"],
+        prompt_version=r["prompt_version"],
+        timings_ms=r["timings_ms"],
+        usage=r["usage"],
+        created_at=r["created_at"],
+    )
+
+
+@app.post("/api/v1/answer")
+async def answer_question(request: AnswerRequest, user: auth.User = Depends(current_user)) -> AnswerResponse:
+    """Answer a question from the KB: retrieve and rerank, then the LLM writes
+    claims, each cited by source handle and verbatim quote. Stateless: the
+    answer is not part of a conversation."""
+    await _readable_kb(request.kb, user)
+    return await _answer(user, request.kb, request.question, request.agent, request.include_superseded)
+
+
+# ── Conversations (lancy.conversations) ──────────────────────────────────────
+
+
+class ConversationRequest(BaseModel):
+    kb: str
+
+
+class ConversationOut(BaseModel):
+    id: str
+    kb: str
+    title: str  # the first question until renamed; empty before it
+    created_at: str
+    updated_at: str  # the last turn
+    turns: int
+
+
+class ConversationTurns(ConversationOut):
+    answers: list[AnswerResponse]  # oldest first
+
+
+class RenameRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=conversations.TITLE_CHARS)
+
+
+class TurnRequest(BaseModel):
+    question: str = Field(min_length=1)
+    include_superseded: bool = False
+    # On the first turn: the LLM may search again for what the first passages
+    # lack. A follow-up always goes through the agent loop, which decides
+    # whether the previous turn's passages suffice.
+    agent: bool = False
+
+
+async def _conversation(conversation_id: str, user: auth.User) -> dict:
+    """The user's own conversation on a KB they may read; 404 for any other."""
+    readable = {kb["name"] for kb in await asyncio.to_thread(kbs.readable, user)}
+    found = await asyncio.to_thread(conversations.get, user.id, conversation_id, readable)
+    if found is None:
+        raise HTTPException(status_code=404, detail="no such conversation")
+    return found
+
+
+@app.get("/api/v1/conversations")
+async def list_conversations(user: auth.User = Depends(current_user)) -> list[ConversationOut]:
+    """The user's conversations with at least one answer, the most recent first."""
+    readable = {kb["name"] for kb in await asyncio.to_thread(kbs.readable, user)}
+    return [ConversationOut(**c) for c in await asyncio.to_thread(conversations.list_for, user.id, readable)]
+
+
+@app.post("/api/v1/conversations", status_code=201)
+async def create_conversation(request: ConversationRequest, user: auth.User = Depends(current_user)) -> ConversationOut:
+    """A new conversation on one KB, fixed for all its turns."""
+    await _readable_kb(request.kb, user)
+    return ConversationOut(**await asyncio.to_thread(conversations.create, user.id, request.kb))
+
+
+@app.get("/api/v1/conversations/{conversation_id}")
+async def get_conversation(conversation_id: str, user: auth.User = Depends(current_user)) -> ConversationTurns:
+    """A conversation with every answer in it."""
+    c = await _conversation(conversation_id, user)
+    answers = [_from_record(r) for r in await records.for_conversation(conversation_id)]
+    return ConversationTurns(**c, turns=len(answers), answers=answers)
+
+
+@app.patch("/api/v1/conversations/{conversation_id}")
+async def rename_conversation(
+    conversation_id: str, request: RenameRequest, user: auth.User = Depends(current_user)
+) -> dict:
+    await _conversation(conversation_id, user)
+    await asyncio.to_thread(conversations.rename, conversation_id, " ".join(request.title.split()))
+    return {"renamed": conversation_id}
+
+
+@app.delete("/api/v1/conversations/{conversation_id}", status_code=204)
+async def delete_conversation(conversation_id: str, user: auth.User = Depends(current_user)) -> None:
+    """Hide the conversation; its answer records stay."""
+    await _conversation(conversation_id, user)
+    await asyncio.to_thread(conversations.delete, conversation_id)
+
+
+@app.post("/api/v1/conversations/{conversation_id}/answer")
+async def answer_in_conversation(
+    conversation_id: str, request: TurnRequest, user: auth.User = Depends(current_user)
+) -> AnswerResponse:
+    """The next turn: answered from the conversation's KB; a follow-up sees the
+    earlier turns and starts from the previous turn's passages."""
+    c = await _conversation(conversation_id, user)
+    earlier = await records.for_conversation(conversation_id)
+    result = await _answer(user, c["kb"], request.question, request.agent, request.include_superseded,
+                           conversation_id, earlier)
+    await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
+    return result
 
 
 @app.get("/api/v1/answers/{answer_id}")

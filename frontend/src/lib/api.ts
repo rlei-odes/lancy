@@ -34,7 +34,8 @@ export type Source = {
     invalid: boolean;
 };
 
-export type Step = { query: string; by: "question" | "agent"; passages: string[]; new: number; ms: number };
+/** One search of the answer; in a follow-up, first the previous turn's passages ("conversation", no query). */
+export type Step = { query: string; by: "question" | "agent" | "conversation"; passages: string[]; new: number; ms: number };
 
 export type AgentRun = {
     exit_reason: string | null;
@@ -46,6 +47,7 @@ export type AgentRun = {
 
 export type Answer = {
     answer_id: string;
+    question: string;
     status: "answered" | "partial" | "insufficient_evidence";
     language: string;
     claims: Claim[];
@@ -57,7 +59,11 @@ export type Answer = {
     prompt_version: string;
     timings_ms: Record<string, number>;
     usage: Record<string, number>;
+    created_at: string | null;
 };
+
+export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number };
+export type ConversationTurns = Conversation & { answers: Answer[] };
 
 export type Directory = {
     url: string | null;
@@ -105,13 +111,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
+const conversationPath = (id: string) => `/conversations/${encodeURIComponent(id)}`;
 
 export const api = {
     me: () => request<Me>("/auth/me"),
     login: (username: string, password: string) => post<{ user: Me }>("/auth/login", { username, password }),
     logout: () => post<void>("/auth/logout", {}),
-    answer: (question: string, kb: string, agent: boolean, includeSuperseded: boolean) =>
-        post<Answer>("/answer", { question, kb, agent, include_superseded: includeSuperseded }),
+    conversations: () => request<Conversation[]>("/conversations"),
+    conversation: (id: string) => request<ConversationTurns>(conversationPath(id)),
+    createConversation: (kb: string) => post<Conversation>("/conversations", { kb }),
+    renameConversation: (id: string, title: string) =>
+        request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
+    deleteConversation: (id: string) => request<void>(conversationPath(id), { method: "DELETE" }),
+    /** The next turn of a conversation; a follow-up always goes through the agent loop. */
+    turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean) =>
+        post<Answer>(`${conversationPath(id)}/answer`, { question, agent, include_superseded: includeSuperseded }),
     directory: () => request<DirectoryOut>("/admin/directory"),
     saveDirectory: (d: Directory) => request<DirectoryOut>("/admin/directory", { method: "PUT", body: JSON.stringify(d) }),
     testDirectory: (settings: Directory, username: string, password: string) =>

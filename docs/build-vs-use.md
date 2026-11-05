@@ -295,7 +295,7 @@ functions are there, and the file opens with the standard `sqlite3` tools
 refuses connections from any other process, so the API is the only process on
 the app database. In use: answer records, intake records and the intake queue,
 accounts and their groups, sessions, the KB registry with its groups, service
-tokens.
+tokens, conversations (a conversation's turns are its answer records).
 
 ## What Lancy builds, and why
 
@@ -308,7 +308,7 @@ tokens.
 | Agent tools | Thin wrappers; the loop is Haystack's. In place (`lancy.agent`): `search` (the request's KB and filter, bound by the server) and `done` (the LLM's check of the question's parts with a source each, an exit condition of Haystack's `Agent`); every turn is a tool call (`tool_choice: required`), since Gemma otherwise answers instead of searching; a repeated query is refused and counted; the answer is written by `lancy.answer` over the evidence pool |
 | Ingest sanitization | Unicode normalization and hidden-text removal on Docling's output, a few dozen lines. In place: NFC and control characters removed when a document is chunked (the parse cache keeps Docling's output); private-use glyphs and U+FFFD counted per document in the ingest report |
 | Table reader | A Docling table-structure plugin calling PaddleOCR-VL on vLLM; Docling's own VLM table model runs in-process only. See Docling above |
-| Answer records (audit trail plus troubleshooting data) | Regulated environment: who asked what, which document revisions were shown and cited. Extended with timings, search hits, feedback and switchable raw LLM I/O, they replace a production trace stack. In place (`lancy.records`): question, KB, language, status, claims, every passage shown with its text, model, prompt version, timings, token counts; user, document revisions, feedback and raw LLM I/O follow with their features |
+| Answer records (audit trail plus troubleshooting data) | Regulated environment: who asked what, which document revisions were shown and cited. Extended with timings, search hits, feedback and switchable raw LLM I/O, they replace a production trace stack. In place (`lancy.records`): question, KB, conversation, language, status, claims, every passage shown with its text, title and headings, whether superseded versions were searched, model, prompt version, timings, token counts; user, document revisions, feedback and raw LLM I/O follow with their features |
 | Eval harness | Chunker-independent span labels; see [eval-plan.md](eval-plan.md) |
 | UI, including the citation viewer | Custom by design; it renders the document and highlights from Docling's provenance |
 | Authentication glue | OIDC/LDAP via existing libraries; Lancy maps IdP groups to KB permissions. In place (`lancy.auth`, `ldap3`): an LDAPS bind as the user (certificate always verified, `ldap://` refused, an empty password refused before it becomes an anonymous bind), the user name checked and escaped before it enters a DN or filter, direct groups from `memberOf`. Verified against lldap over LDAPS ([deploy/spark/ldap-test/](../deploy/spark/ldap-test/)): bind, groups, wrong and empty password, unknown user, a self-signed certificate refused without its CA file. ldap3 checks attribute names against the server's schema: the display-name attribute is `displayName` on AD, `cn` on lldap. OIDC open |

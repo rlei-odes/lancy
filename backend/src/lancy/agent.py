@@ -11,6 +11,12 @@ LLM is a tool call: it ends the loop only by calling `done` with each part of
 the question and the source stating it (or none), so it cannot stop by
 starting to answer, which it otherwise does.
 
+A follow-up question in a conversation starts from the passages of the
+previous turn instead of a search, with the earlier turns as context (see
+`lancy.answer.conversation_block`): the LLM calls `done` at once when those
+passages state every part, or searches for what they lack, naming what the
+question refers to. The answer is then written over that pool.
+
 The search tool is bound to the request's KB and access filter by the server;
 the LLM only chooses the query text. Passages are data, marked as such in
 the prompt; `search` is the only tool, so nothing in a document can trigger
@@ -58,6 +64,17 @@ TOOL_DESCRIPTION = (
     "Search the knowledge base. Returns the passages that match best, each with its source id; "
     "passages found before are named by id only."
 )
+# Added to the system prompt for a follow-up only, so the first turn's prompt
+# stays as it was.
+FOLLOWUP_NOTE = """
+
+The question follows earlier turns of a conversation, given in the user \
+message as <conversation> ... </conversation> before the question. Read the \
+question in their light: "it", "that supplier", "and since when" are named \
+there. The passages are those the earlier answer was written from. If they \
+state every part of the question, call done at once. Otherwise search, and \
+write into the query what the question refers to, never "it" or "that"."""
+
 DONE_DESCRIPTION = "End the search: each part of the question with the source id that states it, or none."
 DONE_PARAMETERS = {
     "type": "object",
@@ -78,7 +95,7 @@ DONE_PARAMETERS = {
 @dataclass
 class Step:
     query: str
-    by: str  # "question" (the first search) or "agent"
+    by: str  # "question" (the first search), "agent", or "conversation" (the previous turn's passages)
     passages: list[str]  # handles of every passage the search returned, best first
     new: int  # of them, passages not in the pool before
     ms: float
@@ -132,14 +149,23 @@ async def _search(retrieve: Retrieve, pool: _Pool, query: str, top_k: int, by: s
     return step, new
 
 
-async def gather(llm: OpenAIChatGenerator, question: str, retrieve: Retrieve) -> Gathered:
-    """The evidence pool for `question`: the first search, then the agent's."""
+async def gather(
+    llm: OpenAIChatGenerator, question: str, retrieve: Retrieve, conversation: str | None = None,
+    carried: list[Document] | None = None,
+) -> Gathered:
+    """The evidence pool for `question`: the first search, then the agent's.
+    For a follow-up, `conversation` is the earlier turns' block and `carried`
+    the previous turn's passages, which take the first search's place."""
     s = settings()
     pool = _Pool()
-    first, _ = await _search(retrieve, pool, question, s.answer_passages, "question")
+    if conversation is None:
+        first, _ = await _search(retrieve, pool, question, s.answer_passages, "question")
+        if not pool.documents:
+            return Gathered(pool.documents, [first])
+    else:
+        handles, _ = pool.add(carried or [])
+        first = Step("", "conversation", handles, len(handles), 0)
     gathered = Gathered(pool.documents, [first])
-    if not pool.documents:
-        return gathered
 
     async def search(query: str) -> str:
         if sum(st.by == "agent" for st in gathered.steps) >= s.agent_searches:
@@ -172,11 +198,15 @@ async def gather(llm: OpenAIChatGenerator, question: str, retrieve: Retrieve) ->
     # Every turn is a tool call ("required"): the LLM stops only through done,
     # with its check of the parts, never by starting to answer. One turn per
     # search plus the one that calls done.
-    loop = Agent(chat_generator=llm, tools=tools, system_prompt=SYSTEM_PROMPT, exit_conditions=["done"],
+    system_prompt = SYSTEM_PROMPT if conversation is None else SYSTEM_PROMPT + FOLLOWUP_NOTE
+    loop = Agent(chat_generator=llm, tools=tools, system_prompt=system_prompt, exit_conditions=["done"],
                  max_agent_steps=s.agent_searches + 2)
+    passages = pool.blocks(pool.documents) if pool.documents else "No passages yet."
+    message = f"{passages}\n\nQuestion: {question}" if conversation is None else \
+        f"{passages}\n\n{conversation}\n\nQuestion: {question}"
     t0 = time.perf_counter()
     result = await loop.run_async(
-        messages=[ChatMessage.from_user(f"{pool.blocks(pool.documents)}\n\nQuestion: {question}")],
+        messages=[ChatMessage.from_user(message)],
         generation_kwargs={"tool_choice": "required"},
     )
     gathered.transcript = [m for m in result["messages"] if m.role.value in ("assistant", "tool")]

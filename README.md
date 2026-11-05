@@ -25,6 +25,14 @@ prompt and on every citation. With `"agent": true` the LLM may search again
 for parts of the question the first passages do not cover (up to
 `AGENT_SEARCHES` more searches); the response lists every search (`steps`)
 and the LLM's check of the question's parts (`parts`).
+
+Conversations (`/api/v1/conversations`) belong to the user who started them
+and keep one KB. `POST /api/v1/conversations/{id}/answer` asks the next
+question: the first is answered as above; a follow-up sees the last three
+turns (questions and claims) and starts from the previous turn's passages,
+and the agent loop decides whether they suffice or searches for what they
+lack. Rename (`PATCH`) and delete (`DELETE`, which hides the conversation;
+its answer records stay). `POST /api/v1/answer` stays outside conversations.
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
 are indexed by the ingest worker. The API is the only process on the app
 database (`data/lancy.db`; Turso locks the file per process), so the worker
@@ -63,10 +71,11 @@ cd frontend && npm ci
 BACKEND_URL=http://localhost:8090 npm run dev   # http://localhost:3000
 ```
 
-It has the login page, the chat (KB picker, the agent and superseded
-options, answers with citation chips, the documents panel with the cited
-quotes highlighted, the agent's searches and its check of the question's
-parts) and, for admins, the setup page for the directory with a
+It has the login page, the chat (the user's conversations by period in the
+sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker, the
+agent and superseded options, answers with citation chips, the documents
+panel with the cited quotes highlighted, the agent's searches and its check
+of the question's parts) and, for admins, the setup page for the directory with a
 step-by-step test.
 
 `GET /api/v1/answers/{id}` returns the record of an answer.
