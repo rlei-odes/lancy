@@ -36,8 +36,6 @@ logger = logging.getLogger("lancy.agent")
 
 # query, top_k -> reranked passages, best first
 Retrieve = Callable[[str, int], Awaitable[list[Document]]]
-# query, passages -> the same passages scored against the query, best first
-Rerank = Callable[[str, list[Document]], Awaitable[list[Document]]]
 
 SYSTEM_PROMPT = """\
 You gather evidence for a question about the documents of a manufacturing \
@@ -132,29 +130,6 @@ async def _search(retrieve: Retrieve, pool: _Pool, query: str, top_k: int, by: s
     step = Step(query, by, handles, len(new), round((time.perf_counter() - t0) * 1000, 1))
     logger.info("search %s: %d passages, %d new, %.0f ms", by, len(handles), len(new), step.ms)
     return step, new
-
-
-async def order_by_parts(gathered: Gathered, question: str, rerank: Rerank) -> None:
-    """Reorder the pool by each passage's best score against the question or
-    any part the agent named, and renumber the handles in the steps and the
-    part check to match. The reranker judges a passage against the whole
-    question otherwise, so evidence for one part of a multi-part question
-    scores low."""
-    if not gathered.parts or len(gathered.documents) < 2:
-        return
-    best: dict[str, float] = {}
-    for query in [question, *(p["part"] for p in gathered.parts if p["part"])]:
-        for d in await rerank(query, gathered.documents):
-            best[d.id] = max(best.get(d.id, float("-inf")), d.score)
-    old = {d.id: answer.handle(i) for i, d in enumerate(gathered.documents, start=1)}
-    gathered.documents.sort(key=lambda d: -best[d.id])
-    new = {old[d.id]: answer.handle(i) for i, d in enumerate(gathered.documents, start=1)}
-    for d in gathered.documents:
-        d.score = best[d.id]
-    for st in gathered.steps:
-        st.passages = [new[h] for h in st.passages]
-    for p in gathered.parts:
-        p["source"] = new.get(p["source"], p["source"])
 
 
 async def gather(llm: OpenAIChatGenerator, question: str, retrieve: Retrieve) -> Gathered:

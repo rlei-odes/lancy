@@ -429,18 +429,19 @@ answer is written over the whole evidence pool. Steps, exit reason, tool calls,
 tokens and the part check are in the response and the answer record. Measured
 in [docs/eval-plan.md](docs/eval-plan.md).
 
-- [ ] Default on or off: decided by the full `dms` runs (three per variant)
-      and their latency.
-- [ ] Rerank against the parts, not the whole question. The reranker scores
-      every passage against the full multi-hop question, so a later hop's
-      evidence scores low. Checking a passage against the sub-question
-      instead raised entailment for later hops from 0.55 (near chance) to
-      0.84 on MuSiQue; a decomposer that has seen the retrieved passages
-      does far better than one decomposing blind
-      ([arXiv 2608.00585](https://arxiv.org/abs/2608.00585)). The parts are
-      in `done`'s arguments already; candidate: order the pool for the answer
-      by each passage's best score against any part. Measure on `multi_hop`
-      and the rank-1 gap.
+- [x] Default: off (2026-11-05). On the domain reranker instruction the
+      agent scores the same as the plain answer (Correct 0.79), `multi_hop`
+      0.60 → 0.56, at 2.2 times the tokens; 19 of 150 runs end at the step
+      limit instead of calling `done`. It stays an option of the request
+      (`agent`) and of the UI. Candidates to make it pay off: the pool ordered
+      by the parts (measured next), a budget the model sees, a closing check
+      that only parts without a source trigger another search (the pool
+      ordered by the parts did not help).
+- [x] Rerank against the parts, not the whole question (after
+      [arXiv 2608.00585](https://arxiv.org/abs/2608.00585)): the pool
+      ordered by each passage's best score against the question or a part.
+      Measured and not kept: Correct unchanged (0.78–0.79), `multi_hop`
+      0.56 → 0.40 (eval-plan).
 - [ ] Multi_hop failures split by cause: evidence never in the pool (the
       agent's job) or in the pool and not used (`dms-098`, `-105` with every
       group shown). The second needs other levers (the answer prompt, the

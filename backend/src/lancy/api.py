@@ -342,14 +342,6 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(curr
             return found
 
         gathered = await agent.gather(app.state.llm, request.question, retrieve)
-        if s.agent_order_by_parts:
-            instruction = await asyncio.to_thread(kbs.rerank_instruction, request.kb)
-            t_order = time.perf_counter()
-            await agent.order_by_parts(
-                gathered, request.question,
-                lambda q, docs: app.state.ranker.rerank(q, docs, len(docs), instruction),
-            )
-            timings["order"] = round((time.perf_counter() - t_order) * 1000, 1)
         documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
         agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
                      "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}

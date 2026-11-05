@@ -129,10 +129,6 @@ class Settings(BaseSettings):
     # reranked passages each of them returns.
     agent_searches: int = 3
     agent_search_passages: int = 5
-    # Order the evidence pool by each passage's best reranker score against
-    # the question or any part the agent named (being measured; the losing
-    # variant goes).
-    agent_order_by_parts: bool = False
 
 
 @lru_cache

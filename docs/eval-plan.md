@@ -788,6 +788,42 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   Gemma end a turn with text, searched in 1 of 15 `multi_hop` questions: it
   answered instead. Runs: `runs/answers-dms2-plain-r*.json`, `-agent-r*`,
   `runs/answers-multihop-*`.
+- Agent loop on the domain reranker instruction (the instruction kept),
+  against the plain answer with the same instruction ("named" above), three
+  runs each:
+
+  | Type | n | plain | agent |
+  |---|---|---|---|
+  | aggregation | 12 | 0.75 | 0.75 |
+  | attribution | 8 | 0.88 | 0.88 |
+  | conflict | 11 | 0.82 | 0.82 |
+  | cross_lingual | 15 | 0.78 | 0.73 |
+  | exact_id | 15 | 0.80 | 0.80 |
+  | metadata | 7 | 0.43 | 0.29 |
+  | multi_hop | 15 | 0.60 | 0.56 |
+  | single_hop | 30 | 0.88 | 0.90 |
+  | table | 22 | 0.91 | 0.91 |
+  | unanswerable (Abstain) | 15 | 0.93 | 1.00 |
+  | **all** (Correct) | 150 | 0.79 | 0.78–0.79 |
+
+  No gain: the agent's earlier 0.76 → 0.79 recovered what the stricter
+  instruction lost. It searched in 32 of 150 questions; 19 runs ended at
+  the step limit instead of calling `done`; tokens per answer median 2,842
+  → 6,310. The agent stays an option of the request, off by default. Runs:
+  `runs/answers-dms2-agentdomain-r*.json`.
+- Agent loop with the evidence pool ordered by each passage's best
+  reranker score against the question or any part the agent named, against
+  the agent loop alone, three runs each: Correct 0.78–0.79 both; per type
+  `multi_hop` 0.56 → 0.40, `attribution` 0.88 → 0.75, `unanswerable`
+  (Abstain) 1.00 → 0.93, `aggregation` 0.75 → 0.81, `exact_id` 0.80 →
+  0.87, `table` 0.91 → 0.95, `cross_lingual` 0.73 → 0.80. No gain overall
+  and a loss on the type it was meant for; not kept. Runs:
+  `runs/answers-dms2-agentparts-r*.json`.
+- Reranker instruction sent by Lancy in the query (`RERANK_INSTRUCTION`)
+  instead of fixed in the vLLM template, same text: reranked `dms2` and
+  `sds` score the same on every metric; 149 of 150 `dms2` passage lists
+  and all 18 `sds` lists are identical (`dms-088` swaps two near-tied
+  passages at rank 5). Runs: `runs/next-*-instrquery-rerank.json`.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:
