@@ -34,7 +34,7 @@ from datetime import UTC, datetime, timedelta
 
 from ldap3.core.exceptions import LDAPException
 
-from lancy import db, directory
+from lancy import db, directory, events
 from lancy.config import settings
 
 logger = logging.getLogger("lancy.auth")
@@ -134,6 +134,24 @@ def _replace_groups(con, user_id: str, groups: list[str]) -> None:
     con.execute("DELETE FROM user_group WHERE user_id = ?", (user_id,))
     for g in sorted({g.casefold() for g in groups}):
         con.execute("INSERT INTO user_group VALUES (?, ?)", (user_id, g))
+
+
+def login_wait(username: str, address: str | None) -> float | None:
+    """Seconds until this user name, or this address, may try again after too
+    many failed logins; None when it may try now. Blocking."""
+    s = settings()
+    window = timedelta(minutes=s.login_window_minutes)
+    by_user, by_address = events.failed_logins(login_name(username), address, window)
+    waits = [failures[limit - 1] + window - now()
+             for failures, limit in ((by_user, s.login_max_failures), (by_address, s.login_max_failures_per_address))
+             if len(failures) >= limit]
+    return max(w.total_seconds() for w in waits) if waits else None
+
+
+def login_name(username: str) -> str:
+    """The user name as the event log records it: normalized, or as tried
+    (lower case, cut) when it is no usable name."""
+    return normalize_username(username) or username.strip().casefold()[:100]
 
 
 def login(username: str, password: str) -> str | None:

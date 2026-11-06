@@ -1,0 +1,72 @@
+"use client";
+
+import { ButtonHTMLAttributes, ReactNode } from "react";
+import { cn } from "@/lib/cn";
+
+/** Building blocks of the admin pages. */
+
+export const input = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+    return (
+        <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{label}</span>
+            {children}
+            {hint && <span className="text-[12px] text-muted-foreground">{hint}</span>}
+        </label>
+    );
+}
+
+export function Card({ children }: { children: ReactNode }) {
+    return <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">{children}</div>;
+}
+
+export function PageTitle({ title, hint }: { title: string; hint?: string }) {
+    return (
+        <div>
+            <h1 className="text-xl font-semibold">{title}</h1>
+            {hint && <p className="mt-1 text-sm text-muted-foreground">{hint}</p>}
+        </div>
+    );
+}
+
+export function Button({
+    variant = "primary",
+    className,
+    ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" }) {
+    return (
+        <button
+            type="button"
+            {...props}
+            className={cn(
+                "rounded-lg px-3.5 py-2 text-sm font-medium disabled:opacity-50",
+                variant === "primary" && "bg-primary text-primary-foreground",
+                variant === "secondary" && "border border-border bg-card hover:bg-muted",
+                variant === "danger" && "border border-destructive/40 text-destructive hover:bg-destructive/10",
+                className,
+            )}
+        />
+    );
+}
+
+/** The outcome of an action: saved, or what failed. */
+export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }) {
+    if (!notice) return null;
+    return <span className={notice.ok ? "text-sm text-primary" : "text-sm text-destructive"}>{notice.text}</span>;
+}
+
+/** One group per line, as the directory names them; blank lines dropped. */
+export const parseGroups = (text: string) =>
+    text
+        .split("\n")
+        .map((g) => g.trim())
+        .filter(Boolean);
+
+export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// Two-digit day and month: 06.11.2026 in Swiss German (de-CH alone writes 6.11.2026).
+const DATE = { day: "2-digit", month: "2-digit", year: "numeric" } as const;
+export const formatDate = (iso: string, locale: string) => new Date(iso).toLocaleDateString(locale, DATE);
+export const formatDateTime = (iso: string, locale: string) =>
+    new Date(iso).toLocaleString(locale, { ...DATE, hour: "2-digit", minute: "2-digit", second: "2-digit" });

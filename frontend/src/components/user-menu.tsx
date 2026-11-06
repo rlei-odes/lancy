@@ -8,8 +8,8 @@ import { useI18n } from "@/lib/i18n";
 
 const item = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted";
 
-/** The user's name at the bottom of the sidebar; opens language, setup (admins) and log out. */
-export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void; here: "chat" | "setup" }) {
+/** The user's name at the bottom of the sidebar; opens language, administration (admins) and log out. */
+export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void; here: "chat" | "admin" }) {
     const { t, lang, setLang } = useI18n();
     const [open, setOpen] = useState(false);
     const initials = me.display_name
@@ -27,16 +27,16 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                         <Languages className="h-4 w-4" />
                         {t("menu.language")}
                     </button>
-                    {here === "setup" ? (
+                    {here === "admin" ? (
                         <Link href="/" className={item}>
                             <MessageSquare className="h-4 w-4" />
                             {t("menu.chat")}
                         </Link>
                     ) : (
                         me.is_admin && (
-                            <Link href="/setup" className={item}>
+                            <Link href="/admin" className={item}>
                                 <Settings className="h-4 w-4" />
-                                {t("menu.setup")}
+                                {t("menu.admin")}
                             </Link>
                         )
                     )}

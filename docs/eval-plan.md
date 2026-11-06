@@ -882,6 +882,18 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   ending with a colon 44 → 15, no answer without claims (with the schema
   requiring one). Generation median 4.6 s → 6.0 s. Prompt version `1b13f0564a1f`.
   Run: `runs/answers-dms2-fullertext-r1.json`.
+- Fuller answers on SDS and the private set, against the short prompt, one
+  run each, side by side (two API instances on copies of the app database;
+  the short prompt from commit `f20d480`). Neither set has key facts yet, so
+  Correct is not scored. SDS (18): abstention, recall and language
+  unchanged; Quote 1.00 → 0.95 (one `aggregation` answer). Private (34):
+  Abstain 0.50 both (the one must-abstain question answered from a
+  filled-in exercise sheet, see BACKLOG), Cited R 0.94 both, Quote 0.97 →
+  0.94, citations into an evidence document 0.96 → 0.87 (`cross_lingual`
+  0.87 → 0.62): the fuller answers cite more documents around the evidence.
+  Generation median 3.3 s → 8.9 s (SDS), 4.2 s → 10.0 s (private). Runs:
+  `runs/answers-sds-before-r1.json`, `runs/answers-sds-fuller-r1.json`; the
+  private runs in the private folder.
 - Restricted questions (`check_access.py`): the 135 answerable `dms2`
   questions asked by an account that reads `sds` only, and the 16 answerable
   `sds` questions by an account without any KB. No leak in any question type:

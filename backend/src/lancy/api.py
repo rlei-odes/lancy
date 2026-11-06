@@ -4,6 +4,7 @@
 """
 
 import logging
+import math
 import time
 from collections.abc import AsyncIterable
 from contextlib import asynccontextmanager
@@ -13,16 +14,17 @@ import asyncio
 import json
 import secrets
 
-from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from haystack import Document
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
 import dataclasses
+from datetime import UTC, datetime
 from dataclasses import asdict
 
-from lancy import agent, answer, auth, conversations, db, directory, intake, kbs, ranking, records, search, stats
+from lancy import agent, answer, auth, conversations, db, directory, events, intake, kbs, ranking, records, search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -118,19 +120,36 @@ async def _me(user: auth.User) -> Me:
 
 
 @app.post("/api/v1/auth/login")
-async def login(request: LoginRequest, response: Response) -> dict:
+async def login(request: LoginRequest, http: Request, response: Response) -> dict:
     """Log in with the directory account (or a local one, in development).
-    Sets the session cookie and returns the token for Bearer use."""
+    Sets the session cookie and returns the token for Bearer use. After too
+    many failed logins for the user name or from the address, 429 with
+    Retry-After, without asking the directory. Every attempt is logged."""
+    # The client's address; behind the frontend, uvicorn takes it from
+    # X-Forwarded-For when the proxy is in FORWARDED_ALLOW_IPS.
+    address = http.client.host if http.client else None
+    name = auth.login_name(request.username)
+
+    def log(outcome: str, user_id: str | None = None) -> None:
+        events.record("login", outcome, user_id=user_id, username=name, address=address)
+
+    if (wait := await asyncio.to_thread(auth.login_wait, request.username, address)) is not None:
+        await asyncio.to_thread(log, "blocked")
+        raise HTTPException(status_code=429, detail="too many failed logins; try again later",
+                            headers={"Retry-After": str(math.ceil(wait))})
     try:
         token = await asyncio.to_thread(auth.login, request.username, request.password)
     except LDAPException as exc:
+        await asyncio.to_thread(log, "error")
         raise HTTPException(status_code=503, detail="directory not reachable") from exc
     if token is None:
+        await asyncio.to_thread(log, "failed")
         raise HTTPException(status_code=401, detail="wrong user name or password")
     s = settings()
     response.set_cookie(SESSION_COOKIE, token, max_age=int(s.session_hours * 3600), httponly=True,
                         secure=s.cookie_secure, samesite="lax")
     user = await asyncio.to_thread(auth.session_user, token)
+    await asyncio.to_thread(log, "success", user.id)
     return {"token": token, "user": await _me(user)}
 
 
@@ -708,6 +727,8 @@ async def cancel_intake_job(job_id: str, caller: str | None = Depends(intake_cal
     job = await asyncio.to_thread(intake.cancel_job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="no intake job with this ID")
+    if job["state"] == "cancelled":  # a running job is logged when the worker stops it
+        await asyncio.to_thread(lambda: _log_ingest(job, "cancelled", **_job_detail(job)))
     return job
 
 
@@ -743,6 +764,7 @@ async def set_version_status(
         raise HTTPException(status_code=409, detail="only an indexed version can be set invalid or valid")
     await asyncio.to_thread(intake.set_invalid, kb, doc_id, revision, version, request.invalid)
     await intake.refresh(app.state.os_client, kb, doc_id)
+    await asyncio.to_thread(_log_ingest, v, "invalid" if request.invalid else "valid")
     return await asyncio.to_thread(intake.get_version, kb, doc_id, revision, version)
 
 
@@ -755,6 +777,8 @@ async def delete_version(
     n = await intake.delete(app.state.os_client, kb, doc_id, revision, version)
     if n == 0:
         raise HTTPException(status_code=404, detail="no such version, or deleted already")
+    await asyncio.to_thread(_log_ingest, {"kb": kb, "doc_id": doc_id, "revision": revision, "version": version},
+                            "deleted")
     return {"deleted_versions": n}
 
 
@@ -765,7 +789,27 @@ async def delete_document(kb: str, doc_id: str, caller: str | None = Depends(int
     n = await intake.delete(app.state.os_client, kb, doc_id)
     if n == 0:
         raise HTTPException(status_code=404, detail="no such document, or deleted already")
+    await asyncio.to_thread(lambda: events.record("ingest", "deleted", kb=kb, subject=doc_id,
+                                                  detail={"versions": n}))
     return {"deleted_versions": n}
+
+
+def _log_ingest(job_or_version: dict, outcome: str, **detail) -> None:
+    """One ingest event for a document version (a job or a version record). Blocking."""
+    j = job_or_version
+    events.record("ingest", outcome, kb=j["kb"], subject=f"{j['doc_id']}/{j['revision']}/{j['version']}",
+                  detail={k: v for k, v in detail.items() if v is not None})
+
+
+def _job_detail(job: dict) -> dict:
+    """File name and size of the job's version, and how long the job ran."""
+    v = intake.get_version(job["kb"], job["doc_id"], job["revision"], job["version"])
+    path = intake.file_path(job["kb"], job["doc_id"], job["revision"], job["version"], v["filename"]) if v else None
+    ms = None
+    if job.get("started_at"):
+        ms = round((datetime.now(UTC) - datetime.fromisoformat(job["started_at"])).total_seconds() * 1000)
+    return {"filename": v["filename"] if v else None, "bytes": path.stat().st_size if path and path.exists() else None,
+            "duration_ms": ms}
 
 
 # ── Internal: the ingest worker (lancy.worker) ───────────────────────────────
@@ -824,6 +868,7 @@ async def job_indexed(job_id: str, request: IndexedRequest) -> dict:
     delete the other versions if the push asked for it, finish the job."""
     job = await _running_job(job_id)
     current = await intake.complete_job(app.state.os_client, job, request.chunks, request.related)
+    await asyncio.to_thread(lambda: _log_ingest(job, "indexed", chunks=request.chunks, **_job_detail(job)))
     return {"current": {"revision": current["revision"], "version": current["version"]} if current else None}
 
 
@@ -837,6 +882,9 @@ async def job_failed(job_id: str, request: FailedRequest) -> dict:
     """The job did not finish: its chunks removed, the error recorded."""
     job = await _running_job(job_id)
     await intake.fail_job(app.state.os_client, job, request.error, request.cancelled)
+    await asyncio.to_thread(lambda: _log_ingest(
+        job, "cancelled" if request.cancelled else "failed",
+        error=None if request.cancelled else request.error[:1000], **_job_detail(job)))
     return {"state": "cancelled" if request.cancelled else "failed"}
 
 
@@ -868,6 +916,12 @@ class GroupsRequest(BaseModel):
 async def admin_kbs() -> list[dict]:
     """Every KB with the groups that may read it."""
     return await asyncio.to_thread(kbs.list_kbs)
+
+
+@app.get("/api/v1/admin/defaults", dependencies=_admin)
+async def admin_defaults() -> dict:
+    """The deployment's defaults that a KB's own settings replace."""
+    return {"rerank_instruction": settings().rerank_instruction}
 
 
 @app.put("/api/v1/admin/kbs/{kb}", dependencies=_admin)
@@ -958,6 +1012,16 @@ async def admin_user_status(user_id: str, request: UserStatusRequest) -> dict:
 
 
 # ── Admin: the directory users log in against (the setup page) ──────────────
+
+
+@app.get("/api/v1/admin/events", dependencies=_admin)
+async def admin_events(
+    kind: Literal["login", "ingest"] | None = None, outcome: str | None = None, kb: str | None = None,
+    days: int | None = Query(None, ge=1), limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+) -> dict:
+    """The event log, newest first: logins and ingestion results (lancy.events),
+    filtered by kind, outcome, KB and the last so many days."""
+    return await asyncio.to_thread(events.query, kind, outcome, kb, days, limit, offset)
 
 
 class DirectorySettings(BaseModel):

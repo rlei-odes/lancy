@@ -141,6 +141,22 @@ _SCHEMA = [
         value TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )""",
+    # The event log (lancy.events): logins and ingestion results.
+    """CREATE TABLE IF NOT EXISTS event_log (
+        id INTEGER PRIMARY KEY,            -- in order of recording
+        created_at TEXT NOT NULL,          -- UTC, ISO 8601
+        kind TEXT NOT NULL,                -- login, ingest
+        outcome TEXT NOT NULL,
+        user_id TEXT,
+        username TEXT,                     -- login: the name tried, lower case
+        address TEXT,                      -- login: the client's address
+        kb TEXT,
+        subject TEXT,                      -- ingest: doc_id/revision/version
+        detail TEXT                        -- JSON
+    )""",
+    "CREATE INDEX IF NOT EXISTS event_log_kind ON event_log (kind, created_at)",
+    "CREATE INDEX IF NOT EXISTS event_log_login_user ON event_log (username, kind, outcome, created_at)",
+    "CREATE INDEX IF NOT EXISTS event_log_login_address ON event_log (address, kind, outcome, created_at)",
     # Service tokens of the pushing side, one KB each.
     """CREATE TABLE IF NOT EXISTS service_token (
         id TEXT PRIMARY KEY,

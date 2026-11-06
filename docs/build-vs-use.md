@@ -299,7 +299,8 @@ functions are there, and the file opens with the standard `sqlite3` tools
 refuses connections from any other process, so the API is the only process on
 the app database. In use: answer records, intake records and the intake queue,
 accounts and their groups, sessions, the KB registry with its groups, service
-tokens, conversations (a conversation's turns are its answer records).
+tokens, conversations (a conversation's turns are its answer records), the
+event log (logins and ingestion results; the login limit counts from it).
 
 ## What Lancy builds, and why
 

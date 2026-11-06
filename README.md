@@ -80,10 +80,21 @@ sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker, the
 agent and superseded options, answers streamed and set as paragraphs and
 lists with citation chips, the documents panel with passages rendered as
 Markdown and the cited quotes highlighted, the agent's searches and its check
-of the question's parts) and, for admins, the setup page for the directory with a
-step-by-step test.
+of the question's parts) and, for admins, the administration at `/admin`:
+knowledge bases (title, the groups that read each, its reranker instruction,
+its service tokens, a new token shown once), accounts (groups of local
+accounts, disable and enable, new local accounts), the event log filtered by
+kind, outcome, KB and period, and the directory settings with a step-by-step
+test (`/setup` leads there).
 
 `GET /api/v1/answers/{id}` returns the record of an answer.
+`GET /api/v1/admin/events` is the event log: every login attempt and every
+pushed version's outcome (indexed, failed, cancelled, invalid, valid,
+deleted), filtered by `kind`, `outcome`, `kb` and `days`. Failed logins are
+limited per user name and per address (`LOGIN_MAX_FAILURES`,
+`LOGIN_MAX_FAILURES_PER_ADDRESS`, `LOGIN_WINDOW_MINUTES`); behind the
+frontend, the client's address comes from `X-Forwarded-For`, which the TLS
+proxy in front must set and the backend trusts from `FORWARDED_ALLOW_IPS`.
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
 KB.

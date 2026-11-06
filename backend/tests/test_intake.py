@@ -111,7 +111,7 @@ def test_intake_endpoints(test_index, monkeypatch):
     cancel while queued, a failed job, an indexed one."""
     from fastapi.testclient import TestClient
 
-    from lancy import api, auth, kbs
+    from lancy import api, auth, events, kbs
 
     monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
     settings.cache_clear()
@@ -165,4 +165,12 @@ def test_intake_endpoints(test_index, monkeypatch):
                            json={"chunks": 1, "related": []}).status_code == 409
         version = client.get(f"/api/v1/kbs/{KB}/documents", headers=service).json()[0]
         assert (version["status"], version["current"], version["chunks"]) == ("indexed", True, 1)
+
+        # Each outcome is in the event log, newest first.
+        logged = events.query(kind="ingest")["events"]
+        assert [(e["outcome"], e["kb"], e["subject"]) for e in logged] == [
+            ("indexed", KB, f"{DOC}/C/1"), ("failed", KB, f"{DOC}/C/1"), ("cancelled", KB, f"{DOC}/C/1")]
+        assert logged[0]["detail"]["chunks"] == 1 and logged[0]["detail"]["filename"] == "Spec_RevC.pdf"
+        assert logged[0]["detail"]["bytes"] == 3 and logged[0]["detail"]["duration_ms"] >= 0
+        assert logged[1]["detail"]["error"] == "ValueError: no chunks"
     settings.cache_clear()

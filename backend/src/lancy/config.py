@@ -117,6 +117,14 @@ class Settings(BaseSettings):
     session_hours: float = 8
     # Send the session cookie over HTTPS only; off for local development.
     cookie_secure: bool = True
+    # Login limit: after this many failed logins within the window, a user
+    # name (counted since its last successful login) or a client address is
+    # refused without asking the directory, until the oldest of them leaves
+    # the window. Every attempt is a bind against AD, which locks accounts
+    # after its own number of failures; keep the per-user limit below AD's.
+    login_max_failures: int = 5
+    login_max_failures_per_address: int = 20
+    login_window_minutes: float = 15
 
     # The LLM on an OpenAI-compatible endpoint (Gemma on vLLM, on the Spark).
     llm_base_url: str = "http://spark:8000/v1"

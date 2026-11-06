@@ -21,7 +21,9 @@ export default function LoginPage() {
             await api.login(username, password);
             router.replace("/");
         } catch (err) {
-            setError(err instanceof ApiError && err.status === 503 ? t("login.unreachable") : t("login.wrong"));
+            if (err instanceof ApiError && err.status === 429)
+                setError(t("login.tooMany", { minutes: Math.max(1, Math.ceil((err.retryAfter ?? 60) / 60)) }));
+            else setError(err instanceof ApiError && err.status === 503 ? t("login.unreachable") : t("login.wrong"));
             setBusy(false);
         }
     };

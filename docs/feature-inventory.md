@@ -75,7 +75,7 @@ cold start.
 |---|---|---|
 | Orchestration | Haystack 3 (Apache-2.0) | Library, not a platform: chunking and retrieval stay ours. Components for OpenSearch, Docling and OpenAI-compatible generators exist; its `Agent` covers the tool loop. deepset's commercial offering is a support and platform layer; the framework itself has no gated code. |
 | Search engine | OpenSearch | Real inverted-index BM25 with per-language analyzers (German decompounding, ß/ss folding), k-NN, native hybrid fusion, filters, highlighting, aggregations and index aliases. |
-| App database | Turso | Users, conversations, KB registry, DMS intake records, audit records, batch jobs. Embedded, no separate server process; WAL mode (concurrent reads, one writer); concurrent writes stay off until the embedded engine declares them stable. Chunks live in OpenSearch, not here. |
+| App database | Turso | Users, conversations, KB registry, DMS intake records, audit records, the event log, batch jobs. Embedded, no separate server process; WAL mode (concurrent reads, one writer); concurrent writes stay off until the embedded engine declares them stable. Chunks live in OpenSearch, not here. |
 | LLM endpoint | vLLM via a thin OpenAI-compatible client | Guided JSON for citations, prefix caching for contextual blurbs. Other endpoints later through the same client interface and a per-model capability profile. No LiteLLM (two supply-chain compromises in 2026). |
 | Embeddings, reranker | served by vLLM (pooling and score APIs) | One serving stack for everything. |
 | Traces | Langfuse (self-hosted, MIT core), development and eval only | Raw LLM input and output, retrieval steps, datasets, experiment runs and judges while building. Production troubleshooting runs on Lancy's answer records instead, so production runs no trace stack; see [build-vs-use.md](build-vs-use.md). |
@@ -165,7 +165,8 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 | KB Analytics | chunk size and per-document histograms, ingestion history | Carry | Carry | P2 |
 | Batch Analysis | typed question rows, generated JSON Schema, server-side jobs, CSV/JSON export | Carry | Carry | P1 |
 | Document piles | private uploads per session | Carry | Carry | P2 |
-| Admin RAG settings, presets | many knobs, presets | Few settings, each backed by an eval result. Presets dropped | Rework | P1 |
+| Admin RAG settings, presets | many knobs, presets | Few settings, each backed by an eval result. Presets dropped. In place: the reranker instruction per KB in the admin UI, with the deployment's shown as the default | Rework | P1 |
+| Administration | admin page: KBs, ingestion log, settings | KBs (title, groups, reranker instruction, service tokens), accounts (local accounts and their groups, disable), the event log, the directory settings with a step-by-step test. In place (`/admin`) | Rework | P0 |
 | Generation stats | duration, tokens/s, model | Carry, from the answer record | Carry | P0 |
 | Feedback | backlog (thumbs) | Thumbs, citation clicks and "no answer" events in the answer record; failed answers exported to the development environment for annotation and promotion into the golden set | New | P1 |
 | i18n | DE / EN / FR / IT | Carry. The German UI uses Swiss spelling (ss) and Swiss date format (31.12.2026) | Carry | P0 |
@@ -181,12 +182,12 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 | Answer records | — | Per answer: user, question, retrieved and cited chunk IDs with document revisions, model, prompt version (audit trail), plus timings, token counts, search hits and feedback. Answers stay reproducible and reviewable. In place with the user and, for pushed documents, each source's DMS ID, revision, version and superseded or invalid state; feedback follows with the UI. A user reads their own records, an admin every record | New | P0 |
 | Tracing | per-conversation config snapshot | Langfuse traces via Haystack's tracing integration in development and eval; in production, optionally to an existing OpenTelemetry backend | Rework | P0 |
 | LLM debug | admin switch; raw LLM prompts and responses in a log file | Admin switch: while on, every LLM call's raw input and output is stored with the answer record and shown in the admin UI | Carry | P0 |
-| Troubleshooting tools | keyword-search debug recording, ingest event log, usage and per-model performance statistics | Search hits per step, timings and token counts in the answer records; ingest event log in the intake records; usage and performance statistics computed from both, shown in the admin UI | Carry | P0 |
+| Troubleshooting tools | keyword-search debug recording, ingest event log, usage and per-model performance statistics | Search hits per step, timings and token counts in the answer records; an event log for logins and ingestion; usage and performance statistics computed from both, shown in the admin UI. In place (`lancy.events`, `GET /api/v1/admin/events`): every login attempt (success, failed, blocked, directory error; user name and address), and every pushed version's outcome (indexed with chunks, duration and file size; failed with the error; cancelled, invalid, valid, deleted); filtered by kind, outcome, KB and period | Carry | P0 |
 | OpenAI-compatible API | `POST /v1/chat/completions` | Carry, for n8n and other clients | Carry | P2 |
 | Backends | Ollama, OpenAI, Anthropic, LiteLLM; four embedding backends; ChromaDB or pgvector | One of each: vLLM, OpenSearch, Turso | Drop | — |
 | Deployment | `start.sh` on bare metal | Docker Compose, multi-arch images, pinned by digest | Rework | P0 |
 | Supply chain | Dependabot | Dependencies pinned by hash, SBOM and OSV scan in CI | New | P0 |
 | Offline operation | backlog (offline mode, egress audit) | No outbound traffic at runtime; egress audited | Rework | P0 |
-| Rate limiting | backlog | Per-user limits and request queueing | Rework | P1 |
+| Rate limiting | backlog | Per-user limits and request queueing. In place for logins: failed logins per user name and per address within a window, refused before the directory is asked (P0, since each attempt is an AD bind) | Rework | P1 |
 | Eval harness | — | See [eval-plan.md](eval-plan.md); retrieval and generation metrics gated in CI | New | P0 |
 | Judge calibration | — | LLM judge checked against human labels (κ ≥ 0.6) | New | P1 |

@@ -247,3 +247,75 @@ def test_directory_test_stops_at_the_first_failing_step(client, setup):
         "settings": {"url": "ldap://dc.test", "base_dn": "dc=t"}, "username": "anna", "password": "x"}).json()
     assert steps[0]["step"] == "settings" and steps[0]["ok"] is False
     assert {s["ok"] for s in steps[1:]} == {None}
+
+
+@pytest.fixture
+def limited(client, monkeypatch):
+    """Local accounts anna and admin; at most 3 failed logins per user name and
+    5 per address within 15 minutes."""
+    monkeypatch.setenv("LOGIN_MAX_FAILURES", "3")
+    monkeypatch.setenv("LOGIN_MAX_FAILURES_PER_ADDRESS", "5")
+    settings.cache_clear()
+    auth.create_local_user("anna", PASSWORD, "Anna", [], is_admin=False)
+    auth.create_local_user("admin", PASSWORD, "Admin", [], is_admin=True)
+    yield client
+    settings.cache_clear()
+
+
+def _try(client, username, password=PASSWORD):
+    return client.post("/api/v1/auth/login", json={"username": username, "password": password})
+
+
+def test_a_user_name_is_refused_after_too_many_failed_logins(limited):
+    from lancy import events
+
+    for _ in range(3):
+        assert _try(limited, "anna", "wrong").status_code == 401
+    # The right password no longer reaches the account, and the wait is given.
+    r = _try(limited, "Anna")
+    assert r.status_code == 429 and 0 < int(r.headers["Retry-After"]) <= 15 * 60
+    # Another user name from the same address still may log in.
+    assert _try(limited, "admin").status_code == 200
+    logged = [(e["outcome"], e["username"], e["address"]) for e in events.query(kind="login")["events"]]
+    assert logged == [("success", "admin", "testclient"), ("blocked", "anna", "testclient")] + \
+        [("failed", "anna", "testclient")] * 3
+    assert all(PASSWORD not in str(e) and "wrong" not in str(e) for e in events.query()["events"])
+
+
+def test_a_successful_login_resets_the_user_names_count(limited):
+    for _ in range(2):
+        _try(limited, "anna", "wrong")
+    assert _try(limited, "anna").status_code == 200
+    for _ in range(2):
+        _try(limited, "anna", "wrong")
+    assert _try(limited, "anna").status_code == 200
+
+
+def test_an_address_is_refused_after_too_many_failed_logins(limited):
+    for name in ("x1", "x2", "x3", "x4", "x5"):
+        assert _try(limited, name, "wrong").status_code == 401
+    assert _try(limited, "anna").status_code == 429
+
+
+def test_the_limit_ends_with_the_window(limited, monkeypatch):
+    from datetime import timedelta
+
+    from lancy import events
+
+    for _ in range(3):
+        _try(limited, "anna", "wrong")
+    assert _try(limited, "anna").status_code == 429
+    later = events.now() + timedelta(minutes=16)
+    monkeypatch.setattr(events, "now", lambda: later)
+    monkeypatch.setattr(auth, "now", lambda: later)
+    assert _try(limited, "anna").status_code == 200
+
+
+def test_admins_read_the_event_log(limited):
+    _try(limited, "anna", "wrong")
+    admin = {"Authorization": f"Bearer {_try(limited, 'admin').json()['token']}"}
+    anna = {"Authorization": f"Bearer {_try(limited, 'anna').json()['token']}"}
+    assert limited.get("/api/v1/admin/events", headers=anna).status_code == 403
+    page = limited.get("/api/v1/admin/events?kind=login&outcome=failed", headers=admin).json()
+    assert page["total"] == 1 and page["events"][0]["username"] == "anna"
+    assert limited.get("/api/v1/admin/events?days=1&limit=2", headers=admin).json()["total"] == 3

@@ -83,10 +83,44 @@ export type DirectoryOut = Directory & { search_bind_password_set: boolean; loca
 
 export type TestStep = { step: string; ok: boolean | null; detail: string };
 
+/** A KB as admins see it (lancy.kbs.list_kbs). */
+export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[] };
+export type ServiceToken = { id: string; label: string; created_at: string };
+export type Account = {
+    id: string;
+    source: "ldap" | "local";
+    username: string;
+    display_name: string;
+    is_admin: boolean;
+    disabled: boolean;
+    created_at: string;
+    last_login_at: string | null;
+    groups: string[];
+};
+export type NewAccount = { username: string; password: string; display_name: string; groups: string[]; is_admin: boolean };
+
+/** One entry of the event log (lancy.events). */
+export type LogEvent = {
+    id: number;
+    created_at: string;
+    kind: "login" | "ingest";
+    outcome: string;
+    user_id: string | null;
+    username: string | null;
+    address: string | null;
+    kb: string | null;
+    subject: string | null;
+    detail: { chunks?: number; filename?: string; bytes?: number; duration_ms?: number; error?: string; versions?: number };
+};
+export type LogPage = { events: LogEvent[]; total: number; limit: number; offset: number };
+export type LogFilter = { kind?: string; outcome?: string; kb?: string; days?: number; limit: number; offset: number };
+
 export class ApiError extends Error {
     constructor(
         readonly status: number,
         message: string,
+        /** Seconds until a refused request may be tried again (429). */
+        readonly retryAfter: number | null = null,
     ) {
         super(message);
     }
@@ -101,7 +135,8 @@ async function apiError(response: Response): Promise<ApiError> {
     } catch {
         // Not JSON: the status text stands.
     }
-    return new ApiError(response.status, detail);
+    const retry = Number(response.headers.get("Retry-After"));
+    return new ApiError(response.status, detail, Number.isFinite(retry) && retry > 0 ? retry : null);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -181,6 +216,30 @@ export const api = {
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
     turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean, onEvent: (e: AnswerEvent) => void) =>
         streamAnswer(`${conversationPath(id)}/answer/stream`, { question, agent, include_superseded: includeSuperseded }, onEvent),
+    adminKbs: () => request<AdminKb[]>("/admin/kbs"),
+    adminDefaults: () => request<{ rerank_instruction: string }>("/admin/defaults"),
+    saveKb: (name: string, title: string, rerankInstruction: string | null) =>
+        request<{ name: string }>(`/admin/kbs/${encodeURIComponent(name)}`, {
+            method: "PUT",
+            body: JSON.stringify({ title, rerank_instruction: rerankInstruction }),
+        }),
+    saveKbGroups: (name: string, groups: string[]) =>
+        request<{ groups: string[] }>(`/admin/kbs/${encodeURIComponent(name)}/groups`, { method: "PUT", body: JSON.stringify({ groups }) }),
+    tokens: (kb: string) => request<ServiceToken[]>(`/admin/kbs/${encodeURIComponent(kb)}/tokens`),
+    createToken: (kb: string, label: string) => post<{ id: string; token: string }>(`/admin/kbs/${encodeURIComponent(kb)}/tokens`, { label }),
+    deleteToken: (kb: string, id: string) =>
+        request<void>(`/admin/kbs/${encodeURIComponent(kb)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    accounts: () => request<Account[]>("/admin/users"),
+    createAccount: (a: NewAccount) => post<{ id: string }>("/admin/users", a),
+    saveAccountGroups: (id: string, groups: string[]) =>
+        request<{ groups: string[] }>(`/admin/users/${encodeURIComponent(id)}/groups`, { method: "PUT", body: JSON.stringify({ groups }) }),
+    setAccountDisabled: (id: string, disabled: boolean) =>
+        request<{ disabled: boolean }>(`/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ disabled }) }),
+    events: (f: LogFilter) => {
+        const q = new URLSearchParams();
+        for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
+        return request<LogPage>(`/admin/events?${q}`);
+    },
     directory: () => request<DirectoryOut>("/admin/directory"),
     saveDirectory: (d: Directory) => request<DirectoryOut>("/admin/directory", { method: "PUT", body: JSON.stringify(d) }),
     testDirectory: (settings: Directory, username: string, password: string) =>

@@ -279,9 +279,22 @@ one KB per question, fixed for a conversation.
 - [ ] Against the company's AD: bind name (`{username}@domain` as UPN or a
       DN template), base DN, whether a service account is needed for the
       lookup, the CA certificate, the admin group's DN.
-- [ ] No limit on failed logins yet; every attempt is a bind against AD, so a
-      guessing attacker can lock AD accounts. Per-user and per-address limits
-      with the P1 rate limiting, or earlier.
+- [x] Login limit (`auth.login_wait`, counted in the event log): after
+      `LOGIN_MAX_FAILURES` (5) failed logins for a user name since its last
+      success, or `LOGIN_MAX_FAILURES_PER_ADDRESS` (20) from an address,
+      within `LOGIN_WINDOW_MINUTES` (15), a login is refused with 429 and
+      Retry-After before the directory is asked; blocked attempts are logged
+      and not counted. Keep the per-user limit below AD's lockout threshold.
+- [ ] The client's address behind the frontend: Next.js passes a client's
+      `X-Forwarded-For` through as sent and adds none of its own on the
+      rewrite, so the per-address limit and the logged addresses are only
+      as good as the TLS proxy in front. In the deployment it must set
+      `X-Forwarded-For` to the client's address, replacing any the client
+      sent (nginx: `proxy_set_header X-Forwarded-For $remote_addr`), and the
+      backend's `FORWARDED_ALLOW_IPS` must name the frontend host. The
+      per-user limit does not depend on it.
+- [ ] Retention of the event log (user names and addresses of logins are
+      personal data): a period per kind, decided with the deployment.
 - [ ] Setup page at installation (with the frontend): the admin enters the
       directory settings (URL, bind name template, base DN, attributes,
       optional lookup account, CA certificate, admin group) and tests them
@@ -522,10 +535,13 @@ forwards `/api` to the backend. Checked in headless Chromium.
       `dms2` (one so far).
 - [ ] The citation viewer: the source document with the cited passage's
       page and box (Docling has the boxes; the chunks do not keep them yet).
-- [ ] Admin screens: KBs and their groups, service tokens, local accounts,
-      the reranker instruction per KB (the endpoints exist).
-- [ ] Limit failed logins before the login page faces users (see KBs and
-      permissions).
+- [x] Admin screens (`/admin`): KBs with their groups, reranker
+      instruction (the deployment's shown when the KB has none) and service
+      tokens; accounts; the event log; the directory settings.
+- [ ] Admin: no password reset for local accounts, and no KB deletion; add
+      either when needed (endpoints first).
+- [x] Limit failed logins (see KBs and permissions); the login page says
+      how long to wait.
 - [ ] Multi-arch image for the frontend, with the backend's.
 
 ## Parsing and chunking
