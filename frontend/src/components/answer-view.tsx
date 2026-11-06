@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Copy, FileText, Search } from "lucide-react";
-import { Answer, Layout, Source, Step } from "@/lib/api";
+import { Fragment, useEffect, useState } from "react";
+import { AlertTriangle, Bug, Check, ChevronDown, ChevronRight, Copy, FileText, Search } from "lucide-react";
+import { Answer, api, Layout, LlmIo, LlmMessage, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { documents, fileName } from "@/lib/sources";
@@ -87,9 +87,7 @@ export function Claims({ claims, sources, onOpen }: { claims: ClaimLike[]; sourc
     return (
         <div className="flex flex-col gap-3 leading-relaxed">
             {blocks(claims).map((block, i) => {
-                const items = block.claims.map((claim, j) => (
-                    <ClaimText key={j} claim={claim} byHandle={byHandle} onOpen={onOpen} />
-                ));
+                const items = block.claims.map((claim, j) => <ClaimText key={j} claim={claim} byHandle={byHandle} onOpen={onOpen} />);
                 if (block.kind === "p")
                     return (
                         <p key={i}>
@@ -178,21 +176,71 @@ function Steps({ answer, onOpen }: { answer: Answer; onOpen: (handle: string) =>
     );
 }
 
+/** The raw exchange with the LLM for one answer, as its record keeps it while LLM debug is on (admins). */
+function LlmExchange({ answerId }: { answerId: string }) {
+    const { t } = useI18n();
+    const [io, setIo] = useState<LlmIo | null | undefined>(undefined);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        api.answerRecord(answerId)
+            .then((r) => setIo(r.llm_io))
+            .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    }, [answerId]);
+    if (error) return <p className="text-[13px] text-destructive">{error}</p>;
+    if (io === undefined) return null;
+    if (io === null) return <p className="text-[13px] text-muted-foreground">{t("answer.noExchange")}</p>;
+    const part = (title: string, messages: LlmMessage[]) => (
+        <div className="flex flex-col gap-1.5">
+            <div className="text-[12px] font-medium text-muted-foreground">{title}</div>
+            {messages.map((m, i) => (
+                <div key={i} className="rounded-md border border-border px-2.5 py-1.5">
+                    <div className="font-mono text-[11px] text-muted-foreground">{m.role}</div>
+                    {m.text && <pre className="whitespace-pre-wrap break-words font-mono text-[12px]">{m.text}</pre>}
+                    {m.tool_calls?.map((c, j) => (
+                        <pre key={j} className="whitespace-pre-wrap break-words font-mono text-[12px] text-primary">
+                            {c.tool}({JSON.stringify(c.arguments)})
+                        </pre>
+                    ))}
+                    {m.tool_results?.map((r, j) => (
+                        <pre key={j} className="whitespace-pre-wrap break-words font-mono text-[12px]">
+                            {r}
+                        </pre>
+                    ))}
+                </div>
+            ))}
+        </div>
+    );
+    return (
+        <div className="flex max-h-[32rem] flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-card px-3 py-2.5">
+            {io.agent && part(t("answer.exchangeAgent"), io.agent)}
+            {part(t("answer.exchangeAnswer"), [...io.answer, { role: "assistant", text: io.reply }])}
+        </div>
+    );
+}
+
 export function AnswerView({
     answer,
     kbTitle,
     seconds,
     active,
+    admin = false,
     onOpen,
 }: {
     answer: Answer;
     kbTitle: string;
     seconds?: number; // undefined for a stored answer from before total times were recorded
     active: boolean;
+    admin?: boolean; // offers the raw LLM exchange
     onOpen: (handle?: string) => void;
 }) {
     const { t } = useI18n();
     const [showSteps, setShowSteps] = useState(false);
+    const [showExchange, setShowExchange] = useState(false);
+    // The answer's own writing speed: its output tokens over its generation time.
+    const speed =
+        answer.usage.answer_completion_tokens && answer.timings_ms.generate
+            ? Math.round(answer.usage.answer_completion_tokens / (answer.timings_ms.generate / 1000))
+            : null;
     const [copied, setCopied] = useState(false);
     const docs = documents(answer);
     const searches = answer.steps.filter((step) => step.by !== "conversation").length;
@@ -241,11 +289,24 @@ export function AnswerView({
                 <button type="button" onClick={copy} className={iconButton} aria-label={copied ? t("answer.copied") : t("answer.copy")}>
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 </button>
+                {admin && (
+                    <button type="button" onClick={() => setShowExchange((v) => !v)} className={iconButton}>
+                        <Bug className="h-4 w-4" />
+                        {t("answer.exchange")}
+                    </button>
+                )}
             </div>
             {showSteps && <Steps answer={answer} onOpen={onOpen} />}
+            {showExchange && <LlmExchange answerId={answer.answer_id} />}
 
             <div className="select-none font-mono text-[11px] text-muted-foreground">
-                {[kbTitle, t("docs.passages", { count: answer.sources.length }), answer.model, seconds !== undefined && `${seconds.toFixed(1)} s`]
+                {[
+                    kbTitle,
+                    t("docs.passages", { count: answer.sources.length }),
+                    answer.model,
+                    seconds !== undefined && `${seconds.toFixed(1)} s`,
+                    speed !== null && t("answer.speed", { speed }),
+                ]
                     .filter(Boolean)
                     .join(" · ")}
             </div>

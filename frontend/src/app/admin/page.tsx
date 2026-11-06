@@ -1,126 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Copy, Plus, Trash } from "lucide-react";
-import { AdminKb, api, ServiceToken } from "@/lib/api";
+import { ChevronDown, ChevronRight, Plus } from "lucide-react";
+import { AdminKb, api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { Button, Card, errorText, Field, formatDate, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
 
 const KB_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-/** A KB's service tokens for the pushing side: listed by label, created (shown once), deleted. */
-function Tokens({ kb }: { kb: string }) {
-    const { t, locale } = useI18n();
-    const [tokens, setTokens] = useState<ServiceToken[]>([]);
-    const [label, setLabel] = useState("");
-    const [created, setCreated] = useState<string | null>(null);
-    const [copied, setCopied] = useState(false);
-    const [confirm, setConfirm] = useState<string | null>(null);
-    const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-
-    const load = useCallback(
-        () =>
-            api
-                .tokens(kb)
-                .then(setTokens)
-                .catch((e) => setNotice({ ok: false, text: errorText(e) })),
-        [kb],
-    );
-    useEffect(() => {
-        load();
-    }, [load]);
-
-    const create = async () => {
-        try {
-            setCreated((await api.createToken(kb, label.trim())).token);
-            setCopied(false);
-            setLabel("");
-            setNotice(null);
-            load();
-        } catch (e) {
-            setNotice({ ok: false, text: errorText(e) });
-        }
-    };
-
-    const remove = async (id: string) => {
-        try {
-            await api.deleteToken(kb, id);
-            setConfirm(null);
-            load();
-        } catch (e) {
-            setNotice({ ok: false, text: errorText(e) });
-        }
-    };
-
-    const copy = () =>
-        navigator.clipboard
-            .writeText(created ?? "")
-            .then(() => setCopied(true))
-            .catch(() => undefined);
-
-    return (
-        <div className="flex flex-col gap-3 border-t border-border pt-4">
-            <div>
-                <h3 className="text-sm font-semibold">{t("admin.tokens")}</h3>
-                <p className="text-[12px] text-muted-foreground">{t("admin.tokensHint")}</p>
-            </div>
-            {tokens.length > 0 && (
-                <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm">
-                    {tokens.map((token) => (
-                        <li key={token.id} className="flex items-center gap-3 px-3 py-2">
-                            <span className="min-w-0 flex-1 truncate font-medium">{token.label}</span>
-                            <span className="text-[12px] text-muted-foreground">{formatDate(token.created_at, locale)}</span>
-                            {confirm === token.id ? (
-                                <>
-                                    <Button variant="danger" onClick={() => remove(token.id)}>
-                                        {t("admin.tokenDelete")}
-                                    </Button>
-                                    <Button variant="secondary" onClick={() => setConfirm(null)}>
-                                        {t("chat.cancel")}
-                                    </Button>
-                                </>
-                            ) : (
-                                <button
-                                    type="button"
-                                    aria-label={t("admin.tokenDelete")}
-                                    onClick={() => setConfirm(token.id)}
-                                    className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive"
-                                >
-                                    <Trash className="h-4 w-4" />
-                                </button>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-            )}
-            {created && (
-                <div className="flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning-background px-3 py-2.5 text-sm text-warning">
-                    <span className="font-medium">{t("admin.tokenOnce")}</span>
-                    <div className="flex items-center gap-2">
-                        <code className="min-w-0 flex-1 break-all rounded bg-card px-2 py-1 font-mono text-[13px] text-foreground">{created}</code>
-                        <Button variant="secondary" onClick={copy} aria-label={t("answer.copy")}>
-                            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                        </Button>
-                    </div>
-                </div>
-            )}
-            <div className="flex items-end gap-2">
-                <div className="flex-1">
-                    <Field label={t("admin.tokenLabel")}>
-                        <input className={input} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t("admin.tokenLabelHint")} />
-                    </Field>
-                </div>
-                <Button variant="secondary" onClick={create} disabled={!label.trim()}>
-                    {t("admin.tokenCreate")}
-                </Button>
-            </div>
-            <Notice notice={notice} />
-        </div>
-    );
-}
-
-/** One KB: title, the groups that read it, its reranker instruction, its service tokens. */
+/** One KB: title, the groups that read it, its reranker instruction. */
 function KbCard({
     kb,
     defaultInstruction,
@@ -194,7 +83,6 @@ function KbCard({
                         <SaveButton dirty={dirty} busy={busy} onSave={save} />
                         <Notice notice={notice} />
                     </div>
-                    <Tokens kb={kb.name} />
                 </div>
             )}
         </div>

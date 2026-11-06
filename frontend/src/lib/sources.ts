@@ -3,7 +3,7 @@ import { Answer, Source } from "@/lib/api";
 /** A document's file name: `doc` is a corpus path, or DMS ID/revision/version/file for a pushed one. */
 export const fileName = (doc: string) => decodeURIComponent(doc.split("/").pop() ?? doc);
 
-export const pages = (s: Source): string | null =>
+export const pages = (s: Pick<Source, "page_start" | "page_end">): string | null =>
     s.page_start == null ? null : s.page_end != null && s.page_end !== s.page_start ? `${s.page_start}–${s.page_end}` : `${s.page_start}`;
 
 /** The handles the answer cites, and the quotes cited from each. */

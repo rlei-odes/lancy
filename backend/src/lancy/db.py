@@ -37,7 +37,8 @@ _SCHEMA = [
         steps TEXT,                        -- JSON: [{query, by, passages, new, ms}]; NULL on records from before
         agent TEXT,                        -- JSON: {exit_reason, llm_steps, tool_calls, token_usage, parts}; NULL without the agent
         conversation_id TEXT,              -- conversation.id; NULL for answers outside a conversation
-        include_superseded INTEGER         -- superseded and invalid versions searched; NULL on records from before
+        include_superseded INTEGER,        -- superseded and invalid versions searched; NULL on records from before
+        llm_io TEXT                        -- JSON: {agent, answer} raw LLM exchange; only while LLM debug is on
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # A user's conversation: one KB, its turns are the answer records that
@@ -168,13 +169,21 @@ _SCHEMA = [
         result TEXT,                       -- JSON: a test's steps
         created_at TEXT NOT NULL
     )""",
-    # Service tokens of the pushing side, one KB each.
-    """CREATE TABLE IF NOT EXISTS service_token (
+    # API tokens (lancy.tokens): for scripts and systems; KBs and endpoint scopes.
+    """CREATE TABLE IF NOT EXISTS api_token (
         id TEXT PRIMARY KEY,
-        token_hash TEXT NOT NULL UNIQUE,
-        kb TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,   -- SHA-256 of the token; the token itself is not stored
         label TEXT NOT NULL,
-        created_at TEXT NOT NULL
+        all_kbs INTEGER NOT NULL,          -- 1: every KB, present and future
+        scopes TEXT NOT NULL,              -- JSON: the endpoint scopes (lancy.tokens.SCOPES)
+        created_at TEXT NOT NULL,
+        created_by TEXT,                   -- app_user.id of the admin
+        last_used_at TEXT
+    )""",
+    """CREATE TABLE IF NOT EXISTS api_token_kb (
+        token_id TEXT NOT NULL,
+        kb TEXT NOT NULL,
+        PRIMARY KEY (token_id, kb)
     )""",
 ]
 
@@ -186,6 +195,7 @@ _ADDED_COLUMNS = [
     ("kb", "rerank_instruction", "TEXT"),  # NULL: the deployment's default
     ("answer_record", "conversation_id", "TEXT"),  # NULL outside a conversation
     ("answer_record", "include_superseded", "INTEGER"),  # NULL on records from before
+    ("answer_record", "llm_io", "TEXT"),  # only while LLM debug is on
 ]
 
 # Indexes on added columns, created once the columns exist.
@@ -224,6 +234,20 @@ def _init(con: turso.Connection) -> None:
             con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     for statement in _LATE_INDEXES:
         con.execute(statement)
+    _migrate_service_tokens(con)
+
+
+def _migrate_service_tokens(con: turso.Connection) -> None:
+    """Service tokens from before API tokens (one KB each, for the intake)
+    become API tokens of that KB with the document scopes; the old table goes."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'service_token'").fetchone():
+        return
+    for token_id, token_hash, kb, label, created_at in con.execute(
+            "SELECT id, token_hash, kb, label, created_at FROM service_token").fetchall():
+        con.execute("INSERT INTO api_token (id, token_hash, label, all_kbs, scopes, created_at) VALUES (?, ?, ?, 0, ?, ?)",
+                    (token_id, token_hash, label, '["documents:read", "documents:write"]', created_at))
+        con.execute("INSERT INTO api_token_kb VALUES (?, ?)", (token_id, kb))
+    con.execute("DROP TABLE service_token")
 
 
 async def init() -> None:

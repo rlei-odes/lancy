@@ -241,7 +241,8 @@ def get_version(kb: str, doc_id: str, revision: str, version: str) -> dict | Non
 
 def list_versions(kb: str, doc_id: str | None = None) -> list[dict]:
     """Every version of the KB's documents, tombstones included; with
-    `doc_id`, of one document. Each with its related document IDs."""
+    `doc_id`, of one document. Each with its related document IDs and the
+    `doc` its chunks carry in the index."""
     def tx(con):
         where, args = ("kb = ?", (kb,)) if doc_id is None else ("kb = ? AND doc_id = ?", (kb, doc_id))
         rows = con.execute(
@@ -256,6 +257,7 @@ def list_versions(kb: str, doc_id: str | None = None) -> list[dict]:
     versions = [_version(r) for r in rows]
     for v in versions:
         v["related"] = sorted(related.get(v["doc_id"], []))
+        v["doc"] = doc_path(v["doc_id"], v["revision"], v["version"], v["filename"])  # its chunks' `doc`
     return sorted(versions, key=lambda v: (v["doc_id"], order_key(v["revision"]), order_key(v["version"])))
 
 

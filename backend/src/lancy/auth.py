@@ -1,15 +1,15 @@
-"""Accounts, logins, sessions and service tokens.
+"""Accounts, logins and sessions.
 
 Users log in with their directory account (`lancy.directory`: a bind over
-LDAPS as the user, then their entry's display name and direct groups). An
-LDAP user's row is created at the first login, and groups and admin rights
-(the directory's admin group) are taken anew at every login; a change in the
-directory takes effect at the next one. Local
+LDAPS as the user, then their entry's display name and direct groups) or at
+an OpenID Connect provider (`lancy.oidc`). A user's row is created at the
+first login, and groups and admin rights (the admin group) are taken anew at
+every login; a change in the directory takes effect at the next one. Local
 accounts, with a password hash in the app database, exist for development
 and the eval (`LOCAL_LOGIN`); an admin sets their groups.
 
 A login returns a session token (`ls_…`), sent as a cookie or as a Bearer
-header; the pushing side uses a service token per KB (`lk_…`). Only the
+header; scripts and systems use API tokens (`lk_…`, `lancy.tokens`). Only the
 SHA-256 of a token is stored. Group names are compared in lower case (LDAP
 DNs are case-insensitive).
 
@@ -28,6 +28,7 @@ import os
 import re
 import secrets
 import uuid
+from typing import TYPE_CHECKING
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -35,12 +36,14 @@ from datetime import UTC, datetime, timedelta
 from ldap3.core.exceptions import LDAPException
 
 from lancy import db, directory, events
+
+if TYPE_CHECKING:
+    from lancy.tokens import Token
 from lancy.config import settings
 
 logger = logging.getLogger("lancy.auth")
 
 SESSION_PREFIX = "ls_"
-SERVICE_PREFIX = "lk_"
 
 # Characters AD does not allow in a logon name, plus the ones LDAP filters
 # and DNs treat specially; a name with any of them never reaches the server.
@@ -49,12 +52,20 @@ _BAD_USERNAME = re.compile(r'[\s"/\\\[\]:;|=,+*?<>()&!~\x00]')
 
 @dataclass(frozen=True)
 class User:
+    """Who calls: a person logged in, or an API token (`token` set), which
+    reads only its KBs and is never an admin."""
     id: str
-    source: str  # ldap, local
+    source: str  # ldap, oidc, local, token
     username: str
     display_name: str
     is_admin: bool
     groups: frozenset[str]
+    token: "Token | None" = None
+
+
+def token_user(t: "Token") -> User:
+    return User(id=f"token:{t.id}", source="token", username=t.label, display_name=t.label, is_admin=False,
+                groups=frozenset(), token=t)
 
 
 def now() -> datetime:
@@ -296,31 +307,6 @@ def list_users() -> list[dict]:
 
 
 # ── Service tokens (the pushing side, one KB each) ───────────────────────────
-
-
-def create_service_token(kb: str, label: str) -> tuple[str, str]:
-    """Returns the token's ID and the token; the token is shown only here. Blocking."""
-    token, token_id = _new_token(SERVICE_PREFIX), uuid.uuid4().hex
-    db.run(lambda con: con.execute(
-        "INSERT INTO service_token VALUES (?, ?, ?, ?, ?)", (token_id, _token_hash(token), kb, label, _iso(now()))))
-    return token_id, token
-
-
-def service_token_kb(token: str) -> str | None:
-    row = db.run(lambda con: con.execute(
-        "SELECT kb FROM service_token WHERE token_hash = ?", (_token_hash(token),)).fetchone())
-    return row[0] if row else None
-
-
-def list_service_tokens(kb: str) -> list[dict]:
-    rows = db.run(lambda con: con.execute(
-        "SELECT id, label, created_at FROM service_token WHERE kb = ? ORDER BY created_at", (kb,)).fetchall())
-    return [{"id": r[0], "label": r[1], "created_at": r[2]} for r in rows]
-
-
-def delete_service_token(kb: str, token_id: str) -> bool:
-    return db.run(lambda con: con.execute(
-        "DELETE FROM service_token WHERE id = ? AND kb = ?", (token_id, kb)).rowcount) > 0
 
 
 def main() -> None:

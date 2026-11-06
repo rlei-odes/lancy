@@ -2,6 +2,7 @@
 app database, a scripted LLM in place of Gemma, dictionaries in place of
 retrieval and the chunk lookup."""
 
+import asyncio
 import json
 
 import pytest
@@ -259,3 +260,23 @@ def test_a_failed_streamed_turn_ends_with_an_error_event(users, llm, monkeypatch
     events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"}, headers=anna))
     assert events[-1] == ("error", {"detail": "the answer failed (RuntimeError)"})
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 0
+
+
+def test_llm_debug_keeps_the_raw_exchange_only_while_on(users, llm):
+    from lancy import debug, records
+
+    client, admin, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    first = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"},
+                        headers=anna).json()
+    assert asyncio.run(records.get(first["answer_id"]))["llm_io"] is None
+    assert client.put("/api/v1/admin/llm-debug", json={"on": True}, headers=anna).status_code == 403
+    assert client.put("/api/v1/admin/llm-debug", json={"on": True}, headers=admin).json() == {"on": True}
+    assert debug.enabled()
+    second = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und wer?"}, headers=anna).json()
+    io = asyncio.run(records.get(second["answer_id"]))["llm_io"]
+    assert [m["role"] for m in io["answer"]] == ["system", "user"] and '"status"' in io["reply"]
+    # The follow-up went through the agent loop: its messages, tool calls included.
+    assert io["agent"][0]["role"] == "system" and any("tool_calls" in m for m in io["agent"])
+    # Answers carry their own output tokens, apart from the agent's.
+    assert "answer_completion_tokens" in second["usage"]

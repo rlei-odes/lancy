@@ -56,6 +56,32 @@ class KbStats(BaseModel):
     longest: list[LongChunk]
 
 
+async def index_overview(os_client: AsyncOpenSearch, index: str) -> dict:
+    """Chunks and documents per KB, and the index's size on disk."""
+    body = {"size": 0, "aggs": {"kbs": {"terms": {"field": "kb", "size": 1000},
+                                        "aggs": {"documents": {"cardinality": {"field": "doc"}}}}}}
+    response = await os_client.search(index=index, body=body)
+    size = (await os_client.indices.stats(index=index, metric="store"))["_all"]["primaries"]["store"]["size_in_bytes"]
+    return {
+        "bytes": size,
+        "kbs": [{"kb": b["key"], "chunks": b["doc_count"], "documents": b["documents"]["value"]}
+                for b in response["aggregations"]["kbs"]["buckets"]],
+    }
+
+
+async def indexed_documents(os_client: AsyncOpenSearch, index: str, kb: str) -> list[dict]:
+    """The KB's documents as the index holds them: each `doc` with its
+    chunks, the first MAX_DOCUMENTS by name. Covers documents loaded by the
+    corpus ingest, which the intake records do not list."""
+    body = {
+        "size": 0,
+        "query": {"bool": {"filter": [{"term": {"kb": kb}}]}},
+        "aggs": {"docs": {"terms": {"field": "doc", "size": MAX_DOCUMENTS, "order": {"_key": "asc"}}}},
+    }
+    response = await os_client.search(index=index, body=body)
+    return [{"doc": b["key"], "chunks": b["doc_count"]} for b in response["aggregations"]["docs"]["buckets"]]
+
+
 async def kb_stats(os_client: AsyncOpenSearch, index: str, kb: str) -> KbStats:
     s = settings()
     rerank_budget = s.rerank_max_tokens - s.rerank_reserve_tokens

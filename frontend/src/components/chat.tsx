@@ -233,6 +233,7 @@ export function Chat() {
                                                 kbTitle={kbTitle(turn.kb)}
                                                 seconds={turn.seconds}
                                                 active={panelOpen && panelTurn?.id === turn.id}
+                                                admin={me.is_admin}
                                                 onOpen={(handle) => open(turn.id, handle ?? null)}
                                             />
                                         ) : turn.error ? (

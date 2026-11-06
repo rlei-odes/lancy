@@ -106,22 +106,66 @@ def test_group_change_and_disable(client, setup):
     assert client.post("/api/v1/auth/login", json={"username": "anna", "password": PASSWORD}).status_code == 401
 
 
-def test_service_token_is_bound_to_its_kb(client, setup):
+def _token(client, admin, **grant) -> dict:
+    r = client.post("/api/v1/admin/tokens", json={"label": "script", **grant}, headers=admin)
+    assert r.status_code == 201, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def test_an_api_token_reaches_its_kbs_with_its_scopes(client, setup):
     admin, anna = setup
-    token = client.post("/api/v1/admin/kbs/a/tokens", json={"label": "DMS"}, headers=admin).json()["token"]
-    service = {"Authorization": f"Bearer {token}"}
-    assert client.get("/api/v1/kbs/a/documents", headers=service).json() == []
-    assert client.get("/api/v1/kbs/b/documents", headers=service).status_code == 403
+    dms = _token(client, admin, kbs=["a"], scopes=["documents:read", "documents:write"])
+    assert client.get("/api/v1/kbs/a/documents", headers=dms).json() == []
+    # Another KB looks like one that does not exist.
+    assert client.get("/api/v1/kbs/b/documents", headers=dms).status_code == 404
     push = {"files": {"file": ("x.pdf", b"%PDF")}, "data": {"metadata": "{}"}}
-    assert client.put("/api/v1/kbs/b/documents/D/revisions/A/versions/1", headers=service, **push).status_code == 403
-    # A token is no session, a session of a non-admin no intake caller.
-    assert client.get("/api/v1/auth/me", headers=service).status_code == 401
+    assert client.put("/api/v1/kbs/b/documents/D/revisions/A/versions/1", headers=dms, **push).status_code == 404
+    assert [kb["name"] for kb in client.get("/api/v1/kbs", headers=dms).json()] == ["a"]
+    # Without the scope, the endpoint refuses; a token is no session, and no admin.
+    r = client.post("/api/v1/retrieve", json={"query": "q", "kb": "a"}, headers=dms)
+    assert r.status_code == 403 and "search" in r.json()["detail"]
+    assert client.get("/api/v1/auth/me", headers=dms).status_code == 401
+    assert client.get("/api/v1/conversations", headers=dms).status_code == 401
+    assert client.get("/api/v1/admin/tokens", headers=dms).status_code == 401
+    # A reading token may not write.
+    reader = _token(client, admin, kbs=["a"], scopes=["documents:read"])
+    assert client.put("/api/v1/kbs/a/documents/D/revisions/A/versions/1", headers=reader, **push).status_code == 403
+    # Sessions: an admin reaches the intake, a user does not.
     assert client.get("/api/v1/kbs/a/documents", headers=anna).status_code == 403
     assert client.get("/api/v1/kbs/a/documents", headers={"Authorization": "Bearer lk_wrong"}).status_code == 401
     # Revoked.
-    token_id = client.get("/api/v1/admin/kbs/a/tokens", headers=admin).json()[0]["id"]
-    client.delete(f"/api/v1/admin/kbs/a/tokens/{token_id}", headers=admin)
-    assert client.get("/api/v1/kbs/a/documents", headers=service).status_code == 401
+    listed = client.get("/api/v1/admin/tokens", headers=admin).json()
+    assert {t["label"] for t in listed} == {"script"} and all("token" not in t for t in listed)
+    for t in listed:
+        client.delete(f"/api/v1/admin/tokens/{t['id']}", headers=admin)
+    assert client.get("/api/v1/kbs/a/documents", headers=dms).status_code == 401
+
+
+def test_a_token_for_all_kbs_reaches_kbs_created_later(client, setup):
+    admin, _ = setup
+    every = _token(client, admin, all_kbs=True, scopes=["documents:read"])
+    assert [kb["name"] for kb in client.get("/api/v1/kbs", headers=every).json()] == ["a", "b"]
+    client.put("/api/v1/admin/kbs/c", json={"title": "C"}, headers=admin)
+    assert client.get("/api/v1/kbs/c/documents", headers=every).json() == []
+    # A grant must name KBs and scopes that exist.
+    bad = [{"kbs": ["nope"], "scopes": ["search"]}, {"kbs": ["a"], "scopes": ["fly"]}, {"kbs": [], "scopes": ["search"]},
+           {"all_kbs": True, "scopes": []}]
+    for grant in bad:
+        assert client.post("/api/v1/admin/tokens", json={"label": "x", **grant}, headers=admin).status_code == 422
+
+
+def test_service_tokens_from_before_become_api_tokens(app_db):
+    from lancy import db, tokens
+
+    def old(con):
+        con.execute("CREATE TABLE service_token (id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,"
+                    " kb TEXT NOT NULL, label TEXT NOT NULL, created_at TEXT NOT NULL)")
+        con.execute("INSERT INTO service_token VALUES ('t1', ?, 'a', 'DMS', '2026-11-01T00:00:00.000+00:00')",
+                    (auth._token_hash("lk_old"),))
+    db.run(old)
+    asyncio.run(db.init())
+    t = tokens.lookup("lk_old")
+    assert (t.label, t.all_kbs, t.kbs, t.scopes) == ("DMS", False, {"a"}, {"documents:read", "documents:write"})
 
 
 def test_answer_records_carry_the_user_and_stay_theirs(client, setup):
@@ -371,3 +415,25 @@ def test_admins_read_the_event_log(limited):
     page = limited.get("/api/v1/admin/events?kind=login&outcome=failed", headers=admin).json()
     assert page["total"] == 1 and page["events"][0]["username"] == "anna"
     assert limited.get("/api/v1/admin/events?days=1&limit=2", headers=admin).json()["total"] == 3
+
+
+def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
+    admin, anna = setup
+    asked = []
+
+    async def browse(os_client, index, kb, doc, text, offset, limit):
+        asked.append(kb)
+        return {"total": 1, "documents": [{"doc": "d.pdf", "chunks": 1}],
+                "chunks": [Document(id="c1", content="t", meta={"doc": "d.pdf", "chunk_index": 0, "tokens": 3})]}
+
+    monkeypatch.setattr(search, "browse", browse)
+    monkeypatch.setattr(api.app.state, "os_client", None, raising=False)
+    page = client.get("/api/v1/kbs/a/chunks", headers=anna).json()
+    assert (page["total"], page["chunks"][0]["chunk_index"], page["chunks"][0]["score"]) == (1, 0, 0.0)
+    assert client.get("/api/v1/kbs/b/chunks", headers=anna).status_code == 404
+    reader = _token(client, admin, kbs=["b"], scopes=["chunks:read"])
+    assert client.get("/api/v1/kbs/b/chunks", headers=reader).status_code == 200
+    assert client.get("/api/v1/kbs/a/chunks", headers=reader).status_code == 404
+    no_scope = _token(client, admin, kbs=["b"], scopes=["search"])
+    assert client.get("/api/v1/kbs/b/chunks", headers=no_scope).status_code == 403
+    assert asked == ["a", "b"]

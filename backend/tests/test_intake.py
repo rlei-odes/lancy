@@ -111,7 +111,7 @@ def test_intake_endpoints(test_index, monkeypatch):
     cancel while queued, a failed job, an indexed one."""
     from fastapi.testclient import TestClient
 
-    from lancy import api, auth, events, kbs
+    from lancy import api, events, kbs, tokens
 
     monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
     settings.cache_clear()
@@ -124,7 +124,8 @@ def test_intake_endpoints(test_index, monkeypatch):
 
     with TestClient(api.app) as client:
         kbs.register(KB, "Test")
-        service = {"Authorization": f"Bearer {auth.create_service_token(KB, 'test')[1]}"}
+        token = tokens.create("test", False, [KB], ["documents:read", "documents:write"], None)[1]
+        service = {"Authorization": f"Bearer {token}"}
 
         # Queued; the same file again is the same job; a cancel ends it.
         job = push(b"one", service).json()["job_id"]

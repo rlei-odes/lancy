@@ -101,7 +101,18 @@ export type TestStep = { step: string; ok: boolean | null; detail: string; optio
 
 /** A KB as admins see it (lancy.kbs.list_kbs). */
 export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[] };
-export type ServiceToken = { id: string; label: string; created_at: string };
+/** An API token without its secret (lancy.tokens). */
+export type ApiToken = {
+    id: string;
+    label: string;
+    all_kbs: boolean;
+    kbs: string[];
+    scopes: string[];
+    created_at: string;
+    created_by: string | null;
+    last_used_at: string | null;
+};
+export type NewToken = { label: string; all_kbs: boolean; kbs: string[]; scopes: string[] };
 export type Account = {
     id: string;
     source: "ldap" | "local";
@@ -114,6 +125,61 @@ export type Account = {
     groups: string[];
 };
 export type NewAccount = { username: string; password: string; display_name: string; groups: string[]; is_admin: boolean };
+
+/** A passage as the retrieval probe returns it (lancy.api Passage). */
+export type Passage = Omit<Source, "handle">;
+export type Chunk = Passage & { chunk_index: number | null; tokens: number | null };
+export type ChunkPage = { total: number; chunks: Chunk[]; documents: { doc: string; chunks: number }[] };
+
+/** A message of the raw LLM exchange (lancy.debug.messages). */
+export type LlmMessage = { role: string; text: string | null; tool_calls?: { tool: string; arguments: unknown }[]; tool_results?: string[] };
+/** The raw exchange an answer record keeps while LLM debug is on. */
+export type LlmIo = { agent: LlmMessage[] | null; answer: LlmMessage[]; reply: string };
+
+type Spread = { median: number; p95: number } | null;
+/** Usage statistics (lancy.usage, GET /admin/stats). */
+export type UsageStats = {
+    days: number;
+    answers: {
+        total: number;
+        users: number;
+        per_day: [string, number][];
+        per_kb: Record<string, number>;
+        status: Record<string, number>;
+        agent: number;
+        in_conversations: number;
+        follow_ups: number;
+        prompt_tokens: number;
+        completion_tokens: number;
+        generate_ms: Spread;
+        total_ms: Spread;
+        tokens_per_s: Spread;
+    };
+    logins: Record<string, number>;
+    ingest: Record<string, number>;
+    database: Record<string, number>;
+    index: { bytes: number; kbs: { kb: string; chunks: number; documents: number }[] };
+};
+
+/** A pushed document version (lancy.intake.list_versions). */
+export type DocVersion = {
+    kb: string;
+    doc_id: string;
+    revision: string;
+    version: string;
+    filename: string;
+    metadata: Record<string, unknown>;
+    status: "pending" | "indexed" | "failed" | "invalid" | "deleted";
+    current: boolean;
+    chunks: number | null;
+    error: string | null;
+    pushed_at: string;
+    indexed_at: string | null;
+    deleted_at: string | null;
+    related: string[];
+    doc: string;
+};
+export type IntakeJob = { id: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; step: string | null; error: string | null };
 
 /** One entry of the event log (lancy.events). */
 export type LogEvent = {
@@ -218,6 +284,8 @@ async function streamAnswer(path: string, body: unknown, onEvent: (e: AnswerEven
 
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 const conversationPath = (id: string) => `/conversations/${encodeURIComponent(id)}`;
+const versionPath = (v: { kb: string; doc_id: string; revision: string; version: string }) =>
+    `/kbs/${encodeURIComponent(v.kb)}/documents/${encodeURIComponent(v.doc_id)}/revisions/${encodeURIComponent(v.revision)}/versions/${encodeURIComponent(v.version)}`;
 
 export const api = {
     me: () => request<Me>("/auth/me"),
@@ -226,8 +294,7 @@ export const api = {
     conversations: () => request<Conversation[]>("/conversations"),
     conversation: (id: string) => request<ConversationTurns>(conversationPath(id)),
     createConversation: (kb: string) => post<Conversation>("/conversations", { kb }),
-    renameConversation: (id: string, title: string) =>
-        request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
+    renameConversation: (id: string, title: string) => request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
     deleteConversation: (id: string) => request<void>(conversationPath(id), { method: "DELETE" }),
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
     turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean, onEvent: (e: AnswerEvent) => void) =>
@@ -242,16 +309,60 @@ export const api = {
         }),
     saveKbGroups: (name: string, groups: string[]) =>
         request<{ groups: string[] }>(`/admin/kbs/${encodeURIComponent(name)}/groups`, { method: "PUT", body: JSON.stringify({ groups }) }),
-    tokens: (kb: string) => request<ServiceToken[]>(`/admin/kbs/${encodeURIComponent(kb)}/tokens`),
-    createToken: (kb: string, label: string) => post<{ id: string; token: string }>(`/admin/kbs/${encodeURIComponent(kb)}/tokens`, { label }),
-    deleteToken: (kb: string, id: string) =>
-        request<void>(`/admin/kbs/${encodeURIComponent(kb)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    tokenScopes: () => request<{ scope: string; available: boolean }[]>("/admin/token-scopes"),
+    tokens: () => request<ApiToken[]>("/admin/tokens"),
+    createToken: (t: NewToken) => post<{ id: string; token: string }>("/admin/tokens", t),
+    deleteToken: (id: string) => request<void>(`/admin/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }),
     accounts: () => request<Account[]>("/admin/users"),
     createAccount: (a: NewAccount) => post<{ id: string }>("/admin/users", a),
     saveAccountGroups: (id: string, groups: string[]) =>
         request<{ groups: string[] }>(`/admin/users/${encodeURIComponent(id)}/groups`, { method: "PUT", body: JSON.stringify({ groups }) }),
     setAccountDisabled: (id: string, disabled: boolean) =>
         request<{ disabled: boolean }>(`/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ disabled }) }),
+    retrieve: (query: string, kb: string, topK: number, rerank: boolean, includeSuperseded: boolean) =>
+        post<{ passages: Passage[]; timings_ms: Record<string, number> }>("/retrieve", {
+            query,
+            kb,
+            top_k: topK,
+            rerank,
+            include_superseded: includeSuperseded,
+        }),
+    chunks: (kb: string, f: { doc?: string; text?: string; offset: number; limit: number }) => {
+        const q = new URLSearchParams();
+        for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
+        return request<ChunkPage>(`/kbs/${encodeURIComponent(kb)}/chunks?${q}`);
+    },
+    answerRecord: (id: string) => request<{ llm_io: LlmIo | null }>(`/answers/${encodeURIComponent(id)}`),
+    llmDebug: () => request<{ on: boolean }>("/admin/llm-debug"),
+    setLlmDebug: (on: boolean) => request<{ on: boolean }>("/admin/llm-debug", { method: "PUT", body: JSON.stringify({ on }) }),
+    stats: (days: number) => request<UsageStats>(`/admin/stats?days=${days}`),
+    documents: (kb: string) => request<DocVersion[]>(`/kbs/${encodeURIComponent(kb)}/documents`),
+    indexed: (kb: string) => request<{ doc: string; chunks: number }[]>(`/kbs/${encodeURIComponent(kb)}/indexed`),
+    /** Push one document version through the intake, as a DMS does; returns its job (null: the same file again). */
+    pushDocument: async (
+        kb: string,
+        docId: string,
+        revision: string,
+        version: string,
+        file: File,
+        metadata: Record<string, string>,
+        deletePrevious: boolean,
+    ) => {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("metadata", JSON.stringify(metadata));
+        form.append("delete_previous", String(deletePrevious));
+        const response = await fetch(`/api/v1${versionPath({ kb, doc_id: docId, revision, version })}`, {
+            method: "PUT",
+            credentials: "same-origin",
+            body: form,
+        });
+        if (!response.ok) throw await apiError(response);
+        return (await response.json()) as { job_id: string | null; unchanged: boolean };
+    },
+    job: (id: string) => request<IntakeJob>(`/jobs/${encodeURIComponent(id)}`),
+    setVersionInvalid: (v: DocVersion, invalid: boolean) => request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
+    deleteVersion: (v: DocVersion) => request<{ deleted_versions: number }>(versionPath(v), { method: "DELETE" }),
     events: (f: LogFilter) => {
         const q = new URLSearchParams();
         for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
@@ -263,6 +374,5 @@ export const api = {
     startOidcTest: (settings: Directory) => post<{ url: string }>("/admin/directory/oidc-test", settings),
     oidcTestResult: (state: string) => request<{ done: boolean; steps: TestStep[] }>(`/admin/directory/oidc-test/${encodeURIComponent(state)}`),
     loginMethods: () => request<{ method: "ldap" | "oidc"; local_login: boolean }>("/auth/methods"),
-    testDirectory: (settings: Directory, username: string, password: string) =>
-        post<TestStep[]>("/admin/directory/test", { settings, username, password }),
+    testDirectory: (settings: Directory, username: string, password: string) => post<TestStep[]>("/admin/directory/test", { settings, username, password }),
 };

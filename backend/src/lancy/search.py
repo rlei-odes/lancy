@@ -215,6 +215,40 @@ def _documents(response: dict) -> list[Document]:
     return documents
 
 
+# Documents listed for the chunk browser's selection, at most.
+BROWSE_DOCUMENTS = 10_000
+
+
+async def browse(
+    os_client: AsyncOpenSearch, index: str, kb: str, doc: str | None, text: str | None, offset: int, limit: int
+) -> dict:
+    """A KB's chunks for the chunk browser, in document order (by relevance
+    when `text` is given), superseded and invalid ones included and marked:
+    {total, chunks: [Document], documents: [{doc, chunks}]}."""
+    filters: list[dict] = [{"term": {"kb": kb}}]
+    if doc:
+        filters.append({"term": {"doc": doc}})
+    query: dict = {"bool": {"filter": filters}}
+    if text:
+        query["bool"]["must"] = {"multi_match": {"query": text, "fields": _fields("content"), "operator": "and"}}
+    body = {
+        "from": offset,
+        "size": limit,
+        "track_total_hits": True,
+        "_source": {"excludes": ["embedding"]},
+        "query": query,
+        "aggs": {"docs": {"terms": {"field": "doc", "size": BROWSE_DOCUMENTS, "order": {"_key": "asc"}}}},
+    }
+    if not text:
+        body["sort"] = [{"doc": "asc"}, {"chunk_index": "asc"}]
+    response = await os_client.search(index=index, body=body)
+    return {
+        "total": response["hits"]["total"]["value"],
+        "chunks": _documents(response),
+        "documents": [{"doc": b["key"], "chunks": b["doc_count"]} for b in response["aggregations"]["docs"]["buckets"]],
+    }
+
+
 async def by_ids(
     os_client: AsyncOpenSearch, index: str, ids: list[str], kbs: list[str], include_superseded: bool = False
 ) -> list[Document]:

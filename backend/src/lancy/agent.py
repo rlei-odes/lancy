@@ -124,9 +124,9 @@ class Gathered:
     llm_steps: int = 0
     tool_calls: dict[str, int] = field(default_factory=dict)
     token_usage: dict = field(default_factory=dict)
-    # The loop's messages after the first user message: the LLM's turns with
-    # their tool calls, and the tool results.
-    transcript: list[ChatMessage] = field(default_factory=list)
+    # Every message of the loop: system prompt, the first user message, the
+    # LLM's turns with their tool calls, the tool results (for LLM debug).
+    messages: list[ChatMessage] = field(default_factory=list)
 
 
 class _Pool:
@@ -238,7 +238,7 @@ async def gather(
         messages=[ChatMessage.from_user(message)],
         generation_kwargs={"tool_choice": "required"},
     )
-    gathered.transcript = [m for m in result["messages"] if m.role.value in ("assistant", "tool")]
+    gathered.messages = list(result["messages"])
     gathered.exit_reason = result.get("exit_reason")
     gathered.llm_steps = result.get("step_count", 0)
     gathered.tool_calls = dict(result.get("tool_call_counts") or {})

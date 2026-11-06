@@ -9,7 +9,7 @@ looks like one that does not exist.
 
 from datetime import UTC, datetime
 
-from lancy import db
+from lancy import db, tokens
 from lancy.auth import User
 from lancy.config import settings
 
@@ -68,7 +68,12 @@ def known_groups() -> list[str]:
 
 
 def readable(user: User) -> list[dict]:
-    """The KBs the user may read, by name and title. Blocking."""
+    """The KBs the user may read, by name and title: by their groups, or an
+    API token's KBs. Blocking."""
+    if user.token is not None:
+        names = set(tokens.kbs_of(user.token))
+        return [kb for kb in db.run(lambda con: [{"name": n, "title": t} for n, t in con.execute(
+            "SELECT name, title FROM kb ORDER BY name").fetchall()]) if kb["name"] in names]
     if not user.groups:
         return []
     groups = sorted(user.groups)

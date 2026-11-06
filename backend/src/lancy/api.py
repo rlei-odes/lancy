@@ -26,7 +26,7 @@ import dataclasses
 from datetime import UTC, datetime
 from dataclasses import asdict
 
-from lancy import agent, answer, auth, conversations, db, directory, events, intake, kbs, oidc, ranking, records, search, stats
+from lancy import agent, answer, auth, conversations, db, debug, directory, events, intake, kbs, oidc, ranking, records, search, stats, tokens, usage
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -84,21 +84,39 @@ async def _readable_kb(kb: str, user: auth.User) -> None:
         raise HTTPException(status_code=404, detail="no such KB")
 
 
-async def intake_caller(request: Request) -> str | None:
-    """The pushing side's KB (service token), or None for an admin session."""
+async def _api_token(request: Request, scope: str | None) -> auth.User | None:
+    """The caller as an API token (lancy.tokens) holding `scope` (None: any);
+    None when the request carries no API token."""
     token = _token(request)
-    if token and token.startswith(auth.SERVICE_PREFIX):
-        kb = await asyncio.to_thread(auth.service_token_kb, token)
-        if kb is None:
-            raise HTTPException(status_code=401, detail="invalid service token")
-        return kb
-    await admin_user(await current_user(request))
-    return None
+    if not token or not token.startswith(tokens.PREFIX):
+        return None
+    t = await asyncio.to_thread(tokens.lookup, token)
+    if t is None:
+        raise HTTPException(status_code=401, detail="invalid API token")
+    if scope is not None and scope not in t.scopes:
+        raise HTTPException(status_code=403, detail=f"the API token lacks the scope {scope}")
+    return auth.token_user(t)
 
 
-def _intake_kb(caller: str | None, kb: str) -> None:
-    if caller is not None and caller != kb:
-        raise HTTPException(status_code=403, detail="the service token is for another KB")
+def caller(scope: str | None):
+    """A logged-in user, or an API token holding `scope` (None: any). A
+    token reads only its KBs (lancy.kbs.readable)."""
+    async def dependency(request: Request) -> auth.User:
+        return await _api_token(request, scope) or await current_user(request)
+    return dependency
+
+
+def intake_caller(scope: str):
+    """An API token holding `scope`, or an admin session: the intake routes."""
+    async def dependency(request: Request) -> auth.User:
+        return await _api_token(request, scope) or await admin_user(await current_user(request))
+    return dependency
+
+
+async def _intake_kb(user: auth.User, kb: str) -> None:
+    """404 for a KB outside an API token's KBs, as for one that does not exist."""
+    if user.token is not None and kb not in await asyncio.to_thread(tokens.kbs_of, user.token):
+        raise HTTPException(status_code=404, detail="no such KB")
 
 
 class LoginRequest(BaseModel):
@@ -169,8 +187,8 @@ async def me(user: auth.User = Depends(current_user)) -> Me:
 
 
 @app.get("/api/v1/kbs")
-async def readable_kbs(user: auth.User = Depends(current_user)) -> list[dict]:
-    """The KBs the user may read."""
+async def readable_kbs(user: auth.User = Depends(caller(None))) -> list[dict]:
+    """The KBs the user, or the API token, may read."""
     return await asyncio.to_thread(kbs.readable, user)
 
 
@@ -270,7 +288,7 @@ def _passage(d: Document) -> Passage:
 
 
 @app.post("/api/v1/retrieve")
-async def retrieve(request: RetrieveRequest, user: auth.User = Depends(current_user)) -> RetrieveResponse:
+async def retrieve(request: RetrieveRequest, user: auth.User = Depends(caller("search"))) -> RetrieveResponse:
     """Retrieval Probe: ranked passages for a query. Also feeds the eval harness."""
     await _readable_kb(request.kb, user)
     documents, timings = await _retrieve(
@@ -386,6 +404,8 @@ async def _answer(
     "step"), the agent's check ("parts"), the passages the answer is written
     from ("sources") and each claim as generated ("claim")."""
     report = emit or agent._no_emit
+    keep_io = await asyncio.to_thread(debug.enabled)
+    agent_messages: list[dict] | None = None
     s = settings()
     t_start = time.perf_counter()
     timings: dict[str, float] = {}
@@ -404,6 +424,8 @@ async def _answer(
 
         carried = await _carried(earlier[-1], kb, include_superseded) if earlier else None
         gathered = await agent.gather(app.state.llm, question, retrieve, conversation, carried, report)
+        if keep_io:
+            agent_messages = debug.messages(gathered.messages)
         documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
         agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
                      "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}
@@ -429,12 +451,15 @@ async def _answer(
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     timings["total"] = round((time.perf_counter() - t_start) * 1000, 1)
     usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
+    # The answer's own output, apart from the agent's turns: its generation speed.
+    usage["answer_completion_tokens"] = usage.get("completion_tokens", 0)
     if agent_run:
         for k, v in agent_run["token_usage"].items():
             usage[k] = usage.get(k, 0) + v
+    llm_io = {"agent": agent_messages, "answer": debug.messages(result.prompt), "reply": result.reply} if keep_io else None
     answer_id = await records.write(
         user.id, kb, question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
-        [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded,
+        [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded, llm_io,
     )
     return AnswerResponse(
         answer_id=answer_id,
@@ -500,8 +525,39 @@ def _from_record(r: dict) -> AnswerResponse:
     )
 
 
+class ChunkOut(Passage):
+    chunk_index: int | None = None
+    tokens: int | None = None
+
+
+class ChunkPage(BaseModel):
+    total: int
+    chunks: list[ChunkOut]
+    # The documents among the matching chunks (all of the KB's without a
+    # filter), each with its chunk count: the browser's document selection.
+    documents: list[dict]
+
+
+@app.get("/api/v1/kbs/{kb}/chunks")
+async def kb_chunks(
+    kb: str, doc: str | None = None, text: str | None = None, offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100), user: auth.User = Depends(caller("chunks:read")),
+) -> ChunkPage:
+    """Chunk browser: a KB's chunks in document order, or those containing
+    every word of `text` by relevance; optionally of one document."""
+    await _readable_kb(kb, user)
+    page = await search.browse(app.state.os_client, settings().index, kb, doc, text, offset, limit)
+    return ChunkPage(
+        total=page["total"],
+        documents=page["documents"],
+        # In document order the hits have no score.
+        chunks=[ChunkOut(**_passage(dataclasses.replace(d, score=d.score or 0.0)).model_dump(),
+                         chunk_index=d.meta.get("chunk_index"), tokens=d.meta.get("tokens")) for d in page["chunks"]],
+    )
+
+
 @app.post("/api/v1/answer")
-async def answer_question(request: AnswerRequest, user: auth.User = Depends(current_user)) -> AnswerResponse:
+async def answer_question(request: AnswerRequest, user: auth.User = Depends(caller("answer"))) -> AnswerResponse:
     """Answer a question from the KB: retrieve and rerank, then the LLM writes
     claims, each cited by source handle and verbatim quote. Stateless: the
     answer is not part of a conversation."""
@@ -689,12 +745,12 @@ async def push_document(
     file: UploadFile,
     metadata: str = Form("{}", description="JSON: the fixed fields (lancy.intake.FIXED_FIELDS), `related`, anything else"),
     delete_previous: bool = Form(False, description="delete the document's other versions once this one is indexed"),
-    caller: str | None = Depends(intake_caller),
+    user: auth.User = Depends(intake_caller("documents:write")),
 ) -> PushResponse:
     """Push one document version (the PDF, or an email with its attachments).
     Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
     The KB's service token, or an admin session."""
-    _intake_kb(caller, kb)
+    await _intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
     try:
@@ -714,18 +770,18 @@ async def push_document(
 
 
 @app.get("/api/v1/jobs/{job_id}")
-async def intake_job(job_id: str, caller: str | None = Depends(intake_caller)) -> dict:
+async def intake_job(job_id: str, user: auth.User = Depends(intake_caller("documents:read"))) -> dict:
     """State of an intake job: queued, running (with its step), done, failed, cancelled."""
     job = await asyncio.to_thread(intake.get_job, job_id)
-    if job is None or caller not in (None, job["kb"]):
+    if job is None or (user.token is not None and job["kb"] not in await asyncio.to_thread(tokens.kbs_of, user.token)):
         raise HTTPException(status_code=404, detail="no intake job with this ID")
     return job
 
 
 @app.post("/api/v1/jobs/{job_id}/cancel")
-async def cancel_intake_job(job_id: str, caller: str | None = Depends(intake_caller)) -> dict:
+async def cancel_intake_job(job_id: str, user: auth.User = Depends(intake_caller("documents:write"))) -> dict:
     """Cancel a queued job at once, a running one at its next step."""
-    await intake_job(job_id, caller)
+    await intake_job(job_id, user)
     job = await asyncio.to_thread(intake.cancel_job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="no intake job with this ID")
@@ -735,18 +791,28 @@ async def cancel_intake_job(job_id: str, caller: str | None = Depends(intake_cal
 
 
 @app.get("/api/v1/kbs/{kb}/documents")
-async def kb_documents(kb: str, doc_id: str | None = None, caller: str | None = Depends(intake_caller)) -> list[dict]:
+async def kb_documents(kb: str, doc_id: str | None = None, user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
     """Every pushed version of the KB's documents, tombstones included, with
     status, current flag, content hash, dates, metadata as pushed and links:
     what the pushing side reconciles against."""
-    _intake_kb(caller, kb)
+    await _intake_kb(user, kb)
     return await asyncio.to_thread(intake.list_versions, kb, doc_id)
 
 
+@app.get("/api/v1/kbs/{kb}/indexed")
+async def kb_indexed_documents(kb: str, user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
+    """The KB's documents as the search index holds them, each with its chunk
+    count: also those loaded by the corpus ingest, which have no intake record."""
+    await _intake_kb(user, kb)
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    return await stats.indexed_documents(app.state.os_client, settings().index, kb)
+
+
 @app.get("/api/v1/kbs/{kb}/documents/{doc_id}/related")
-async def related_documents(kb: str, doc_id: str, caller: str | None = Depends(intake_caller)) -> list[str]:
+async def related_documents(kb: str, doc_id: str, user: auth.User = Depends(intake_caller("documents:read"))) -> list[str]:
     """Documents linked to this one, in either direction."""
-    _intake_kb(caller, kb)
+    await _intake_kb(user, kb)
     return await asyncio.to_thread(intake.related_to, kb, doc_id)
 
 
@@ -757,10 +823,10 @@ class StatusRequest(BaseModel):
 @app.patch(_VERSION_PATH)
 async def set_version_status(
     kb: str, doc_id: str, revision: str, version: str, request: StatusRequest,
-    caller: str | None = Depends(intake_caller),
+    user: auth.User = Depends(intake_caller("documents:write")),
 ) -> dict:
     """Set a version invalid (kept, never searched by default) or valid again."""
-    _intake_kb(caller, kb)
+    await _intake_kb(user, kb)
     v = await asyncio.to_thread(intake.get_version, kb, doc_id, revision, version)
     if v is None or v["status"] not in ("indexed", "invalid"):
         raise HTTPException(status_code=409, detail="only an indexed version can be set invalid or valid")
@@ -772,10 +838,10 @@ async def set_version_status(
 
 @app.delete(_VERSION_PATH)
 async def delete_version(
-    kb: str, doc_id: str, revision: str, version: str, caller: str | None = Depends(intake_caller)
+    kb: str, doc_id: str, revision: str, version: str, user: auth.User = Depends(intake_caller("documents:write"))
 ) -> dict:
     """Delete one version: chunks out of search, the record kept as a tombstone."""
-    _intake_kb(caller, kb)
+    await _intake_kb(user, kb)
     n = await intake.delete(app.state.os_client, kb, doc_id, revision, version)
     if n == 0:
         raise HTTPException(status_code=404, detail="no such version, or deleted already")
@@ -785,9 +851,9 @@ async def delete_version(
 
 
 @app.delete("/api/v1/kbs/{kb}/documents/{doc_id}")
-async def delete_document(kb: str, doc_id: str, caller: str | None = Depends(intake_caller)) -> dict:
+async def delete_document(kb: str, doc_id: str, user: auth.User = Depends(intake_caller("documents:write"))) -> dict:
     """Delete every version of a document; the records stay as tombstones."""
-    _intake_kb(caller, kb)
+    await _intake_kb(user, kb)
     n = await intake.delete(app.state.os_client, kb, doc_id)
     if n == 0:
         raise HTTPException(status_code=404, detail="no such document, or deleted already")
@@ -891,7 +957,7 @@ async def job_failed(job_id: str, request: FailedRequest) -> dict:
 
 
 @app.get("/api/v1/kbs/{kb}/stats")
-async def kb_stats(kb: str, user: auth.User = Depends(current_user)) -> stats.KbStats:
+async def kb_stats(kb: str, user: auth.User = Depends(caller("stats"))) -> stats.KbStats:
     """Chunk counts and size distribution of a knowledge base."""
     await _readable_kb(kb, user)
     return await stats.kb_stats(app.state.os_client, settings().index, kb)
@@ -961,26 +1027,42 @@ async def admin_kb_groups(kb: str, request: GroupsRequest) -> dict:
 
 
 class TokenRequest(BaseModel):
-    label: str = Field(min_length=1)
+    label: str = Field(min_length=1, max_length=100)
+    # Every KB, present and future; or the KBs listed.
+    all_kbs: bool = False
+    kbs: list[str] = []
+    scopes: list[str] = Field(min_length=1)
 
 
-@app.get("/api/v1/admin/kbs/{kb}/tokens", dependencies=_admin)
-async def admin_tokens(kb: str) -> list[dict]:
-    return await asyncio.to_thread(auth.list_service_tokens, kb)
+@app.get("/api/v1/admin/token-scopes", dependencies=_admin)
+async def admin_token_scopes() -> list[dict]:
+    """The endpoint scopes a token can hold; `available` false for planned endpoints."""
+    return [{"scope": k, "available": v} for k, v in tokens.SCOPES.items()]
 
 
-@app.post("/api/v1/admin/kbs/{kb}/tokens", dependencies=_admin, status_code=201)
-async def admin_create_token(kb: str, request: TokenRequest) -> dict:
-    """A service token for the pushing side of this KB; shown only in this response."""
-    if not await asyncio.to_thread(kbs.exists, kb):
-        raise HTTPException(status_code=404, detail="no such KB")
-    token_id, token = await asyncio.to_thread(auth.create_service_token, kb, request.label)
+@app.get("/api/v1/admin/tokens", dependencies=_admin)
+async def admin_tokens() -> list[dict]:
+    """Every API token, without its secret."""
+    return await asyncio.to_thread(tokens.list_tokens)
+
+
+@app.post("/api/v1/admin/tokens", status_code=201)
+async def admin_create_token(request: TokenRequest, user: auth.User = Depends(admin_user)) -> dict:
+    """An API token with these KBs and scopes; the token is shown only in this response."""
+    unknown = set(request.kbs) - {kb["name"] for kb in await asyncio.to_thread(kbs.list_kbs)}
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"no such KBs: {', '.join(sorted(unknown))}")
+    try:
+        token_id, token = await asyncio.to_thread(tokens.create, request.label.strip(), request.all_kbs,
+                                                  request.kbs, request.scopes, user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"id": token_id, "token": token}
 
 
-@app.delete("/api/v1/admin/kbs/{kb}/tokens/{token_id}", dependencies=_admin, status_code=204)
-async def admin_delete_token(kb: str, token_id: str) -> None:
-    if not await asyncio.to_thread(auth.delete_service_token, kb, token_id):
+@app.delete("/api/v1/admin/tokens/{token_id}", dependencies=_admin, status_code=204)
+async def admin_delete_token(token_id: str) -> None:
+    if not await asyncio.to_thread(tokens.delete, token_id):
         raise HTTPException(status_code=404, detail="no such token")
 
 
@@ -1032,6 +1114,31 @@ async def admin_user_status(user_id: str, request: UserStatusRequest) -> dict:
 
 
 # ── Admin: the directory users log in against (the setup page) ──────────────
+
+
+class DebugSetting(BaseModel):
+    on: bool
+
+
+@app.get("/api/v1/admin/llm-debug", dependencies=_admin)
+async def admin_llm_debug() -> DebugSetting:
+    """Whether answer records keep the raw LLM exchange (lancy.debug)."""
+    return DebugSetting(on=await asyncio.to_thread(debug.enabled))
+
+
+@app.put("/api/v1/admin/llm-debug", dependencies=_admin)
+async def admin_set_llm_debug(request: DebugSetting) -> DebugSetting:
+    await asyncio.to_thread(debug.set_enabled, request.on)
+    return request
+
+
+@app.get("/api/v1/admin/stats", dependencies=_admin)
+async def admin_stats(days: int = Query(30, ge=1, le=365)) -> dict:
+    """Usage over the last `days` days (answers, logins, ingestion; lancy.usage),
+    the app database's size, and per KB its documents and chunks in the index."""
+    result = await asyncio.to_thread(usage.usage, days)
+    result["index"] = await stats.index_overview(app.state.os_client, settings().index)
+    return result
 
 
 @app.get("/api/v1/admin/events", dependencies=_admin)

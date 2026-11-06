@@ -60,8 +60,15 @@ OpenID Connect provider such as Keycloak or Entra ID (`OIDC_ISSUER`,
 `{PUBLIC_URL}/api/v1/auth/oidc/callback`). Either way a session cookie is set;
 the password login also returns the token for a Bearer header. A KB is read
 by the members of its groups; admins (`ADMIN_GROUP`) register KBs and set
-their groups under `/api/v1/admin/`, issue the pushing side's service token
-per KB, and manage local accounts. Local accounts exist for development and
+their groups under `/api/v1/admin/`, issue API tokens, and manage local
+accounts. Scripts and systems use API tokens (`/api/v1/admin/tokens`): each
+reaches all KBs (present and future) or those listed, and only the endpoint
+scopes it holds: `documents:write` (push, set invalid or valid, delete,
+cancel), `documents:read` (documents, indexed documents, jobs, related),
+`search` (`POST /retrieve`), `answer` (`POST /answer`), `stats`
+(`GET /kbs/{kb}/stats`), `chunks:read` (`GET /kbs/{kb}/chunks`); `batch` and
+`openai` are planned. A KB outside a token's KBs answers 404, an endpoint
+outside its scopes 403. Local accounts exist for development and
 the eval (`LOCAL_LOGIN=true`); the first admin is created with the API
 stopped:
 
@@ -87,12 +94,15 @@ sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker, the
 agent and superseded options, answers streamed and set as paragraphs and
 lists with citation chips, the documents panel with passages rendered as
 Markdown and the cited quotes highlighted, the agent's searches and its check
-of the question's parts) and, for admins, the administration at `/admin`:
-knowledge bases (title, the groups that read each, its reranker instruction,
-its service tokens, a new token shown once), accounts (groups of local
-accounts, disable and enable, new local accounts), the event log filtered by
-kind, outcome, KB and period, and the directory settings with a step-by-step
-test (`/setup` leads there).
+of the question's parts), the Explorer at `/explore` (the retrieval probe and
+the chunk browser, on the KBs the user reads) and, for admins, the
+administration at `/admin`: knowledge bases (title, the groups that read
+each, its reranker instruction), documents per KB (pushed versions with
+their state and error, documents loaded by the corpus ingest, upload by hand
+through the intake, set invalid or valid, delete), accounts, API tokens
+(scopes, shown once when created), statistics (answers, speed, logins,
+ingestion, database and index), the event log with the LLM-debug switch,
+and the login settings (`/setup` leads there).
 
 `GET /api/v1/answers/{id}` returns the record of an answer.
 `GET /api/v1/admin/events` is the event log: every login attempt and every

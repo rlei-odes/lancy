@@ -55,6 +55,13 @@ export default function LogPage() {
     const [offset, setOffset] = useState(0);
     const [page, setPage] = useState<LogPage | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [debug, setDebug] = useState<boolean | null>(null);
+
+    useEffect(() => {
+        api.llmDebug()
+            .then((r) => setDebug(r.on))
+            .catch((e) => setError(errorText(e)));
+    }, []);
 
     useEffect(() => {
         api.adminKbs()
@@ -80,9 +87,37 @@ export default function LogPage() {
 
     const outcomes = kind ? OUTCOMES[kind] : [...new Set(Object.values(OUTCOMES).flat())];
 
+    const toggleDebug = () =>
+        api
+            .setLlmDebug(!debug)
+            .then((r) => setDebug(r.on))
+            .catch((e) => setError(errorText(e)));
+
     return (
         <>
             <PageTitle title={t("admin.log")} hint={t("log.hint")} />
+            {debug !== null && (
+                <div className="flex items-start gap-4 rounded-xl border border-border bg-card px-4 py-3">
+                    <div className="min-w-0 flex-1">
+                        <div className="font-medium">{t("log.debug")}</div>
+                        <p className="text-[13px] text-muted-foreground">{t("log.debugHint")}</p>
+                    </div>
+                    <button
+                        type="button"
+                        role="switch"
+                        aria-checked={debug}
+                        aria-label={t("log.debug")}
+                        onClick={toggleDebug}
+                        className={cn(
+                            "flex h-8 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium",
+                            debug ? "border-warning bg-warning-background text-warning" : "border-border text-muted-foreground hover:bg-muted",
+                        )}
+                    >
+                        <span className={cn("h-2 w-2 rounded-full", debug ? "bg-warning" : "bg-muted-foreground/50")} />
+                        {t(debug ? "log.debugOn" : "log.debugOff")}
+                    </button>
+                </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
                 <select
                     className={select}
@@ -148,7 +183,9 @@ export default function LogPage() {
                                 const [what, detail] = describe(e, t);
                                 return (
                                     <tr key={e.id} className="align-top">
-                                        <td className="whitespace-nowrap px-3 py-2 text-[13px] text-muted-foreground">{formatDateTime(e.created_at, locale)}</td>
+                                        <td className="whitespace-nowrap px-3 py-2 text-[13px] text-muted-foreground">
+                                            {formatDateTime(e.created_at, locale)}
+                                        </td>
                                         <td className="px-3 py-2 text-[13px]">{t(`log.kind.${e.kind}` as Key)}</td>
                                         <td className="px-3 py-2">
                                             <Outcome outcome={e.outcome} />

@@ -300,7 +300,8 @@ refuses connections from any other process, so the API is the only process on
 the app database. In use: answer records, intake records and the intake queue,
 accounts and their groups, sessions, the KB registry with its groups, service
 tokens, conversations (a conversation's turns are its answer records), the
-event log (logins and ingestion results; the login limit counts from it).
+event log (logins and ingestion results; the login limit counts from it), API
+tokens and their KBs, the LLM-debug switch.
 
 ## What Lancy builds, and why
 

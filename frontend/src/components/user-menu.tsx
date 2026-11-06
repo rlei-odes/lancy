@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Languages, LogOut, MessageSquare, Settings } from "lucide-react";
+import { Languages, LogOut, MessageSquare, Search, Settings } from "lucide-react";
 import { Me } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 const item = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted";
 
 /** The user's name at the bottom of the sidebar; opens language, administration (admins) and log out. */
-export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void; here: "chat" | "admin" }) {
+export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void; here: "chat" | "admin" | "explore" }) {
     const { t, lang, setLang } = useI18n();
     const [open, setOpen] = useState(false);
     const initials = me.display_name
@@ -27,7 +27,13 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                         <Languages className="h-4 w-4" />
                         {t("menu.language")}
                     </button>
-                    {here === "admin" ? (
+                    {here !== "explore" && (
+                        <Link href="/explore" className={item}>
+                            <Search className="h-4 w-4" />
+                            {t("menu.explore")}
+                        </Link>
+                    )}
+                    {here !== "chat" ? (
                         <Link href="/" className={item}>
                             <MessageSquare className="h-4 w-4" />
                             {t("menu.chat")}

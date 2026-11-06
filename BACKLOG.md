@@ -41,9 +41,13 @@ push, delete with tombstones, links, a filter on an `extra` key. Open:
       rename on a copy of the index. Should flags on chunks have to go, the
       search filter can come from the app database instead (a `must_not` on
       the `doc` paths of hidden versions, kept per KB in the API process).
-- [x] Service tokens per KB for the pushing side: issued by an admin
-      (`/api/v1/admin/kbs/{kb}/tokens`), bound to their KB; the intake
-      endpoints take the KB's token or an admin session.
+- [x] API tokens (`lancy.tokens`, `/api/v1/admin/tokens`, the admin's API
+      tokens page): all KBs (present and future) or those listed, and
+      endpoint scopes (documents write and read, search, answer, stats,
+      chunks; batch and an OpenAI-compatible endpoint planned). A token is a
+      principal of its own: it reads only its KBs, never a conversation or an
+      admin route. The service tokens from before became API tokens of their
+      KB with the document scopes.
 - [x] Turso locks the app database per process (a second process is refused
       while the first holds a connection). Decided and built: the API is the
       only process on the database; the worker claims jobs and reports their
@@ -552,6 +556,18 @@ forwards `/api` to the backend. Checked in headless Chromium.
       tokens; accounts; the event log; the directory settings.
 - [ ] Admin: no password reset for local accounts, and no KB deletion; add
       either when needed (endpoints first).
+- [x] Documents per KB in the admin: pushed versions with state and error,
+      documents loaded by the corpus ingest (`GET /api/v1/kbs/{kb}/indexed`),
+      upload by hand through the intake with the job followed, set invalid
+      or valid, delete.
+- [x] Explorer (`/explore`, every user on the KBs they read): retrieval
+      probe, chunk browser.
+- [x] Statistics in the admin (`lancy.usage`, `GET /api/v1/admin/stats`),
+      generation speed under each answer, the LLM-debug switch (`lancy.debug`).
+- [ ] KB analytics as in 0.x: the token histogram and chunks per document
+      (`GET /api/v1/kbs/{kb}/stats` has them) as charts.
+- [ ] Chunk browser: the parent tree (needs the chunks' parent pointers).
+- [ ] Answer feedback (thumbs): left out for now.
 - [x] Limit failed logins (see KBs and permissions); the login page says
       how long to wait.
 - [ ] Multi-arch image for the frontend, with the backend's.

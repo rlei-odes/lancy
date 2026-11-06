@@ -6,7 +6,7 @@ whether it was cited, and the text as shown, since chunk IDs change when a KB
 is re-indexed), the searches behind them (the agent's included) and, with
 the agent, why it stopped, its tool calls and its check of the question's
 parts; the conversation it belongs to; the model and prompt version, timings
-and token counts. An answer whose record
+and token counts; while LLM debug is on, the raw exchange with the LLM. An answer whose record
 cannot be written is not returned. The table is defined in `lancy.db`.
 """
 
@@ -21,6 +21,7 @@ from lancy.answer import Answer
 def _row(
     user_id: str, kb: str, question: str, a: Answer, model: str, prompt_version: str, timings_ms: dict, usage: dict,
     steps: list[dict], agent: dict | None, conversation_id: str | None, include_superseded: bool,
+    llm_io: dict | None,
 ) -> tuple:
     cited = {x.source for c in a.claims for x in c.citations}
     sources = [
@@ -65,23 +66,26 @@ def _row(
         json.dumps(agent, ensure_ascii=False) if agent else None,
         conversation_id,
         int(include_superseded),
+        json.dumps(llm_io, ensure_ascii=False) if llm_io else None,
     )
 
 
 _COLUMNS = [
     "id", "created_at", "kb", "question", "language", "status", "claims", "missing",
     "sources", "model", "prompt_version", "timings_ms", "usage", "user_id", "steps", "agent", "conversation_id",
-    "include_superseded",
+    "include_superseded", "llm_io",
 ]
 
 
 async def write(
     user_id: str, kb: str, question: str, a: Answer, model: str, prompt_version: str, timings_ms: dict, usage: dict,
     steps: list[dict], agent: dict | None = None, conversation_id: str | None = None, include_superseded: bool = False,
+    llm_io: dict | None = None,
 ) -> str:
-    """Store the record of one answer; returns its ID."""
+    """Store the record of one answer; returns its ID. `llm_io`: the raw LLM
+    exchange, kept while LLM debug is on."""
     row = _row(user_id, kb, question, a, model, prompt_version, timings_ms, usage, steps, agent, conversation_id,
-               include_superseded)
+               include_superseded, llm_io)
     placeholders = ", ".join("?" * len(row))
     await db.run_async(
         lambda con: con.execute(f"INSERT INTO answer_record ({', '.join(_COLUMNS)}) VALUES ({placeholders})", row)
@@ -89,7 +93,7 @@ async def write(
     return row[0]
 
 
-_JSON = {"claims", "sources", "timings_ms", "usage", "steps", "agent"}
+_JSON = {"claims", "sources", "timings_ms", "usage", "steps", "agent", "llm_io"}
 
 
 def _record(row: tuple) -> dict:

@@ -258,6 +258,9 @@ class Answer:
     sources: dict[str, Document]  # handle -> passage, every passage shown to the model
     language: str = ""  # ISO 639-1 code of the question, the answer's language
     usage: dict = field(default_factory=dict)
+    # What the LLM was sent and what it replied (for LLM debug).
+    prompt: list[ChatMessage] = field(default_factory=list)
+    reply: str = ""
 
 
 class ClaimStream:
@@ -382,4 +385,5 @@ async def answer(
         )
         for c in data["claims"]
     ]
-    return Answer(data["status"], claims, data["missing"], sources, lang, usage=reply.meta.get("usage") or {})
+    return Answer(data["status"], claims, data["missing"], sources, lang, usage=reply.meta.get("usage") or {},
+                  prompt=messages, reply=reply.text)
