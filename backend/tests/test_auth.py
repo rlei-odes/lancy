@@ -241,12 +241,63 @@ def test_saved_directory_settings_overlay_the_environment(client, setup, monkeyp
     assert directory.load().url == "ldaps://dc.test:636"
 
 
-def test_directory_test_stops_at_the_first_failing_step(client, setup):
+def test_directory_check_and_test_login_stop_at_the_first_failing_step(client, setup):
     admin, _ = setup
-    steps = client.post("/api/v1/admin/directory/test", headers=admin, json={
-        "settings": {"url": "ldap://dc.test", "base_dn": "dc=t"}, "username": "anna", "password": "x"}).json()
-    assert steps[0]["step"] == "settings" and steps[0]["ok"] is False
+    bad = {"url": "ldap://dc.test", "base_dn": "dc=t"}
+    steps = client.post("/api/v1/admin/directory/check", headers=admin, json=bad).json()
+    assert steps[0]["step"] == "settings" and steps[0]["ok"] is False and "url:" in steps[0]["detail"]
     assert {s["ok"] for s in steps[1:]} == {None}
+    steps = client.post("/api/v1/admin/directory/test", headers=admin, json={
+        "settings": bad, "username": "anna", "password": "x"}).json()
+    assert steps[0]["step"] == "bind" and steps[0]["ok"] is False
+
+
+def test_directory_problems_name_their_field():
+    d = directory.Directory(url="ldaps://dc.test", bind_template="{username}", base_dn="dc=test",
+                            search_bind_dn="not a dn", admin_group="Admins", ca_pem="x")
+    assert set(d.problems()) == {"search_bind_dn", "admin_group", "ca_pem"}
+    o = directory.Directory(method="oidc", oidc_issuer="http://idp.test", oidc_scopes="profile",
+                            public_url="https://lancy.test/app")
+    assert set(o.problems()) == {"oidc_issuer", "oidc_client_id", "oidc_scopes", "public_url"}
+
+
+@pytest.fixture
+def lookup(mock_directory, monkeypatch):
+    """The mock directory with a lookup account, the base entry and two groups."""
+    monkeypatch.setenv("LDAP_SEARCH_BIND_DN", "uid=lookup,ou=service,dc=test")
+    monkeypatch.setenv("LDAP_SEARCH_BIND_PASSWORD", "lookup-secret")
+    settings.cache_clear()
+    monkeypatch.setattr(directory, "_probe", lambda server, d: None)
+    mock_directory.add_entry("dc=test", {"objectClass": "domain", "dc": "test"})
+    mock_directory.add_entry("uid=lookup,ou=service,dc=test", {"uid": "lookup", "userPassword": "lookup-secret",
+                                                               "objectClass": "person"})
+    for cn in ("Lancy-Admins", "QM"):
+        mock_directory.add_entry(f"cn={cn},ou=groups,dc=test", {"cn": cn, "objectClass": "groupOfNames"})
+    return mock_directory
+
+
+def test_directory_check_without_a_user(lookup, monkeypatch):
+    steps = directory.check(directory.load())
+    assert [(s["step"], s["ok"]) for s in steps] == [
+        ("settings", True), ("connection", True), ("lookup account", True), ("base DN", True), ("admin group", True)]
+    # A wrong lookup password stops at its bind.
+    monkeypatch.setenv("LDAP_SEARCH_BIND_PASSWORD", "wrong")
+    settings.cache_clear()
+    steps = directory.check(directory.load())
+    assert (steps[2]["step"], steps[2]["ok"]) == ("lookup account", False) and steps[3]["ok"] is None
+    # Without a lookup account, only the connection is checked.
+    monkeypatch.delenv("LDAP_SEARCH_BIND_DN")
+    settings.cache_clear()
+    assert [s["ok"] for s in directory.check(directory.load())] == [True, True, None, None, None]
+
+
+def test_directory_groups_and_a_test_login(lookup):
+    assert directory.groups(directory.load()) == ["cn=lancy-admins,ou=groups,dc=test", "cn=qm,ou=groups,dc=test"]
+    _person(lookup, "carla", ["CN=QM,OU=Groups,DC=test", "CN=Lancy-Admins,OU=Groups,DC=test"])
+    steps = directory.test_login(directory.load(), "carla", PASSWORD)
+    assert [(s["step"], s["ok"]) for s in steps] == [("bind", True), ("entry", True), ("groups", True),
+                                                     ("admin group", True)]
+    assert directory.test_login(directory.load(), "carla", "wrong")[0]["ok"] is False
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -12,6 +12,21 @@ export default function LoginPage() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
+    const [methods, setMethods] = useState<{ method: "ldap" | "oidc"; local_login: boolean } | null>(null);
+
+    useEffect(() => {
+        // Back from the OIDC provider without a session: say why.
+        const back = new URLSearchParams(window.location.search).get("error");
+        if (back) setError(t(back === "disabled" ? "login.disabled" : "login.providerFailed"));
+        api.loginMethods()
+            .then(setMethods)
+            .catch(() => setMethods({ method: "ldap", local_login: false }));
+    }, [t]);
+
+    // With an OIDC provider the password form is for local accounts only
+    // (development, LOCAL_LOGIN).
+    const sso = methods?.method === "oidc";
+    const passwordForm = !sso || methods?.local_login;
 
     const submit = async (e: FormEvent) => {
         e.preventDefault();
@@ -21,8 +36,7 @@ export default function LoginPage() {
             await api.login(username, password);
             router.replace("/");
         } catch (err) {
-            if (err instanceof ApiError && err.status === 429)
-                setError(t("login.tooMany", { minutes: Math.max(1, Math.ceil((err.retryAfter ?? 60) / 60)) }));
+            if (err instanceof ApiError && err.status === 429) setError(t("login.tooMany", { minutes: Math.max(1, Math.ceil((err.retryAfter ?? 60) / 60)) }));
             else setError(err instanceof ApiError && err.status === 503 ? t("login.unreachable") : t("login.wrong"));
             setBusy(false);
         }
@@ -38,34 +52,50 @@ export default function LoginPage() {
                         {t("menu.language")}
                     </button>
                 </div>
-                <label className="flex flex-col gap-1 text-sm">
-                    {t("login.username")}
-                    <input
-                        autoFocus
-                        autoComplete="username"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus:border-primary"
-                    />
-                </label>
-                <label className="flex flex-col gap-1 text-sm">
-                    {t("login.password")}
-                    <input
-                        type="password"
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus:border-primary"
-                    />
-                </label>
+                {sso && (
+                    <a href="/api/v1/auth/oidc/login" className="rounded-lg bg-primary px-4 py-2 text-center font-medium text-primary-foreground">
+                        {t("login.sso")}
+                    </a>
+                )}
+                {sso && passwordForm && <p className="pt-2 text-center text-[13px] text-muted-foreground">{t("login.localOnly")}</p>}
+                {passwordForm && (
+                    <>
+                        <label className="flex flex-col gap-1 text-sm">
+                            {t("login.username")}
+                            <input
+                                autoFocus={!sso}
+                                autoComplete="username"
+                                value={username}
+                                onChange={(e) => setUsername(e.target.value)}
+                                className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus:border-primary"
+                            />
+                        </label>
+                        <label className="flex flex-col gap-1 text-sm">
+                            {t("login.password")}
+                            <input
+                                type="password"
+                                autoComplete="current-password"
+                                value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                className="rounded-lg border border-border bg-background px-3 py-2 outline-none focus:border-primary"
+                            />
+                        </label>
+                    </>
+                )}
                 {error && <p className="text-sm text-destructive">{error}</p>}
-                <button
-                    type="submit"
-                    disabled={busy || !username || !password}
-                    className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50"
-                >
-                    {t("login.submit")}
-                </button>
+                {passwordForm && (
+                    <button
+                        type="submit"
+                        disabled={busy || !username || !password}
+                        className={
+                            sso
+                                ? "rounded-lg border border-border px-4 py-2 font-medium disabled:opacity-50"
+                                : "rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50"
+                        }
+                    >
+                        {t("login.submit")}
+                    </button>
+                )}
             </form>
         </main>
     );

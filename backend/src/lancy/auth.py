@@ -110,18 +110,22 @@ def _local_login(con, username: str, password: str) -> str | None:
     return row[0]
 
 
-def _ldap_user(con, username: str, display_name: str, groups: list[str], admin: str | None) -> str | None:
-    """Create or update the LDAP user's row with this login's groups; None
-    when an admin disabled the account."""
+def _directory_user(
+    con, source: str, username: str, display_name: str, groups: list[str], admin: str | None
+) -> str | None:
+    """Create or update the row of a user from the directory or the OIDC
+    provider (`source` "ldap" or "oidc") with this login's groups; None when
+    an admin disabled the account."""
     is_admin = admin is not None and admin.casefold() in groups
-    row = con.execute("SELECT id, disabled FROM app_user WHERE source = 'ldap' AND username = ?", (username,)).fetchone()
+    row = con.execute("SELECT id, disabled FROM app_user WHERE source = ? AND username = ?",
+                      (source, username)).fetchone()
     if row is not None and row[1]:
         return None
     if row is None:
         user_id = uuid.uuid4().hex
         con.execute(
-            "INSERT INTO app_user (id, source, username, display_name, is_admin, created_at) VALUES (?, 'ldap', ?, ?, ?, ?)",
-            (user_id, username, display_name, int(is_admin), _iso(now())),
+            "INSERT INTO app_user (id, source, username, display_name, is_admin, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (user_id, source, username, display_name, int(is_admin), _iso(now())),
         )
     else:
         user_id = row[0]
@@ -165,16 +169,29 @@ def login(username: str, password: str) -> str | None:
     if s.local_login:
         user_id = db.run(lambda con: _local_login(con, name, password))
     d = directory.load() if user_id is None else None
-    if d is not None and d.url:
+    if d is not None and d.method == "ldap" and d.url:
         try:
             identity = directory.identity(name, password, d)
         except LDAPException as exc:
             logger.error("directory not reachable: %s", type(exc).__name__)
             raise
         if identity is not None:
-            user_id = db.run(lambda con: _ldap_user(con, name, *identity, d.admin_group))
+            user_id = db.run(lambda con: _directory_user(con, "ldap", name, *identity, d.admin_group))
     if user_id is None:
         return None
+    return _session(user_id)
+
+
+def oidc_login(username: str, display_name: str, groups: list[str], admin_group: str | None) -> tuple[str, str] | None:
+    """A session for a user the OIDC provider has identified, and the user's
+    ID; None when an admin disabled the account. Blocking."""
+    user_id = db.run(lambda con: _directory_user(con, "oidc", username, display_name, groups, admin_group))
+    return None if user_id is None else (_session(user_id), user_id)
+
+
+def _session(user_id: str) -> str:
+    """A new session token for the user. Blocking."""
+    s = settings()
     token = _new_token(SESSION_PREFIX)
     t = now()
 

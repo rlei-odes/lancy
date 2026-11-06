@@ -59,6 +59,14 @@ def list_kbs() -> list[dict]:
             for n, t, c, i in rows]
 
 
+def known_groups() -> list[str]:
+    """Every group Lancy has seen: users' groups as of their last login, local
+    accounts' groups, and the groups KBs grant access to. Blocking."""
+    rows = db.run(lambda con: con.execute(
+        "SELECT group_name FROM user_group UNION SELECT group_name FROM kb_access ORDER BY 1").fetchall())
+    return [r[0] for r in rows]
+
+
 def readable(user: User) -> list[dict]:
     """The KBs the user may read, by name and title. Blocking."""
     if not user.groups:

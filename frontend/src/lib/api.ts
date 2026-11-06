@@ -67,19 +67,33 @@ export type Answer = {
 export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number };
 export type ConversationTurns = Conversation & { answers: Answer[] };
 
+/** How users log in (lancy.api DirectorySettings); secrets stay in the environment. */
 export type Directory = {
+    method: "ldap" | "oidc";
+    admin_group: string | null;
+    ca_pem: string | null;
     url: string | null;
     bind_template: string;
     base_dn: string;
     user_attribute: string;
     display_name_attribute: string;
     search_bind_dn: string | null;
-    ca_pem: string | null;
-    admin_group: string | null;
     timeout_s: number;
+    oidc_issuer: string | null;
+    oidc_client_id: string;
+    oidc_scopes: string;
+    oidc_username_claim: string;
+    oidc_display_name_claim: string;
+    oidc_groups_claim: string;
+    public_url: string | null;
 };
 
-export type DirectoryOut = Directory & { search_bind_password_set: boolean; local_login: boolean };
+export type DirectoryOut = Directory & {
+    search_bind_password_set: boolean;
+    oidc_client_secret_set: boolean;
+    local_login: boolean;
+    redirect_uri: string;
+};
 
 export type TestStep = { step: string; ok: boolean | null; detail: string };
 
@@ -217,6 +231,7 @@ export const api = {
     turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean, onEvent: (e: AnswerEvent) => void) =>
         streamAnswer(`${conversationPath(id)}/answer/stream`, { question, agent, include_superseded: includeSuperseded }, onEvent),
     adminKbs: () => request<AdminKb[]>("/admin/kbs"),
+    adminGroups: () => request<{ groups: string[]; directory: string }>("/admin/groups"),
     adminDefaults: () => request<{ rerank_instruction: string }>("/admin/defaults"),
     saveKb: (name: string, title: string, rerankInstruction: string | null) =>
         request<{ name: string }>(`/admin/kbs/${encodeURIComponent(name)}`, {
@@ -242,6 +257,10 @@ export const api = {
     },
     directory: () => request<DirectoryOut>("/admin/directory"),
     saveDirectory: (d: Directory) => request<DirectoryOut>("/admin/directory", { method: "PUT", body: JSON.stringify(d) }),
+    checkDirectory: (settings: Directory) => post<TestStep[]>("/admin/directory/check", settings),
+    startOidcTest: (settings: Directory) => post<{ url: string }>("/admin/directory/oidc-test", settings),
+    oidcTestResult: (state: string) => request<{ done: boolean; steps: TestStep[] }>(`/admin/directory/oidc-test/${encodeURIComponent(state)}`),
+    loginMethods: () => request<{ method: "ldap" | "oidc"; local_login: boolean }>("/auth/methods"),
     testDirectory: (settings: Directory, username: string, password: string) =>
         post<TestStep[]>("/admin/directory/test", { settings, username, password }),
 };

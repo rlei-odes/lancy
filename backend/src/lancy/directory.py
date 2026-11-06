@@ -1,18 +1,26 @@
-"""The directory users log in against: settings, connection, lookup, test.
+"""How users log in: the method and its settings, and the LDAP directory.
 
-Users bind over LDAPS as themselves (`bind_template`, `{username}` replaced);
-their entry gives the display name and direct groups (`memberOf`, no nested
-groups). The settings come from the environment (`LDAP_*`, `ADMIN_GROUP`)
-and are overlaid by those an admin saved on the setup page (`app_setting`
-key "directory"), so a deployment can be configured either way. The lookup
-account's password is never saved: it stays in `LDAP_SEARCH_BIND_PASSWORD`.
+Two methods. `ldap`: users bind over LDAPS as themselves (`bind_template`,
+`{username}` replaced); their entry gives the display name and direct groups
+(`memberOf`, no nested groups). `oidc`: an OpenID Connect provider such as
+Keycloak or Entra ID (`lancy.oidc`). Local accounts exist besides either, for
+development and the eval (LOCAL_LOGIN).
 
-`test` runs the settings an admin is about to save, step by step, with a test
-user, so a wrong value shows where it goes wrong before anyone is locked out.
+The settings come from the environment (`LOGIN_METHOD`, `LDAP_*`, `OIDC_*`,
+`ADMIN_GROUP`, `PUBLIC_URL`) and are overlaid by those an admin saved on the
+setup page (`app_setting` key "directory"), so a deployment can be configured
+either way. Secrets are never saved: the LDAP lookup account's password stays
+in `LDAP_SEARCH_BIND_PASSWORD`, the OIDC client secret in `OIDC_CLIENT_SECRET`.
+
+`check` tries the LDAP settings an admin is about to save without any user
+(connection, lookup account, base DN, admin group); `test_login` tries a
+login with a test user, so the bind name and the groups are proven before
+anyone is locked out.
 """
 
 import json
 import logging
+import re
 import ssl
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
@@ -31,33 +39,93 @@ _KEY = "directory"
 
 @dataclass
 class Directory:
+    method: str = "ldap"  # ldap, oidc
+    # Both methods: the group whose members administer Lancy, as the method
+    # names it (a DN for LDAP, the groups claim's value for OIDC), and the CA
+    # certificate of the directory's or provider's TLS certificate (the
+    # system's CAs without it).
+    admin_group: str | None = None
+    ca_pem: str | None = None
+    # LDAP
     url: str | None = None  # ldaps://host:636
     bind_template: str = "{username}"  # "{username}@corp.example" (AD) or a DN with {username}
     base_dn: str = ""
     user_attribute: str = "sAMAccountName"
     display_name_attribute: str = "displayName"  # "cn" on lldap
     search_bind_dn: str | None = None  # optional lookup account; its password from the environment
-    ca_pem: str | None = None  # CA certificate of the directory's TLS certificate; the system's CAs without it
-    admin_group: str | None = None  # its DN, as memberOf names it
     timeout_s: int = 10  # whole seconds: ldap3 packs it into a socket option
+    # OIDC
+    oidc_issuer: str | None = None  # https://idp.corp.example/realms/corp
+    oidc_client_id: str = ""
+    oidc_scopes: str = "openid profile email"
+    oidc_username_claim: str = "preferred_username"
+    oidc_display_name_claim: str = "name"
+    oidc_groups_claim: str = "groups"
+    public_url: str | None = None  # Lancy's address as users open it
 
-    def problems(self) -> list[str]:
-        """What keeps these settings from working, before any connection."""
-        out = []
-        if not self.url or not self.url.startswith("ldaps://"):
-            out.append("the URL must start with ldaps://: passwords never cross the network in clear text")
-        if "{username}" not in self.bind_template:
-            out.append("the bind name template must contain {username}")
-        if not self.base_dn:
-            out.append("the base DN is empty")
-        if self.search_bind_dn and settings().ldap_search_bind_password is None:
-            out.append("a lookup account is set, but LDAP_SEARCH_BIND_PASSWORD is not")
+    def problems(self) -> dict[str, str]:
+        """What keeps these settings from working, by field, before any
+        connection; only the chosen method's fields count."""
+        out: dict[str, str] = {}
+        if self.method == "ldap":
+            if not self.url or not re.fullmatch(r"ldaps://[^\s/:]+(:\d{1,5})?/?", self.url):
+                out["url"] = "ldaps://host or ldaps://host:port: passwords never cross the network in clear text"
+            if "{username}" not in self.bind_template:
+                out["bind_template"] = "must contain {username}"
+            if not _DN.fullmatch(self.base_dn):
+                out["base_dn"] = "a DN such as dc=corp,dc=example"
+            if not self.user_attribute.strip():
+                out["user_attribute"] = "empty"
+            if not self.display_name_attribute.strip():
+                out["display_name_attribute"] = "empty"
+            if self.search_bind_dn and not _DN.fullmatch(self.search_bind_dn):
+                out["search_bind_dn"] = "a DN such as cn=lancy,ou=service,dc=corp,dc=example"
+            elif self.search_bind_dn and settings().ldap_search_bind_password is None:
+                out["search_bind_dn"] = "set, but LDAP_SEARCH_BIND_PASSWORD is not"
+            if self.admin_group and not _DN.fullmatch(self.admin_group):
+                out["admin_group"] = "the group's DN, as memberOf names it"
+        elif self.method == "oidc":
+            if not self.oidc_issuer or not re.fullmatch(r"https://[^\s/]+(/\S*)?", self.oidc_issuer):
+                out["oidc_issuer"] = "https://… : the provider's address, as its discovery document names it"
+            if not self.oidc_client_id.strip():
+                out["oidc_client_id"] = "empty"
+            elif settings().oidc_client_secret is None:
+                out["oidc_client_id"] = "set, but OIDC_CLIENT_SECRET is not"
+            if "openid" not in self.oidc_scopes.split():
+                out["oidc_scopes"] = "must include openid"
+            for name in ("oidc_username_claim", "oidc_display_name_claim", "oidc_groups_claim"):
+                if not getattr(self, name).strip():
+                    out[name] = "empty"
+            if not self.public_url or not re.fullmatch(r"(https://[^\s/]+|http://localhost(:\d+)?)/?", self.public_url):
+                out["public_url"] = "https://… (http://localhost only in development), without a path"
+        else:
+            out["method"] = "ldap or oidc"
+        if self.ca_pem and "-----BEGIN CERTIFICATE-----" not in self.ca_pem:
+            out["ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
+        if not 1 <= self.timeout_s <= 120:
+            out["timeout_s"] = "1 to 120 seconds"
         return out
+
+    def redirect_uri(self) -> str:
+        """Where the OIDC provider sends users back to; registered there."""
+        return f"{(self.public_url or '').rstrip('/')}/api/v1/auth/oidc/callback"
+
+
+# A distinguished name: attribute=value pairs, comma separated.
+_DN = re.compile(r"[A-Za-z][\w-]*=[^,=]+(,\s*[A-Za-z][\w-]*=[^,=]+)*")
 
 
 def from_environment() -> Directory:
     s = settings()
     return Directory(
+        method=s.login_method,
+        oidc_issuer=s.oidc_issuer,
+        oidc_client_id=s.oidc_client_id,
+        oidc_scopes=s.oidc_scopes,
+        oidc_username_claim=s.oidc_username_claim,
+        oidc_display_name_claim=s.oidc_display_name_claim,
+        oidc_groups_claim=s.oidc_groups_claim,
+        public_url=s.public_url,
         url=s.ldap_url,
         bind_template=s.ldap_bind_template,
         base_dn=s.ldap_base_dn,
@@ -91,9 +159,13 @@ def save(d: Directory) -> None:
         (_KEY, value, datetime.now(UTC).isoformat(timespec="milliseconds"))))
 
 
+def describe(problems: dict[str, str]) -> str:
+    return "; ".join(f"{field}: {message}" for field, message in problems.items())
+
+
 def _server(d: Directory) -> ldap3.Server:
     if problems := d.problems():
-        raise ValueError("; ".join(problems))
+        raise ValueError(describe(problems))
     tls = ldap3.Tls(validate=ssl.CERT_REQUIRED, version=ssl.PROTOCOL_TLS_CLIENT, ca_certs_data=d.ca_pem or None)
     return ldap3.Server(d.url, use_ssl=True, tls=tls, connect_timeout=d.timeout_s)
 
@@ -101,6 +173,14 @@ def _server(d: Directory) -> ldap3.Server:
 def _connection(server: ldap3.Server, user: str, password: str, d: Directory) -> ldap3.Connection:
     """A bound connection; raises LDAPBindError on wrong credentials."""
     return ldap3.Connection(server, user=user, password=password, auto_bind=True, receive_timeout=d.timeout_s)
+
+
+def _probe(server: ldap3.Server, d: Directory) -> None:
+    """Open a connection without binding: reaches the server and checks its
+    certificate. Raises LDAPException."""
+    probe = ldap3.Connection(server, receive_timeout=d.timeout_s)
+    probe.open()
+    probe.unbind()
 
 
 def _search_connection(server: ldap3.Server, conn: ldap3.Connection, d: Directory) -> ldap3.Connection:
@@ -151,63 +231,134 @@ def identity(username: str, password: str, d: Directory) -> tuple[str, list[str]
         conn.unbind()
 
 
-def test(d: Directory, username: str, password: str) -> list[dict]:
-    """Each step of a login with these settings: {step, ok, detail}. Stops at
-    the first failure; the later steps are listed as not run. Never reports
-    a password. Blocking."""
-    names = ["settings", "connection", "bind", "entry", "groups", "admin group"]
-    steps: list[dict] = []
+# Entries that are groups, in AD (group) and in LDAP directories such as
+# lldap and OpenLDAP (groupOfNames, groupOfUniqueNames).
+_GROUP_FILTER = "(|(objectClass=group)(objectClass=groupOfNames)(objectClass=groupOfUniqueNames))"
+_MAX_GROUPS = 2000
 
-    def ok(detail: str) -> None:
-        steps.append({"step": names[len(steps)], "ok": True, "detail": detail})
 
-    def fail(detail: str) -> list[dict]:
-        steps.append({"step": names[len(steps)], "ok": False, "detail": detail})
-        steps.extend({"step": n, "ok": None, "detail": "not run"} for n in names[len(steps):])
-        return steps
+def groups(d: Directory) -> list[str]:
+    """The DNs (lower case) of the groups under the base DN, as `memberOf`
+    names them, read with the lookup account. Blocking; raises without a
+    lookup account or when the directory cannot be reached."""
+    if not d.search_bind_dn:
+        raise ValueError("no lookup account")
+    server = _server(d)
+    conn = _connection(server, d.search_bind_dn, settings().ldap_search_bind_password.get_secret_value(), d)
+    try:
+        conn.search(d.base_dn, _GROUP_FILTER, attributes=[], size_limit=_MAX_GROUPS)
+        return sorted({e.entry_dn.casefold() for e in conn.entries})
+    finally:
+        conn.unbind()
 
+
+class Steps:
+    """A test's steps: {step, ok, detail}; ok None for a step not run."""
+
+    def __init__(self, names: list[str]):
+        self.names, self.steps = names, []
+
+    def ok(self, detail: str) -> None:
+        self.steps.append({"step": self.names[len(self.steps)], "ok": True, "detail": detail})
+
+    def skip(self, detail: str) -> None:
+        self.steps.append({"step": self.names[len(self.steps)], "ok": None, "detail": detail})
+
+    def fail(self, detail: str) -> list[dict]:
+        """The failed step; the later ones listed as not run."""
+        self.steps.append({"step": self.names[len(self.steps)], "ok": False, "detail": detail})
+        self.steps.extend({"step": n, "ok": None, "detail": "not run"} for n in self.names[len(self.steps):])
+        return self.steps
+
+
+def check(d: Directory) -> list[dict]:
+    """The LDAP settings tried without any user: the connection and its
+    certificate, then, with a lookup account, its bind, the base DN and the
+    admin group. Stops at the first failure. Blocking."""
+    t = Steps(["settings", "connection", "lookup account", "base DN", "admin group"])
     if problems := d.problems():
-        return fail("; ".join(problems))
-    ok("complete")
+        return t.fail(describe(problems))
+    t.ok("complete")
     server = _server(d)
     try:
-        probe = ldap3.Connection(server, receive_timeout=d.timeout_s)
-        probe.open()
-        probe.unbind()
+        _probe(server, d)
     except LDAPException as exc:
-        return fail(f"{type(exc).__name__}: {exc}")
-    ok(f"TLS to {d.url}, certificate verified")
+        return t.fail(f"{type(exc).__name__}: {exc}")
+    t.ok(f"TLS to {d.url}, certificate verified")
+    if not d.search_bind_dn:
+        for _ in t.names[len(t.steps):]:
+            t.skip("needs a lookup account; without one, try a login with a test user")
+        return t.steps
+    try:
+        conn = _connection(server, d.search_bind_dn, settings().ldap_search_bind_password.get_secret_value(), d)
+    except LDAPBindError:
+        return t.fail(f"bind as {d.search_bind_dn} refused: wrong DN or LDAP_SEARCH_BIND_PASSWORD")
+    except LDAPException as exc:
+        return t.fail(f"{type(exc).__name__}: {exc}")
+    try:
+        t.ok(f"bound as {d.search_bind_dn}")
+        try:
+            conn.search(d.base_dn, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[])
+        except LDAPException as exc:
+            return t.fail(f"{type(exc).__name__}: {exc}")
+        if not conn.entries:
+            return t.fail(f"{d.base_dn} not found, or the lookup account may not read it")
+        t.ok(f"{d.base_dn} found")
+        if not d.admin_group:
+            t.skip("no admin group set: only local administrators")
+            return t.steps
+        try:
+            conn.search(d.admin_group, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[])
+        except LDAPException as exc:
+            return t.fail(f"{d.admin_group} not found ({type(exc).__name__})")
+        if not conn.entries:
+            return t.fail(f"{d.admin_group} not found")
+        t.ok(f"{d.admin_group} found")
+        return t.steps
+    finally:
+        conn.unbind()
+
+
+def test_login(d: Directory, username: str, password: str) -> list[dict]:
+    """A login with these settings, step by step: the bind as the user (which
+    proves the bind name template), the user's entry, its groups, admin group
+    membership. Stops at the first failure; never reports a password.
+    Blocking."""
+    t = Steps(["bind", "entry", "groups", "admin group"])
+    if problems := d.problems():
+        return t.fail(describe(problems))
     if not password:
-        return fail("the test user's password is empty")
+        return t.fail("the test user's password is empty")
+    server = _server(d)
     bind_name = d.bind_template.format(username=username)
     try:
         conn = _connection(server, bind_name, password, d)
     except LDAPBindError:
-        return fail(f"bind as {bind_name} refused: wrong name template, user name or password")
+        return t.fail(f"bind as {bind_name} refused: wrong name template, user name or password")
     except LDAPException as exc:
-        return fail(f"{type(exc).__name__}: {exc}")
-    ok(f"bound as {bind_name}")
+        return t.fail(f"{type(exc).__name__}: {exc}")
+    t.ok(f"bound as {bind_name}")
     search = conn
     try:
         try:
             search = _search_connection(server, conn, d)
             entries = _entry(search, username, d)
         except LDAPException as exc:
-            return fail(f"{type(exc).__name__}: {exc}")
+            return t.fail(f"{type(exc).__name__}: {exc}")
         if len(entries) != 1:
-            return fail(f"{len(entries)} entries with {d.user_attribute}={username} under {d.base_dn}; one is needed")
+            return t.fail(f"{len(entries)} entries with {d.user_attribute}={username} under {d.base_dn}; one is needed")
         display_name, groups = _identity(entries[0], username, d)
-        ok(f"{entries[0].entry_dn} ({display_name})")
+        t.ok(f"{entries[0].entry_dn} ({display_name})")
         if not groups:
-            return fail("the entry has no memberOf groups; without groups the user reads no KB")
-        ok(f"{len(groups)} groups: {', '.join(groups[:5])}{', …' if len(groups) > 5 else ''}")
+            return t.fail("the entry has no memberOf groups; without groups the user reads no KB")
+        t.ok(f"{len(groups)} groups: {', '.join(groups[:5])}{', …' if len(groups) > 5 else ''}")
         if d.admin_group:
             member = d.admin_group.casefold() in groups
-            steps.append({"step": "admin group", "ok": member,
-                          "detail": "the test user is in it" if member else "the test user is not in it"})
+            t.steps.append({"step": "admin group", "ok": member,
+                            "detail": "the test user is in it" if member else "the test user is not in it"})
         else:
-            steps.append({"step": "admin group", "ok": None, "detail": "no admin group set"})
-        return steps
+            t.skip("no admin group set")
+        return t.steps
     finally:
         if search is not conn:
             search.unbind()

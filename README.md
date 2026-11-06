@@ -50,10 +50,14 @@ WORKER_TOKEN=… API_URL=http://localhost:8090 .venv/bin/python -m lancy.worker
 The worker reads pushed files from the intake folder (`INTAKE_DIR`), so it runs
 on the API's host or shares that folder.
 
-Every endpoint needs a login, except the worker's. Users log in with their
-directory account over LDAPS (`LDAP_URL`, `LDAP_BIND_TEMPLATE`,
-`LDAP_BASE_DN`; see `lancy/config.py`) at `POST /api/v1/auth/login`, which
-sets a session cookie and returns the token for a Bearer header. A KB is read
+Every endpoint needs a login, except the worker's. Users log in one of two
+ways (`LOGIN_METHOD`, or the login settings in the administration): with
+their directory account over LDAPS (`LDAP_URL`, `LDAP_BIND_TEMPLATE`,
+`LDAP_BASE_DN`; see `lancy/config.py`) at `POST /api/v1/auth/login`, or at an
+OpenID Connect provider such as Keycloak or Entra ID (`OIDC_ISSUER`,
+`OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `PUBLIC_URL`; the redirect URI is
+`{PUBLIC_URL}/api/v1/auth/oidc/callback`). Either way a session cookie is set;
+the password login also returns the token for a Bearer header. A KB is read
 by the members of its groups; admins (`ADMIN_GROUP`) register KBs and set
 their groups under `/api/v1/admin/`, issue the pushing side's service token
 per KB, and manage local accounts. Local accounts exist for development and
@@ -66,7 +70,9 @@ LOCAL_LOGIN=true .venv/bin/python -m lancy.auth add-user admin --admin
 
 The eval scripts send `LANCY_TOKEN` as their Bearer token.
 [deploy/spark/ldap-test/](deploy/spark/ldap-test/) runs a test directory
-(lldap over LDAPS) with users in two KB groups and the admin group.
+(lldap over LDAPS) with users in two KB groups and the admin group;
+[deploy/spark/idp-test/](deploy/spark/idp-test/) a test OpenID Connect
+provider (Keycloak) with the same users and groups.
 
 The frontend (Next.js) runs locally too and forwards `/api` to the backend:
 

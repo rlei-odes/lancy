@@ -6,7 +6,8 @@ import { Account, api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle, parseGroups } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle } from "@/components/admin-ui";
+import { GroupPicker } from "@/components/group-picker";
 
 function Badge({ children, tone = "muted" }: { children: string; tone?: "muted" | "primary" | "warning" }) {
     return (
@@ -27,7 +28,7 @@ function Badge({ children, tone = "muted" }: { children: string; tone?: "muted" 
 function AccountRow({ account, self, onChanged }: { account: Account; self: boolean; onChanged: () => void }) {
     const { t, locale } = useI18n();
     const [editing, setEditing] = useState(false);
-    const [groups, setGroups] = useState(account.groups.join("\n"));
+    const [groups, setGroups] = useState(account.groups);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
     const act = async (action: () => Promise<unknown>) => {
@@ -77,9 +78,9 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
             </div>
             {editing && (
                 <div className="flex flex-col gap-2">
-                    <textarea className={`${input} font-mono text-[13px]`} rows={3} value={groups} onChange={(e) => setGroups(e.target.value)} />
+                    <GroupPicker label={t("admin.groups")} value={groups} onChange={setGroups} />
                     <div className="flex gap-2">
-                        <Button onClick={() => act(() => api.saveAccountGroups(account.id, parseGroups(groups)))}>{t("setup.save")}</Button>
+                        <Button onClick={() => act(() => api.saveAccountGroups(account.id, groups))}>{t("setup.save")}</Button>
                         <Button variant="secondary" onClick={() => setEditing(false)}>
                             {t("chat.cancel")}
                         </Button>
@@ -94,14 +95,14 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
 /** A local account: for development and the eval; it logs in only with LOCAL_LOGIN. */
 function NewAccount({ onCreated }: { onCreated: () => void }) {
     const { t } = useI18n();
-    const empty = { username: "", display_name: "", password: "", groups: "", is_admin: false };
+    const empty = { username: "", display_name: "", password: "", groups: [] as string[], is_admin: false };
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState(empty);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
     const create = async () => {
         try {
-            await api.createAccount({ ...form, groups: parseGroups(form.groups) });
+            await api.createAccount(form);
             setForm(empty);
             setOpen(false);
             setNotice(null);
@@ -137,10 +138,8 @@ function NewAccount({ onCreated }: { onCreated: () => void }) {
                         onChange={(e) => setForm({ ...form, password: e.target.value })}
                     />
                 </Field>
-                <Field label={t("admin.groups")} hint={t("admin.groupsPerLine")}>
-                    <textarea className={`${input} font-mono text-[13px]`} rows={2} value={form.groups} onChange={(e) => setForm({ ...form, groups: e.target.value })} />
-                </Field>
             </div>
+            <GroupPicker label={t("admin.groups")} value={form.groups} onChange={(groups) => setForm({ ...form, groups })} />
             <label className="flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={form.is_admin} onChange={(e) => setForm({ ...form, is_admin: e.target.checked })} />
                 {t("admin.isAdmin")}

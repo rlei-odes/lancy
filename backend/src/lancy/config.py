@@ -112,6 +112,20 @@ class Settings(BaseSettings):
     # Lancy: KBs, their groups, service tokens, local accounts. Reading a KB
     # still needs one of its groups.
     admin_group: str | None = None
+    # Login method: "ldap" (the directory above) or "oidc" (an OpenID Connect
+    # provider such as Keycloak or Entra ID). The setup page can replace
+    # these, except the secrets.
+    login_method: str = "ldap"
+    oidc_issuer: str | None = None  # https://idp.corp.example/realms/corp
+    oidc_client_id: str = ""
+    oidc_client_secret: SecretStr | None = None  # never saved by the setup page
+    oidc_scopes: str = "openid profile email"
+    oidc_username_claim: str = "preferred_username"
+    oidc_display_name_claim: str = "name"
+    oidc_groups_claim: str = "groups"
+    # Lancy's address as users open it; the OIDC redirect URI is
+    # {public_url}/api/v1/auth/oidc/callback.
+    public_url: str | None = None
     # Local accounts in the app database, for development and the eval.
     local_login: bool = False
     session_hours: float = 8

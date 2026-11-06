@@ -295,21 +295,30 @@ one KB per question, fixed for a conversation.
       per-user limit does not depend on it.
 - [ ] Retention of the event log (user names and addresses of logins are
       personal data): a period per kind, decided with the deployment.
-- [ ] Setup page at installation (with the frontend): the admin enters the
-      directory settings (URL, bind name template, base DN, attributes,
-      optional lookup account, CA certificate, admin group) and tests them
-      step by step before saving, as Lancy 0.x's `ldap-test` does: TLS and
-      certificate, a bind as a test user, the user's entry, its groups, admin
-      group membership. The settings then live in the app database instead of
-      environment variables; the first admin is a local account until the
-      directory login works.
-- [ ] OIDC: not needed for the AD deployment; add it when an IdP needs it.
+- [x] Login settings in the administration (`/admin/directory`): the method
+      (LDAP or OIDC), its fields checked as they are typed, a check without
+      any user (LDAP: connection and certificate, lookup account, base DN,
+      admin group; OIDC: discovery, client ID and secret), an optional test
+      login (LDAP with a test user; OIDC in a window at the provider, no
+      session), save. The first admin is a local account until the login
+      works.
+- [x] OIDC (`lancy.oidc`): authorization code flow with PKCE as a confidential
+      client; the ID token's issuer, audience, expiry and nonce checked, its
+      signature not (see build-vs-use); groups from the ID token or userinfo.
+      Verified against Keycloak ([deploy/spark/idp-test/](deploy/spark/idp-test/)):
+      check, test login, login through the provider's form and by single
+      sign-on, a wrong password kept at the provider.
+- [ ] OIDC logout ends only Lancy's session, not the provider's; add the
+      provider's end-session endpoint if users expect it.
+- [ ] Group suggestions from the OIDC provider: Lancy suggests the groups it
+      has seen at logins; reading the provider's groups needs its admin API.
+- [ ] The test provider and the test directory in the service tests (both
+      checked by hand so far).
 - [ ] Several KBs in one question: `HybridRetriever` filters on a list
       already; the API and conversations take one KB.
 - [ ] Conversations a user deleted stay in the app database (hidden) with
       their answer records; a retention period for both is a decision for
       the deployment.
-- [ ] The test directory in the service tests (now checked by hand).
 
 ## Retrieval
 

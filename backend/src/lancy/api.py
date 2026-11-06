@@ -15,7 +15,9 @@ import json
 import secrets
 
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Request, Response, UploadFile
+from fastapi.responses import RedirectResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
+import httpx
 from haystack import Document
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
@@ -24,7 +26,7 @@ import dataclasses
 from datetime import UTC, datetime
 from dataclasses import asdict
 
-from lancy import agent, answer, auth, conversations, db, directory, events, intake, kbs, ranking, records, search, stats
+from lancy import agent, answer, auth, conversations, db, directory, events, intake, kbs, oidc, ranking, records, search, stats
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -918,6 +920,24 @@ async def admin_kbs() -> list[dict]:
     return await asyncio.to_thread(kbs.list_kbs)
 
 
+@app.get("/api/v1/admin/groups", dependencies=_admin)
+async def admin_groups() -> dict:
+    """Groups to choose from when granting access: those Lancy has seen (at
+    logins, on KBs), and the directory's own when a lookup account is set.
+    `directory` says whether the directory's were read ("read", "no lookup
+    account", or the error)."""
+    known = await asyncio.to_thread(kbs.known_groups)
+    d = await asyncio.to_thread(directory.load)
+    if not d.url or not d.search_bind_dn:
+        return {"groups": known, "directory": "no lookup account"}
+    try:
+        found = await asyncio.to_thread(directory.groups, d)
+    except (LDAPException, ValueError) as exc:
+        logger.warning("directory groups not read: %s", type(exc).__name__)
+        return {"groups": known, "directory": f"not read: {type(exc).__name__}"}
+    return {"groups": sorted(set(known) | set(found)), "directory": "read"}
+
+
 @app.get("/api/v1/admin/defaults", dependencies=_admin)
 async def admin_defaults() -> dict:
     """The deployment's defaults that a KB's own settings replace."""
@@ -1025,22 +1045,35 @@ async def admin_events(
 
 
 class DirectorySettings(BaseModel):
+    """How users log in (lancy.directory.Directory): the method, and the
+    fields of each; secrets stay in the environment."""
+    method: Literal["ldap", "oidc"] = "ldap"
+    admin_group: str | None = None
+    ca_pem: str | None = None
     url: str | None = None
     bind_template: str = "{username}"
     base_dn: str = ""
     user_attribute: str = "sAMAccountName"
     display_name_attribute: str = "displayName"
     search_bind_dn: str | None = None
-    ca_pem: str | None = None
-    admin_group: str | None = None
     timeout_s: int = Field(default=10, ge=1, le=120)
+    oidc_issuer: str | None = None
+    oidc_client_id: str = ""
+    oidc_scopes: str = "openid profile email"
+    oidc_username_claim: str = "preferred_username"
+    oidc_display_name_claim: str = "name"
+    oidc_groups_claim: str = "groups"
+    public_url: str | None = None
 
 
 class DirectoryOut(DirectorySettings):
-    # The lookup account's password is never saved or shown: only whether
-    # LDAP_SEARCH_BIND_PASSWORD is set.
+    # Secrets are never saved or shown: only whether the environment has
+    # them (LDAP_SEARCH_BIND_PASSWORD, OIDC_CLIENT_SECRET).
     search_bind_password_set: bool
+    oidc_client_secret_set: bool
     local_login: bool
+    # Where the OIDC provider sends users back to; registered there.
+    redirect_uri: str
 
 
 class DirectoryTestRequest(BaseModel):
@@ -1049,34 +1082,155 @@ class DirectoryTestRequest(BaseModel):
     password: str
 
 
+def _directory(request: DirectorySettings) -> directory.Directory:
+    return directory.Directory(**request.model_dump())
+
+
 @app.get("/api/v1/admin/directory", dependencies=_admin)
 async def admin_directory() -> DirectoryOut:
-    """The directory settings in use: the environment's, overlaid by the saved ones."""
+    """The login settings in use: the environment's, overlaid by the saved ones."""
     d = await asyncio.to_thread(directory.load)
     s = settings()
     return DirectoryOut(**asdict(d), search_bind_password_set=s.ldap_search_bind_password is not None,
-                        local_login=s.local_login)
+                        oidc_client_secret_set=s.oidc_client_secret is not None, local_login=s.local_login,
+                        redirect_uri=d.redirect_uri())
 
 
 @app.put("/api/v1/admin/directory", dependencies=_admin)
 async def admin_save_directory(request: DirectorySettings) -> DirectoryOut:
-    """Save the directory settings; they apply from the next login. Refused
-    while they could not work (no ldaps URL, no {username} in the template,
-    no base DN, a lookup account without its password)."""
-    d = directory.Directory(**request.model_dump())
+    """Save the login settings; they apply from the next login. Refused while
+    a field of the chosen method could not work (422, detail by field)."""
+    d = _directory(request)
     if problems := d.problems():
-        raise HTTPException(status_code=422, detail="; ".join(problems))
+        raise HTTPException(status_code=422, detail=directory.describe(problems))
     await asyncio.to_thread(directory.save, d)
     return await admin_directory()
 
 
+@app.post("/api/v1/admin/directory/check", dependencies=_admin)
+async def admin_check_directory(request: DirectorySettings) -> list[dict]:
+    """The settings, unsaved, tried without any user, step by step ({step, ok,
+    detail}; ok null for a step not run). LDAP: settings, connection,
+    lookup account, base DN, admin group. OIDC: settings, discovery, client."""
+    d = _directory(request)
+    return await asyncio.to_thread(directory.check if d.method == "ldap" else oidc.check, d)
+
+
 @app.post("/api/v1/admin/directory/test", dependencies=_admin)
 async def admin_test_directory(request: DirectoryTestRequest) -> list[dict]:
-    """Each step of a login with these settings, unsaved, as a test user:
-    settings, connection (TLS, certificate), bind, entry, groups, admin group."""
+    """An LDAP login with these settings, unsaved, as a test user: bind,
+    entry, groups, admin group. Proves the bind name template and the groups."""
     name = auth.normalize_username(request.username)
     if name is None:
         raise HTTPException(status_code=422, detail="not a usable user name")
-    return await asyncio.to_thread(
-        directory.test, directory.Directory(**request.settings.model_dump()), name, request.password
-    )
+    return await asyncio.to_thread(directory.test_login, _directory(request.settings), name, request.password)
+
+
+@app.post("/api/v1/admin/directory/oidc-test", dependencies=_admin)
+async def admin_start_oidc_test(request: DirectorySettings, user: auth.User = Depends(current_user)) -> dict:
+    """Start a test login at the OIDC provider with these settings, unsaved:
+    the browser opens `url`; after the provider, the callback keeps the result
+    (`GET /api/v1/admin/directory/oidc-test/{state}`) and creates no session."""
+    try:
+        url = await asyncio.to_thread(oidc.start, _directory(request), user.id)
+    except (oidc.LoginError, httpx.HTTPError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc) or type(exc).__name__) from exc
+    return {"url": url}
+
+
+@app.get("/api/v1/admin/directory/oidc-test/{state}", dependencies=_admin)
+async def admin_oidc_test_result(state: str, user: auth.User = Depends(current_user)) -> dict:
+    """The result of a test login this admin started: {done, steps}."""
+    p = await asyncio.to_thread(oidc.pending, state)
+    if p is None or p["test_by"] != user.id:
+        raise HTTPException(status_code=404, detail="no such test login, or it has expired")
+    return {"done": p["result"] is not None, "steps": p["result"] or []}
+
+
+# ── Login through an OIDC provider (lancy.oidc) ──────────────────────────────
+
+
+@app.get("/api/v1/auth/methods")
+async def login_methods() -> dict:
+    """How the login page lets users in: the method ("ldap": user name and
+    password; "oidc": a button to the provider), and whether local accounts
+    may log in with a password besides it."""
+    d = await asyncio.to_thread(directory.load)
+    return {"method": d.method, "local_login": settings().local_login}
+
+
+@app.get("/api/v1/auth/oidc/login")
+async def oidc_login_start() -> RedirectResponse:
+    """Send the browser to the OIDC provider."""
+    d = await asyncio.to_thread(directory.load)
+    if d.method != "oidc":
+        raise HTTPException(status_code=404, detail="login through an OIDC provider is not set up")
+    try:
+        url = await asyncio.to_thread(oidc.start, d)
+    except (oidc.LoginError, httpx.HTTPError) as exc:
+        logger.error("OIDC login not started: %s", exc)
+        return RedirectResponse("/login?error=oidc", status_code=303)
+    return RedirectResponse(url, status_code=303)
+
+
+@app.get("/api/v1/auth/oidc/callback")
+async def oidc_callback(http: Request, state: str = "", code: str = "", error: str = "") -> RedirectResponse:
+    """Where the OIDC provider sends the browser back to. A real login gets a
+    session and lands on the chat; a test login keeps its result and lands
+    on the page that reports it. Every login is logged."""
+    address = http.client.host if http.client else None
+    p = await asyncio.to_thread(oidc.pending, state) if state else None
+    if p is None:
+        await asyncio.to_thread(lambda: events.record("login", "failed", address=address,
+                                                      detail={"method": "oidc", "error": "unknown or expired state"}))
+        return RedirectResponse("/login?error=oidc", status_code=303)
+    test = p["test_by"] is not None
+    d = p["settings"] if test else await asyncio.to_thread(directory.load)
+    steps = directory.Steps(["provider", "token", "user", "groups", "admin group"])
+    try:
+        if error:
+            raise oidc.LoginError(f"the provider answered {error!r}")
+        steps.ok("signed in at the provider")
+        found = await asyncio.to_thread(oidc.finish, d, p, code)
+        steps.ok(f"ID token checked; claims: {', '.join(found['claims'])}")
+    except (oidc.LoginError, httpx.HTTPError) as exc:
+        detail = str(exc) or type(exc).__name__
+        if test:
+            await asyncio.to_thread(oidc.keep_result, state, steps.fail(detail))
+            return RedirectResponse(f"/admin/oidc-test?state={state}", status_code=303)
+        await asyncio.to_thread(oidc.forget, state)
+        await asyncio.to_thread(lambda: events.record("login", "failed", address=address,
+                                                      detail={"method": "oidc", "error": detail}))
+        logger.warning("OIDC login failed: %s", detail)
+        return RedirectResponse("/login?error=oidc", status_code=303)
+    if test:
+        steps.ok(f"{found['username']} ({found['display_name']})")
+        if found["groups"]:
+            steps.ok(f"{len(found['groups'])} groups: {', '.join(found['groups'][:5])}"
+                     f"{', …' if len(found['groups']) > 5 else ''}")
+        else:
+            steps.fail(f"no groups in the {d.oidc_groups_claim!r} claim; without groups the user reads no KB")
+        if len(steps.steps) == 4:
+            if d.admin_group:
+                member = d.admin_group.casefold() in found["groups"]
+                steps.steps.append({"step": "admin group", "ok": member,
+                                    "detail": "the test user is in it" if member else "the test user is not in it"})
+            else:
+                steps.skip("no admin group set")
+        await asyncio.to_thread(oidc.keep_result, state, steps.steps)
+        return RedirectResponse(f"/admin/oidc-test?state={state}", status_code=303)
+    await asyncio.to_thread(oidc.forget, state)
+    session = await asyncio.to_thread(auth.oidc_login, found["username"], found["display_name"], found["groups"],
+                                      d.admin_group)
+    if session is None:
+        await asyncio.to_thread(lambda: events.record("login", "failed", username=found["username"], address=address,
+                                                      detail={"method": "oidc", "error": "account disabled"}))
+        return RedirectResponse("/login?error=disabled", status_code=303)
+    token, user_id = session
+    await asyncio.to_thread(lambda: events.record("login", "success", user_id=user_id, username=found["username"],
+                                                  address=address, detail={"method": "oidc"}))
+    s = settings()
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(SESSION_COOKIE, token, max_age=int(s.session_hours * 3600), httponly=True,
+                        secure=s.cookie_secure, samesite="lax")
+    return response

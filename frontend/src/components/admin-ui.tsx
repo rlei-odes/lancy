@@ -1,6 +1,9 @@
 "use client";
 
 import { ButtonHTMLAttributes, ReactNode } from "react";
+import { CheckCircle2, Circle, XCircle } from "lucide-react";
+import { TestStep } from "@/lib/api";
+import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 
 /** Building blocks of the admin pages. */
@@ -56,13 +59,6 @@ export function Notice({ notice }: { notice: { ok: boolean; text: string } | nul
     return <span className={notice.ok ? "text-sm text-primary" : "text-sm text-destructive"}>{notice.text}</span>;
 }
 
-/** One group per line, as the directory names them; blank lines dropped. */
-export const parseGroups = (text: string) =>
-    text
-        .split("\n")
-        .map((g) => g.trim())
-        .filter(Boolean);
-
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // Two-digit day and month: 06.11.2026 in Swiss German (de-CH alone writes 6.11.2026).
@@ -70,3 +66,27 @@ const DATE = { day: "2-digit", month: "2-digit", year: "numeric" } as const;
 export const formatDate = (iso: string, locale: string) => new Date(iso).toLocaleDateString(locale, DATE);
 export const formatDateTime = (iso: string, locale: string) =>
     new Date(iso).toLocaleString(locale, { ...DATE, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+/** The steps of a settings check or test login: good, failed, or not run. */
+export function StepList({ steps }: { steps: TestStep[] }) {
+    const { t } = useI18n();
+    return (
+        <ol className="flex flex-col gap-2">
+            {steps.map((step, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm">
+                    <span className="mt-0.5 shrink-0">
+                        {step.ok === true ? (
+                            <CheckCircle2 className="h-4 w-4 text-primary" />
+                        ) : step.ok === false ? (
+                            <XCircle className="h-4 w-4 text-destructive" />
+                        ) : (
+                            <Circle className="h-4 w-4 text-muted-foreground" />
+                        )}
+                    </span>
+                    <span className="w-36 shrink-0 font-medium">{t(`step.${step.step}` as Key)}</span>
+                    <span className={cn("min-w-0 flex-1 break-words", step.ok === false ? "text-destructive" : "text-muted-foreground")}>{step.detail}</span>
+                </li>
+            ))}
+        </ol>
+    );
+}

@@ -1,189 +1,306 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CheckCircle2, Circle, XCircle } from "lucide-react";
+import { ReactNode, useEffect, useState } from "react";
+import { ExternalLink, KeyRound, ShieldCheck } from "lucide-react";
 import { api, Directory, DirectoryOut, TestStep } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
-import { Field, input } from "@/components/admin-ui";
+import { cn } from "@/lib/cn";
+import { Button, Card, errorText, input, Notice, PageTitle, StepList } from "@/components/admin-ui";
 
-function StepRow({ step }: { step: TestStep }) {
+type Problems = Partial<Record<keyof Directory, Key>>;
+
+const DN = /^[A-Za-z][\w-]*=[^,=]+(,\s*[A-Za-z][\w-]*=[^,=]+)*$/;
+
+/** What keeps the form from working, by field, as the backend checks it
+ *  (lancy.directory.Directory.problems); only the chosen method's fields. */
+function problems(d: Directory): Problems {
+    const out: Problems = {};
+    if (d.method === "ldap") {
+        if (!d.url || !/^ldaps:\/\/[^\s/:]+(:\d{1,5})?\/?$/.test(d.url)) out.url = "directory.err.url";
+        if (!d.bind_template.includes("{username}")) out.bind_template = "directory.err.bindTemplate";
+        if (!DN.test(d.base_dn)) out.base_dn = "directory.err.dn";
+        if (!d.user_attribute.trim()) out.user_attribute = "directory.err.empty";
+        if (!d.display_name_attribute.trim()) out.display_name_attribute = "directory.err.empty";
+        if (d.search_bind_dn && !DN.test(d.search_bind_dn)) out.search_bind_dn = "directory.err.dn";
+        if (d.admin_group && !DN.test(d.admin_group)) out.admin_group = "directory.err.dn";
+    } else {
+        if (!d.oidc_issuer || !/^https:\/\/[^\s/]+(\/\S*)?$/.test(d.oidc_issuer)) out.oidc_issuer = "directory.err.issuer";
+        if (!d.oidc_client_id.trim()) out.oidc_client_id = "directory.err.empty";
+        if (!d.oidc_scopes.split(/\s+/).includes("openid")) out.oidc_scopes = "directory.err.scopes";
+        if (!d.oidc_username_claim.trim()) out.oidc_username_claim = "directory.err.empty";
+        if (!d.oidc_display_name_claim.trim()) out.oidc_display_name_claim = "directory.err.empty";
+        if (!d.oidc_groups_claim.trim()) out.oidc_groups_claim = "directory.err.empty";
+        if (!d.public_url || !/^(https:\/\/[^\s/]+|http:\/\/localhost(:\d+)?)\/?$/.test(d.public_url)) out.public_url = "directory.err.publicUrl";
+    }
+    if (d.ca_pem && !d.ca_pem.includes("-----BEGIN CERTIFICATE-----")) out.ca_pem = "directory.err.pem";
+    return out;
+}
+
+function Field({ label, hint, error, children }: { label: string; hint?: string; error?: Key; children: ReactNode }) {
     const { t } = useI18n();
-    const icon =
-        step.ok === true ? (
-            <CheckCircle2 className="h-4 w-4 text-primary" />
-        ) : step.ok === false ? (
-            <XCircle className="h-4 w-4 text-destructive" />
-        ) : (
-            <Circle className="h-4 w-4 text-muted-foreground" />
-        );
     return (
-        <li className="flex items-start gap-2 text-sm">
-            <span className="mt-0.5 shrink-0">{icon}</span>
-            <span className="w-36 shrink-0 font-medium">{t(`step.${step.step}` as Key)}</span>
-            <span className="min-w-0 flex-1 break-words text-muted-foreground">{step.detail}</span>
-        </li>
+        <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{label}</span>
+            {children}
+            {error ? (
+                <span className="text-[12px] text-destructive">{t(error)}</span>
+            ) : (
+                hint && <span className="text-[12px] text-muted-foreground">{hint}</span>
+            )}
+        </label>
     );
 }
 
-/** The directory users log in against: settings, a step-by-step test with a test user, save. */
+/** A numbered step of the page. */
+function Stage({ n, title, hint, children }: { n: number; title: string; hint?: string; children: ReactNode }) {
+    return (
+        <Card>
+            <div className="flex items-start gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-[13px] font-semibold text-primary-foreground">
+                    {n}
+                </span>
+                <div>
+                    <h2 className="font-semibold">{title}</h2>
+                    {hint && <p className="mt-0.5 text-sm text-muted-foreground">{hint}</p>}
+                </div>
+            </div>
+            {children}
+        </Card>
+    );
+}
+
+/** How users log in: the method, its settings checked as they are typed, a
+ *  check of the settings without any user, an optional test login, save. */
 export default function DirectoryPage() {
     const { t } = useI18n();
     const [saved, setSaved] = useState<DirectoryOut | null>(null);
     const [form, setForm] = useState<Directory | null>(null);
+    const [checked, setChecked] = useState<TestStep[] | null>(null);
+    const [tried, setTried] = useState<TestStep[] | null>(null);
     const [testUser, setTestUser] = useState("");
     const [testPassword, setTestPassword] = useState("");
-    const [steps, setSteps] = useState<TestStep[] | null>(null);
-    const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+    const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
         api.directory()
             .then((d) => {
                 setSaved(d);
-                const { search_bind_password_set: _set, local_login: _local, ...settings } = d;
+                const { search_bind_password_set: _a, oidc_client_secret_set: _b, local_login: _c, redirect_uri: _d, ...settings } = d;
                 setForm(settings);
             })
-            .catch((e) => setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) }));
+            .catch((e) => setNotice({ ok: false, text: errorText(e) }));
     }, []);
 
-    const set = <K extends keyof Directory>(key: K, value: Directory[K]) => setForm((f) => (f ? { ...f, [key]: value } : f));
-    const text = (key: "url" | "search_bind_dn" | "ca_pem" | "admin_group") => (e: { target: { value: string } }) => set(key, e.target.value || null);
+    // The OIDC test login reports from its window (/admin/oidc-test).
+    useEffect(() => {
+        const onMessage = (e: MessageEvent) => {
+            if (e.origin !== window.location.origin || typeof e.data?.oidcTest !== "string") return;
+            api.oidcTestResult(e.data.oidcTest)
+                .then((r) => setTried(r.steps))
+                .catch((err) => setTried([{ step: "provider", ok: false, detail: errorText(err) }]));
+        };
+        window.addEventListener("message", onMessage);
+        return () => window.removeEventListener("message", onMessage);
+    }, []);
 
-    const test = async () => {
-        if (!form) return;
+    if (!form || !saved) return notice ? <p className="text-sm text-destructive">{notice.text}</p> : null;
+
+    const errors = problems(form);
+    const valid = Object.keys(errors).length === 0;
+    const set = <K extends keyof Directory>(key: K, value: Directory[K]) => {
+        setForm({ ...form, [key]: value });
+        setChecked(null);
+        setTried(null);
+    };
+    const text = (key: keyof Directory, nullable = false) => ({
+        className: cn(input, errors[key] && "border-destructive"),
+        value: (form[key] as string | null) ?? "",
+        onChange: (e: { target: { value: string } }) => set(key, (nullable ? e.target.value.trim() || null : e.target.value) as never),
+    });
+    const redirectUri = `${(form.public_url ?? "").replace(/\/$/, "")}/api/v1/auth/oidc/callback`;
+
+    const run = async (action: () => Promise<void>) => {
         setBusy(true);
-        setMessage(null);
+        setNotice(null);
         try {
-            setSteps(await api.testDirectory(form, testUser, testPassword));
+            await action();
         } catch (e) {
-            setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
+            setNotice({ ok: false, text: errorText(e) });
         }
         setBusy(false);
     };
 
-    const save = async () => {
-        if (!form) return;
-        setBusy(true);
-        try {
-            setSaved(await api.saveDirectory(form));
-            setMessage({ ok: true, text: t("setup.saved") });
-        } catch (e) {
-            setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) });
-        }
-        setBusy(false);
-    };
+    const tryLogin = () =>
+        run(async () => {
+            if (form.method === "ldap") {
+                setTried(await api.testDirectory(form, testUser, testPassword));
+                return;
+            }
+            const { url } = await api.startOidcTest(form);
+            setTried(null);
+            window.open(url, "lancy-oidc-test", "width=520,height=720");
+        });
+
+    const methods = [
+        { id: "ldap", icon: KeyRound, title: "directory.ldap", hint: "directory.ldapHint" },
+        { id: "oidc", icon: ShieldCheck, title: "directory.oidc", hint: "directory.oidcHint" },
+    ] as const;
 
     return (
         <>
-            {message && !form && <p className="text-sm text-destructive">{message.text}</p>}
-            {form && saved && (
-                <>
-                    <div>
-                        <h1 className="text-xl font-semibold">{t("setup.directory")}</h1>
-                        <p className="mt-1 text-sm text-muted-foreground">{t("setup.directoryHint")}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            {t("setup.localLogin", { state: t(saved.local_login ? "setup.on" : "setup.off") })}
-                        </p>
-                    </div>
-                    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
-                        <Field label={t("setup.url")}>
-                            <input className={input} value={form.url ?? ""} onChange={text("url")} placeholder="ldaps://dc.corp.example:636" />
+            <PageTitle title={t("directory.title")} hint={t("directory.hint")} />
+
+            <Stage n={1} title={t("directory.method")}>
+                <div className="grid grid-cols-2 gap-3">
+                    {methods.map(({ id, icon: Icon, title, hint }) => (
+                        <button
+                            key={id}
+                            type="button"
+                            onClick={() => set("method", id)}
+                            aria-pressed={form.method === id}
+                            className={cn(
+                                "flex items-start gap-3 rounded-lg border p-3 text-left",
+                                form.method === id ? "border-primary bg-primary/5" : "border-border hover:bg-muted",
+                            )}
+                        >
+                            <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", form.method === id ? "text-primary" : "text-muted-foreground")} />
+                            <span>
+                                <span className="block text-sm font-medium">{t(title)}</span>
+                                <span className="block text-[12px] text-muted-foreground">{t(hint)}</span>
+                            </span>
+                        </button>
+                    ))}
+                </div>
+                <p className="text-[12px] text-muted-foreground">{t("setup.localLogin", { state: t(saved.local_login ? "setup.on" : "setup.off") })}</p>
+            </Stage>
+
+            <Stage n={2} title={t("directory.settings")} hint={t("directory.settingsHint")}>
+                {form.method === "ldap" ? (
+                    <>
+                        <Field label={t("setup.url")} error={errors.url} hint={t("directory.urlHint")}>
+                            <input {...text("url", true)} placeholder="ldaps://dc.corp.example:636" />
                         </Field>
-                        <Field label={t("setup.bindTemplate")} hint={t("setup.bindTemplateHint")}>
-                            <input className={input} value={form.bind_template} onChange={(e) => set("bind_template", e.target.value)} />
+                        <Field label={t("setup.bindTemplate")} error={errors.bind_template} hint={t("setup.bindTemplateHint")}>
+                            <input {...text("bind_template")} />
                         </Field>
-                        <Field label={t("setup.baseDn")}>
-                            <input className={input} value={form.base_dn} onChange={(e) => set("base_dn", e.target.value)} placeholder="dc=corp,dc=example" />
+                        <Field label={t("setup.baseDn")} error={errors.base_dn}>
+                            <input {...text("base_dn")} placeholder="dc=corp,dc=example" />
                         </Field>
                         <div className="grid grid-cols-2 gap-4">
-                            <Field label={t("setup.userAttribute")}>
-                                <input className={input} value={form.user_attribute} onChange={(e) => set("user_attribute", e.target.value)} />
+                            <Field label={t("setup.userAttribute")} error={errors.user_attribute} hint={t("directory.userAttributeHint")}>
+                                <input {...text("user_attribute")} />
                             </Field>
-                            <Field label={t("setup.displayNameAttribute")}>
-                                <input className={input} value={form.display_name_attribute} onChange={(e) => set("display_name_attribute", e.target.value)} />
+                            <Field label={t("setup.displayNameAttribute")} error={errors.display_name_attribute} hint={t("directory.displayNameHint")}>
+                                <input {...text("display_name_attribute")} />
                             </Field>
                         </div>
                         <Field
                             label={t("setup.searchBindDn")}
+                            error={errors.search_bind_dn}
                             hint={t("setup.searchBindPassword", { state: t(saved.search_bind_password_set ? "setup.set" : "setup.notSet") })}
                         >
-                            <input className={input} value={form.search_bind_dn ?? ""} onChange={text("search_bind_dn")} />
+                            <input {...text("search_bind_dn", true)} placeholder="cn=lancy,ou=service,dc=corp,dc=example" />
                         </Field>
-                        <Field label={t("setup.adminGroup")}>
+                        <Field label={t("setup.adminGroup")} error={errors.admin_group}>
+                            <input {...text("admin_group", true)} placeholder="cn=lancy-admins,ou=groups,dc=corp,dc=example" />
+                        </Field>
+                    </>
+                ) : (
+                    <>
+                        <Field label={t("directory.issuer")} error={errors.oidc_issuer} hint={t("directory.issuerHint")}>
+                            <input {...text("oidc_issuer", true)} placeholder="https://idp.corp.example/realms/corp" />
+                        </Field>
+                        <Field
+                            label={t("directory.clientId")}
+                            error={errors.oidc_client_id}
+                            hint={t("directory.clientSecret", { state: t(saved.oidc_client_secret_set ? "setup.set" : "setup.notSet") })}
+                        >
+                            <input {...text("oidc_client_id")} placeholder="lancy" />
+                        </Field>
+                        <Field label={t("directory.publicUrl")} error={errors.public_url} hint={t("directory.publicUrlHint", { uri: redirectUri })}>
+                            <input {...text("public_url", true)} placeholder="https://lancy.corp.example" />
+                        </Field>
+                        <Field label={t("directory.scopes")} error={errors.oidc_scopes}>
+                            <input {...text("oidc_scopes")} />
+                        </Field>
+                        <div className="grid grid-cols-3 gap-4">
+                            <Field label={t("directory.usernameClaim")} error={errors.oidc_username_claim}>
+                                <input {...text("oidc_username_claim")} />
+                            </Field>
+                            <Field label={t("directory.displayNameClaim")} error={errors.oidc_display_name_claim}>
+                                <input {...text("oidc_display_name_claim")} />
+                            </Field>
+                            <Field label={t("directory.groupsClaim")} error={errors.oidc_groups_claim} hint={t("directory.groupsClaimHint")}>
+                                <input {...text("oidc_groups_claim")} />
+                            </Field>
+                        </div>
+                        <Field label={t("directory.adminGroup")} hint={t("directory.adminGroupOidcHint")}>
+                            <input {...text("admin_group", true)} placeholder="/lancy-admins" />
+                        </Field>
+                    </>
+                )}
+                <Field label={t("setup.caPem")} error={errors.ca_pem} hint={t("setup.caPemHint")}>
+                    <textarea {...text("ca_pem", true)} rows={3} className={cn(input, "font-mono text-[12px]", errors.ca_pem && "border-destructive")} />
+                </Field>
+            </Stage>
+
+            <Stage n={3} title={t("directory.check")} hint={t(form.method === "ldap" ? "directory.checkLdapHint" : "directory.checkOidcHint")}>
+                <Button
+                    className="w-fit"
+                    variant="secondary"
+                    onClick={() => run(async () => setChecked(await api.checkDirectory(form)))}
+                    disabled={busy || !valid}
+                >
+                    {t("directory.checkButton")}
+                </Button>
+                {!valid && <p className="text-[12px] text-destructive">{t("directory.fixFirst")}</p>}
+                {checked && <StepList steps={checked} />}
+            </Stage>
+
+            <Stage n={4} title={t("directory.tryLogin")} hint={t(form.method === "ldap" ? "directory.tryLdapHint" : "directory.tryOidcHint")}>
+                {form.method === "ldap" && (
+                    <div className="grid grid-cols-2 gap-4">
+                        <Field label={t("setup.testUser")}>
+                            <input className={input} value={testUser} onChange={(e) => setTestUser(e.target.value)} autoComplete="off" />
+                        </Field>
+                        <Field label={t("setup.testPassword")}>
                             <input
                                 className={input}
-                                value={form.admin_group ?? ""}
-                                onChange={text("admin_group")}
-                                placeholder="CN=Lancy-Admins,OU=Groups,DC=corp,DC=example"
+                                type="password"
+                                value={testPassword}
+                                onChange={(e) => setTestPassword(e.target.value)}
+                                autoComplete="off"
                             />
                         </Field>
-                        <Field label={t("setup.caPem")} hint={t("setup.caPemHint")}>
-                            <textarea
-                                rows={4}
-                                className={`${input} font-mono text-[12px]`}
-                                value={form.ca_pem ?? ""}
-                                onChange={text("ca_pem")}
-                                placeholder="-----BEGIN CERTIFICATE-----"
-                            />
-                        </Field>
-                        <div className="w-40">
-                            <Field label={t("setup.timeout")}>
-                                <input
-                                    type="number"
-                                    min={1}
-                                    max={120}
-                                    className={input}
-                                    value={form.timeout_s}
-                                    onChange={(e) => set("timeout_s", Number(e.target.value) || 10)}
-                                />
-                            </Field>
-                        </div>
                     </div>
+                )}
+                <Button
+                    className="flex w-fit items-center gap-2"
+                    variant="secondary"
+                    onClick={tryLogin}
+                    disabled={busy || !valid || (form.method === "ldap" && (!testUser || !testPassword))}
+                >
+                    {form.method === "oidc" && <ExternalLink className="h-4 w-4" />}
+                    {t(form.method === "ldap" ? "directory.tryLdapButton" : "directory.tryOidcButton")}
+                </Button>
+                {tried && <StepList steps={tried} />}
+            </Stage>
 
-                    <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5">
-                        <div className="grid grid-cols-2 gap-4">
-                            <Field label={t("setup.testUser")}>
-                                <input className={input} autoComplete="off" value={testUser} onChange={(e) => setTestUser(e.target.value)} />
-                            </Field>
-                            <Field label={t("setup.testPassword")}>
-                                <input
-                                    type="password"
-                                    autoComplete="off"
-                                    className={input}
-                                    value={testPassword}
-                                    onChange={(e) => setTestPassword(e.target.value)}
-                                />
-                            </Field>
-                        </div>
-                        {steps && (
-                            <ol className="flex flex-col gap-2">
-                                {steps.map((s) => (
-                                    <StepRow key={s.step} step={s} />
-                                ))}
-                            </ol>
-                        )}
-                        <div className="flex items-center gap-3">
-                            <button
-                                type="button"
-                                onClick={test}
-                                disabled={busy || !testUser || !testPassword}
-                                className="rounded-lg border border-border px-4 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"
-                            >
-                                {t("setup.test")}
-                            </button>
-                            <button
-                                type="button"
-                                onClick={save}
-                                disabled={busy}
-                                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50"
-                            >
-                                {t("setup.save")}
-                            </button>
-                            {message && <span className={message.ok ? "text-sm text-primary" : "text-sm text-destructive"}>{message.text}</span>}
-                        </div>
-                    </div>
-                </>
-            )}
+            <div className="flex items-center gap-3">
+                <Button
+                    onClick={() =>
+                        run(async () => {
+                            setSaved(await api.saveDirectory(form));
+                            setNotice({ ok: true, text: t("setup.saved") });
+                        })
+                    }
+                    disabled={busy || !valid}
+                >
+                    {t("setup.save")}
+                </Button>
+                <Notice notice={notice} />
+            </div>
         </>
     );
 }

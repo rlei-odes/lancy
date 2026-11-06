@@ -1,0 +1,40 @@
+# A test identity provider for Lancy's OIDC login (lancy.oidc): Keycloak over
+# HTTPS, with the realm in realm-lancy.json (users anna, ben, carla in the
+# groups qm, hr, lancy-admins; the confidential client "lancy" with PKCE and
+# a groups claim). Development only; it stands in for the company's provider,
+# which Lancy reaches the same way.
+#
+# It uses the test directory's certificate (../ldap-test/certs, made for the
+# host name "spark"), so Lancy trusts it with the same CA file.
+#
+#   cp .env.example .env   # and fill in the secrets
+#   docker compose up -d
+#
+# Lancy then logs in with: method oidc, issuer https://spark:8443/realms/lancy,
+# client ID lancy, OIDC_CLIENT_SECRET = LANCY_CLIENT_SECRET from .env, Lancy's
+# address http://localhost:3000, admin group /lancy-admins, and the CA file.
+name: lancy-idp-test
+
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.2
+    restart: unless-stopped
+    command:
+      - start-dev
+      - --import-realm
+      - --http-enabled=false
+      - --https-port=8443
+      - --https-certificate-file=/certs/cert.pem
+      - --https-certificate-key-file=/certs/key.pem
+      - --hostname=https://spark:8443
+    ports:
+      - "8443:8443"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?}
+      # Placeholders in the realm file.
+      LANCY_CLIENT_SECRET: ${LANCY_CLIENT_SECRET:?}
+      TEST_PASSWORD: ${TEST_PASSWORD:?}
+    volumes:
+      - ./realm-lancy.json:/opt/keycloak/data/import/realm-lancy.json:ro
+      - ../ldap-test/certs:/certs:ro

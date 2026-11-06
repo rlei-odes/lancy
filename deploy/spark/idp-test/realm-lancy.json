@@ -1,0 +1,106 @@
+{
+  "realm": "lancy",
+  "enabled": true,
+  "groups": [
+    {
+      "name": "qm"
+    },
+    {
+      "name": "hr"
+    },
+    {
+      "name": "lancy-admins"
+    }
+  ],
+  "users": [
+    {
+      "username": "anna",
+      "enabled": true,
+      "email": "anna@lancy.test",
+      "emailVerified": true,
+      "firstName": "Anna",
+      "lastName": "Muster",
+      "groups": [
+        "/qm"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${TEST_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "ben",
+      "enabled": true,
+      "email": "ben@lancy.test",
+      "emailVerified": true,
+      "firstName": "Ben",
+      "lastName": "Beispiel",
+      "groups": [
+        "/hr"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${TEST_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "carla",
+      "enabled": true,
+      "email": "carla@lancy.test",
+      "emailVerified": true,
+      "firstName": "Carla",
+      "lastName": "Admin",
+      "groups": [
+        "/qm",
+        "/lancy-admins"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${TEST_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "lancy",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${LANCY_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/api/v1/auth/oidc/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

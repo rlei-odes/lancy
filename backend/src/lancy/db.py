@@ -157,6 +157,17 @@ _SCHEMA = [
     "CREATE INDEX IF NOT EXISTS event_log_kind ON event_log (kind, created_at)",
     "CREATE INDEX IF NOT EXISTS event_log_login_user ON event_log (username, kind, outcome, created_at)",
     "CREATE INDEX IF NOT EXISTS event_log_login_address ON event_log (address, kind, outcome, created_at)",
+    # Logins under way at an OIDC provider (lancy.oidc), ten minutes each; a
+    # test login keeps the settings it tries and its result.
+    """CREATE TABLE IF NOT EXISTS oidc_login (
+        state TEXT PRIMARY KEY,
+        nonce TEXT NOT NULL,
+        verifier TEXT NOT NULL,            -- PKCE code verifier
+        test_by TEXT,                      -- app_user.id of the admin testing; NULL for a real login
+        settings TEXT,                     -- JSON: the settings a test tries
+        result TEXT,                       -- JSON: a test's steps
+        created_at TEXT NOT NULL
+    )""",
     # Service tokens of the pushing side, one KB each.
     """CREATE TABLE IF NOT EXISTS service_token (
         id TEXT PRIMARY KEY,
