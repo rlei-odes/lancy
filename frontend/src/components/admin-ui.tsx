@@ -53,6 +53,16 @@ export function Button({
     );
 }
 
+/** Save: active only with unsaved changes (`dirty`) and no invalid field. */
+export function SaveButton({ dirty, valid = true, busy = false, onSave }: { dirty: boolean; valid?: boolean; busy?: boolean; onSave: () => void }) {
+    const { t } = useI18n();
+    return (
+        <Button onClick={onSave} disabled={busy || !dirty || !valid} title={dirty && !valid ? t("directory.fixFirst") : undefined}>
+            {t("setup.save")}
+        </Button>
+    );
+}
+
 /** The outcome of an action: saved, or what failed. */
 export function Notice({ notice }: { notice: { ok: boolean; text: string } | null }) {
     if (!notice) return null;
@@ -83,7 +93,10 @@ export function StepList({ steps }: { steps: TestStep[] }) {
                             <Circle className="h-4 w-4 text-muted-foreground" />
                         )}
                     </span>
-                    <span className="w-36 shrink-0 font-medium">{t(`step.${step.step}` as Key)}</span>
+                    <span className="w-40 shrink-0 font-medium">
+                        {t(`step.${step.step}` as Key)}
+                        {step.optional && <span className="block text-[12px] font-normal text-muted-foreground">{t("directory.optional")}</span>}
+                    </span>
                     <span className={cn("min-w-0 flex-1 break-words", step.ok === false ? "text-destructive" : "text-muted-foreground")}>{step.detail}</span>
                 </li>
             ))}

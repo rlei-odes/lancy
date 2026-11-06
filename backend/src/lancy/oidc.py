@@ -50,8 +50,8 @@ def _iso(t: datetime) -> str:
 
 def _client(d: Directory) -> httpx.Client:
     verify: ssl.SSLContext | bool = True
-    if d.ca_pem:
-        verify = ssl.create_default_context(cadata=d.ca_pem)
+    if d.oidc_ca_pem:
+        verify = ssl.create_default_context(cadata=d.oidc_ca_pem)
     return httpx.Client(verify=verify, timeout=TIMEOUT_S)
 
 

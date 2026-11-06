@@ -257,7 +257,8 @@ def test_directory_problems_name_their_field():
                             search_bind_dn="not a dn", admin_group="Admins", ca_pem="x")
     assert set(d.problems()) == {"search_bind_dn", "admin_group", "ca_pem"}
     o = directory.Directory(method="oidc", oidc_issuer="http://idp.test", oidc_scopes="profile",
-                            public_url="https://lancy.test/app")
+                            public_url="https://lancy.test/app", admin_group="not a dn")
+    # The LDAP admin group is not the OIDC method's concern.
     assert set(o.problems()) == {"oidc_issuer", "oidc_client_id", "oidc_scopes", "public_url"}
 
 

@@ -5,7 +5,7 @@ import { ExternalLink, KeyRound, ShieldCheck } from "lucide-react";
 import { api, Directory, DirectoryOut, TestStep } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, input, Notice, PageTitle, StepList } from "@/components/admin-ui";
+import { Button, Card, errorText, input, Notice, PageTitle, SaveButton, StepList } from "@/components/admin-ui";
 
 type Problems = Partial<Record<keyof Directory, Key>>;
 
@@ -23,6 +23,7 @@ function problems(d: Directory): Problems {
         if (!d.display_name_attribute.trim()) out.display_name_attribute = "directory.err.empty";
         if (d.search_bind_dn && !DN.test(d.search_bind_dn)) out.search_bind_dn = "directory.err.dn";
         if (d.admin_group && !DN.test(d.admin_group)) out.admin_group = "directory.err.dn";
+        if (d.oidc_ca_pem && !d.oidc_ca_pem.includes("-----BEGIN CERTIFICATE-----")) out.oidc_ca_pem = "directory.err.pem";
     } else {
         if (!d.oidc_issuer || !/^https:\/\/[^\s/]+(\/\S*)?$/.test(d.oidc_issuer)) out.oidc_issuer = "directory.err.issuer";
         if (!d.oidc_client_id.trim()) out.oidc_client_id = "directory.err.empty";
@@ -36,11 +37,14 @@ function problems(d: Directory): Problems {
     return out;
 }
 
-function Field({ label, hint, error, children }: { label: string; hint?: string; error?: Key; children: ReactNode }) {
+function Field({ label, hint, error, optional, children }: { label: string; hint?: string; error?: Key; optional?: boolean; children: ReactNode }) {
     const { t } = useI18n();
     return (
         <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">{label}</span>
+            <span className="font-medium">
+                {label}
+                {optional && <span className="ml-1.5 font-normal text-muted-foreground">({t("directory.optional")})</span>}
+            </span>
             {children}
             {error ? (
                 <span className="text-[12px] text-destructive">{t(error)}</span>
@@ -49,6 +53,12 @@ function Field({ label, hint, error, children }: { label: string; hint?: string;
             )}
         </label>
     );
+}
+
+/** The settings of a saved state, without what only describes it. */
+function settingsOf(d: DirectoryOut): Directory {
+    const { search_bind_password_set: _a, oidc_client_secret_set: _b, local_login: _c, redirect_uri: _d, ...settings } = d;
+    return settings;
 }
 
 /** A numbered step of the page. */
@@ -86,8 +96,7 @@ export default function DirectoryPage() {
         api.directory()
             .then((d) => {
                 setSaved(d);
-                const { search_bind_password_set: _a, oidc_client_secret_set: _b, local_login: _c, redirect_uri: _d, ...settings } = d;
-                setForm(settings);
+                setForm(settingsOf(d));
             })
             .catch((e) => setNotice({ ok: false, text: errorText(e) }));
     }, []);
@@ -108,6 +117,7 @@ export default function DirectoryPage() {
 
     const errors = problems(form);
     const valid = Object.keys(errors).length === 0;
+    const dirty = JSON.stringify(form) !== JSON.stringify(settingsOf(saved));
     const set = <K extends keyof Directory>(key: K, value: Directory[K]) => {
         setForm({ ...form, [key]: value });
         setChecked(null);
@@ -184,7 +194,7 @@ export default function DirectoryPage() {
                         <Field label={t("setup.bindTemplate")} error={errors.bind_template} hint={t("setup.bindTemplateHint")}>
                             <input {...text("bind_template")} />
                         </Field>
-                        <Field label={t("setup.baseDn")} error={errors.base_dn}>
+                        <Field label={t("setup.baseDn")} error={errors.base_dn} hint={t("directory.baseDnHint")}>
                             <input {...text("base_dn")} placeholder="dc=corp,dc=example" />
                         </Field>
                         <div className="grid grid-cols-2 gap-4">
@@ -196,14 +206,22 @@ export default function DirectoryPage() {
                             </Field>
                         </div>
                         <Field
-                            label={t("setup.searchBindDn")}
+                            label={t("directory.lookupAccount")}
+                            optional
                             error={errors.search_bind_dn}
-                            hint={t("setup.searchBindPassword", { state: t(saved.search_bind_password_set ? "setup.set" : "setup.notSet") })}
+                            hint={`${t("directory.lookupHint")} ${t("setup.searchBindPassword", { state: t(saved.search_bind_password_set ? "setup.set" : "setup.notSet") })}`}
                         >
                             <input {...text("search_bind_dn", true)} placeholder="cn=lancy,ou=service,dc=corp,dc=example" />
                         </Field>
-                        <Field label={t("setup.adminGroup")} error={errors.admin_group}>
+                        <Field label={t("directory.adminGroup")} optional error={errors.admin_group} hint={t("directory.adminGroupLdapHint")}>
                             <input {...text("admin_group", true)} placeholder="cn=lancy-admins,ou=groups,dc=corp,dc=example" />
+                        </Field>
+                        <Field label={t("setup.caPem")} optional error={errors.ca_pem} hint={t("setup.caPemHint")}>
+                            <textarea
+                                {...text("ca_pem", true)}
+                                rows={3}
+                                className={cn(input, "font-mono text-[12px]", errors.ca_pem && "border-destructive")}
+                            />
                         </Field>
                     </>
                 ) : (
@@ -235,14 +253,18 @@ export default function DirectoryPage() {
                                 <input {...text("oidc_groups_claim")} />
                             </Field>
                         </div>
-                        <Field label={t("directory.adminGroup")} hint={t("directory.adminGroupOidcHint")}>
-                            <input {...text("admin_group", true)} placeholder="/lancy-admins" />
+                        <Field label={t("directory.adminGroup")} optional hint={t("directory.adminGroupOidcHint")}>
+                            <input {...text("oidc_admin_group", true)} placeholder="/lancy-admins" />
+                        </Field>
+                        <Field label={t("setup.caPem")} optional error={errors.oidc_ca_pem} hint={t("setup.caPemHint")}>
+                            <textarea
+                                {...text("oidc_ca_pem", true)}
+                                rows={3}
+                                className={cn(input, "font-mono text-[12px]", errors.oidc_ca_pem && "border-destructive")}
+                            />
                         </Field>
                     </>
                 )}
-                <Field label={t("setup.caPem")} error={errors.ca_pem} hint={t("setup.caPemHint")}>
-                    <textarea {...text("ca_pem", true)} rows={3} className={cn(input, "font-mono text-[12px]", errors.ca_pem && "border-destructive")} />
-                </Field>
             </Stage>
 
             <Stage n={3} title={t("directory.check")} hint={t(form.method === "ldap" ? "directory.checkLdapHint" : "directory.checkOidcHint")}>
@@ -288,17 +310,19 @@ export default function DirectoryPage() {
             </Stage>
 
             <div className="flex items-center gap-3">
-                <Button
-                    onClick={() =>
+                <SaveButton
+                    dirty={dirty}
+                    valid={valid}
+                    busy={busy}
+                    onSave={() =>
                         run(async () => {
-                            setSaved(await api.saveDirectory(form));
+                            const next = await api.saveDirectory(form);
+                            setSaved(next);
+                            setForm(settingsOf(next));
                             setNotice({ ok: true, text: t("setup.saved") });
                         })
                     }
-                    disabled={busy || !valid}
-                >
-                    {t("setup.save")}
-                </Button>
+                />
                 <Notice notice={notice} />
             </div>
         </>

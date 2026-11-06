@@ -6,7 +6,7 @@ import { Account, api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
 
 function Badge({ children, tone = "muted" }: { children: string; tone?: "muted" | "primary" | "warning" }) {
@@ -55,9 +55,7 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                     </div>
                     <div className="mt-1 break-all font-mono text-[12px] text-muted-foreground">{account.groups.join(" · ") || t("admin.noGroups")}</div>
                     <div className="mt-0.5 text-[12px] text-muted-foreground">
-                        {account.last_login_at
-                            ? t("admin.lastLogin", { when: formatDateTime(account.last_login_at, locale) })
-                            : t("admin.neverLoggedIn")}
+                        {account.last_login_at ? t("admin.lastLogin", { when: formatDateTime(account.last_login_at, locale) }) : t("admin.neverLoggedIn")}
                     </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -80,7 +78,10 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                 <div className="flex flex-col gap-2">
                     <GroupPicker label={t("admin.groups")} value={groups} onChange={setGroups} />
                     <div className="flex gap-2">
-                        <Button onClick={() => act(() => api.saveAccountGroups(account.id, groups))}>{t("setup.save")}</Button>
+                        <SaveButton
+                            dirty={[...groups].sort().join("\n") !== [...account.groups].sort().join("\n")}
+                            onSave={() => act(() => api.saveAccountGroups(account.id, groups))}
+                        />
                         <Button variant="secondary" onClick={() => setEditing(false)}>
                             {t("chat.cancel")}
                         </Button>

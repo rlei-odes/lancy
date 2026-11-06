@@ -1063,6 +1063,8 @@ class DirectorySettings(BaseModel):
     oidc_username_claim: str = "preferred_username"
     oidc_display_name_claim: str = "name"
     oidc_groups_claim: str = "groups"
+    oidc_admin_group: str | None = None
+    oidc_ca_pem: str | None = None
     public_url: str | None = None
 
 
@@ -1098,9 +1100,13 @@ async def admin_directory() -> DirectoryOut:
 
 @app.put("/api/v1/admin/directory", dependencies=_admin)
 async def admin_save_directory(request: DirectorySettings) -> DirectoryOut:
-    """Save the login settings; they apply from the next login. Refused while
-    a field of the chosen method could not work (422, detail by field)."""
-    d = _directory(request)
+    """Save the login settings; they apply from the next login. Fields the
+    request leaves out keep their values, so the other method's settings
+    stay when an admin switches. Refused while a field of the chosen method
+    could not work (422, detail by field)."""
+    d = await asyncio.to_thread(directory.load)
+    for name in request.model_fields_set:
+        setattr(d, name, getattr(request, name))
     if problems := d.problems():
         raise HTTPException(status_code=422, detail=directory.describe(problems))
     await asyncio.to_thread(directory.save, d)
@@ -1186,7 +1192,7 @@ async def oidc_callback(http: Request, state: str = "", code: str = "", error: s
         return RedirectResponse("/login?error=oidc", status_code=303)
     test = p["test_by"] is not None
     d = p["settings"] if test else await asyncio.to_thread(directory.load)
-    steps = directory.Steps(["provider", "token", "user", "groups", "admin group"])
+    steps = directory.Steps(["provider", "token", "user", "groups", "admin group"], frozenset({"admin group"}))
     try:
         if error:
             raise oidc.LoginError(f"the provider answered {error!r}")
@@ -1211,17 +1217,16 @@ async def oidc_callback(http: Request, state: str = "", code: str = "", error: s
         else:
             steps.fail(f"no groups in the {d.oidc_groups_claim!r} claim; without groups the user reads no KB")
         if len(steps.steps) == 4:
-            if d.admin_group:
-                member = d.admin_group.casefold() in found["groups"]
-                steps.steps.append({"step": "admin group", "ok": member,
-                                    "detail": "the test user is in it" if member else "the test user is not in it"})
+            if d.oidc_admin_group:
+                member = d.oidc_admin_group.casefold() in found["groups"]
+                steps.add(member, "the test user is in it" if member else "the test user is not in it")
             else:
-                steps.skip("no admin group set")
+                steps.skip("none set: only local accounts administer Lancy")
         await asyncio.to_thread(oidc.keep_result, state, steps.steps)
         return RedirectResponse(f"/admin/oidc-test?state={state}", status_code=303)
     await asyncio.to_thread(oidc.forget, state)
     session = await asyncio.to_thread(auth.oidc_login, found["username"], found["display_name"], found["groups"],
-                                      d.admin_group)
+                                      d.oidc_admin_group)
     if session is None:
         await asyncio.to_thread(lambda: events.record("login", "failed", username=found["username"], address=address,
                                                       detail={"method": "oidc", "error": "account disabled"}))

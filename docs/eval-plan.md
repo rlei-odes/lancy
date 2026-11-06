@@ -881,7 +881,9 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   → 1.00, within the run-to-run spread), Abstain 0.93 unchanged, claims
   ending with a colon 44 → 15, no answer without claims (with the schema
   requiring one). Generation median 4.6 s → 6.0 s. Prompt version `1b13f0564a1f`.
-  Run: `runs/answers-dms2-fullertext-r1.json`.
+  Runs: `runs/answers-dms2-fullertext-r1.json`, `-r2`, `-r3`; the three
+  score the same on every type (Correct 0.91, Abstain 0.93), as earlier
+  repeats of one prompt did.
 - Fuller answers on SDS and the private set, against the short prompt, one
   run each, side by side (two API instances on copies of the app database;
   the short prompt from commit `f20d480`). Neither set has key facts yet, so

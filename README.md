@@ -55,7 +55,8 @@ ways (`LOGIN_METHOD`, or the login settings in the administration): with
 their directory account over LDAPS (`LDAP_URL`, `LDAP_BIND_TEMPLATE`,
 `LDAP_BASE_DN`; see `lancy/config.py`) at `POST /api/v1/auth/login`, or at an
 OpenID Connect provider such as Keycloak or Entra ID (`OIDC_ISSUER`,
-`OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `PUBLIC_URL`; the redirect URI is
+`OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ADMIN_GROUP`, `OIDC_CA_FILE`,
+`PUBLIC_URL`; the redirect URI is
 `{PUBLIC_URL}/api/v1/auth/oidc/callback`). Either way a session cookie is set;
 the password login also returns the token for a Bearer header. A KB is read
 by the members of its groups; admins (`ADMIN_GROUP`) register KBs and set

@@ -123,6 +123,8 @@ class Settings(BaseSettings):
     oidc_username_claim: str = "preferred_username"
     oidc_display_name_claim: str = "name"
     oidc_groups_claim: str = "groups"
+    oidc_admin_group: str | None = None  # as the groups claim names it, e.g. /lancy-admins
+    oidc_ca_file: Path | None = None  # CA of the provider's TLS certificate; the system's CAs without it
     # Lancy's address as users open it; the OIDC redirect URI is
     # {public_url}/api/v1/auth/oidc/callback.
     public_url: str | None = None

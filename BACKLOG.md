@@ -300,8 +300,11 @@ one KB per question, fixed for a conversation.
       any user (LDAP: connection and certificate, lookup account, base DN,
       admin group; OIDC: discovery, client ID and secret), an optional test
       login (LDAP with a test user; OIDC in a window at the provider, no
-      session), save. The first admin is a local account until the login
-      works.
+      session), save. Optional fields and steps are marked as such and say
+      what they add. Each method keeps its own fields (admin group and CA
+      included), so switching keeps the other's settings. Save, on every
+      admin page, is active only with unsaved changes and no invalid field.
+      The first admin is a local account until the login works.
 - [x] OIDC (`lancy.oidc`): authorization code flow with PKCE as a confidential
       client; the ID token's issuer, audience, expiry and nonce checked, its
       signature not (see build-vs-use); groups from the ID token or userinfo.
@@ -540,8 +543,8 @@ forwards `/api` to the backend. Checked in headless Chromium.
       answers (the direct answer, then the details and every matching case):
       DMS Correct 0.79 → 0.92, one run each
       ([docs/eval-plan.md](docs/eval-plan.md)).
-- [ ] Fuller answers on the SDS and private golden sets, and three runs on
-      `dms2` (one so far).
+- [x] Fuller answers: three runs on `dms2` (Correct 0.91 in each), one on
+      SDS and the private set (no key facts there yet; see eval-plan).
 - [ ] The citation viewer: the source document with the cited passage's
       page and box (Docling has the boxes; the chunks do not keep them yet).
 - [x] Admin screens (`/admin`): KBs with their groups, reranker

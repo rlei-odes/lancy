@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, ChevronRight, Copy, Plus, Trash } from "lucide-react";
 import { AdminKb, api, ServiceToken } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { Button, Card, errorText, Field, formatDate, input, Notice, PageTitle } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, formatDate, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
 
 const KB_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -121,13 +121,30 @@ function Tokens({ kb }: { kb: string }) {
 }
 
 /** One KB: title, the groups that read it, its reranker instruction, its service tokens. */
-function KbCard({ kb, defaultInstruction, open, onToggle, onSaved }: { kb: AdminKb; defaultInstruction: string; open: boolean; onToggle: () => void; onSaved: () => void }) {
+function KbCard({
+    kb,
+    defaultInstruction,
+    open,
+    onToggle,
+    onSaved,
+}: {
+    kb: AdminKb;
+    defaultInstruction: string;
+    open: boolean;
+    onToggle: () => void;
+    onSaved: () => void;
+}) {
     const { t } = useI18n();
     const [title, setTitle] = useState(kb.title);
     const [groups, setGroups] = useState(kb.groups);
     const [instruction, setInstruction] = useState(kb.rerank_instruction ?? "");
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
+
+    const dirty =
+        title.trim() !== kb.title ||
+        (instruction.trim() || null) !== kb.rerank_instruction ||
+        [...groups].sort().join("\n") !== [...kb.groups].sort().join("\n");
 
     const save = async () => {
         setBusy(true);
@@ -165,12 +182,16 @@ function KbCard({ kb, defaultInstruction, open, onToggle, onSaved }: { kb: Admin
                         <span className="text-[12px] text-muted-foreground">{t("admin.kbGroupsHint")}</span>
                     </div>
                     <Field label={t("admin.instruction")} hint={t("admin.instructionHint")}>
-                        <textarea className={input} rows={3} value={instruction} placeholder={defaultInstruction} onChange={(e) => setInstruction(e.target.value)} />
+                        <textarea
+                            className={input}
+                            rows={3}
+                            value={instruction}
+                            placeholder={defaultInstruction}
+                            onChange={(e) => setInstruction(e.target.value)}
+                        />
                     </Field>
                     <div className="flex items-center gap-3">
-                        <Button onClick={save} disabled={busy}>
-                            {t("setup.save")}
-                        </Button>
+                        <SaveButton dirty={dirty} busy={busy} onSave={save} />
                         <Notice notice={notice} />
                     </div>
                     <Tokens kb={kb.name} />

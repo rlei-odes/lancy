@@ -85,6 +85,8 @@ export type Directory = {
     oidc_username_claim: string;
     oidc_display_name_claim: string;
     oidc_groups_claim: string;
+    oidc_admin_group: string | null;
+    oidc_ca_pem: string | null;
     public_url: string | null;
 };
 
@@ -95,7 +97,7 @@ export type DirectoryOut = Directory & {
     redirect_uri: string;
 };
 
-export type TestStep = { step: string; ok: boolean | null; detail: string };
+export type TestStep = { step: string; ok: boolean | null; detail: string; optional?: boolean };
 
 /** A KB as admins see it (lancy.kbs.list_kbs). */
 export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[] };

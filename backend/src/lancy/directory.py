@@ -40,13 +40,12 @@ _KEY = "directory"
 @dataclass
 class Directory:
     method: str = "ldap"  # ldap, oidc
-    # Both methods: the group whose members administer Lancy, as the method
-    # names it (a DN for LDAP, the groups claim's value for OIDC), and the CA
-    # certificate of the directory's or provider's TLS certificate (the
-    # system's CAs without it).
-    admin_group: str | None = None
-    ca_pem: str | None = None
+    # Each method keeps its own fields, so switching keeps the other's. The
+    # admin group: its members administer Lancy. The CA certificate: of the
+    # directory's or provider's TLS certificate; the system's CAs without it.
     # LDAP
+    admin_group: str | None = None  # the group's DN, as memberOf names it
+    ca_pem: str | None = None
     url: str | None = None  # ldaps://host:636
     bind_template: str = "{username}"  # "{username}@corp.example" (AD) or a DN with {username}
     base_dn: str = ""
@@ -61,6 +60,8 @@ class Directory:
     oidc_username_claim: str = "preferred_username"
     oidc_display_name_claim: str = "name"
     oidc_groups_claim: str = "groups"
+    oidc_admin_group: str | None = None  # as the groups claim names it, e.g. /lancy-admins
+    oidc_ca_pem: str | None = None
     public_url: str | None = None  # Lancy's address as users open it
 
     def problems(self) -> dict[str, str]:
@@ -84,6 +85,8 @@ class Directory:
                 out["search_bind_dn"] = "set, but LDAP_SEARCH_BIND_PASSWORD is not"
             if self.admin_group and not _DN.fullmatch(self.admin_group):
                 out["admin_group"] = "the group's DN, as memberOf names it"
+            if self.ca_pem and "-----BEGIN CERTIFICATE-----" not in self.ca_pem:
+                out["ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
         elif self.method == "oidc":
             if not self.oidc_issuer or not re.fullmatch(r"https://[^\s/]+(/\S*)?", self.oidc_issuer):
                 out["oidc_issuer"] = "https://… : the provider's address, as its discovery document names it"
@@ -98,10 +101,10 @@ class Directory:
                     out[name] = "empty"
             if not self.public_url or not re.fullmatch(r"(https://[^\s/]+|http://localhost(:\d+)?)/?", self.public_url):
                 out["public_url"] = "https://… (http://localhost only in development), without a path"
+            if self.oidc_ca_pem and "-----BEGIN CERTIFICATE-----" not in self.oidc_ca_pem:
+                out["oidc_ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
         else:
             out["method"] = "ldap or oidc"
-        if self.ca_pem and "-----BEGIN CERTIFICATE-----" not in self.ca_pem:
-            out["ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
         if not 1 <= self.timeout_s <= 120:
             out["timeout_s"] = "1 to 120 seconds"
         return out
@@ -125,6 +128,8 @@ def from_environment() -> Directory:
         oidc_username_claim=s.oidc_username_claim,
         oidc_display_name_claim=s.oidc_display_name_claim,
         oidc_groups_claim=s.oidc_groups_claim,
+        oidc_admin_group=s.oidc_admin_group,
+        oidc_ca_pem=s.oidc_ca_file.read_text() if s.oidc_ca_file else None,
         public_url=s.public_url,
         url=s.ldap_url,
         bind_template=s.ldap_bind_template,
@@ -253,21 +258,27 @@ def groups(d: Directory) -> list[str]:
 
 
 class Steps:
-    """A test's steps: {step, ok, detail}; ok None for a step not run."""
+    """A test's steps: {step, ok, detail, optional}; ok None for a step not
+    run. An optional step checks something the login works without."""
 
-    def __init__(self, names: list[str]):
-        self.names, self.steps = names, []
+    def __init__(self, names: list[str], optional: frozenset[str] = frozenset()):
+        self.names, self.optional, self.steps = names, optional, []
+
+    def add(self, ok: bool | None, detail: str) -> None:
+        name = self.names[len(self.steps)]
+        self.steps.append({"step": name, "ok": ok, "detail": detail, "optional": name in self.optional})
 
     def ok(self, detail: str) -> None:
-        self.steps.append({"step": self.names[len(self.steps)], "ok": True, "detail": detail})
+        self.add(True, detail)
 
     def skip(self, detail: str) -> None:
-        self.steps.append({"step": self.names[len(self.steps)], "ok": None, "detail": detail})
+        self.add(None, detail)
 
     def fail(self, detail: str) -> list[dict]:
         """The failed step; the later ones listed as not run."""
-        self.steps.append({"step": self.names[len(self.steps)], "ok": False, "detail": detail})
-        self.steps.extend({"step": n, "ok": None, "detail": "not run"} for n in self.names[len(self.steps):])
+        self.add(False, detail)
+        while len(self.steps) < len(self.names):
+            self.add(None, "not run")
         return self.steps
 
 
@@ -275,7 +286,8 @@ def check(d: Directory) -> list[dict]:
     """The LDAP settings tried without any user: the connection and its
     certificate, then, with a lookup account, its bind, the base DN and the
     admin group. Stops at the first failure. Blocking."""
-    t = Steps(["settings", "connection", "lookup account", "base DN", "admin group"])
+    t = Steps(["settings", "connection", "lookup account", "base DN", "admin group"],
+              frozenset({"lookup account", "base DN", "admin group"}))
     if problems := d.problems():
         return t.fail(describe(problems))
     t.ok("complete")
@@ -286,8 +298,9 @@ def check(d: Directory) -> list[dict]:
         return t.fail(f"{type(exc).__name__}: {exc}")
     t.ok(f"TLS to {d.url}, certificate verified")
     if not d.search_bind_dn:
-        for _ in t.names[len(t.steps):]:
-            t.skip("needs a lookup account; without one, try a login with a test user")
+        t.skip("none set: users' entries are read with their own bind, which most directories allow")
+        t.skip("needs a lookup account; a test login below shows whether users are found")
+        t.skip("needs a lookup account; a test login below shows whether the admin group is found")
         return t.steps
     try:
         conn = _connection(server, d.search_bind_dn, settings().ldap_search_bind_password.get_secret_value(), d)
@@ -302,10 +315,10 @@ def check(d: Directory) -> list[dict]:
         except LDAPException as exc:
             return t.fail(f"{type(exc).__name__}: {exc}")
         if not conn.entries:
-            return t.fail(f"{d.base_dn} not found, or the lookup account may not read it")
-        t.ok(f"{d.base_dn} found")
+            return t.fail(f"{d.base_dn} not found, or the lookup account may not read it: users would not be found")
+        t.ok(f"{d.base_dn} found: users' entries are searched under it")
         if not d.admin_group:
-            t.skip("no admin group set: only local administrators")
+            t.skip("none set: only local accounts administer Lancy")
             return t.steps
         try:
             conn.search(d.admin_group, "(objectClass=*)", search_scope=ldap3.BASE, attributes=[])
@@ -313,7 +326,7 @@ def check(d: Directory) -> list[dict]:
             return t.fail(f"{d.admin_group} not found ({type(exc).__name__})")
         if not conn.entries:
             return t.fail(f"{d.admin_group} not found")
-        t.ok(f"{d.admin_group} found")
+        t.ok(f"{d.admin_group} found: its members administer Lancy")
         return t.steps
     finally:
         conn.unbind()
@@ -324,7 +337,7 @@ def test_login(d: Directory, username: str, password: str) -> list[dict]:
     proves the bind name template), the user's entry, its groups, admin group
     membership. Stops at the first failure; never reports a password.
     Blocking."""
-    t = Steps(["bind", "entry", "groups", "admin group"])
+    t = Steps(["bind", "entry", "groups", "admin group"], frozenset({"admin group"}))
     if problems := d.problems():
         return t.fail(describe(problems))
     if not password:
@@ -354,10 +367,9 @@ def test_login(d: Directory, username: str, password: str) -> list[dict]:
         t.ok(f"{len(groups)} groups: {', '.join(groups[:5])}{', …' if len(groups) > 5 else ''}")
         if d.admin_group:
             member = d.admin_group.casefold() in groups
-            t.steps.append({"step": "admin group", "ok": member,
-                            "detail": "the test user is in it" if member else "the test user is not in it"})
+            t.add(member, "the test user is in it" if member else "the test user is not in it")
         else:
-            t.skip("no admin group set")
+            t.skip("none set: only local accounts administer Lancy")
         return t.steps
     finally:
         if search is not conn:

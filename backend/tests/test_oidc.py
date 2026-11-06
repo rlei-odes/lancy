@@ -17,7 +17,7 @@ from lancy.config import settings
 ISSUER = "https://idp.test/realms/lancy"
 PASSWORD = "correct horse battery"
 SETTINGS = {"method": "oidc", "oidc_issuer": ISSUER, "oidc_client_id": "lancy", "public_url": "https://lancy.test",
-            "admin_group": "/lancy-admins"}
+            "oidc_admin_group": "/lancy-admins"}
 
 
 def _jwt(claims: dict) -> str:
@@ -136,3 +136,12 @@ def test_a_token_that_does_not_fit_the_login_is_refused(client, provider, change
         provider.issuer = "https://evil.test/realms/lancy"
     r = client.get(f"/api/v1/auth/oidc/callback?state={state}&code=c1")
     assert r.headers["location"] == "/login?error=oidc" and api.SESSION_COOKIE not in r.cookies
+
+
+def test_switching_the_method_keeps_the_other_methods_settings(client):
+    ldap = {"method": "ldap", "url": "ldaps://dc.test:636", "bind_template": "{username}@corp.test",
+            "base_dn": "dc=corp,dc=test"}
+    assert client.put("/api/v1/admin/directory", json=ldap).status_code == 200
+    assert client.put("/api/v1/admin/directory", json=SETTINGS).json()["url"] == "ldaps://dc.test:636"
+    back = client.put("/api/v1/admin/directory", json={"method": "ldap"}).json()
+    assert (back["method"], back["oidc_issuer"], back["base_dn"]) == ("ldap", ISSUER, "dc=corp,dc=test")
