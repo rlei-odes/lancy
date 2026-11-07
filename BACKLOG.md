@@ -413,14 +413,32 @@ one KB per question, fixed for a conversation.
       them out across shards).
       The experiment KBs (`wb-cc`, `wb-tv`, `wb-pp`, `*-tw`, `*-tv`, …) can be
       removed once their results are recorded.
-- [ ] Metadata filters per KB, defined by an admin (which metadata fields a
-      KB offers as filters: document type, product, status, date, language,
-      DMS fields from `extra`). See "Metadata filters" in
-      [docs/feature-inventory.md](docs/feature-inventory.md) (P0).
-- [ ] Where a KB's filters apply when set: the chat (the search and the
-      agent's `search` tool), batch analysis (selecting documents), the
-      intake (which metadata a push must carry), and the document and chunk
-      lists (admin Documents page, Explorer).
+- [x] Metadata filters per KB (`lancy.filters`): an admin chooses which
+      fields a KB offers (the fixed fields, `detected_language`, any
+      `extra.<key>`) and which a push must carry. A filter matches any of a
+      field's values, a date by range or by years; it sits inside both
+      sub-queries next to the KB filter. Applied in the chat (fixed per
+      conversation, the agent's `search` bound to it, recorded on each
+      answer record), the probe, the chunk browser, batch selection (also
+      pasted DMS numbers, paths or file names), the intake (422 without a
+      required field) and the admin document lists. No filter set: retrieval
+      unchanged on all three golden sets (eval-plan).
+- [x] Metadata on the corpus KBs: `python -m lancy.metadata --kb … --manifest
+      …` sets the manifest's fields on indexed chunks (no parsing or
+      embedding); the corpus ingest takes `--manifest`. `dms2-all` and
+      `sds-all` filled from `eval/corpus/dms.manifest.yaml` and
+      `sds.manifest.yaml` (new: type, language, revision date per sheet).
+- [x] Language detection at ingest (`detected_language`, per part, py3langid
+      over the part's text), beside the `language` a DMS pushes. Agrees with
+      the manifest on all 72 DMS documents and 20 SDS sheets; `wb-all` not
+      backfilled yet.
+- [ ] The agent choosing filters itself (`search(query, filters)` in the
+      feature inventory): measured on its own before it is offered.
+- [ ] Date filters use the browser's date input, which shows the browser's
+      date format (mm/dd/yyyy in an English browser), not the UI language's.
+- [ ] A conversation keeps its filter when the admin later removes the
+      field from the KB; it is applied as stored and shown only while the KB
+      still offers the field.
 
 ## Answers
 
@@ -496,8 +514,9 @@ one KB per question, fixed for a conversation.
 - [ ] Batch jobs are kept until deleted; add them to data retention.
 - [ ] The chat and a batch share the LLM: one batch document at a time keeps
       the chat responsive on dev data; check with a long document under load.
-- [ ] Optional: select a batch's documents by pasted document IDs or file
-      names, one per line, with the ones not found listed.
+- [x] Select a batch's documents by pasted lines (DMS numbers, paths or
+      file names; `POST /api/v1/kbs/{kb}/documents/match`), the lines not
+      found left in the box; or by the KB's filters.
 
 ## Agent loop
 
@@ -844,6 +863,11 @@ fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
       `tests/test_intake.py` (service), chunks flushed before every update.
       One unexplained failure on the live index is under the DMS intake API
       above.
+- [x] A terms aggregation on a key of a `flat_object` field (`extra.plant`)
+      returns placeholder buckets (`java.lang.Object@…`) for the document's
+      other keys; term filters on a key work. `lancy.filters` lists `extra`
+      values from the pushed metadata instead. Test:
+      `tests/test_filters.py` (service).
 
 **vLLM and the models it serves**
 

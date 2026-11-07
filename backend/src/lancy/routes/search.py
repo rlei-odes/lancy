@@ -1,5 +1,5 @@
-"""The KBs a caller reads, retrieval (the Retrieval Probe, also the eval's),
-the chunk browser and KB statistics."""
+"""The KBs a caller reads, their metadata filters, retrieval (the Retrieval
+Probe, also the eval's), the chunk browser and KB statistics."""
 
 import asyncio
 import dataclasses
@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 
 from lancy import answering, auth, batch, clients, kbs, search, stats
 from lancy.config import settings
-from lancy.deps import caller, readable_kb
+from lancy.deps import caller, kb_filter, query_filter, readable_kb
+from lancy.filters import Filters, clauses, facets
 
 router = APIRouter()
 
@@ -19,6 +20,18 @@ router = APIRouter()
 async def readable_kbs(user: auth.User = Depends(caller(None))) -> list[dict]:
     """The KBs the user, or the API token, may read."""
     return await asyncio.to_thread(kbs.readable, user)
+
+
+@router.get("/api/v1/kbs/{kb}/filters")
+async def kb_filters(kb: str, user: auth.User = Depends(caller(None))) -> list[dict]:
+    """The metadata filters the KB offers, each with what can be chosen,
+    counted in documents of the current versions: `values` for a keyword
+    field; `years`, `min` and `max` for a date. Readers of the KB, and admins
+    for the documents page (which lists the KB's documents to them already)."""
+    if not (user.is_admin and user.token is None and await asyncio.to_thread(kbs.exists, kb)):
+        await readable_kb(kb, user)
+    offered = await asyncio.to_thread(kbs.kb_filters, kb)
+    return await facets(clients.os_client, settings().index, kb, offered)
 
 
 class RetrieveRequest(BaseModel):
@@ -35,6 +48,8 @@ class RetrieveRequest(BaseModel):
     rerank_candidates: int | None = Field(default=None, ge=1, le=500)
     # Also search superseded and invalid versions of pushed documents.
     include_superseded: bool = False
+    # Metadata filter: only fields the KB offers.
+    filters: Filters = {}
 
 
 
@@ -49,6 +64,7 @@ class RetrieveResponse(BaseModel):
 async def retrieve(request: RetrieveRequest, user: auth.User = Depends(caller("search"))) -> RetrieveResponse:
     """Retrieval Probe: ranked passages for a query. Also feeds the eval harness."""
     await readable_kb(request.kb, user)
+    metadata = await kb_filter(request.kb, request.filters)
     documents, timings = await answering.retrieve(
         request.query,
         request.kb,
@@ -58,6 +74,7 @@ async def retrieve(request: RetrieveRequest, user: auth.User = Depends(caller("s
         request.title_boost,
         request.rerank_candidates,
         request.include_superseded,
+        metadata,
     )
     return RetrieveResponse(timings_ms=timings, passages=[answering.passage(d) for d in documents])
 
@@ -77,23 +94,43 @@ class ChunkPage(BaseModel):
 
 @router.get("/api/v1/kbs/{kb}/chunk-documents")
 async def kb_chunk_documents(kb: str, name: str = "", limit: int = Query(search.FIND_DOCUMENTS, ge=1, le=batch.MAX_DOCUMENTS),
+                             filters: str | None = Query(None, description="JSON: the metadata filter"),
                              user: auth.User = Depends(caller("chunks:read"))) -> dict:
     """Chunk browser and batch analysis: the KB's documents whose path
-    contains `name`, with chunk counts and token sizes; the first `limit` by
-    path, and how many match."""
+    contains `name`, under the metadata filter, with chunk counts and token
+    sizes; the first `limit` by path, and how many match."""
     await readable_kb(kb, user)
-    return await search.find_documents(clients.os_client, settings().index, kb, name, limit)
+    metadata = await query_filter(kb, filters)
+    return await search.find_documents(clients.os_client, settings().index, kb, name, limit,
+                                       clauses(metadata))
+
+
+class MatchRequest(BaseModel):
+    lines: list[str] = Field(max_length=batch.MAX_DOCUMENTS)
+
+
+@router.post("/api/v1/kbs/{kb}/documents/match")
+async def kb_match_documents(kb: str, request: MatchRequest, user: auth.User = Depends(caller("chunks:read"))) -> dict:
+    """Batch analysis: pasted lines (DMS numbers, document paths or file
+    names, one per line) matched to the KB's documents; a DMS number names
+    its current version. {found: [{line, doc}], missing: [line]}."""
+    await readable_kb(kb, user)
+    documents = await search.document_ids(clients.os_client, settings().index, kb)
+    return search.match_lines(request.lines, documents)
 
 
 @router.get("/api/v1/kbs/{kb}/chunks")
 async def kb_chunks(
     kb: str, doc: str | None = None, text: str | None = None, offset: int = Query(0, ge=0),
-    limit: int = Query(20, ge=1, le=100), user: auth.User = Depends(caller("chunks:read")),
+    limit: int = Query(20, ge=1, le=100), filters: str | None = Query(None, description="JSON: the metadata filter"),
+    user: auth.User = Depends(caller("chunks:read")),
 ) -> ChunkPage:
     """Chunk browser: a KB's chunks in document order, or those containing
-    every word of `text` by relevance; optionally of one document."""
+    every word of `text` by relevance; optionally of one document, or under
+    the metadata filter."""
     await readable_kb(kb, user)
-    page = await search.browse(clients.os_client, settings().index, kb, doc, text, offset, limit)
+    metadata = await query_filter(kb, filters)
+    page = await search.browse(clients.os_client, settings().index, kb, doc, text, offset, limit, clauses(metadata))
     return ChunkPage(
         total=page["total"],
         documents=page["documents"],

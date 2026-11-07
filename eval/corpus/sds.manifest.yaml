@@ -1,0 +1,122 @@
+# Metadata of the SDS corpus (eval/corpus/sds): the dates are each sheet's revision date.
+documents:
+- doc: sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf
+  title: Sicherheitsdatenblatt DuoFix Epoxidkleber Haerter
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2025-11-17'
+- doc: sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf
+  title: Sicherheitsdatenblatt FettEx Industrie-Entfetter Spray
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2026-06-02'
+- doc: sds/de/SDB_GlanzBoden_Pflegewachs.pdf
+  title: Sicherheitsdatenblatt GlanzBoden Pflegewachs
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2026-05-19'
+- doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf
+  title: Sicherheitsdatenblatt HygiaSept Flaechendesinfektion
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2026-08-05'
+- doc: sds/de/SDB_KlarGlanz_Glasreiniger.pdf
+  title: Sicherheitsdatenblatt KlarGlanz Glasreiniger
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2026-03-14'
+- doc: sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf
+  title: Sicherheitsdatenblatt Polarix Kuehlerfrostschutz
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2026-02-28'
+- doc: sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf
+  title: Sicherheitsdatenblatt Rohrfrei Abflussreiniger Gel
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2026-01-21'
+- doc: sds/de/SDB_SanftPur_Handseife.pdf
+  title: Sicherheitsdatenblatt SanftPur Handseife
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2026-04-30'
+- doc: sds/de/SDB_Waldhaus_Holzschutzlasur.pdf
+  title: Sicherheitsdatenblatt Waldhaus Holzschutzlasur
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2025-09-09'
+- doc: sds/de/SDB_WinterFest_Auftausalz.pdf
+  title: Sicherheitsdatenblatt WinterFest Auftausalz
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: de
+  date: '2025-10-12'
+- doc: sds/en/SDS_DuoFix_Epoxy_Hardener.pdf
+  title: Safety Data Sheet DuoFix Epoxy Hardener
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2025-11-17'
+- doc: sds/en/SDS_FettEx_Industrial_Degreaser_Spray.pdf
+  title: Safety Data Sheet FettEx Industrial Degreaser Spray
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2026-06-02'
+- doc: sds/en/SDS_GlanzBoden_Floor_Care_Wax.pdf
+  title: Safety Data Sheet GlanzBoden Floor Care Wax
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2026-05-19'
+- doc: sds/en/SDS_HygiaSept_Surface_Disinfectant.pdf
+  title: Safety Data Sheet HygiaSept Surface Disinfectant
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2026-08-05'
+- doc: sds/en/SDS_KlarGlanz_Glass_Cleaner.pdf
+  title: Safety Data Sheet KlarGlanz Glass Cleaner
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2026-03-14'
+- doc: sds/en/SDS_Polarix_Radiator_Antifreeze.pdf
+  title: Safety Data Sheet Polarix Radiator Antifreeze
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2026-02-28'
+- doc: sds/en/SDS_Rohrfrei_Drain_Cleaner_Gel.pdf
+  title: Safety Data Sheet Rohrfrei Drain Cleaner Gel
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2026-01-21'
+- doc: sds/en/SDS_SanftPur_Hand_Soap.pdf
+  title: Safety Data Sheet SanftPur Hand Soap
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2026-04-30'
+- doc: sds/en/SDS_Waldhaus_Wood_Stain.pdf
+  title: Safety Data Sheet Waldhaus Wood Stain
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2025-09-09'
+- doc: sds/en/SDS_WinterFest_De-icing_Salt.pdf
+  title: Safety Data Sheet WinterFest De-icing Salt
+  doc_type: Sicherheitsdatenblatt
+  status: released
+  lang: en
+  date: '2025-10-12'

@@ -124,20 +124,30 @@ leaves many glyphs undecoded on the private corpus: 1,733 U+FFFD against 31).
   score normalization on nDCG@10 across six BEIR sets; both are measured on our
   golden sets.
 - Filters inside the query: KB, document type, status, language, date. Access
-  control and metadata filters cost no extra code.
+  control and metadata filters cost no extra code. In place: `lancy.filters`
+  builds `terms` and `range` clauses (a year is a range) and the hybrid query
+  puts them beside the KB filter in both sub-queries; the k-NN sub-query
+  filters during the search (faiss), so a narrow filter still returns its
+  `k` candidates.
 - Highlighting: lexical highlighting shows which words matched (Lancy 0.x
   computes this itself). The semantic highlighter (since 3.0) marks the
   sentences relevant to a query with a small model. *Verify* on German: the
   model was trained on public extractive-QA data, likely English.
 - Aggregations: facets for the chunk browser and filter widgets, and KB
   analytics (chunk length histograms, chunks per document) computed on demand.
-  Replaces the precomputed statistics sidecar.
+  Replaces the precomputed statistics sidecar. In place for the filters:
+  `terms` per keyword field and a yearly `date_histogram` per date field,
+  each counting documents (`cardinality` of `doc`) over current versions.
 - `search_after` pagination for browsing large KBs.
 - Index aliases: blue/green swap when the embedding model changes.
 - `flat_object` fields for metadata the DMS pushes outside Lancy's fixed set:
   any number of keys in one mapping field, each still filterable by its path
   (`extra.plant.site`). Verified on OpenSearch 3.9: term filters on a key, a
-  nested key, an array value and any key's value.
+  nested key, an array value and any key's value. Not usable: a terms
+  aggregation on a key returns placeholder buckets (`java.lang.Object@…`) for
+  the document's other keys, so the values a filter offers for an `extra` key
+  come from the pushed metadata in the app database (only pushed documents
+  carry `extra`); pinned by `tests/test_filters.py`.
 
 **Configure:** analyzers per language field, the hybrid search pipeline, index
 templates, aliases. Keyword search runs one `cross_fields` query over two
@@ -318,6 +328,7 @@ not shrink (Turso's VACUUM is behind an experimental flag).
 | Lancy builds | Why no component covers it |
 |---|---|
 | DMS intake API: push endpoints, document identity, revisions and supersede rules, per-document status, metadata queries | Product logic of this deployment; components see documents, not DMS revisions. In place (`lancy.intake`, `lancy.worker`): one push per document version (DMS ID + revision + version), a queue in Turso taken by the ingest worker, the highest revision and version that is not invalid is current, other versions' chunks flagged superseded and left out of search by default, invalid and delete (tombstones kept), links between documents, a fixed metadata set plus `extra` as pushed |
+| Metadata filters per KB | Which fields a KB offers, which a push must carry, and that a conversation keeps its filter are product rules; OpenSearch filters and counts. In place (`lancy.filters`): the KB's choice in Turso, a request's filter checked against it (422 for any other field), clauses beside the KB filter, values from aggregations (from the pushed metadata for `extra` keys, see OpenSearch). Existing chunks get their metadata without parsing or embedding again (`lancy.metadata`, `update_by_query` per part) |
 | KBs, groups and permissions; the KB filter on every query | Per-KB access with groups from the IdP is application logic. OpenSearch document-level security needs the user's identity at OpenSearch; Lancy queries as a service account, so the filter is added by Lancy and tested with restricted golden queries. In place (`lancy.kbs`, `lancy.search`): the readable KBs as a `terms` filter inside both sub-queries of the hybrid query, so another KB's chunk is never a candidate; a search without KBs is refused; `eval/check_access.py` |
 | Chunk handles, citation mapping, quote verification | The handle scheme and its mapping back to stable chunk IDs is Lancy's design; vLLM only enforces the schema. In place (`lancy.answer`, `POST /api/v1/answer`): handles S1… in rank order, a JSON schema per request whose citation field is an enum of those handles, quotes matched against the cited passage on letters and digits only (the model rewrites the punctuation of table rows and writes Swiss spelling, also inside quotes); a source from a superseded or invalid version carries its revision and status, and its citations are marked by the server |
 | Citation verifier orchestration | The NLI model is served (vLLM or in-process); deciding to regenerate or flag a claim is Lancy's |

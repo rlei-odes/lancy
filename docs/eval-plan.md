@@ -146,7 +146,7 @@ no passage of the question's evidence documents. Results per question type.
 
 | Corpus | Content | In the repo |
 |---|---|---|
-| `sds` | 10 synthetic safety data sheets, German and English (from Lancy's test set) | yes |
+| `sds` | 10 synthetic safety data sheets, German and English (from Lancy's test set); `sds.manifest.yaml` gives each sheet's type, language and revision date | yes |
 | `primepack` | Lancy 0.x demo dataset from the original SDSC project (`lancy/data/`): 35 files on packaging supplier claims, 5 existing Q&A. Its own `ART_` documents are synthetic; the rest are real third-party PDFs (tesa, GHG Protocol, EPDs) | Q&A yes; the third-party PDFs only after their licenses are checked |
 | `dms` | synthetic DMS corpus of a food processing machine manufacturer, 72 documents (below) | yes: sources, renderer and rendered files |
 | `public` | public regulatory and standards documents | manifest + fetch script only; files downloaded, never committed |
@@ -253,7 +253,8 @@ PDF, DOCX and scans; YAML for XLSX and EML. `eval/render_dms.py` renders them
 into `eval/corpus/dms/` (fpdf2, python-docx, openpyxl, Pillow for scans and
 photos) and writes `eval/corpus/dms.manifest.yaml` with DMS-style metadata per
 document: number, title, type, revision, status, language, date. The manifest
-also feeds the planned DMS intake of the new stack.
+feeds the intake push (`push_dms.py`) and the metadata of the corpus KBs
+(`python -m lancy.metadata --manifest`).
 
 ### Public documents
 
@@ -901,5 +902,27 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   `sds` questions by an account without any KB. No leak in any question type:
   every probe and answer request refused as an unknown KB (404), and no
   passage of a question's evidence documents in the `sds` search.
+- Metadata filters per KB (`lancy.filters`), reranked min-max, side by side,
+  no filter set: before; after the corpus KBs got their metadata
+  (`lancy.metadata`: the manifests' fields and `detected_language` written
+  onto indexed chunks of `dms2-all` and `sds-all`, `detected_language` on
+  `dms-intake`); after the filter code.
+
+  | Corpus | R@1 | R@5 | R@10 | MRR | nDCG@10 | top-10 lists identical |
+  |---|---|---|---|---|---|---|
+  | `dms2`, before | 0.68 | 0.91 | 0.96 | 0.83 | 0.86 | |
+  | `dms2`, metadata written | 0.68 | 0.91 | 0.97 | 0.84 | 0.86 | 140 of 150 |
+  | `dms2`, filter code | 0.68 | 0.91 | 0.97 | 0.84 | 0.86 | 150 of 150 |
+  | `sds`, all three | 0.77 | 0.94 | 1.00 | 0.95 | 0.95 | 17, then 18 of 18 |
+  | private, all three | 0.78 | 0.97 | 0.97 | 0.89 | 0.91 | 34 of 34 |
+
+  The code without a filter changes nothing. Writing the metadata moved
+  passages below the evidence in 10 `dms2` lists and one `multi_hop`
+  question's evidence into the top 10: `update_by_query` rewrites every
+  chunk of the KB, and until segments merge the deleted copies count in the
+  index-wide BM25 statistics (see BACKLOG, Retrieval). Every other type
+  scores the same. The detected language agrees with the manifest's on all
+  72 DMS documents and all 20 SDS sheets. Runs:
+  `runs/next-*-filtbefore-rerank.json`, `-filtbackfill-`, `-filtafter-`.
 - Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
   correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).

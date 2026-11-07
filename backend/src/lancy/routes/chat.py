@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
-from lancy import answering, auth, conversations, kbs, records
-from lancy.deps import caller, current_user, readable_kb
+from lancy import answering, auth, conversations, filters, kbs, records
+from lancy.deps import caller, current_user, kb_filter, readable_kb
+from lancy.filters import Filters
 
 logger = logging.getLogger("lancy.routes.chat")
 
@@ -26,6 +27,8 @@ class AnswerRequest(BaseModel):
     # The LLM may search again for what the first passages lack (lancy.agent);
     # being measured before it becomes the default.
     agent: bool = False
+    # Metadata filter: only fields the KB offers (GET /api/v1/kbs/{kb}/filters).
+    filters: Filters = {}
 
 
 
@@ -35,11 +38,15 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(call
     claims, each cited by source handle and verbatim quote. Stateless: the
     answer is not part of a conversation."""
     await readable_kb(request.kb, user)
-    return await answering.run(user, request.kb, request.question, request.agent, request.include_superseded)
+    metadata = await kb_filter(request.kb, request.filters)
+    return await answering.run(user, request.kb, request.question, request.agent, request.include_superseded,
+                               metadata=metadata)
 
 
 class ConversationRequest(BaseModel):
     kb: str
+    # Metadata filter of every turn, fixed with the conversation.
+    filters: Filters = {}
 
 
 class ConversationOut(BaseModel):
@@ -49,6 +56,7 @@ class ConversationOut(BaseModel):
     created_at: str
     updated_at: str  # the last turn
     turns: int
+    filters: dict = {}  # the metadata filter of every turn
 
 
 class ConversationTurns(ConversationOut):
@@ -90,9 +98,11 @@ async def list_conversations(user: auth.User = Depends(current_user)) -> list[Co
 
 @router.post("/api/v1/conversations", status_code=201)
 async def create_conversation(request: ConversationRequest, user: auth.User = Depends(current_user)) -> ConversationOut:
-    """A new conversation on one KB, fixed for all its turns."""
+    """A new conversation on one KB and under one metadata filter, both fixed for all its turns."""
     await readable_kb(request.kb, user)
-    return ConversationOut(**await asyncio.to_thread(conversations.create, user.id, request.kb))
+    metadata = await kb_filter(request.kb, request.filters)
+    return ConversationOut(**await asyncio.to_thread(conversations.create, user.id, request.kb,
+                                                     filters.dump(metadata) or None))
 
 
 @router.get("/api/v1/conversations/{conversation_id}")
@@ -128,7 +138,7 @@ async def answer_in_conversation(
     c = await _conversation(conversation_id, user)
     earlier = await records.for_conversation(conversation_id)
     result = await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
-                           conversation_id, earlier)
+                                 conversation_id, earlier, metadata=filters.load(c["filters"]))
     await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
     return result
 
@@ -168,7 +178,7 @@ async def stream_in_conversation(
     async def run() -> None:
         try:
             result = await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
-                                   conversation_id, earlier, emit)
+                                         conversation_id, earlier, emit, filters.load(c["filters"]))
             await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
             await emit("answer", result.model_dump())
         except Exception as exc:

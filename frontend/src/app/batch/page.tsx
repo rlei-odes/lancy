@@ -4,13 +4,14 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Download, Plus, Square, Play, Trash, X } from "lucide-react";
-import { api, BatchAnswer, BatchItemStatus, BatchJob, BatchQuestion, ChunkDocument, Me, QuestionSet, QuestionType } from "@/lib/api";
+import { api, BatchAnswer, BatchItemStatus, BatchJob, BatchQuestion, ChunkDocument, Filters, Me, QuestionSet, QuestionType } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
 import { fileName } from "@/lib/sources";
 import { Button, Card, errorText, formatDate, formatDateTime, input, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
+import { FilterBar, useFacets } from "@/components/filter-bar";
 import { UserMenu } from "@/components/user-menu";
 
 /** Documents listed for selection, at most; "select all" takes every match up to the job limit. */
@@ -66,10 +67,57 @@ function Progress({ job }: { job: BatchJob }) {
     );
 }
 
-/** The documents to analyse: found by part of their name, picked one by one or all at once. */
+/** Documents named one per line (DMS numbers, paths, file names), added to the selection; the lines not found listed. */
+function PastedDocuments({ kb, selected, onChange }: { kb: string; selected: Set<string>; onChange: (s: Set<string>) => void }) {
+    const { t } = useI18n();
+    const [text, setText] = useState("");
+    const [result, setResult] = useState<{ added: number; missing: string[] } | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const lines = text.split("\n").filter((l) => l.trim());
+
+    const add = async () => {
+        try {
+            const r = await api.matchDocuments(kb, lines);
+            const next = new Set([...selected, ...r.found.map((f) => f.doc)].slice(0, MAX_DOCUMENTS));
+            setResult({ added: next.size - selected.size, missing: r.missing });
+            setError(null);
+            onChange(next);
+            setText(r.missing.join("\n"));
+        } catch (e) {
+            setError(errorText(e));
+        }
+    };
+
+    return (
+        <div className="flex flex-col gap-2">
+            <textarea
+                rows={4}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={t("batch.pastePlaceholder")}
+                aria-label={t("batch.paste")}
+                className={cn(input, "h-auto py-2 font-mono text-[13px]")}
+            />
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+                <Button type="button" variant="secondary" disabled={lines.length === 0} onClick={add}>
+                    {t("batch.pasteAdd")}
+                </Button>
+                {result && <span className="text-muted-foreground">{t("batch.pasteAdded", { count: result.added })}</span>}
+                {result && result.missing.length > 0 && <span className="text-warning">{t("batch.pasteMissing", { count: result.missing.length })}</span>}
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+        </div>
+    );
+}
+
+/** The documents to analyse: found by part of their name under the KB's filters, picked one by one or all at
+ *  once; or named in a pasted list. */
 function DocumentPicker({ kb, selected, onChange }: { kb: string; selected: Set<string>; onChange: (s: Set<string>) => void }) {
     const { t } = useI18n();
     const [name, setName] = useState("");
+    const [filters, setFilters] = useState<Filters>({});
+    const [paste, setPaste] = useState(false);
+    const { facets } = useFacets(kb);
     const [found, setFound] = useState<{ total: number; documents: ChunkDocument[] } | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -77,7 +125,7 @@ function DocumentPicker({ kb, selected, onChange }: { kb: string; selected: Set<
         const timer = setTimeout(
             () =>
                 api
-                    .chunkDocuments(kb, name, SHOWN)
+                    .chunkDocuments(kb, name, SHOWN, filters)
                     .then((r) => {
                         setFound(r);
                         setError(null);
@@ -86,11 +134,11 @@ function DocumentPicker({ kb, selected, onChange }: { kb: string; selected: Set<
             200,
         );
         return () => clearTimeout(timer);
-    }, [kb, name]);
+    }, [kb, name, filters]);
 
     const selectAll = async () => {
         try {
-            const all = await api.chunkDocuments(kb, name, MAX_DOCUMENTS);
+            const all = await api.chunkDocuments(kb, name, MAX_DOCUMENTS, filters);
             onChange(new Set([...selected, ...all.documents.map((d) => d.doc)].slice(0, MAX_DOCUMENTS)));
         } catch (e) {
             setError(errorText(e));
@@ -105,7 +153,28 @@ function DocumentPicker({ kb, selected, onChange }: { kb: string; selected: Set<
 
     return (
         <div className="flex flex-col gap-2">
-            <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("batch.findDocuments")} />
+            <div className="flex gap-1 text-sm" role="tablist">
+                {([false, true] as const).map((p) => (
+                    <button
+                        key={String(p)}
+                        type="button"
+                        role="tab"
+                        aria-selected={paste === p}
+                        onClick={() => setPaste(p)}
+                        className={cn("rounded-lg px-2.5 py-1", paste === p ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}
+                    >
+                        {t(p ? "batch.paste" : "batch.find")}
+                    </button>
+                ))}
+            </div>
+            {paste ? (
+                <PastedDocuments kb={kb} selected={selected} onChange={onChange} />
+            ) : (
+                <>
+                    <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("batch.findDocuments")} />
+                    <FilterBar facets={facets} value={filters} onChange={setFilters} />
+                </>
+            )}
             {error && <p className="text-sm text-destructive">{error}</p>}
             {found && (
                 <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">

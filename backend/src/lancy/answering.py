@@ -11,7 +11,7 @@ from typing import Literal
 from haystack import Document
 from pydantic import BaseModel
 
-from lancy import agent, answer, auth, clients, debug, kbs, records, search
+from lancy import agent, answer, auth, clients, debug, filters, kbs, records, search
 from lancy.config import settings
 
 
@@ -48,9 +48,11 @@ async def retrieve(
     title_boost: float | None = None,
     rerank_candidates: int | None = None,
     include_superseded: bool = False,
+    metadata: filters.Filters | None = None,
 ) -> tuple[list[Document], dict[str, float]]:
-    """Hybrid search, then the cross-encoder if `rerank`; returns the passages
-    and the wall time per step (embed, search, rerank) in ms."""
+    """Hybrid search under the metadata filter (checked by the caller), then
+    the cross-encoder if `rerank`; returns the passages and the wall time per
+    step (embed, search, rerank) in ms."""
     s = settings()
     t0 = time.perf_counter()
     embedding = (await clients.embedder.run_async(text=query))["embedding"]
@@ -65,6 +67,7 @@ async def retrieve(
             top_k=max(top_k, pool) if rerank else top_k,
             title_boost=s.title_boost if title_boost is None else title_boost,
             include_superseded=include_superseded,
+            filters=filters.clauses(metadata or {}),
         )
     )["documents"]
     t2 = time.perf_counter()
@@ -160,14 +163,14 @@ class AnswerResponse(BaseModel):
 FOLLOWUP_TURNS = 3
 
 
-async def carried(previous: dict, kb: str, include_superseded: bool) -> list[Document]:
+async def carried(previous: dict, kb: str, include_superseded: bool, metadata: filters.Filters) -> list[Document]:
     """The previous turn's passages for a follow-up: the cited ones first, then
     the rest in their order, up to ANSWER_PASSAGES; as they are in the index
     now, so a passage deleted or withdrawn since is left out. Each keeps the
     score it had in that turn."""
     shown = sorted(previous["sources"], key=lambda x: not x["cited"])[: settings().answer_passages]
     found = await search.by_ids(clients.os_client, settings().index, [x["chunk_id"] for x in shown], [kb],
-                                include_superseded)
+                                include_superseded, filters.clauses(metadata))
     scores = {x["chunk_id"]: x["score"] for x in shown}
     return [dataclasses.replace(d, score=scores[d.id]) for d in found]
 
@@ -175,6 +178,7 @@ async def carried(previous: dict, kb: str, include_superseded: bool) -> list[Doc
 async def run(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
+    metadata: filters.Filters | None = None,
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
@@ -196,12 +200,14 @@ async def run(
         ])
     if use_agent or conversation:
         async def search_kb(query: str, top_k: int) -> list[Document]:
-            found, t = await retrieve(query, kb, top_k, rerank=True, include_superseded=include_superseded)
+            # The agent's searches are bound to the request's filter.
+            found, t = await retrieve(query, kb, top_k, rerank=True, include_superseded=include_superseded,
+                                      metadata=metadata)
             for k, v in t.items():
                 timings[k] = round(timings.get(k, 0) + v, 1)
             return found
 
-        previous = await carried(earlier[-1], kb, include_superseded) if earlier else None
+        previous = await carried(earlier[-1], kb, include_superseded, metadata or {}) if earlier else None
         gathered = await agent.gather(clients.llm, question, search_kb, conversation, previous, report)
         if keep_io:
             agent_messages = debug.messages(gathered.messages)
@@ -212,7 +218,7 @@ async def run(
     else:
         await report("search", {"query": question, "by": "question"})
         documents, timings = await retrieve(question, kb, s.answer_passages, rerank=True,
-                                             include_superseded=include_superseded)
+                                             include_superseded=include_superseded, metadata=metadata)
         agent_run = None
         steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
                                                                   range(len(documents))],
@@ -239,6 +245,7 @@ async def run(
     answer_id = await records.write(
         user.id, kb, question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
         [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded, llm_io,
+        filters.dump(metadata) if metadata else None,
     )
     return AnswerResponse(
         answer_id=answer_id,

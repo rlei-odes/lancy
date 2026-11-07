@@ -1,8 +1,11 @@
 """Ingest a corpus folder into one KB.
 
-    python -m lancy.ingest --corpus-root ../eval/corpus --subset dms --kb dms [--reset]
+    python -m lancy.ingest --corpus-root ../eval/corpus --subset dms --kb dms [--reset] \
+        [--manifest ../eval/corpus/dms.manifest.yaml]
 
-`doc` is the path relative to the corpus root, as in the golden sets. A report
+`doc` is the path relative to the corpus root, as in the golden sets. With a
+corpus manifest, its fixed fields go on each document's chunks
+(`lancy.metadata`). A report
 with chunk counts, sizes and failures is written to data/ingest-<kb>.json.
 """
 
@@ -17,7 +20,7 @@ from pathlib import Path
 from haystack import Document
 from haystack.document_stores.types import DuplicatePolicy
 
-from lancy import parsing, search
+from lancy import metadata, parsing, search
 from lancy.embedding import document_embedder
 
 logger = logging.getLogger("lancy.ingest")
@@ -40,7 +43,8 @@ async def index_file(
     return parsed, chunks, chars
 
 
-async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
+async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_path: Path | None = None) -> int:
+    manifest = await asyncio.to_thread(metadata.read_manifest, manifest_path) if manifest_path else {}
     store = search.document_store()
     os_client = search.client()
     embedder = document_embedder()
@@ -57,7 +61,7 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
             doc = path.relative_to(corpus_root).as_posix()
             t0 = time.monotonic()
             try:
-                parsed, chunks, chars = await index_file(path, kb, doc, store, embedder)
+                parsed, chunks, chars = await index_file(path, kb, doc, store, embedder, manifest.get(doc))
             except Exception as exc:
                 logger.exception("%s failed", doc)
                 failures[doc] = f"{type(exc).__name__}: {exc}"
@@ -117,9 +121,10 @@ def main() -> None:
     parser.add_argument("--subset", required=True)
     parser.add_argument("--kb", required=True)
     parser.add_argument("--reset", action="store_true", help="delete the KB's chunks first")
+    parser.add_argument("--manifest", type=Path, help="corpus manifest with the documents' fixed fields")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    sys.exit(asyncio.run(ingest(args.corpus_root, args.subset, args.kb, args.reset)))
+    sys.exit(asyncio.run(ingest(args.corpus_root, args.subset, args.kb, args.reset, args.manifest)))
 
 
 if __name__ == "__main__":

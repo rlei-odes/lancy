@@ -2,11 +2,12 @@
 
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { RefreshCw, Upload } from "lucide-react";
-import { AdminKb, api, DocVersion, IntakeJob } from "@/lib/api";
+import { AdminKb, api, DocVersion, Facet, Filters, IntakeJob } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
+import { FilterBar, useFacets, useFieldLabel } from "@/components/filter-bar";
 
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
 type Row = { version: DocVersion | null; doc: string; chunks: number | null; state: State };
@@ -34,9 +35,34 @@ const idOf = (name: string) =>
         .replace(/[^A-Za-z0-9._-]+/g, "-")
         .replace(/^-+|-+$/g, "");
 
-/** Upload one document version through the intake, then follow its job until it ends. */
-function UploadCard({ kb, onDone }: { kb: string; onDone: () => void }) {
+/** Metadata as a push carries it: the fixed fields by name, an `extra.a.b` field as {a: {b: value}}. */
+function pushMetadata(values: Record<string, string>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    for (const [field, raw] of Object.entries(values)) {
+        const value = raw.trim();
+        if (!value) continue;
+        if (!field.startsWith("extra.")) {
+            out[field] = value;
+            continue;
+        }
+        const path = field.slice("extra.".length).split(".");
+        let at = out;
+        for (const key of path.slice(0, -1)) at = (at[key] ??= {}) as Record<string, unknown>;
+        at[path[path.length - 1]] = value;
+    }
+    return out;
+}
+
+/** Set by Lancy at ingest, not pushed. */
+const DERIVED = new Set(["detected_language"]);
+
+/** Upload one document version through the intake, then follow its job until it ends. The KB's filter fields
+ *  can be filled in; the required ones must be. */
+function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDone: () => void }) {
     const { t } = useI18n();
+    const fieldLabel = useFieldLabel();
+    const fields = facets.filter((f) => !DERIVED.has(f.field));
+    const [meta, setMeta] = useState<Record<string, string>>({});
     const [open, setOpen] = useState(false);
     const [file, setFile] = useState<File | null>(null);
     const [docId, setDocId] = useState("");
@@ -79,7 +105,7 @@ function UploadCard({ kb, onDone }: { kb: string; onDone: () => void }) {
         if (!file) return;
         setNotice(null);
         try {
-            const r = await api.pushDocument(kb, docId, revision, version, file, title.trim() ? { title: title.trim() } : {}, replace);
+            const r = await api.pushDocument(kb, docId, revision, version, file, pushMetadata({ ...meta, title }), replace);
             if (r.unchanged || !r.job_id) {
                 setNotice({ ok: true, text: t("documents.unchanged") });
                 return;
@@ -90,7 +116,12 @@ function UploadCard({ kb, onDone }: { kb: string; onDone: () => void }) {
         }
     };
 
-    const valid = file !== null && /^[A-Za-z0-9._-]+$/.test(docId) && /^\S+$/.test(revision) && /^\S+$/.test(version);
+    const valid =
+        file !== null &&
+        /^[A-Za-z0-9._-]+$/.test(docId) &&
+        /^\S+$/.test(revision) &&
+        /^\S+$/.test(version) &&
+        fields.every((f) => !f.required || meta[f.field]?.trim());
 
     if (!open)
         return (
@@ -118,6 +149,24 @@ function UploadCard({ kb, onDone }: { kb: string; onDone: () => void }) {
                 <Field label={t("documents.version")}>
                     <input className={input} value={version} onChange={(e) => setVersion(e.target.value)} />
                 </Field>
+                {fields.map((f) => (
+                    <Field key={f.field} label={f.required ? `${fieldLabel(f.field)} *` : fieldLabel(f.field)} hint={f.required ? t("documents.requiredField") : undefined}>
+                        <input
+                            className={input}
+                            type={f.kind === "date" ? "date" : "text"}
+                            list={f.kind === "keyword" ? `values-${f.field}` : undefined}
+                            value={meta[f.field] ?? ""}
+                            onChange={(e) => setMeta((m) => ({ ...m, [f.field]: e.target.value }))}
+                        />
+                        {f.kind === "keyword" && (
+                            <datalist id={`values-${f.field}`}>
+                                {f.values.map((v) => (
+                                    <option key={v.value} value={v.value} />
+                                ))}
+                            </datalist>
+                        )}
+                    </Field>
+                ))}
             </div>
             <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
@@ -153,6 +202,8 @@ export default function DocumentsPage() {
     const [rows, setRows] = useState<Row[] | null>(null);
     const [filter, setFilter] = useState("");
     const [state, setState] = useState<"" | State>("");
+    const [filters, setFilters] = useState<Filters>({});
+    const { facets } = useFacets(kb);
     const [confirm, setConfirm] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
@@ -168,7 +219,7 @@ export default function DocumentsPage() {
 
     const load = useCallback(() => {
         if (!kb) return;
-        Promise.all([api.documents(kb), api.indexed(kb)])
+        Promise.all([api.documents(kb, filters), api.indexed(kb, filters)])
             .then(([versions, indexed]) => {
                 const chunks = new Map(indexed.map((d) => [d.doc, d.chunks]));
                 const pushed = new Set(versions.map((v) => v.doc));
@@ -185,7 +236,7 @@ export default function DocumentsPage() {
                 setError(null);
             })
             .catch((e) => setError(errorText(e)));
-    }, [kb]);
+    }, [kb, filters]);
 
     useEffect(() => {
         setRows(null);
@@ -211,14 +262,24 @@ export default function DocumentsPage() {
         <>
             <PageTitle title={t("documents.title")} hint={t("documents.hint")} />
             <div className="flex flex-wrap items-center gap-2">
-                <Select className="w-64" value={kb} onChange={setKb} label={t("chat.kb")} options={kbs.map((k) => ({ value: k.name, label: k.title }))} />
+                <Select
+                    className="w-64"
+                    value={kb}
+                    onChange={(next) => {
+                        setKb(next);
+                        setFilters({});
+                    }}
+                    label={t("chat.kb")}
+                    options={kbs.map((k) => ({ value: k.name, label: k.title }))}
+                />
                 {rows && (
                     <span className="text-sm text-muted-foreground">
                         {t("documents.summary", { documents: live.length, chunks: live.reduce((n, r) => n + (r.chunks ?? 0), 0), failed })}
                     </span>
                 )}
             </div>
-            {kb && <UploadCard key={kb} kb={kb} onDone={load} />}
+            {kb && <UploadCard key={kb} kb={kb} facets={facets} onDone={load} />}
+            <FilterBar facets={facets} value={filters} onChange={setFilters} />
             <div className="flex flex-wrap items-center gap-2">
                 <div className="w-72">
                     <input className={input} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("documents.filter")} />

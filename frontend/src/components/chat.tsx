@@ -10,6 +10,7 @@ import { AnswerView } from "@/components/answer-view";
 import { ChatSidebar } from "@/components/chat-sidebar";
 import { Composer, Options } from "@/components/composer";
 import { DocumentsPanel } from "@/components/documents-panel";
+import { useFacets } from "@/components/filter-bar";
 import { applyEvent, emptyLive, Live, LiveAnswer } from "@/components/live-answer";
 
 type Turn = { id: number; question: string; kb: string; answer?: Answer; live?: Live; error?: string; seconds?: number };
@@ -47,11 +48,12 @@ export function Chat() {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [list, setList] = useState<Conversation[]>([]);
     const [listError, setListError] = useState<string | null>(null);
-    const [options, setOptions] = useState<Options>({ kb: "", agent: false, includeSuperseded: false });
+    const [options, setOptions] = useState<Options>({ kb: "", agent: false, includeSuperseded: false, filters: {} });
     const [panel, setPanel] = useState<{ turn: number; focus: string | null } | null>(null);
     const [panelOpen, setPanelOpen] = useState(true);
     const endRef = useRef<HTMLDivElement>(null);
     const nextId = useRef(1);
+    const { facets } = useFacets(options.kb);
     const busy = loading || turns.some((turn) => !turn.answer && !turn.error);
 
     const refreshList = useCallback(
@@ -92,7 +94,7 @@ export function Chat() {
         api.conversation(routeId)
             .then((c) => {
                 if (idRef.current !== c.id) return;
-                setOptions((o) => ({ ...o, kb: c.kb }));
+                setOptions((o) => ({ ...o, kb: c.kb, filters: c.filters }));
                 const loaded = c.answers.map((answer) => ({
                     id: nextId.current++,
                     question: answer.question,
@@ -126,7 +128,7 @@ export function Chat() {
         let conversation = idRef.current;
         try {
             if (!conversation) {
-                conversation = (await api.createConversation(kb)).id;
+                conversation = (await api.createConversation(kb, options.filters)).id;
                 idRef.current = conversation;
                 setConversationId(conversation);
                 window.history.replaceState(null, "", `/c/${conversation}`);
@@ -254,6 +256,7 @@ export function Chat() {
                 {me.kbs.length > 0 && !loadError && (
                     <Composer
                         kbs={me.kbs}
+                        facets={facets}
                         options={options}
                         onOptions={setOptions}
                         kbLocked={!!conversationId || turns.length > 0}

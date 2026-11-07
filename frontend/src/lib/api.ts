@@ -131,7 +131,19 @@ export type ParsedBlock = { ref: string; page: number | null } & (
 );
 export type ParsedPart = { attachment: string | null; blocks: ParsedBlock[] };
 
-export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number };
+/** A metadata filter (lancy.filters): per field its values (any of them), or for a date a range and/or years. */
+export type DateFilter = { from?: string; to?: string; years?: number[] };
+export type Filters = Record<string, string[] | DateFilter>;
+/** A filter a KB offers, with what can be chosen, counted in current documents. */
+export type Facet = { field: string; kind: "keyword" | "date"; required: boolean } & (
+    | { kind: "keyword"; values: { value: string; documents: number }[] }
+    | { kind: "date"; years: { year: number; documents: number }[]; min: string | null; max: string | null }
+);
+/** A field a KB could offer as a filter (admin), with the current documents carrying it. */
+export type KbField = { field: string; kind: "keyword" | "date"; documents: number };
+export type KbFilter = { field: string; required: boolean };
+
+export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number; filters: Filters };
 export type ConversationTurns = Conversation & { answers: Answer[] };
 
 /** How users log in (lancy.api DirectorySettings); secrets stay in the environment. */
@@ -167,7 +179,7 @@ export type DirectoryOut = Directory & {
 export type TestStep = { step: string; ok: boolean | null; detail: string; optional?: boolean };
 
 /** A KB as admins see it (lancy.kbs.list_kbs). */
-export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[] };
+export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[]; filters: KbFilter[] };
 /** An API token without its secret (lancy.tokens). */
 export type ApiToken = {
     id: string;
@@ -360,6 +372,10 @@ async function streamAnswer(path: string, body: unknown, onEvent: (e: AnswerEven
 
 const post = <T>(path: string, body: unknown) => request<T>(path, { method: "POST", body: JSON.stringify(body) });
 const conversationPath = (id: string) => `/conversations/${encodeURIComponent(id)}`;
+const kbPath = (kb: string) => `/kbs/${encodeURIComponent(kb)}`;
+/** A filter as a query parameter: only when it holds anything. */
+const filterParam = (filters?: Filters): Record<string, string> =>
+    filters && Object.keys(filters).length ? { filters: JSON.stringify(filters) } : {};
 const versionPath = (v: { kb: string; doc_id: string; revision: string; version: string }) =>
     `/kbs/${encodeURIComponent(v.kb)}/documents/${encodeURIComponent(v.doc_id)}/revisions/${encodeURIComponent(v.revision)}/versions/${encodeURIComponent(v.version)}`;
 
@@ -369,7 +385,15 @@ export const api = {
     logout: () => post<void>("/auth/logout", {}),
     conversations: () => request<Conversation[]>("/conversations"),
     conversation: (id: string) => request<ConversationTurns>(conversationPath(id)),
-    createConversation: (kb: string) => post<Conversation>("/conversations", { kb }),
+    /** A new conversation; its KB and filter hold for every turn. */
+    createConversation: (kb: string, filters: Filters) => post<Conversation>("/conversations", { kb, filters }),
+    kbFilters: (kb: string) => request<Facet[]>(`${kbPath(kb)}/filters`),
+    adminKbFields: (kb: string) => request<{ documents: number; fields: KbField[] }>(`/admin${kbPath(kb)}/fields`),
+    saveKbFilters: (kb: string, filters: KbFilter[]) =>
+        request<{ filters: KbFilter[] }>(`/admin${kbPath(kb)}/filters`, { method: "PUT", body: JSON.stringify({ filters }) }),
+    /** Pasted lines (DMS numbers, paths, file names) matched to a KB's documents. */
+    matchDocuments: (kb: string, lines: string[]) =>
+        post<{ found: { line: string; doc: string }[]; missing: string[] }>(`${kbPath(kb)}/documents/match`, { lines }),
     renameConversation: (id: string, title: string) => request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
     deleteConversation: (id: string) => request<void>(conversationPath(id), { method: "DELETE" }),
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
@@ -395,17 +419,18 @@ export const api = {
         request<{ groups: string[] }>(`/admin/users/${encodeURIComponent(id)}/groups`, { method: "PUT", body: JSON.stringify({ groups }) }),
     setAccountDisabled: (id: string, disabled: boolean) =>
         request<{ disabled: boolean }>(`/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ disabled }) }),
-    retrieve: (query: string, kb: string, topK: number, rerank: boolean, includeSuperseded: boolean) =>
+    retrieve: (query: string, kb: string, topK: number, rerank: boolean, includeSuperseded: boolean, filters: Filters) =>
         post<{ passages: Passage[]; timings_ms: Record<string, number> }>("/retrieve", {
             query,
             kb,
             top_k: topK,
             rerank,
             include_superseded: includeSuperseded,
+            filters,
         }),
-    chunkDocuments: (kb: string, name: string, limit = 50) =>
+    chunkDocuments: (kb: string, name: string, limit = 50, filters?: Filters) =>
         request<{ total: number; documents: ChunkDocument[] }>(
-            `/kbs/${encodeURIComponent(kb)}/chunk-documents?${new URLSearchParams({ name, limit: String(limit) })}`,
+            `${kbPath(kb)}/chunk-documents?${new URLSearchParams({ name, limit: String(limit), ...filterParam(filters) })}`,
         ),
     batchJobs: () => request<BatchJob[]>("/batch/jobs"),
     batchJob: (id: string) => request<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}`),
@@ -418,8 +443,8 @@ export const api = {
     saveQuestionSet: (name: string, questions: BatchQuestion[]) =>
         request<{ name: string }>(`/batch/question-sets/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ questions }) }),
     deleteQuestionSet: (name: string) => request<void>(`/batch/question-sets/${encodeURIComponent(name)}`, { method: "DELETE" }),
-    chunks: (kb: string, f: { doc?: string; text?: string; offset: number; limit: number }) => {
-        const q = new URLSearchParams();
+    chunks: (kb: string, f: { doc?: string; text?: string; offset: number; limit: number }, filters?: Filters) => {
+        const q = new URLSearchParams(filterParam(filters));
         for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
         return request<ChunkPage>(`/kbs/${encodeURIComponent(kb)}/chunks?${q}`);
     },
@@ -437,8 +462,9 @@ export const api = {
     retentionDue: (p: RetentionPolicy) => post<RetentionCounts>("/admin/retention/due", p),
     setRetention: (p: RetentionPolicy) => request<Retention>("/admin/retention", { method: "PUT", body: JSON.stringify(p) }),
     applyRetention: () => post<Retention>("/admin/retention/apply", {}),
-    documents: (kb: string) => request<DocVersion[]>(`/kbs/${encodeURIComponent(kb)}/documents`),
-    indexed: (kb: string) => request<{ doc: string; chunks: number }[]>(`/kbs/${encodeURIComponent(kb)}/indexed`),
+    documents: (kb: string, filters?: Filters) => request<DocVersion[]>(`${kbPath(kb)}/documents?${new URLSearchParams(filterParam(filters))}`),
+    indexed: (kb: string, filters?: Filters) =>
+        request<{ doc: string; chunks: number }[]>(`${kbPath(kb)}/indexed?${new URLSearchParams(filterParam(filters))}`),
     /** Push one document version through the intake, as a DMS does; returns its job (null: the same file again). */
     pushDocument: async (
         kb: string,
@@ -446,7 +472,7 @@ export const api = {
         revision: string,
         version: string,
         file: File,
-        metadata: Record<string, string>,
+        metadata: Record<string, unknown>,
         deletePrevious: boolean,
     ) => {
         const form = new FormData();

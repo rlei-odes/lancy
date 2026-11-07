@@ -38,7 +38,8 @@ _SCHEMA = [
         agent TEXT,                        -- JSON: {exit_reason, llm_steps, tool_calls, token_usage, parts}; NULL without the agent
         conversation_id TEXT,              -- conversation.id; NULL for answers outside a conversation
         include_superseded INTEGER,        -- superseded and invalid versions searched; NULL on records from before
-        llm_io TEXT                        -- JSON: {agent, answer} raw LLM exchange; only while LLM debug is on
+        llm_io TEXT,                       -- JSON: {agent, answer} raw LLM exchange; only while LLM debug is on
+        filters TEXT                       -- JSON: the metadata filter searched under (lancy.filters); NULL: none
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # A user's conversation: one KB, its turns are the answer records that
@@ -50,7 +51,8 @@ _SCHEMA = [
         title TEXT NOT NULL,               -- the first question until renamed; empty before it
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,          -- the last turn
-        deleted_at TEXT
+        deleted_at TEXT,
+        filters TEXT                       -- JSON: the metadata filter of every turn (lancy.filters); NULL: none
     )""",
     "CREATE INDEX IF NOT EXISTS conversation_user ON conversation (user_id, deleted_at, updated_at)",
     # One row per pushed document version; deleted ones stay as tombstones.
@@ -127,7 +129,8 @@ _SCHEMA = [
         name TEXT PRIMARY KEY,
         title TEXT NOT NULL,
         created_at TEXT NOT NULL,
-        rerank_instruction TEXT            -- NULL: the deployment's RERANK_INSTRUCTION
+        rerank_instruction TEXT,           -- NULL: the deployment's RERANK_INSTRUCTION
+        filters TEXT                       -- JSON: [{field, required}] the KB offers as filters; NULL: none
     )""",
     """CREATE TABLE IF NOT EXISTS kb_access (
         kb TEXT NOT NULL,
@@ -230,6 +233,9 @@ _ADDED_COLUMNS = [
     ("answer_record", "conversation_id", "TEXT"),  # NULL outside a conversation
     ("answer_record", "include_superseded", "INTEGER"),  # NULL on records from before
     ("answer_record", "llm_io", "TEXT"),  # only while LLM debug is on
+    ("kb", "filters", "TEXT"),  # NULL: no filters
+    ("conversation", "filters", "TEXT"),  # NULL: no filter
+    ("answer_record", "filters", "TEXT"),  # NULL: no filter
 ]
 
 # Indexes on added columns, created once the columns exist.

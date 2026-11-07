@@ -32,7 +32,7 @@ from docling_core.types.doc import DoclingDocument
 from haystack import Document
 from transformers import AutoTokenizer
 
-from lancy import tables
+from lancy import language, tables
 from lancy.config import settings
 
 logger = logging.getLogger(__name__)
@@ -291,6 +291,13 @@ def doc_title(doc: str) -> str:
     return Path(doc).stem.replace("_", " ")
 
 
+def part_language(texts) -> str | None:
+    """ISO 639-1 code of the language a part is written in, from its chunks'
+    texts; None for a part without text."""
+    text = " ".join(texts)
+    return language.detect(text) if text.strip() else None
+
+
 def chunk(result: ParseResult, kb: str, doc: str, meta: dict | None = None) -> list[Document]:
     """Chunk every part; `doc` is the corpus-relative path of the source file,
     or the intake path of a pushed one. `meta` goes on every chunk (the DMS
@@ -299,7 +306,11 @@ def chunk(result: ParseResult, kb: str, doc: str, meta: dict | None = None) -> l
     title = doc_title(doc)
     documents = []
     for part in result.parts:
-        for i, c in enumerate(chunker.chunk(part.doc)):
+        chunks = list(chunker.chunk(part.doc))
+        # Detected over the part's whole text: a single chunk (a table, a
+        # list of part numbers) is often too short to tell.
+        detected = part_language(c.text for c in chunks)
+        for i, c in enumerate(chunks):
             # Heading path prepended, so BM25 and the embedding both see where
             # the chunk sits.
             text = chunker.contextualize(c)
@@ -332,6 +343,8 @@ def chunk(result: ParseResult, kb: str, doc: str, meta: dict | None = None) -> l
                         # The Docling items the chunk is made of (`#/texts/12`),
                         # for the citation viewer's view of the parsed document.
                         "refs": [item.self_ref for item in c.meta.doc_items],
+                        # Lancy's own, beside the `language` a DMS pushes.
+                        "detected_language": detected,
                         **(meta or {}),
                     },
                 )

@@ -2,14 +2,96 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
-import { AdminKb, api } from "@/lib/api";
+import { AdminKb, api, KbField, KbFilter } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
+import { useFieldLabel } from "@/components/filter-bar";
+
+/** Set by Lancy at ingest: offered as a filter, never required of a push. */
+const DERIVED = new Set(["detected_language"]);
 
 const KB_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-/** One KB: title, the groups that read it, its reranker instruction. */
+/** The metadata fields a KB offers as filters: each field found on its documents, with how many carry it; offered
+ *  or not, and required at the intake or not. */
+function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; onChange: (f: KbFilter[]) => void }) {
+    const { t } = useI18n();
+    const label = useFieldLabel();
+    const [fields, setFields] = useState<{ documents: number; fields: KbField[] } | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        api.adminKbFields(kb)
+            .then(setFields)
+            .catch((e) => setError(errorText(e)));
+    }, [kb]);
+
+    const offered = new Map(value.map((f) => [f.field, f]));
+    // Offered fields no document carries any more stay listed, so they can be removed.
+    const rows = [
+        ...(fields?.fields ?? []),
+        ...value.filter((f) => !fields?.fields.some((x) => x.field === f.field)).map((f) => ({ field: f.field, kind: "keyword" as const, documents: 0 })),
+    ];
+    const set = (field: string, offer: boolean, required: boolean) =>
+        onChange(
+            rows
+                .map((r) => r.field)
+                .filter((f) => (f === field ? offer : offered.has(f)))
+                .map((f) => (f === field ? { field, required: offer && required } : offered.get(f)!)),
+        );
+
+    return (
+        <div className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{t("admin.filters")}</span>
+            <span className="text-[12px] text-muted-foreground">{t("admin.filtersHint")}</span>
+            {error && <p className="text-destructive">{error}</p>}
+            {fields && (
+                <table className="mt-1 w-full">
+                    <thead className="text-left text-[12px] text-muted-foreground">
+                        <tr>
+                            <th className="py-1 font-medium">{t("admin.filterField")}</th>
+                            <th className="py-1 text-right font-medium">{t("admin.filterDocuments", { total: fields.documents })}</th>
+                            <th className="w-24 py-1 text-center font-medium">{t("admin.filterOffer")}</th>
+                            <th className="w-24 py-1 text-center font-medium">{t("admin.filterRequired")}</th>
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                        {rows.map((r) => {
+                            const f = offered.get(r.field);
+                            return (
+                                <tr key={r.field} className={r.documents === 0 && !f ? "text-muted-foreground" : undefined}>
+                                    <td className="py-1.5">
+                                        {label(r.field)} <span className="font-mono text-[11px] text-muted-foreground">{r.field}</span>
+                                    </td>
+                                    <td className="py-1.5 text-right tabular-nums">{r.documents}</td>
+                                    <td className="py-1.5 text-center">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={t("admin.filterOfferField", { field: label(r.field) })}
+                                            checked={!!f}
+                                            onChange={(e) => set(r.field, e.target.checked, false)}
+                                        />
+                                    </td>
+                                    <td className="py-1.5 text-center">
+                                        <input
+                                            type="checkbox"
+                                            aria-label={t("admin.filterRequiredField", { field: label(r.field) })}
+                                            checked={!!f?.required}
+                                            disabled={!f || DERIVED.has(r.field)}
+                                            onChange={(e) => set(r.field, true, e.target.checked)}
+                                        />
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            )}
+        </div>
+    );
+}
+
+/** One KB: title, the groups that read it, its reranker instruction, its filters. */
 function KbCard({
     kb,
     defaultInstruction,
@@ -27,19 +109,22 @@ function KbCard({
     const [title, setTitle] = useState(kb.title);
     const [groups, setGroups] = useState(kb.groups);
     const [instruction, setInstruction] = useState(kb.rerank_instruction ?? "");
+    const [filters, setFilters] = useState(kb.filters);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
 
     const dirty =
         title.trim() !== kb.title ||
         (instruction.trim() || null) !== kb.rerank_instruction ||
-        [...groups].sort().join("\n") !== [...kb.groups].sort().join("\n");
+        [...groups].sort().join("\n") !== [...kb.groups].sort().join("\n") ||
+        JSON.stringify(filters) !== JSON.stringify(kb.filters);
 
     const save = async () => {
         setBusy(true);
         try {
             await api.saveKb(kb.name, title.trim() || kb.name, instruction.trim() || null);
             await api.saveKbGroups(kb.name, groups);
+            await api.saveKbFilters(kb.name, filters);
             setNotice({ ok: true, text: t("admin.saved") });
             onSaved();
         } catch (e) {
@@ -59,6 +144,7 @@ function KbCard({
                 <span className="shrink-0 text-[13px] text-muted-foreground">
                     {kb.groups.length === 0 ? t("admin.noGroups") : t("admin.groupCount", { count: kb.groups.length })}
                     {kb.rerank_instruction && ` · ${t("admin.ownInstruction")}`}
+                    {kb.filters.length > 0 && ` · ${t("admin.filterCount", { count: kb.filters.length })}`}
                 </span>
             </button>
             {open && (
@@ -79,6 +165,7 @@ function KbCard({
                             onChange={(e) => setInstruction(e.target.value)}
                         />
                     </Field>
+                    <FilterFields kb={kb.name} value={filters} onChange={setFilters} />
                     <div className="flex items-center gap-3">
                         <SaveButton dirty={dirty} busy={busy} onSave={save} />
                         <Notice notice={notice} />

@@ -7,12 +7,13 @@ import json
 import secrets
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Form, Header, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 
-from lancy import auth, clients, events, intake, kbs, stats, tokens
+from lancy import auth, clients, events, intake, kbs, search, stats, tokens
 from lancy.config import settings
-from lancy.deps import intake_caller, intake_kb
+from lancy.deps import intake_caller, intake_kb, query_filter
+from lancy.filters import clauses, missing
 
 router = APIRouter()
 
@@ -40,7 +41,8 @@ async def push_document(
 ) -> PushResponse:
     """Push one document version (the PDF, or an email with its attachments).
     Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
-    The KB's service token, or an admin session."""
+    The KB's service token, or an admin session. Metadata the KB requires
+    (its filters marked required) must be present, or the push is refused."""
     await intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
@@ -51,6 +53,8 @@ async def push_document(
         intake.split_metadata(meta)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if absent := missing(meta, await asyncio.to_thread(kbs.kb_filters, kb)):
+        raise HTTPException(status_code=422, detail=f"missing required metadata: {', '.join(absent)}")
     data = await file.read()
     job_id = await asyncio.to_thread(
         intake.push, kb, doc_id, revision, version, file.filename or "document", data, meta, delete_previous
@@ -82,22 +86,32 @@ async def cancel_intake_job(job_id: str, user: auth.User = Depends(intake_caller
 
 
 @router.get("/api/v1/kbs/{kb}/documents")
-async def kb_documents(kb: str, doc_id: str | None = None, user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
+async def kb_documents(kb: str, doc_id: str | None = None,
+                       filters: str | None = Query(None, description="JSON: the metadata filter"),
+                       user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
     """Every pushed version of the KB's documents, tombstones included, with
     status, current flag, content hash, dates, metadata as pushed and links:
-    what the pushing side reconciles against."""
+    what the pushing side reconciles against. Under a metadata filter, only
+    indexed versions that match it."""
     await intake_kb(user, kb)
-    return await asyncio.to_thread(intake.list_versions, kb, doc_id)
+    metadata = await query_filter(kb, filters)
+    versions = await asyncio.to_thread(intake.list_versions, kb, doc_id)
+    if not metadata:
+        return versions
+    docs = await search.matching_docs(clients.os_client, settings().index, kb, clauses(metadata))
+    return [v for v in versions if v["doc"] in docs]
 
 
 @router.get("/api/v1/kbs/{kb}/indexed")
-async def kb_indexed_documents(kb: str, user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
+async def kb_indexed_documents(kb: str, filters: str | None = Query(None, description="JSON: the metadata filter"),
+                               user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
     """The KB's documents as the search index holds them, each with its chunk
     count: also those loaded by the corpus ingest, which have no intake record."""
     await intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
-    return await stats.indexed_documents(clients.os_client, settings().index, kb)
+    metadata = await query_filter(kb, filters)
+    return await stats.indexed_documents(clients.os_client, settings().index, kb, clauses(metadata))
 
 
 @router.get("/api/v1/kbs/{kb}/documents/{doc_id}/related")

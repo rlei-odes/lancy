@@ -421,7 +421,7 @@ def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
     admin, anna = setup
     asked = []
 
-    async def browse(os_client, index, kb, doc, text, offset, limit):
+    async def browse(os_client, index, kb, doc, text, offset, limit, filters=None):
         asked.append(kb)
         return {"total": 1, "documents": [{"doc": "d.pdf", "chunks": 1}],
                 "chunks": [Document(id="c1", content="t", meta={"doc": "d.pdf", "chunk_index": 0, "tokens": 3})]}
@@ -438,7 +438,7 @@ def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
     assert client.get("/api/v1/kbs/b/chunks", headers=no_scope).status_code == 403
     assert asked == ["a", "b"]
 
-    async def find_documents(os_client, index, kb, name, limit):
+    async def find_documents(os_client, index, kb, name, limit, filters=None):
         asked.append((kb, name))
         return {"total": 0, "documents": []}
 

@@ -60,7 +60,7 @@ def llm(monkeypatch):
         found = [CHUNKS[i] for i in SEARCHES.get(query, [])][:top_k]
         return [Document(id=d.id, content=d.content, meta=dict(d.meta), score=0.9) for d in found], {"search": 1.0}
 
-    async def by_ids(os_client, index, ids, kbs, include_superseded=False):
+    async def by_ids(os_client, index, ids, kbs, include_superseded=False, filters=None):
         by_ids.asked.append(list(ids))
         return [Document(id=i, content=CHUNKS[i].content, meta=dict(CHUNKS[i].meta), score=0.0) for i in ids]
 

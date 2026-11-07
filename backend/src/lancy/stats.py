@@ -69,13 +69,14 @@ async def index_overview(os_client: AsyncOpenSearch, index: str) -> dict:
     }
 
 
-async def indexed_documents(os_client: AsyncOpenSearch, index: str, kb: str) -> list[dict]:
-    """The KB's documents as the index holds them: each `doc` with its
-    chunks, the first MAX_DOCUMENTS by name. Covers documents loaded by the
-    corpus ingest, which the intake records do not list."""
+async def indexed_documents(os_client: AsyncOpenSearch, index: str, kb: str,
+                            filters: list[dict] | None = None) -> list[dict]:
+    """The KB's documents as the index holds them, under the metadata filter:
+    each `doc` with its chunks, the first MAX_DOCUMENTS by name. Covers
+    documents loaded by the corpus ingest, which the intake records do not list."""
     body = {
         "size": 0,
-        "query": {"bool": {"filter": [{"term": {"kb": kb}}]}},
+        "query": {"bool": {"filter": [{"term": {"kb": kb}}, *(filters or [])]}},
         "aggs": {"docs": {"terms": {"field": "doc", "size": MAX_DOCUMENTS, "order": {"_key": "asc"}}}},
     }
     response = await os_client.search(index=index, body=body)

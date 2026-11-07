@@ -2,12 +2,13 @@
 
 import { KeyboardEvent, useState } from "react";
 import { ArrowUp, Database } from "lucide-react";
-import { Kb } from "@/lib/api";
+import { Facet, Filters, Kb } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { FilterBar } from "@/components/filter-bar";
 import { Select } from "@/components/select";
 import { cn } from "@/lib/cn";
 
-export type Options = { kb: string; agent: boolean; includeSuperseded: boolean };
+export type Options = { kb: string; agent: boolean; includeSuperseded: boolean; filters: Filters };
 
 function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (on: boolean) => void; label: string; hint: string }) {
     return (
@@ -28,10 +29,11 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (on: boo
     );
 }
 
-/** The question box: KB picker (fixed once the chat has a question), the agent option (first questions only:
- *  a follow-up always goes through the agent loop), the superseded option, send. */
+/** The question box: KB picker and the KB's filters (both fixed once the chat has a question), the agent
+ *  option (first questions only: a follow-up always goes through the agent loop), the superseded option, send. */
 export function Composer({
     kbs,
+    facets,
     options,
     onOptions,
     kbLocked,
@@ -40,6 +42,7 @@ export function Composer({
     onSend,
 }: {
     kbs: Kb[];
+    facets: Facet[];
     options: Options;
     onOptions: (o: Options) => void;
     kbLocked: boolean;
@@ -81,7 +84,7 @@ export function Composer({
                             bare
                             value={options.kb}
                             disabled={kbLocked}
-                            onChange={(kb) => onOptions({ ...options, kb })}
+                            onChange={(kb) => onOptions({ ...options, kb, filters: {} })}
                             options={kbs.map((kb) => ({ value: kb.name, label: kb.title }))}
                             label={t("chat.kb")}
                             icon={<Database className="h-4 w-4 shrink-0 text-muted-foreground" />}
@@ -95,6 +98,14 @@ export function Composer({
                         onChange={(includeSuperseded) => onOptions({ ...options, includeSuperseded })}
                         label={t("chat.superseded")}
                         hint={t("chat.supersededHint")}
+                    />
+                    <FilterBar
+                        facets={facets}
+                        value={options.filters}
+                        onChange={(filters) => onOptions({ ...options, filters })}
+                        locked={kbLocked}
+                        up
+                        className="basis-full sm:basis-auto"
                     />
                     <button
                         type="button"

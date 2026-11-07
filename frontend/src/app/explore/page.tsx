@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
-import { api, Chunk, ChunkDocument, ChunkPage, Me, Passage } from "@/lib/api";
+import { api, Chunk, ChunkDocument, ChunkPage, Filters, Me, Passage } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
@@ -12,6 +12,7 @@ import { Button, errorText, input, PageTitle } from "@/components/admin-ui";
 import { PassageMarkdown } from "@/components/markdown";
 import { UserMenu } from "@/components/user-menu";
 import { Select } from "@/components/select";
+import { FilterBar, useFacets } from "@/components/filter-bar";
 
 const PAGE_SIZE = 20;
 
@@ -51,8 +52,8 @@ function PassageCard({ p, head }: { p: Passage; head: string }) {
     );
 }
 
-/** The retrieval probe: what the search finds for a query, ranked, with each step's time. */
-function Probe({ kb }: { kb: string }) {
+/** The retrieval probe: what the search finds for a query under the filter, ranked, with each step's time. */
+function Probe({ kb, filters }: { kb: string; filters: Filters }) {
     const { t } = useI18n();
     const [query, setQuery] = useState("");
     const [topK, setTopK] = useState(10);
@@ -67,7 +68,7 @@ function Probe({ kb }: { kb: string }) {
         setBusy(true);
         setError(null);
         try {
-            setResult(await api.retrieve(query.trim(), kb, topK, rerank, superseded));
+            setResult(await api.retrieve(query.trim(), kb, topK, rerank, superseded, filters));
         } catch (err) {
             setError(errorText(err));
         }
@@ -258,8 +259,8 @@ function DocumentChunks({ kb, doc, onBack }: { kb: string; doc: string; onBack: 
     );
 }
 
-/** The chunk browser: find a document by part of its file name, then see its chunks. */
-function Chunks({ kb }: { kb: string }) {
+/** The chunk browser: find a document by part of its file name (under the filter), then see its chunks. */
+function Chunks({ kb, filters }: { kb: string; filters: Filters }) {
     const { t } = useI18n();
     const [name, setName] = useState("");
     const [found, setFound] = useState<{ total: number; documents: ChunkDocument[] } | null>(null);
@@ -271,7 +272,7 @@ function Chunks({ kb }: { kb: string }) {
         const timer = setTimeout(
             () =>
                 api
-                    .chunkDocuments(kb, name)
+                    .chunkDocuments(kb, name, undefined, filters)
                     .then((r) => {
                         setFound(r);
                         setError(null);
@@ -280,7 +281,7 @@ function Chunks({ kb }: { kb: string }) {
             200,
         );
         return () => clearTimeout(timer);
-    }, [kb, name]);
+    }, [kb, name, filters]);
 
     if (doc) return <DocumentChunks kb={kb} doc={doc} onBack={() => setDoc(null)} />;
 
@@ -350,6 +351,8 @@ export default function ExplorePage() {
     const { me, logout } = useSession();
     const [tab, setTab] = useState<"probe" | "chunks">("probe");
     const [kb, setKb] = useState("");
+    const [filters, setFilters] = useState<Filters>({});
+    const { facets, error: facetsError } = useFacets(kb);
 
     useEffect(() => {
         if (me && !kb && me.kbs.length) setKb(me.kbs[0].name);
@@ -407,11 +410,16 @@ export default function ExplorePage() {
                             <Select
                                 className="w-64"
                                 value={kb}
-                                onChange={setKb}
+                                onChange={(next) => {
+                                    setKb(next);
+                                    setFilters({});
+                                }}
                                 label={t("chat.kb")}
                                 options={me.kbs.map((k) => ({ value: k.name, label: k.title }))}
                             />
-                            {kb && (tab === "probe" ? <Probe key={kb} kb={kb} /> : <Chunks key={kb} kb={kb} />)}
+                            <FilterBar facets={facets} value={filters} onChange={setFilters} />
+                            {facetsError && <p className="text-sm text-destructive">{t("filter.loadError", { detail: facetsError })}</p>}
+                            {kb && (tab === "probe" ? <Probe key={kb} kb={kb} filters={filters} /> : <Chunks key={kb} kb={kb} filters={filters} />)}
                         </>
                     )}
                 </div>

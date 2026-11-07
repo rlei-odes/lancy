@@ -9,9 +9,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
-from lancy import auth, clients, debug, directory, events, kbs, retention, stats, tokens, usage
+from lancy import auth, clients, debug, directory, events, filters, kbs, retention, stats, tokens, usage
 from lancy.config import settings
 from lancy.deps import ADMIN, admin_user
+from lancy.filters import KbFilter
 
 logger = logging.getLogger("lancy.routes.admin")
 
@@ -74,6 +75,33 @@ async def admin_kb_groups(kb: str, request: GroupsRequest) -> dict:
     if not await asyncio.to_thread(kbs.set_groups, kb, request.groups):
         raise HTTPException(status_code=404, detail="no such KB")
     return {"name": kb, "groups": sorted({g.casefold() for g in request.groups})}
+
+
+@router.get("/api/v1/admin/kbs/{kb}/fields", dependencies=ADMIN)
+async def admin_kb_fields(kb: str) -> dict:
+    """The metadata fields the KB could offer as filters, each with the number
+    of current documents that carry it, and the KB's current documents."""
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    return await filters.candidates(clients.os_client, settings().index, kb)
+
+
+class FiltersRequest(BaseModel):
+    # In the order the UI shows them; `required`: a push must carry the field.
+    filters: list[KbFilter]
+
+
+@router.put("/api/v1/admin/kbs/{kb}/filters", dependencies=ADMIN)
+async def admin_kb_filters(kb: str, request: FiltersRequest) -> dict:
+    """Replace the metadata fields the KB offers as filters. Conversations
+    keep the filter they were started with."""
+    try:
+        found = await asyncio.to_thread(kbs.set_filters, kb, request.filters)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not found:
+        raise HTTPException(status_code=404, detail="no such KB")
+    return {"name": kb, "filters": [f.model_dump() for f in request.filters]}
 
 
 class TokenRequest(BaseModel):

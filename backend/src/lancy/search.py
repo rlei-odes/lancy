@@ -7,6 +7,7 @@ issued here directly.
 """
 
 from typing import Any
+from urllib.parse import unquote
 
 from haystack import Document, component
 from haystack_integrations.document_stores.opensearch import OpenSearchDocumentStore
@@ -69,6 +70,12 @@ MAPPINGS: dict[str, Any] = {
             # Metadata outside the fixed set, as pushed: one field however
             # many keys arrive, each key still filterable (extra.<key>).
             "extra": {"type": "flat_object"},
+            # YYYY-MM-DD, filtered by range and by year.
+            "document_created_at": {"type": "date"},
+            "document_released_at": {"type": "date"},
+            # Detected per part at ingest (lancy.parsing.part_language), for
+            # every document; `language` is the DMS's, where pushed.
+            "detected_language": {"type": "keyword"},
             # Set on every chunk of a version that is not the document's
             # current one, or that was set invalid; such chunks are not
             # searched unless asked for. Chunks without the fields (corpus
@@ -85,7 +92,8 @@ MAPPINGS: dict[str, Any] = {
 
 # Added to an index created before them; OpenSearch adds new fields to an
 # existing mapping in place.
-_ADDED_FIELDS = ("extra", "superseded", "invalid", "boxes", "refs")
+_ADDED_FIELDS = ("extra", "superseded", "invalid", "boxes", "refs", "document_created_at", "document_released_at",
+                 "detected_language")
 
 SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
     "lancy-rrf": {
@@ -155,6 +163,7 @@ class HybridRetriever:
         top_k: int = 20,
         title_boost: float = 1.0,
         include_superseded: bool = False,
+        filters: list[dict] | None = None,
     ) -> dict[str, list[Document]]:
         raise NotImplementedError("HybridRetriever is async only; use run_async")
 
@@ -167,13 +176,15 @@ class HybridRetriever:
         top_k: int = 20,
         title_boost: float = 1.0,
         include_superseded: bool = False,
+        filters: list[dict] | None = None,
     ) -> dict[str, list[Document]]:
         # The KBs the user may read (lancy.kbs), filtered inside both
-        # sub-queries: a chunk of any other KB is never a candidate.
+        # sub-queries: a chunk of any other KB is never a candidate. The
+        # metadata filter (lancy.filters) sits beside it.
         if not kbs:
             raise ValueError("a search names the KBs it may read")
         hidden = [] if include_superseded else [{"term": {"superseded": True}}, {"term": {"invalid": True}}]
-        kb_filter = {"bool": {"filter": [{"terms": {"kb": kbs}}], "must_not": hidden}}
+        kb_filter = {"bool": {"filter": [{"terms": {"kb": kbs}}, *(filters or [])], "must_not": hidden}}
         body = {
             "size": top_k,
             "_source": {"excludes": HIDDEN},
@@ -228,15 +239,16 @@ BROWSE_DOCUMENTS = 10_000
 
 
 async def browse(
-    os_client: AsyncOpenSearch, index: str, kb: str, doc: str | None, text: str | None, offset: int, limit: int
+    os_client: AsyncOpenSearch, index: str, kb: str, doc: str | None, text: str | None, offset: int, limit: int,
+    filters: list[dict] | None = None,
 ) -> dict:
     """A KB's chunks for the chunk browser, in document order (by relevance
     when `text` is given), superseded and invalid ones included and marked:
     {total, chunks: [Document], documents: [{doc, chunks}]}."""
-    filters: list[dict] = [{"term": {"kb": kb}}]
+    clauses: list[dict] = [{"term": {"kb": kb}}, *(filters or [])]
     if doc:
-        filters.append({"term": {"doc": doc}})
-    query: dict = {"bool": {"filter": filters}}
+        clauses.append({"term": {"doc": doc}})
+    query: dict = {"bool": {"filter": clauses}}
     if text:
         query["bool"]["must"] = {"multi_match": {"query": text, "fields": _fields("content"), "operator": "and"}}
     body = {
@@ -258,10 +270,11 @@ async def browse(
 
 
 async def by_ids(
-    os_client: AsyncOpenSearch, index: str, ids: list[str], kbs: list[str], include_superseded: bool = False
+    os_client: AsyncOpenSearch, index: str, ids: list[str], kbs: list[str], include_superseded: bool = False,
+    filters: list[dict] | None = None,
 ) -> list[Document]:
-    """The chunks with these IDs, in the order given, under the same KB and
-    version filter as a search: a chunk deleted, withdrawn or re-indexed
+    """The chunks with these IDs, in the order given, under the same KB,
+    version and metadata filter as a search: a chunk deleted, withdrawn or re-indexed
     since is left out. Scores are not meaningful (a filter only)."""
     if not kbs:
         raise ValueError("a lookup names the KBs it may read")
@@ -271,7 +284,8 @@ async def by_ids(
     body = {
         "size": len(ids),
         "_source": {"excludes": HIDDEN},
-        "query": {"bool": {"filter": [{"ids": {"values": ids}}, {"terms": {"kb": kbs}}], "must_not": hidden}},
+        "query": {"bool": {"filter": [{"ids": {"values": ids}}, {"terms": {"kb": kbs}}, *(filters or [])],
+                           "must_not": hidden}},
     }
     found = {d.id: d for d in _documents(await os_client.search(index=index, body=body))}
     return [found[i] for i in ids if i in found]
@@ -310,18 +324,19 @@ async def has_document(os_client: AsyncOpenSearch, index: str, kb: str, doc: str
 FIND_DOCUMENTS = 50
 
 
-async def find_documents(os_client: AsyncOpenSearch, index: str, kb: str, name: str, limit: int = FIND_DOCUMENTS) -> dict:
+async def find_documents(os_client: AsyncOpenSearch, index: str, kb: str, name: str, limit: int = FIND_DOCUMENTS,
+                         filters: list[dict] | None = None) -> dict:
     """A KB's documents whose path contains `name` (any case; all when empty),
     by path, each with its chunk count, token sizes (smallest, median,
     largest) and whether it is superseded or invalid, for the chunk browser:
     {total, documents: [{doc, chunks, tokens: {min, median, max}, superseded, invalid}]}."""
-    filters: list[dict] = [{"term": {"kb": kb}}]
+    clauses: list[dict] = [{"term": {"kb": kb}}, *(filters or [])]
     if name.strip():
         pattern = "".join("\\" + c if c in "*?\\" else c for c in name.strip())
-        filters.append({"wildcard": {"doc": {"value": f"*{pattern}*", "case_insensitive": True}}})
+        clauses.append({"wildcard": {"doc": {"value": f"*{pattern}*", "case_insensitive": True}}})
     body = {
         "size": 0,
-        "query": {"bool": {"filter": filters}},
+        "query": {"bool": {"filter": clauses}},
         "aggs": {
             "count": {"cardinality": {"field": "doc"}},
             "docs": {
@@ -351,3 +366,50 @@ async def find_documents(os_client: AsyncOpenSearch, index: str, kb: str, name: 
             for b in aggs["docs"]["buckets"]
         ],
     }
+
+
+async def document_ids(os_client: AsyncOpenSearch, index: str, kb: str) -> list[dict]:
+    """Every document of the KB with its DMS number, if pushed, and whether
+    it is current: [{doc, doc_id, current}], for matching pasted lines."""
+    body = {
+        "size": 0,
+        "query": {"bool": {"filter": [{"term": {"kb": kb}}]}},
+        "aggs": {"docs": {"terms": {"field": "doc", "size": BROWSE_DOCUMENTS}, "aggs": {
+            "doc_id": {"terms": {"field": "doc_id", "size": 1}},
+            "hidden": {"filter": {"bool": {"should": [{"term": {"superseded": True}}, {"term": {"invalid": True}}]}}},
+        }}},
+    }
+    response = await os_client.search(index=index, body=body)
+    return [{"doc": b["key"], "doc_id": next((x["key"] for x in b["doc_id"]["buckets"]), None),
+             "current": b["hidden"]["doc_count"] == 0}
+            for b in response["aggregations"]["docs"]["buckets"]]
+
+
+def match_lines(lines: list[str], documents: list[dict]) -> dict:
+    """Pasted lines matched to documents: a DMS number (its current version),
+    a document path, or a file name, any case. {found: [{line, doc}],
+    missing: [line]}; a line matching several documents takes them all."""
+    by_id: dict[str, list[str]] = {}
+    by_name: dict[str, list[str]] = {}
+    for d in documents:
+        if d["doc_id"] and d["current"]:
+            by_id.setdefault(d["doc_id"].casefold(), []).append(d["doc"])
+        by_name.setdefault(d["doc"].casefold(), []).append(d["doc"])
+        # A pushed version's path is quoted (lancy.intake.doc_path).
+        by_name.setdefault(unquote(d["doc"].rsplit("/", 1)[-1]).casefold(), []).append(d["doc"])
+    found, missing = [], []
+    for line in dict.fromkeys(x.strip() for x in lines if x.strip()):
+        docs = by_id.get(line.casefold()) or by_name.get(line.casefold())
+        if docs:
+            found += [{"line": line, "doc": d} for d in sorted(set(docs))]
+        else:
+            missing.append(line)
+    return {"found": found, "missing": missing}
+
+
+async def matching_docs(os_client: AsyncOpenSearch, index: str, kb: str, filters: list[dict]) -> set[str]:
+    """The KB's documents (any version) with chunks under the filter."""
+    body = {"size": 0, "query": {"bool": {"filter": [{"term": {"kb": kb}}, *filters]}},
+            "aggs": {"docs": {"terms": {"field": "doc", "size": BROWSE_DOCUMENTS}}}}
+    response = await os_client.search(index=index, body=body)
+    return {b["key"] for b in response["aggregations"]["docs"]["buckets"]}

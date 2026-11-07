@@ -7,9 +7,10 @@ another KB is never scored, let alone returned. A KB the user may not read
 looks like one that does not exist.
 """
 
+import json
 from datetime import UTC, datetime
 
-from lancy import db, tokens
+from lancy import db, filters, tokens
 from lancy.auth import User
 from lancy.config import settings
 
@@ -28,6 +29,19 @@ def rerank_instruction(name: str) -> str:
     instruction, or the deployment's. Blocking."""
     row = db.run(lambda con: con.execute("SELECT rerank_instruction FROM kb WHERE name = ?", (name,)).fetchone())
     return (row[0] if row and row[0] else None) or settings().rerank_instruction
+
+
+def kb_filters(name: str) -> list[filters.KbFilter]:
+    """The metadata fields the KB offers as filters (lancy.filters). Blocking."""
+    row = db.run(lambda con: con.execute("SELECT filters FROM kb WHERE name = ?", (name,)).fetchone())
+    return [filters.KbFilter(**f) for f in json.loads(row[0])] if row and row[0] else []
+
+
+def set_filters(name: str, offered: list[filters.KbFilter]) -> bool:
+    """Replace the KB's filters; False when there is no such KB. Blocking."""
+    filters.check_config(offered)
+    value = json.dumps([f.model_dump() for f in offered]) if offered else None
+    return db.run(lambda con: con.execute("UPDATE kb SET filters = ? WHERE name = ?", (value, name)).rowcount) > 0
 
 
 def exists(name: str) -> bool:
@@ -49,14 +63,15 @@ def set_groups(name: str, groups: list[str]) -> bool:
 def list_kbs() -> list[dict]:
     """Every KB with its groups (admin)."""
     def tx(con):
-        return (con.execute("SELECT name, title, created_at, rerank_instruction FROM kb ORDER BY name").fetchall(),
+        return (con.execute("SELECT name, title, created_at, rerank_instruction, filters FROM kb ORDER BY name").fetchall(),
                 con.execute("SELECT kb, group_name FROM kb_access ORDER BY group_name").fetchall())
     rows, access = db.run(tx)
     groups: dict[str, list[str]] = {}
     for kb, g in access:
         groups.setdefault(kb, []).append(g)
-    return [{"name": n, "title": t, "created_at": c, "rerank_instruction": i, "groups": groups.get(n, [])}
-            for n, t, c, i in rows]
+    return [{"name": n, "title": t, "created_at": c, "rerank_instruction": i, "groups": groups.get(n, []),
+             "filters": json.loads(f) if f else []}
+            for n, t, c, i, f in rows]
 
 
 def known_groups() -> list[str]:

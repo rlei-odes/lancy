@@ -49,6 +49,27 @@ WORKER_TOKEN=… API_URL=http://localhost:8090 .venv/bin/python -m lancy.worker
 
 The worker reads pushed files from the intake folder (`INTAKE_DIR`), so it runs
 on the API's host or shares that folder.
+[examples/push_document.py](examples/push_document.py) pushes one file with
+its metadata and waits until it is indexed: a starting point for a DMS
+connector (`uv run examples/push_document.py --help`).
+
+Metadata filters: an admin chooses per KB which metadata fields it offers as
+filters (`PUT /api/v1/admin/kbs/{kb}/filters`; candidates with their document
+counts at `GET …/fields`) and which of them a push must carry (a push
+without one is refused with 422). `GET /api/v1/kbs/{kb}/filters` lists each
+filter with its values and document counts (years for a date). A filter
+(`{"document_type": ["SOP"], "document_released_at": {"years": [2025, 2026]}}`)
+is taken by `/answer`, `/retrieve` and a new conversation (fixed for its
+turns), and as a JSON query parameter `filters` by the chunk and document
+lists. `POST /api/v1/kbs/{kb}/documents/match` matches pasted lines (DMS
+numbers, paths, file names) to documents. Every document gets its language
+detected at ingest (`detected_language`). A corpus KB gets its metadata from
+a corpus manifest, at ingest (`--manifest`) or onto indexed chunks without
+parsing again:
+
+```
+.venv/bin/python -m lancy.metadata --kb dms2 --manifest ../eval/corpus/dms.manifest.yaml
+```
 
 Every endpoint needs a login, except the worker's. Users log in one of two
 ways (`LOGIN_METHOD`, or the login settings in the administration): with
@@ -90,17 +111,20 @@ BACKEND_URL=http://localhost:8090 npm run dev   # http://localhost:3000
 ```
 
 It has the login page, the chat (the user's conversations by period in the
-sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker, the
+sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker and
+the KB's metadata filters, both fixed once the chat has a question, the
 agent and superseded options, answers streamed and set as paragraphs and
 lists with citation chips, the documents panel with passages rendered as
 Markdown and the cited quotes highlighted, the agent's searches and its check
 of the question's parts), the Explorer at `/explore` (the retrieval probe and
 the chunk browser: a document found by part of its file name, its chunks
-with their sizes; on the KBs the user reads) and, for admins, the
+with their sizes; both under the KB's filters; on the KBs the user reads),
+batch analysis at `/batch` and, for admins, the
 administration at `/admin`: knowledge bases (title, the groups that read
-each, its reranker instruction), documents per KB (pushed versions with
-their state and error, documents loaded by the corpus ingest, upload by hand
-through the intake, set invalid or valid, delete), accounts, API tokens
+each, its reranker instruction, its filters), documents per KB (pushed
+versions with their state and error, documents loaded by the corpus ingest,
+both under the KB's filters; upload by hand through the intake with the
+KB's filter fields, set invalid or valid, delete), accounts, API tokens
 (scopes, shown once when created), statistics (answers, speed, logins,
 ingestion, database and index), the event log with the LLM-debug switch,
 data retention (how long chats with their answer records, LLM exchanges and
@@ -181,6 +205,7 @@ called `lancy-next`.
 | `eval/run_next.py` | New-stack adapter: records Retrieval Probe runs of the backend |
 | `eval/run_answers.py` | Records the backend's answers for a golden set |
 | `eval/score_answers.py` | Scores answer runs without a judge (abstention, key facts, cited evidence, quotes); writes a review file |
+| `examples/push_document.py` | Pushes one document version with its metadata through the intake API and waits until it is indexed |
 | `eval/push_dms.py` | Pushes the DMS corpus through the intake with DMS numbers and revisions from the manifest |
 | `eval/check_access.py` | Restricted golden questions: asked by an account without access to the KB, every question must return nothing |
 | `eval/runs/` | Recorded runs |

@@ -4,16 +4,17 @@ A conversation belongs to the user who started it; every lookup names the
 user, so another user's conversation looks like one that does not exist, also
 to an admin. Its KB is fixed when it is created; a conversation whose KB the
 user may no longer read is left out the same way, since its turns hold that
-KB's passages. Deleting a conversation hides it; its answer records stay as
+KB's passages. Its metadata filter (lancy.filters) is fixed with it. Deleting a conversation hides it; its answer records stay as
 the audit trail. The table is defined in `lancy.db`.
 """
 
+import json
 import uuid
 from datetime import UTC, datetime
 
 from lancy import db
 
-_COLUMNS = ["id", "kb", "title", "created_at", "updated_at"]
+_COLUMNS = ["id", "kb", "title", "created_at", "updated_at", "filters"]
 
 # The first question names the conversation, up to this length.
 TITLE_CHARS = 200
@@ -23,14 +24,20 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
-def create(user_id: str, kb: str) -> dict:
-    """A new, empty conversation. Blocking."""
+def _conversation(row) -> dict:
+    c = dict(zip(_COLUMNS, row))
+    c["filters"] = json.loads(c["filters"]) if c["filters"] else {}
+    return c
+
+
+def create(user_id: str, kb: str, filters: dict | None = None) -> dict:
+    """A new, empty conversation; `filters` as `lancy.filters.dump` gives it. Blocking."""
     now = _now()
-    row = (uuid.uuid4().hex, kb, "", now, now)
+    row = (uuid.uuid4().hex, kb, "", now, now, json.dumps(filters, ensure_ascii=False) if filters else None)
     db.run(lambda con: con.execute(
-        "INSERT INTO conversation (id, user_id, kb, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO conversation (id, user_id, kb, title, created_at, updated_at, filters) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (row[0], user_id, *row[1:])))
-    return dict(zip(_COLUMNS, row)) | {"turns": 0}
+    return _conversation(row) | {"turns": 0}
 
 
 def get(user_id: str, conversation_id: str, kbs: set[str]) -> dict | None:
@@ -41,7 +48,7 @@ def get(user_id: str, conversation_id: str, kbs: set[str]) -> dict | None:
         (conversation_id, user_id)).fetchone())
     if row is None or row[1] not in kbs:
         return None
-    return dict(zip(_COLUMNS, row))
+    return _conversation(row)
 
 
 def list_for(user_id: str, kbs: set[str]) -> list[dict]:
@@ -52,7 +59,7 @@ def list_for(user_id: str, kbs: set[str]) -> list[dict]:
         " JOIN answer_record r ON r.conversation_id = c.id"
         " WHERE c.user_id = ? AND c.deleted_at IS NULL GROUP BY c.id ORDER BY c.updated_at DESC",
         (user_id,)).fetchall())
-    return [dict(zip(_COLUMNS, r[:-1])) | {"turns": r[-1]} for r in rows if r[1] in kbs]
+    return [_conversation(r[:-1]) | {"turns": r[-1]} for r in rows if r[1] in kbs]
 
 
 def turn_added(conversation_id: str, question: str) -> None:
