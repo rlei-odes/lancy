@@ -2,8 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronLeft, ChevronRight, Layers, Search } from "lucide-react";
-import { api, Chunk, ChunkPage, Me, Passage } from "@/lib/api";
+import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
+import { api, Chunk, ChunkDocument, ChunkPage, Me, Passage } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
@@ -120,16 +120,59 @@ function Probe({ kb }: { kb: string }) {
     );
 }
 
-/** The chunk browser: a KB's chunks as indexed, by document, or those holding some words. */
-function Chunks({ kb }: { kb: string }) {
+/** Chunk sizes in document order: one bar per chunk (one series, so one colour and no legend); the hovered chunk named above, a click opens its page of the list. */
+function SizeStrip({ sizes, onPick }: { sizes: number[]; onPick: (index: number) => void }) {
     const { t } = useI18n();
-    const [doc, setDoc] = useState("");
+    const [hover, setHover] = useState<number | null>(null);
+    const max = Math.max(1, ...sizes);
+    const H = 60;
+    const W = 10; // per chunk, in viewBox units; the bar leaves a gap of 2
+    return (
+        <div className="flex flex-col gap-1 rounded-xl border border-border bg-card px-4 py-3">
+            <div className="flex justify-between text-[12px] text-muted-foreground">
+                <span>{t("explore.sizes")}</span>
+                <span className="text-foreground">{hover !== null ? t("explore.sizeTip", { index: hover, tokens: sizes[hover] }) : ""}</span>
+            </div>
+            <svg viewBox={`0 0 ${sizes.length * W} ${H}`} preserveAspectRatio="none" className="h-16 w-full" role="img" aria-label={t("explore.sizes")}>
+                <line x1={0} y1={H} x2={sizes.length * W} y2={H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                {sizes.map((n, i) => {
+                    const h = Math.max(1.5, (n / max) * H);
+                    return (
+                        <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => onPick(i)} className="cursor-pointer">
+                            <rect x={i * W} y={0} width={W} height={H} className="fill-transparent" />
+                            <rect x={i * W + 1} y={H - h} width={W - 2} height={h} className={cn("fill-primary", hover === i && "opacity-75")} />
+                        </g>
+                    );
+                })}
+            </svg>
+            <div className="flex justify-between text-[11px] text-muted-foreground">
+                <span>0</span>
+                <span>{t("stats.max", { count: max })}</span>
+                <span>{sizes.length - 1}</span>
+            </div>
+        </div>
+    );
+}
+
+/** One document's chunks: their sizes, then the chunks in order (optionally those holding some words). */
+function DocumentChunks({ kb, doc, onBack }: { kb: string; doc: string; onBack: () => void }) {
+    const { t } = useI18n();
+    const [sizes, setSizes] = useState<number[]>([]);
+    const [original, setOriginal] = useState(false);
     const [text, setText] = useState("");
     const [applied, setApplied] = useState("");
     const [offset, setOffset] = useState(0);
     const [page, setPage] = useState<ChunkPage | null>(null);
-    const [documents, setDocuments] = useState<{ doc: string; chunks: number }[]>([]);
     const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        api.positions(kb, doc)
+            .then((p) => {
+                setSizes(p.chunks.map((c) => c.tokens ?? 0));
+                setOriginal(p.original);
+            })
+            .catch((e) => setError(errorText(e)));
+    }, [kb, doc]);
 
     const load = useCallback(
         (at: number) =>
@@ -138,7 +181,6 @@ function Chunks({ kb }: { kb: string }) {
                 .then((p) => {
                     setPage(p);
                     setOffset(at);
-                    if (!doc && !applied) setDocuments(p.documents);
                     setError(null);
                 })
                 .catch((e) => setError(errorText(e))),
@@ -148,27 +190,33 @@ function Chunks({ kb }: { kb: string }) {
         load(0);
     }, [load]);
 
+    const dir = doc.split("/").slice(0, -1).join("/");
     return (
         <>
+            <button type="button" onClick={onBack} className="flex w-fit items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+                <ArrowLeft className="h-4 w-4" />
+                {t("explore.backToDocuments")}
+            </button>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="break-all text-lg font-semibold">{fileName(doc)}</h2>
+                {dir && <span className="break-all font-mono text-[12px] text-muted-foreground">{dir}</span>}
+                {original && (
+                    <a href={api.fileUrl(kb, doc)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-primary hover:underline">
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        {t("explore.openOriginal")}
+                    </a>
+                )}
+            </div>
+            {sizes.length > 0 && <SizeStrip sizes={sizes} onPick={(i) => !applied && load(Math.floor(i / PAGE_SIZE) * PAGE_SIZE)} />}
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
                     setApplied(text.trim());
                 }}
-                className="flex flex-wrap items-center gap-2"
+                className="flex gap-2"
             >
-                <Select
-                    className="w-96 max-w-full"
-                    value={doc}
-                    onChange={setDoc}
-                    label={t("documents.document")}
-                    options={[
-                        { value: "", label: t("explore.allDocuments", { count: documents.length }) },
-                        ...documents.map((d) => ({ value: d.doc, label: `${fileName(d.doc)} (${d.chunks})` })),
-                    ]}
-                />
-                <div className="min-w-64 flex-1">
-                    <input className={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("explore.words")} />
+                <div className="flex-1">
+                    <input className={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("explore.filter")} />
                 </div>
                 <Button type="submit" variant="secondary">
                     {t("explore.search")}
@@ -206,6 +254,92 @@ function Chunks({ kb }: { kb: string }) {
             {page?.chunks.map((c: Chunk) => (
                 <PassageCard key={c.id} p={c} head={t("explore.chunkHead", { index: c.chunk_index ?? "–", tokens: c.tokens ?? "–" })} />
             ))}
+        </>
+    );
+}
+
+/** The chunk browser: find a document by part of its file name, then see its chunks. */
+function Chunks({ kb }: { kb: string }) {
+    const { t } = useI18n();
+    const [name, setName] = useState("");
+    const [found, setFound] = useState<{ total: number; documents: ChunkDocument[] } | null>(null);
+    const [doc, setDoc] = useState<string | null>(null);
+    const [error, setError] = useState<string | null>(null);
+
+    // The list follows the typing, shortly after the last key.
+    useEffect(() => {
+        const timer = setTimeout(
+            () =>
+                api
+                    .chunkDocuments(kb, name)
+                    .then((r) => {
+                        setFound(r);
+                        setError(null);
+                    })
+                    .catch((e) => setError(errorText(e))),
+            200,
+        );
+        return () => clearTimeout(timer);
+    }, [kb, name]);
+
+    if (doc) return <DocumentChunks kb={kb} doc={doc} onBack={() => setDoc(null)} />;
+
+    return (
+        <>
+            <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input className={cn(input, "pl-9")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("explore.findDocument")} autoFocus />
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            {found && (
+                <>
+                    <p className="text-sm text-muted-foreground">
+                        {found.total === 0
+                            ? t("explore.noDocuments")
+                            : found.total > found.documents.length
+                              ? t("explore.firstOf", { shown: found.documents.length, total: found.total })
+                              : found.total === 1
+                                ? t("explore.documentFound")
+                                : t("explore.documentsFound", { count: found.total })}
+                    </p>
+                    {found.documents.length > 0 && (
+                        <div className="overflow-hidden rounded-xl border border-border bg-card">
+                            <table className="w-full text-sm">
+                                <thead className="border-b border-border text-left text-[12px] text-muted-foreground">
+                                    <tr>
+                                        <th className="px-3 py-2 font-medium">{t("explore.document")}</th>
+                                        <th className="px-3 py-2 text-right font-medium">{t("documents.chunks")}</th>
+                                        <th className="px-3 py-2 text-right font-medium">{t("explore.tokens")}</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border">
+                                    {found.documents.map((d) => (
+                                        <tr key={d.doc} onClick={() => setDoc(d.doc)} className="cursor-pointer hover:bg-muted">
+                                            <td className="px-3 py-2">
+                                                <button type="button" className="break-all text-left font-medium hover:underline" onClick={() => setDoc(d.doc)}>
+                                                    {fileName(d.doc)}
+                                                </button>
+                                                {(d.superseded || d.invalid) && (
+                                                    <span className="ml-2 rounded-full bg-warning-background px-2 text-[12px] text-warning">
+                                                        {t(d.invalid ? "docs.invalid" : "docs.superseded")}
+                                                    </span>
+                                                )}
+                                                <div className="break-all font-mono text-[11px] text-muted-foreground">
+                                                    {d.doc.split("/").slice(0, -1).join("/")}
+                                                </div>
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">{d.chunks}</td>
+                                            <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                                                {t("explore.tokenRange", { median: d.tokens.median, min: d.tokens.min, max: d.tokens.max })}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </>
+            )}
         </>
     );
 }

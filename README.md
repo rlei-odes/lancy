@@ -95,7 +95,8 @@ agent and superseded options, answers streamed and set as paragraphs and
 lists with citation chips, the documents panel with passages rendered as
 Markdown and the cited quotes highlighted, the agent's searches and its check
 of the question's parts), the Explorer at `/explore` (the retrieval probe and
-the chunk browser, on the KBs the user reads) and, for admins, the
+the chunk browser: a document found by part of its file name, its chunks
+with their sizes; on the KBs the user reads) and, for admins, the
 administration at `/admin`: knowledge bases (title, the groups that read
 each, its reranker instruction), documents per KB (pushed versions with
 their state and error, documents loaded by the corpus ingest, upload by hand
@@ -127,6 +128,12 @@ limited per user name and per address (`LOGIN_MAX_FAILURES`,
 `LOGIN_MAX_FAILURES_PER_ADDRESS`, `LOGIN_WINDOW_MINUTES`); behind the
 frontend, the client's address comes from `X-Forwarded-For`, which the TLS
 proxy in front must set and the backend trusts from `FORWARDED_ALLOW_IPS`.
+Batch analysis (`/batch`): the same typed questions put to many documents of
+a KB, each read in full, as a job on the server; each answer comes with the
+quote that supports it. `POST /api/v1/kbs/{kb}/analyze` processes one full
+document; `/api/v1/batch/jobs` and `/api/v1/batch/question-sets` hold jobs
+and saved questions (token scope `batch`). A document longer than the
+model's context is read in parts (at most `ANALYSIS_MAX_PARTS`, 8).
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
 KB.

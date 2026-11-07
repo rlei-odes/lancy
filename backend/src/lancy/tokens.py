@@ -30,7 +30,7 @@ SCOPES: dict[str, bool] = {
     "answer": True,  # POST /api/v1/answer: answers with citations
     "stats": True,  # GET /api/v1/kbs/{kb}/stats: chunk counts and sizes
     "chunks:read": True,  # GET /api/v1/kbs/{kb}/chunks: browse a KB's chunks
-    "batch": False,  # batch analysis: question rows over many documents (planned)
+    "batch": True,  # batch analysis: questions over whole documents, one or many (lancy.analysis, lancy.batch)
     "openai": False,  # an OpenAI-compatible chat endpoint (planned)
 }
 

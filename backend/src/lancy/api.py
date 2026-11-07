@@ -15,7 +15,7 @@ import json
 import secrets
 
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 import httpx
 from haystack import Document
@@ -27,7 +27,7 @@ from pathlib import Path
 from datetime import UTC, datetime
 from dataclasses import asdict
 
-from lancy import agent, answer, auth, conversations, db, debug, directory, events, intake, kbs, oidc, parsing, ranking, records, retention, search, stats, structure, tokens, usage
+from lancy import agent, analysis, answer, auth, batch, conversations, db, debug, directory, events, intake, kbs, oidc, parsing, ranking, records, retention, search, stats, structure, tokens, usage
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -41,10 +41,12 @@ async def lifespan(app: FastAPI):
     await db.init()
     await search.ensure_mapping(app.state.os_client)
     retention_loop = asyncio.create_task(retention.loop())
+    batch_loop = asyncio.create_task(batch.loop(app.state.llm, app.state.os_client))
     try:
         yield
     finally:
         retention_loop.cancel()
+        batch_loop.cancel()
         await app.state.os_client.close()
 
 
@@ -545,6 +547,16 @@ class ChunkPage(BaseModel):
     documents: list[dict]
 
 
+@app.get("/api/v1/kbs/{kb}/chunk-documents")
+async def kb_chunk_documents(kb: str, name: str = "", limit: int = Query(search.FIND_DOCUMENTS, ge=1, le=batch.MAX_DOCUMENTS),
+                             user: auth.User = Depends(caller("chunks:read"))) -> dict:
+    """Chunk browser and batch analysis: the KB's documents whose path
+    contains `name`, with chunk counts and token sizes; the first `limit` by
+    path, and how many match."""
+    await _readable_kb(kb, user)
+    return await search.find_documents(app.state.os_client, settings().index, kb, name, limit)
+
+
 @app.get("/api/v1/kbs/{kb}/chunks")
 async def kb_chunks(
     kb: str, doc: str | None = None, text: str | None = None, offset: int = Query(0, ge=0),
@@ -810,6 +822,130 @@ async def answer_view(answer_id: str, user: auth.User = Depends(current_user)) -
     if record is None or (record["user_id"] != user.id and not user.is_admin):
         raise HTTPException(status_code=404, detail="no answer record with this ID")
     return AnswerView(kb=record["kb"], conversation_id=record["conversation_id"], answer=_from_record(record))
+
+
+# ── Batch analysis (lancy.analysis, lancy.batch) ─────────────────────────────
+
+
+class AnalyzeRequest(BaseModel):
+    doc: str = Field(min_length=1)
+    questions: list[analysis.Question] = Field(min_length=1, max_length=analysis.MAX_QUESTIONS)
+
+
+class AnalyzeResponse(BaseModel):
+    doc: str
+    status: Literal["ok", "too_long", "not_found"]
+    answers: list[dict]   # per question: {answer, quote, quote_found}
+    tokens: int           # the document's prompt in the model's tokens
+    parts: int            # read in this many parts
+    ms: int
+
+
+@app.post("/api/v1/kbs/{kb}/analyze")
+async def analyze_document(kb: str, request: AnalyzeRequest, user: auth.User = Depends(caller("batch"))) -> AnalyzeResponse:
+    """Process a full document: each question answered from the document's
+    whole text (in parts when it is longer than the model's context), with
+    the quote that supports it; null where the document does not say."""
+    await _readable_kb(kb, user)
+    a = await analysis.analyze(app.state.llm, app.state.os_client, kb, request.doc, request.questions)
+    return AnalyzeResponse(doc=request.doc, status=a.status, answers=a.answers, tokens=a.tokens, parts=a.parts, ms=a.ms)
+
+
+class BatchJobRequest(BaseModel):
+    kb: str
+    title: str = Field(default="", max_length=200)
+    questions: list[analysis.Question] = Field(min_length=1, max_length=analysis.MAX_QUESTIONS)
+    docs: list[str] = Field(min_length=1, max_length=batch.MAX_DOCUMENTS)
+
+
+@app.get("/api/v1/batch/jobs")
+async def batch_jobs(user: auth.User = Depends(caller("batch"))) -> list[dict]:
+    """The caller's batch jobs, newest first, with counts by document status."""
+    return await asyncio.to_thread(batch.list_for, user.id)
+
+
+@app.post("/api/v1/batch/jobs", status_code=201)
+async def batch_create(request: BatchJobRequest, user: auth.User = Depends(caller("batch"))) -> dict:
+    """Start a job: the questions put to each document, one after another, on the server."""
+    await _readable_kb(request.kb, user)
+    job = await asyncio.to_thread(batch.create, user.id, request.kb, request.title.strip(), request.questions, request.docs)
+    batch.wake()
+    return job
+
+
+async def _batch_job(job_id: str, user: auth.User) -> dict:
+    job = await asyncio.to_thread(batch.get, user.id, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="no such batch job")
+    return job
+
+
+@app.get("/api/v1/batch/jobs/{job_id}")
+async def batch_job(job_id: str, user: auth.User = Depends(caller("batch"))) -> dict:
+    """A job with each document's status and answers."""
+    return await _batch_job(job_id, user)
+
+
+@app.post("/api/v1/batch/jobs/{job_id}/stop")
+async def batch_stop(job_id: str, user: auth.User = Depends(caller("batch"))) -> dict:
+    """Stop after the document under way."""
+    await _batch_job(job_id, user)
+    await asyncio.to_thread(batch.stop, user.id, job_id)
+    return await _batch_job(job_id, user)
+
+
+@app.post("/api/v1/batch/jobs/{job_id}/resume")
+async def batch_resume(job_id: str, user: auth.User = Depends(caller("batch"))) -> dict:
+    """Continue: the documents still missing and those that failed."""
+    job = await _batch_job(job_id, user)
+    await _readable_kb(job["kb"], user)
+    await asyncio.to_thread(batch.resume, user.id, job_id)
+    batch.wake()
+    return await _batch_job(job_id, user)
+
+
+@app.delete("/api/v1/batch/jobs/{job_id}", status_code=204)
+async def batch_delete(job_id: str, user: auth.User = Depends(caller("batch"))) -> None:
+    if not await asyncio.to_thread(batch.delete, user.id, job_id):
+        raise HTTPException(status_code=404, detail="no such batch job")
+
+
+@app.get("/api/v1/batch/jobs/{job_id}/export")
+async def batch_export(job_id: str, format: Literal["csv", "json"] = "csv",
+                       user: auth.User = Depends(caller("batch"))) -> Response:
+    """The results as CSV (a row per document, answer and quote per question) or JSON."""
+    job = await _batch_job(job_id, user)
+    name = f"batch-{job_id[:8]}.{format}"
+    headers = {"Content-Disposition": f'attachment; filename="{name}"'}
+    if format == "json":
+        body = json.dumps({k: job[k] for k in ("kb", "title", "questions", "status", "created_at", "items")}, ensure_ascii=False, indent=1)
+        return Response(body, media_type="application/json", headers=headers)
+    return PlainTextResponse(batch.export_csv(job), media_type="text/csv; charset=utf-8", headers=headers)
+
+
+class QuestionSetRequest(BaseModel):
+    questions: list[analysis.Question] = Field(min_length=1, max_length=analysis.MAX_QUESTIONS)
+
+
+@app.get("/api/v1/batch/question-sets")
+async def batch_question_sets(user: auth.User = Depends(caller("batch"))) -> list[dict]:
+    """The caller's saved question sets."""
+    return await asyncio.to_thread(batch.question_sets, user.id)
+
+
+@app.put("/api/v1/batch/question-sets/{name}")
+async def batch_save_question_set(name: str, request: QuestionSetRequest, user: auth.User = Depends(caller("batch"))) -> dict:
+    name = name.strip()
+    if not name or len(name) > 100:
+        raise HTTPException(status_code=422, detail="a question set needs a name of at most 100 characters")
+    await asyncio.to_thread(batch.save_question_set, user.id, name, request.questions)
+    return {"name": name}
+
+
+@app.delete("/api/v1/batch/question-sets/{name}", status_code=204)
+async def batch_delete_question_set(name: str, user: auth.User = Depends(caller("batch"))) -> None:
+    if not await asyncio.to_thread(batch.delete_question_set, user.id, name):
+        raise HTTPException(status_code=404, detail="no such question set")
 
 
 # ── DMS intake (lancy.intake) ────────────────────────────────────────────────

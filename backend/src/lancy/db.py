@@ -180,6 +180,40 @@ _SCHEMA = [
         created_by TEXT,                   -- app_user.id of the admin
         last_used_at TEXT
     )""",
+    # Batch analysis (lancy.batch): jobs, one row per document, saved question sets.
+    """CREATE TABLE IF NOT EXISTS batch_job (
+        id TEXT PRIMARY KEY,
+        owner TEXT NOT NULL,               -- app_user.id, or token:<api_token.id>
+        kb TEXT NOT NULL,
+        title TEXT NOT NULL,
+        questions TEXT NOT NULL,           -- JSON: [{question, type, choices}]
+        status TEXT NOT NULL,              -- running, stopped, done
+        created_at TEXT NOT NULL,
+        finished_at TEXT,
+        current TEXT                       -- the document under way
+    )""",
+    "CREATE INDEX IF NOT EXISTS batch_job_owner ON batch_job (owner, created_at)",
+    """CREATE TABLE IF NOT EXISTS batch_item (
+        job_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        doc TEXT NOT NULL,
+        status TEXT NOT NULL,              -- pending, ok, too_long, not_found, error
+        answers TEXT,                      -- JSON: per question {answer, quote, quote_found}
+        tokens INTEGER,                    -- the document's prompt in the model's tokens
+        parts INTEGER,                     -- read in this many parts
+        ms INTEGER,
+        error TEXT,
+        meta TEXT,                         -- JSON: model, prompt_version, usage, llm_io while LLM debug is on
+        finished_at TEXT,
+        PRIMARY KEY (job_id, position)
+    )""",
+    """CREATE TABLE IF NOT EXISTS batch_question_set (
+        owner TEXT NOT NULL,
+        name TEXT NOT NULL,
+        questions TEXT NOT NULL,           -- JSON: [{question, type, choices}]
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (owner, name)
+    )""",
     """CREATE TABLE IF NOT EXISTS api_token_kb (
         token_id TEXT NOT NULL,
         kb TEXT NOT NULL,

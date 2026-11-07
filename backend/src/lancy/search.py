@@ -248,7 +248,7 @@ async def browse(
         "aggs": {"docs": {"terms": {"field": "doc", "size": BROWSE_DOCUMENTS, "order": {"_key": "asc"}}}},
     }
     if not text:
-        body["sort"] = [{"doc": "asc"}, {"chunk_index": "asc"}]
+        body["sort"] = [{"doc": "asc"}, {"part": "asc"}, {"chunk_index": "asc"}]
     response = await os_client.search(index=index, body=body)
     return {
         "total": response["hits"]["total"]["value"],
@@ -282,19 +282,20 @@ POSITIONS = 5000
 
 
 async def positions(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> list[dict]:
-    """Where each chunk of a document sits, for the citation viewer: id,
-    part, chunk_index, pages, boxes (empty for formats without pages) and the
+    """Where each chunk of a document sits, for the citation viewer and the
+    chunk browser: id, part, chunk_index, pages, token count, boxes (empty for formats without pages) and the
     Docling items it is made of (both empty for chunks indexed before they were
     stored), superseded and invalid ones included."""
     body = {
         "size": POSITIONS,
-        "_source": ["part", "chunk_index", "page_start", "page_end", "boxes", "refs"],
+        "_source": ["part", "chunk_index", "page_start", "page_end", "tokens", "boxes", "refs"],
         "query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}},
         "sort": [{"part": "asc"}, {"chunk_index": "asc"}],
     }
     response = await os_client.search(index=index, body=body)
     return [{"id": h["_id"], "part": h["_source"].get("part", ""), "chunk_index": h["_source"].get("chunk_index"),
              "page_start": h["_source"].get("page_start"), "page_end": h["_source"].get("page_end"),
+             "tokens": h["_source"].get("tokens"),
              "boxes": h["_source"].get("boxes") or [], "refs": h["_source"].get("refs") or []}
             for h in response["hits"]["hits"]]
 
@@ -303,3 +304,50 @@ async def has_document(os_client: AsyncOpenSearch, index: str, kb: str, doc: str
     """Whether the KB has chunks of this document."""
     body = {"query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}}}
     return (await os_client.count(index=index, body=body))["count"] > 0
+
+
+# Documents a name search returns, at most.
+FIND_DOCUMENTS = 50
+
+
+async def find_documents(os_client: AsyncOpenSearch, index: str, kb: str, name: str, limit: int = FIND_DOCUMENTS) -> dict:
+    """A KB's documents whose path contains `name` (any case; all when empty),
+    by path, each with its chunk count, token sizes (smallest, median,
+    largest) and whether it is superseded or invalid, for the chunk browser:
+    {total, documents: [{doc, chunks, tokens: {min, median, max}, superseded, invalid}]}."""
+    filters: list[dict] = [{"term": {"kb": kb}}]
+    if name.strip():
+        pattern = "".join("\\" + c if c in "*?\\" else c for c in name.strip())
+        filters.append({"wildcard": {"doc": {"value": f"*{pattern}*", "case_insensitive": True}}})
+    body = {
+        "size": 0,
+        "query": {"bool": {"filter": filters}},
+        "aggs": {
+            "count": {"cardinality": {"field": "doc"}},
+            "docs": {
+                "terms": {"field": "doc", "size": limit, "order": {"_key": "asc"}},
+                "aggs": {
+                    "tokens": {"stats": {"field": "tokens"}},
+                    "median": {"percentiles": {"field": "tokens", "percents": [50]}},
+                    "superseded": {"filter": {"term": {"superseded": True}}},
+                    "invalid": {"filter": {"term": {"invalid": True}}},
+                },
+            },
+        },
+    }
+    response = await os_client.search(index=index, body=body)
+    aggs = response["aggregations"]
+    return {
+        "total": aggs["count"]["value"],
+        "documents": [
+            {
+                "doc": b["key"],
+                "chunks": b["doc_count"],
+                "tokens": {"min": int(b["tokens"]["min"] or 0), "median": round(next(iter(b["median"]["values"].values())) or 0),
+                           "max": int(b["tokens"]["max"] or 0)},
+                "superseded": b["superseded"]["doc_count"] > 0,
+                "invalid": b["invalid"]["doc_count"] > 0,
+            }
+            for b in aggs["docs"]["buckets"]
+        ],
+    }

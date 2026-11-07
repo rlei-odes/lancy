@@ -21,7 +21,7 @@ const ROUTES: Record<string, string[]> = {
     answer: ["POST /answer"],
     stats: ["GET /kbs/{kb}/stats"],
     "chunks:read": ["GET /kbs/{kb}/chunks"],
-    batch: ["/batch …"],
+    batch: ["POST /kbs/{kb}/analyze", "/batch/jobs …", "/batch/question-sets …"],
     openai: ["/v1/chat/completions"],
 };
 

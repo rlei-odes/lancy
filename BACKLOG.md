@@ -44,7 +44,7 @@ push, delete with tombstones, links, a filter on an `extra` key. Open:
 - [x] API tokens (`lancy.tokens`, `/api/v1/admin/tokens`, the admin's API
       tokens page): all KBs (present and future) or those listed, and
       endpoint scopes (documents write and read, search, answer, stats,
-      chunks; batch and an OpenAI-compatible endpoint planned). A token is a
+      chunks, batch; an OpenAI-compatible endpoint planned). A token is a
       principal of its own: it reads only its KBs, never a conversation or an
       admin route. The service tokens from before became API tokens of their
       KB with the document scopes.
@@ -466,6 +466,29 @@ one KB per question, fixed for a conversation.
 - [ ] One private must-abstain question is answered from a filled-in exercise
       sheet: check the label or the table's header before tuning for it.
 
+## Batch analysis
+
+- [x] Process a full document (`lancy.analysis`, `POST
+      /api/v1/kbs/{kb}/analyze`): typed questions (text, yes or no, number,
+      one of given choices) answered from the document's whole text, each
+      with a verbatim quote checked against it, null where the document does
+      not say. Longer than the model's context: read in parts, the part
+      answers combined by one more call; more than `ANALYSIS_MAX_PARTS`
+      (8) parts: skipped. Lengths from vLLM's `/tokenize`.
+- [x] Jobs (`lancy.batch`, `/api/v1/batch/jobs`, the Batch page): many
+      documents found by name, one runner in the API one document at a
+      time, results recorded per document, stop, continue (missing and
+      failed), delete, CSV and JSON export; saved question sets. The `batch`
+      token scope covers the routes.
+- [x] Checked by hand on the five DMS 8D reports, four questions: the yes or
+      no answers took two prompt rules (a short line is a full quote; a
+      stated negative is no, not null) to come out right in all five.
+- [ ] A small golden set for batch analysis (documents, questions, expected
+      answers), so prompt changes are measured rather than checked by hand.
+- [ ] Batch jobs are kept until deleted; add them to data retention.
+- [ ] The chat and a batch share the LLM: one batch document at a time keeps
+      the chat responsive on dev data; check with a long document under load.
+
 ## Agent loop
 
 Built (`lancy.agent`, `"agent": true` on the answer request): the first search
@@ -597,9 +620,10 @@ forwards `/api` to the backend. Checked in headless Chromium.
 - [ ] KB analytics as in 0.x: the token histogram and chunks per document
       (`GET /api/v1/kbs/{kb}/stats` has them) as charts.
 - [ ] Chunk browser: the parent tree (needs the chunks' parent pointers).
-- [ ] Chunk browser: paging past 10,000 chunks fails (OpenSearch's
-      `max_result_window`; `wb-all` has about 31,000 when no document or
-      words are chosen). Page with `search_after` instead of `from`.
+- [x] Chunk browser by document: found by part of the file name, with
+      chunk counts and token sizes; a document's chunks with a size chart.
+      Browsing a whole KB's chunks is gone, and with it the paging limit of
+      10,000 hits.
 - [ ] Answer feedback (thumbs): left out for now.
 - [x] Limit failed logins (see KBs and permissions); the login page says
       how long to wait.

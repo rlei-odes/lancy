@@ -437,3 +437,13 @@ def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
     no_scope = _token(client, admin, kbs=["b"], scopes=["search"])
     assert client.get("/api/v1/kbs/b/chunks", headers=no_scope).status_code == 403
     assert asked == ["a", "b"]
+
+    async def find_documents(os_client, index, kb, name, limit):
+        asked.append((kb, name))
+        return {"total": 0, "documents": []}
+
+    monkeypatch.setattr(search, "find_documents", find_documents)
+    assert client.get("/api/v1/kbs/a/chunk-documents?name=8D", headers=anna).status_code == 200
+    assert client.get("/api/v1/kbs/b/chunk-documents", headers=anna).status_code == 404
+    assert client.get("/api/v1/kbs/b/chunk-documents", headers=no_scope).status_code == 403
+    assert asked[-1] == ("a", "8D")

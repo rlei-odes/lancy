@@ -1,0 +1,150 @@
+"""Batch analysis (lancy.analysis, lancy.batch): the answer schema, a job's
+course through the runner, and who may see and start jobs. Offline: the
+analysis of a document is scripted, so no model or index is reached."""
+
+import asyncio
+import csv
+import io
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from lancy import analysis, api, auth, batch, tokens
+from lancy.analysis import Analysis, Question
+
+PASSWORD = "correct horse battery"
+
+QUESTIONS = [Question(question="Which machine?"), Question(question="Closed?", type="boolean"),
+             Question(question="How many?", type="number"), Question(question="State?", type="choice", choices=["open", "closed"])]
+
+
+def test_every_answer_may_be_null_and_choices_are_closed():
+    s = analysis.schema(QUESTIONS)
+    assert s["required"] == ["q1", "q2", "q3", "q4"] and s["additionalProperties"] is False
+    assert s["properties"]["q2"]["properties"]["answer"]["type"] == ["boolean", "null"]
+    assert s["properties"]["q4"]["properties"]["answer"]["enum"] == ["open", "closed", None]
+    assert s["properties"]["q1"]["required"] == ["answer", "quote"]
+    with pytest.raises(ValueError):
+        Question(question="State?", type="choice", choices=["open", " open "])
+
+
+def _run_until_idle(monkeypatch, results: dict):
+    """Run the runner until no job is running; `results` maps a document to its Analysis or an exception."""
+    async def fake(llm, os_client, kb, doc, questions):
+        r = results[doc]
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    monkeypatch.setattr(analysis, "analyze", fake)
+
+    async def main():
+        batch._wake = asyncio.Event()
+        task = asyncio.create_task(batch.loop(None, None))
+        for _ in range(200):
+            await asyncio.sleep(0.02)
+            if not any(j["status"] == "running" for j in await asyncio.to_thread(batch.list_for, "u1")):
+                break
+        task.cancel()
+
+    asyncio.run(main())
+
+
+def test_a_job_runs_records_each_document_and_continues_the_failed(app_db, monkeypatch):
+    ok = Analysis("ok", [{"answer": "KM 200", "quote": "KM 200", "quote_found": True},
+                         {"answer": False, "quote": "Nicht abgeschlossen", "quote_found": True},
+                         {"answer": None, "quote": "", "quote_found": False},
+                         {"answer": "open", "quote": "offen", "quote_found": False}], tokens=900, parts=1, ms=5)
+    job = batch.create("u1", "a", "8D", QUESTIONS, ["a.pdf", "b.pdf", "c.pdf", "a.pdf"])
+    assert [i["doc"] for i in job["items"]] == ["a.pdf", "b.pdf", "c.pdf"]  # duplicates dropped
+    _run_until_idle(monkeypatch, {"a.pdf": ok, "b.pdf": Analysis("too_long", tokens=200_000), "c.pdf": RuntimeError("boom")})
+
+    job = batch.get("u1", job["id"])
+    assert job["status"] == "done" and job["counts"] == {"ok": 1, "too_long": 1, "error": 1}
+    assert job["items"][2]["error"] == "RuntimeError: boom"
+    rows = list(csv.reader(io.StringIO(batch.export_csv(job))))
+    assert rows[0][:4] == ["document", "status", "Which machine?", "Which machine? (quote)"]
+    assert rows[1][2:6] == ["KM 200", "KM 200", "no", "Nicht abgeschlossen"] and rows[1][6] == ""
+
+    # Continuing reads only the failed document; the others keep their results.
+    assert batch.resume("u1", job["id"])
+    _run_until_idle(monkeypatch, {"c.pdf": ok})
+    job = batch.get("u1", job["id"])
+    assert job["counts"] == {"ok": 2, "too_long": 1}
+
+    assert batch.get("u2", job["id"]) is None and not batch.delete("u2", job["id"])
+    assert batch.delete("u1", job["id"]) and batch.list_for("u1") == []
+
+
+def test_a_stopped_job_is_not_run(app_db, monkeypatch):
+    job = batch.create("u1", "a", "", QUESTIONS[:1], ["a.pdf"])
+    assert batch.stop("u1", job["id"])
+    _run_until_idle(monkeypatch, {})
+    job = batch.get("u1", job["id"])
+    assert job["status"] == "stopped" and job["counts"] == {"pending": 1}
+
+
+def test_batch_routes_follow_kb_access_and_ownership(app_db):
+    client = TestClient(api.app)
+    auth.create_local_user("admin", PASSWORD, "Admin", [], is_admin=True)
+    r = client.post("/api/v1/auth/login", json={"username": "admin", "password": PASSWORD})
+    client.cookies.clear()
+    admin = {"Authorization": f"Bearer {r.json()['token']}"}
+    for kb in ("a", "b"):
+        client.put(f"/api/v1/admin/kbs/{kb}", json={"title": kb.upper()}, headers=admin)
+    body = {"kb": "a", "questions": [{"question": "Which machine?"}], "docs": ["a.pdf"]}
+
+    _, secret = tokens.create("script", False, ["a"], ["batch"], None)
+    script = {"Authorization": f"Bearer {secret}"}
+    created = client.post("/api/v1/batch/jobs", json=body, headers=script)
+    assert created.status_code == 201 and created.json()["owner"].startswith("token:")
+    assert client.post("/api/v1/batch/jobs", json=body | {"kb": "b"}, headers=script).status_code == 404
+    assert [j["id"] for j in client.get("/api/v1/batch/jobs", headers=script).json()] == [created.json()["id"]]
+    # Another caller does not see it.
+    assert client.get(f"/api/v1/batch/jobs/{created.json()['id']}", headers=admin).status_code == 404
+    _, no_scope = tokens.create("reader", False, ["a"], ["search"], None)
+    assert client.get("/api/v1/batch/jobs", headers={"Authorization": f"Bearer {no_scope}"}).status_code == 403
+    assert client.post("/api/v1/batch/jobs", json=body | {"questions": [{"question": "x", "type": "choice", "choices": ["y"]}]},
+                       headers=script).status_code == 422
+
+    assert client.put("/api/v1/batch/question-sets/8D checks", json={"questions": body["questions"]}, headers=script).status_code == 200
+    assert client.get("/api/v1/batch/question-sets", headers=script).json()[0]["name"] == "8D checks"
+    assert client.delete("/api/v1/batch/question-sets/8D checks", headers=script).status_code == 204
+
+
+def test_a_long_document_is_read_in_parts_and_the_answers_combined(monkeypatch):
+    """A document over the context: each part asked alone, then one call
+    combines the part answers; the quote is checked against the whole text."""
+    from haystack.dataclasses import ChatMessage
+
+    chunks = [f"Abschnitt {i}: " + "Text " * 50 for i in range(6)] + ["Maschine: KM 200, Seriennummer 42."]
+    calls = []
+
+    async def document_text(os_client, index, kb, doc):
+        return chunks
+
+    async def count(messages):
+        # About one token per word; the model takes 400 tokens, so the document needs parts.
+        return sum(len(m["content"].split()) for m in messages), 400 + analysis._REPLY_BASE + analysis._REPLY_PER_QUESTION
+
+    class Llm:
+        async def run_async(self, messages, generation_kwargs):
+            user = messages[-1].text
+            calls.append(user)
+            found = "KM 200" in user and "Answers by part" not in user
+            reply = {"q1": {"answer": "KM 200", "quote": "Maschine: KM 200, Seriennummer 42."} if found or "Answers by part" in user
+                     else {"answer": None, "quote": ""}}
+            return {"replies": [ChatMessage.from_assistant(json.dumps(reply), meta={"finish_reason": "stop", "usage": {"prompt_tokens": 10}})]}
+
+    monkeypatch.setattr(analysis, "document_text", document_text)
+    monkeypatch.setattr(analysis, "_count", count)
+    monkeypatch.setattr(analysis.debug, "enabled", lambda: False)
+    a = asyncio.run(analysis.analyze(Llm(), None, "a", "d.pdf", [Question(question="Welche Maschine?")]))
+    assert a.status == "ok" and a.parts > 1 and len(calls) == a.parts + 1
+    assert all("This is part" in c for c in calls[:-1]) and "Answers by part" in calls[-1]
+    assert a.answers == [{"answer": "KM 200", "quote": "Maschine: KM 200, Seriennummer 42.", "quote_found": True}]
+    assert a.usage == {"prompt_tokens": 10 * len(calls)}
+
+    monkeypatch.setattr(analysis.settings(), "analysis_max_parts", 1)
+    assert asyncio.run(analysis.analyze(Llm(), None, "a", "d.pdf", [Question(question="Welche Maschine?")])).status == "too_long"

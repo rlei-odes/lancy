@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
-import { Languages, LogOut, MessageSquare, Monitor, Moon, Search, Settings, Sun } from "lucide-react";
+import { Languages, ListChecks, LogOut, MessageSquare, Monitor, Moon, Search, Settings, Sun } from "lucide-react";
 import { Me } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -18,7 +18,7 @@ const THEMES = [
 ] as const satisfies readonly { theme: Theme; icon: unknown; key: string }[];
 
 /** The user's name at the bottom of the sidebar; opens the theme, language, administration (admins) and log out. */
-export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void; here: "chat" | "admin" | "explore" }) {
+export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void; here: "chat" | "admin" | "explore" | "batch" }) {
     const { t, lang, setLang } = useI18n();
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
@@ -62,24 +62,30 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                         <Languages className="h-4 w-4" />
                         {t("menu.language")}
                     </button>
+                    {/* The same places from every page, the current one left out. */}
+                    {here !== "chat" && (
+                        <Link href="/" className={item}>
+                            <MessageSquare className="h-4 w-4" />
+                            {t("menu.chat")}
+                        </Link>
+                    )}
                     {here !== "explore" && (
                         <Link href="/explore" className={item}>
                             <Search className="h-4 w-4" />
                             {t("menu.explore")}
                         </Link>
                     )}
-                    {here !== "chat" ? (
-                        <Link href="/" className={item}>
-                            <MessageSquare className="h-4 w-4" />
-                            {t("menu.chat")}
+                    {here !== "batch" && (
+                        <Link href="/batch" className={item}>
+                            <ListChecks className="h-4 w-4" />
+                            {t("menu.batch")}
                         </Link>
-                    ) : (
-                        me.is_admin && (
-                            <Link href="/admin" className={item}>
-                                <Settings className="h-4 w-4" />
-                                {t("menu.admin")}
-                            </Link>
-                        )
+                    )}
+                    {here !== "admin" && me.is_admin && (
+                        <Link href="/admin" className={item}>
+                            <Settings className="h-4 w-4" />
+                            {t("menu.admin")}
+                        </Link>
                     )}
                     <button type="button" className={item} onClick={onLogout}>
                         <LogOut className="h-4 w-4" />

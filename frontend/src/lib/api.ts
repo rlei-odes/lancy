@@ -77,10 +77,49 @@ export type DocumentPositions = {
         chunk_index: number | null;
         page_start: number | null;
         page_end: number | null;
+        tokens: number | null;
         boxes: { page: number; box: [number, number, number, number] }[];
         /** The Docling items the chunk is made of. */
         refs: string[];
     }[];
+};
+/** Batch analysis (lancy.analysis, lancy.batch). */
+export type QuestionType = "text" | "boolean" | "number" | "choice";
+export type BatchQuestion = { question: string; type: QuestionType; choices: string[] };
+export type BatchAnswer = { answer: string | number | boolean | null; quote: string; quote_found: boolean };
+export type BatchItemStatus = "pending" | "ok" | "too_long" | "not_found" | "error";
+export type BatchItem = {
+    position: number;
+    doc: string;
+    status: BatchItemStatus;
+    answers: BatchAnswer[] | null;
+    tokens: number | null;
+    parts: number | null;
+    ms: number | null;
+    error: string | null;
+    finished_at: string | null;
+};
+export type BatchJob = {
+    id: string;
+    kb: string;
+    title: string;
+    questions: BatchQuestion[];
+    status: "running" | "stopped" | "done";
+    created_at: string;
+    finished_at: string | null;
+    current: string | null;
+    counts: Partial<Record<BatchItemStatus, number>>;
+    items?: BatchItem[];
+};
+export type QuestionSet = { name: string; questions: BatchQuestion[]; updated_at: string };
+
+/** A document in the chunk browser's search: its chunk count and token sizes. */
+export type ChunkDocument = {
+    doc: string;
+    chunks: number;
+    tokens: { min: number; median: number; max: number };
+    superseded: boolean;
+    invalid: boolean;
 };
 /** A document as Docling parsed it (lancy.structure), per part: the file, then an email's attachments. */
 export type ParsedCell = { text: string; rowspan: number; colspan: number; header: boolean };
@@ -364,6 +403,21 @@ export const api = {
             rerank,
             include_superseded: includeSuperseded,
         }),
+    chunkDocuments: (kb: string, name: string, limit = 50) =>
+        request<{ total: number; documents: ChunkDocument[] }>(
+            `/kbs/${encodeURIComponent(kb)}/chunk-documents?${new URLSearchParams({ name, limit: String(limit) })}`,
+        ),
+    batchJobs: () => request<BatchJob[]>("/batch/jobs"),
+    batchJob: (id: string) => request<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}`),
+    startBatch: (job: { kb: string; title: string; questions: BatchQuestion[]; docs: string[] }) => post<BatchJob>("/batch/jobs", job),
+    stopBatch: (id: string) => post<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}/stop`, {}),
+    resumeBatch: (id: string) => post<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}/resume`, {}),
+    deleteBatch: (id: string) => request<void>(`/batch/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    batchExportUrl: (id: string, format: "csv" | "json") => `/api/v1/batch/jobs/${encodeURIComponent(id)}/export?format=${format}`,
+    questionSets: () => request<QuestionSet[]>("/batch/question-sets"),
+    saveQuestionSet: (name: string, questions: BatchQuestion[]) =>
+        request<{ name: string }>(`/batch/question-sets/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ questions }) }),
+    deleteQuestionSet: (name: string) => request<void>(`/batch/question-sets/${encodeURIComponent(name)}`, { method: "DELETE" }),
     chunks: (kb: string, f: { doc?: string; text?: string; offset: number; limit: number }) => {
         const q = new URLSearchParams();
         for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
