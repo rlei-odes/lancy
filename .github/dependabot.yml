@@ -1,0 +1,24 @@
+# Dependabot: security updates only (see SECURITY.md). With
+# open-pull-requests-limit 0, Dependabot opens no routine version updates,
+# while security updates still open a pull request for each vulnerable
+# dependency, with the settings below. Dependabot alerts and security updates
+# are switched on in the repository settings (Code security).
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    commit-message:
+      prefix: "fix(backend)"
+
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    # Keep exact pins (the frontend installs with --save-exact).
+    versioning-strategy: "increase"
+    commit-message:
+      prefix: "fix(frontend)"
