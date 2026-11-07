@@ -53,7 +53,7 @@ export function Chat() {
     const [panelOpen, setPanelOpen] = useState(true);
     const endRef = useRef<HTMLDivElement>(null);
     const nextId = useRef(1);
-    const { facets } = useFacets(options.kb);
+    const { facets, loaded: facetsLoaded } = useFacets(options.kb);
     const busy = loading || turns.some((turn) => !turn.answer && !turn.error);
 
     const refreshList = useCallback(
@@ -257,6 +257,7 @@ export function Chat() {
                     <Composer
                         kbs={me.kbs}
                         facets={facets}
+                        facetsLoaded={facetsLoaded}
                         options={options}
                         onOptions={setOptions}
                         kbLocked={!!conversationId || turns.length > 0}

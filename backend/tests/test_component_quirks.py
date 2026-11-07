@@ -23,7 +23,7 @@ from docling.utils.otsl import parse_otsl_output
 from docling_core.transforms.serializer.markdown import MarkdownParams
 from haystack import Document
 
-from lancy import language, parsing, ranking
+from lancy import language, parsing, ranking, structure
 
 EVAL = Path(__file__).resolve().parents[2] / "eval"
 SDS_SHEET = EVAL / "corpus/sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf"
@@ -48,6 +48,21 @@ def test_pypdfium2_backend_has_no_word_cells():
     parse = _backend(ThreadedDoclingParseDocumentBackend, SDS_SHEET)
     assert next(iter(parse.iter_pages())).get_segmented_page().has_words
     parse.unload()
+
+
+def test_docx_formatting_splits_paragraphs_and_repeats_header_cells():
+    """Docling's DOCX backend keeps a table's bold header cells as text items
+    below the table, and a paragraph with a bold word as an inline group of
+    three texts. lancy.structure shows each table once and the paragraph as
+    one block (the citation viewer's parsed view)."""
+    doc = parsing.parse(EVAL / "corpus/dms/8d/8D-2026-010_Schraubenbruch_Deckel_KM200.docx").parts[0].doc
+    assert any(t.text == "Feld" and t.formatting and t.formatting.bold for t in doc.texts)
+    blocks = structure.blocks(doc)
+    texts = [b["text"] for b in blocks if b["kind"] == "text"]
+    assert "Feld" not in texts and "" not in texts
+    sentence = next(b for b in blocks if b["kind"] == "text" and "Ermüdungsbruch" in b["text"])
+    assert sentence["text"].startswith("Die Bruchflächen zeigen Rastlinien, typisch für einen Ermüdungsbruch. Eine")
+    assert len(sentence["refs"]) == 3
 
 
 def test_table_plugin_loads_only_with_external_plugins():

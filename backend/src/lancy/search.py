@@ -212,7 +212,9 @@ class HybridRetriever:
                         },
                         {
                             "knn": {
-                                "embedding": {"vector": query_embedding, "k": CANDIDATES, "filter": kb_filter}
+                                # At least as many as asked for, so a reranker pool over
+                                # CANDIDATES still gets its k-NN share.
+                                "embedding": {"vector": query_embedding, "k": max(CANDIDATES, top_k), "filter": kb_filter}
                             }
                         },
                     ]

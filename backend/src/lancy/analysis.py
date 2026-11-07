@@ -31,7 +31,7 @@ from lancy import debug
 from lancy.answer import quote_found
 from lancy.config import settings
 
-PROMPT_VERSION = "analysis-2"
+PROMPT_VERSION = "analysis-3"
 MAX_QUESTIONS = 30
 
 SYSTEM_PROMPT = """\
@@ -42,8 +42,9 @@ question in the schema from this document alone, not from general knowledge.
 For each question:
 - "answer": of the type the schema gives. null when the document does not \
 state it; do not guess, and do not infer what it does not say. A yes-or-no \
-question is answered no where the document states the opposite ("nicht \
-abgeschlossen", "not required"), null only where it says nothing about it.
+question is answered yes or no wherever the document's statements settle it, \
+also in other words than the question's ("nicht abgeschlossen", "not \
+required" answer no); null only where the document leaves it open.
 - "quote": copied character for character from the document, the span \
 that shows the answer in its context: the sentence, list item, table row or \
 line that states it, not the bare value. A short line that states the answer \

@@ -339,7 +339,7 @@ not shrink (Turso's VACUUM is behind an experimental flag).
 | Batch analysis | Lancy's: the questions as a JSON schema (vLLM's structured output decodes it), the document's chunks in reading order as the context, one runner in the API process working through jobs kept in Turso. Lengths are counted by vLLM's `/tokenize` with the prompt as sent, which also reports the model's context length, so no context setting is needed; a document longer than that is read in parts and the part answers are combined by one more call, since an answer from a truncated document would read as one from all of it. Each answer's quote is checked like an answer citation |
 | Answer records (audit trail plus troubleshooting data) | Regulated environment: who asked what, which document revisions were shown and cited. Extended with timings, search hits, feedback and switchable raw LLM I/O, they replace a production trace stack. In place (`lancy.records`): question, KB, conversation, language, status, claims, every passage shown with its text, title and headings, whether superseded versions were searched, model, prompt version, timings, token counts; user, document revisions, feedback and raw LLM I/O follow with their features |
 | Eval harness | Chunker-independent span labels; see [eval-plan.md](eval-plan.md) |
-| UI, including the citation viewer | Custom by design; it renders the document and highlights from Docling's provenance. PDFs through `pdfjs-dist` (Mozilla's renderer, the browser standard; used directly, without a React wrapper): pages drawn on canvas as they scroll into view, an SVG overlay for the chunk's boxes (stored per chunk at ingest as page fractions, `boxes`, not indexed) and the quote's marks. Docling's boxes are per item (a paragraph, a table), so the quote inside an item is found in the page's text layer, normalized as `lancy.answer.quote_found` normalizes, and the occurrence inside the chunk's boxes wins; its width within a text run is estimated by character share. No text layer is laid over the canvas yet, so the page's text is not selectable in the viewer (the download is). Other formats, and PDFs on request, are shown as Docling parsed them: the cached `DoclingDocument` walked in reading order (`lancy.structure`) and rendered as blocks; each chunk stores the `self_ref`s of its Docling items (`refs`), which frame the passage, and the quote is found across the passage's text units (paragraphs, list items, table cells) with the same normalization. The API reads the parse cache only and never parses, so the API host needs the ingest's parse cache. Markdown through `react-markdown` and `remark-gfm` (tables): claims with emphasis, passages with tables, lists and emphasis, raw HTML left as text; cited quotes are marked in the passage's source and become `<mark>` after parsing, so a highlight can span table cells |
+| UI, including the citation viewer | Custom by design; it renders the document and highlights from Docling's provenance. PDFs through `pdfjs-dist` (Mozilla's renderer, the browser standard; used directly, without a React wrapper): pages drawn on canvas as they scroll into view, an SVG overlay for the chunk's boxes (stored per chunk at ingest as page fractions, `boxes`, not indexed) and the quote's marks. Docling's boxes are per item (a paragraph, a table), so the quote inside an item is found in the page's text layer, normalized as `lancy.answer.quote_found` normalizes, and the occurrence inside the chunk's boxes wins; its width within a text run is estimated by character share. pdf.js's own text layer (`TextLayer`) lies over the canvas, so the page's text can be selected and copied; it is laid out in PDF points times a CSS scale the page sets from its width. Other formats, and PDFs on request, are shown as Docling parsed them: the cached `DoclingDocument` walked in reading order (`lancy.structure`) and rendered as blocks; each chunk stores the `self_ref`s of its Docling items (`refs`), which frame the passage, and the quote is found across the passage's text units (paragraphs, list items, table cells) with the same normalization. The API reads the parse cache only and never parses, so the API host needs the ingest's parse cache. Markdown through `react-markdown` and `remark-gfm` (tables): claims with emphasis, passages with tables, lists and emphasis, raw HTML left as text; cited quotes are marked in the passage's source and become `<mark>` after parsing, so a highlight can span table cells |
 | Authentication glue | OIDC/LDAP via existing libraries; Lancy maps IdP groups to KB permissions. In place (`lancy.auth`, `ldap3`): an LDAPS bind as the user (certificate always verified, `ldap://` refused, an empty password refused before it becomes an anonymous bind), the user name checked and escaped before it enters a DN or filter, direct groups from `memberOf`. Verified against lldap over LDAPS ([deploy/spark/ldap-test/](../deploy/spark/ldap-test/)): bind, groups, wrong and empty password, unknown user, a self-signed certificate refused without its CA file. ldap3 checks attribute names against the server's schema: the display-name attribute is `displayName` on AD, `cn` on lldap. OpenID Connect (`lancy.oidc`): the authorization code flow with PKCE as a confidential client, over `httpx`. The ID token's issuer, audience, expiry and nonce are checked; its signature is not, since the token comes straight from the token endpoint over a verified TLS connection in exchange for a code bound to the client's secret and the login's PKCE verifier, which OpenID Connect Core 1.0, 3.1.3.7 (6) allows in place of the signature. That keeps a JWT and crypto library out of the backend; the issuer must be https. Verified against Keycloak ([deploy/spark/idp-test/](../deploy/spark/idp-test/)) |
 
 ## What we gain
@@ -371,7 +371,7 @@ from the Spark:
 | vllm-embed | Qwen3-Embedding |
 | vllm-rerank | Qwen3-Reranker |
 | vllm-ocr | PaddleOCR-VL, the table reader; while ingesting |
-| proxy | TLS termination and routing (Caddy or nginx); optional if the site already has one |
+| proxy | Caddy: TLS termination, the only published port; sets `X-Forwarded-For` to the client's address, replacing any the client sent, and the backend trusts it from the frontend only (`FORWARDED_ALLOW_IPS`) |
 
 Seven containers, eight with the proxy. Turso adds none, since it is embedded in
 the backend. The NLI model for the citation verifier (P1) adds one more
@@ -384,3 +384,34 @@ Postgres, ClickHouse, Redis, MinIO), next to Gemma.
 The price is operating more services than Lancy 0.x: OpenSearch and three vLLM
 instances in production, Langfuse in development. The Docker Compose setup and
 the target environment (a dedicated GPU host) carry that.
+
+### Production layout (planned, not built)
+
+One Compose file for the Threadripper (`deploy/production/`), with an
+`.env.example` for endpoints, memory settings and secrets:
+
+- **Shared files:** API and worker run on the same host, so the intake
+  folder (`INTAKE_DIR`) and the parse cache (`PARSE_CACHE_DIR`) are named
+  volumes mounted into both: the worker reads pushed files and writes the
+  parse cache, the API serves originals and the parsed view from them. The
+  app database is a volume of the API alone (Turso locks the file per
+  process); its backup is a copy of that volume.
+- **Networks:** only the proxy publishes a port. OpenSearch and the vLLM
+  instances sit on the internal network, OpenSearch with a 12 GB heap and
+  memory locked; the LLM is reached on the Spark by URL (`LLM_BASE_URL`).
+- **GPU (20 GB, about 15.5 GB free):** the bf16 plan does not fit (see the
+  production budget in [feature-inventory.md](feature-inventory.md)).
+  Proposed: embedder and reranker in FP8 on the Threadripper (about 5 GB
+  each with their KV cache) and Docling's models in the worker (about
+  3 GB); the table reader, needed only while ingesting, on the Spark next
+  to Gemma (`TABLE_VLM_BASE_URL`). FP8 is measured on the golden sets first,
+  and its query embeddings against the bf16-embedded index; if they part,
+  the index is re-embedded with the FP8 model. The alternative is bf16 with
+  the reranker on the Spark, at the cost of a network hop on every rerank.
+- **Images:** backend and frontend for `linux/amd64` and `linux/arm64`,
+  built on native runners (GitHub Actions, `ubuntu-24.04` and
+  `ubuntu-24.04-arm`; emulating amd64 on the Spark takes hours with CUDA
+  torch in the image) and pushed to GHCR as multi-arch manifests, on a
+  manual trigger or a tag. Base images pinned by digest; Python and npm
+  dependencies by the lock files' hashes. The frontend image is Next.js's
+  standalone output on `node:22-slim`, as a non-root user, telemetry off.

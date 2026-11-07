@@ -16,10 +16,15 @@ about 4.6 GB of it were in use by other processes when it was checked.
 
 - [x] Check the GPU model: RTX 4000 Ada, 20 GB, FP8-capable.
 - [ ] Rework the production budget: the bf16 plan (~21–22 GB, ~26 GB with
-      the table reader) does not fit in 20 GB. Candidates: the 4B embedder
-      and reranker in FP8 (about 4 GB less each), and one vLLM instance on
-      the Spark next to Gemma. Deferred: development continues on the
-      current setup.
+      the table reader) does not fit in 20 GB. Proposed (build-vs-use,
+      "Production layout"): embedder and reranker in FP8 on the
+      Threadripper, the table reader on the Spark next to Gemma; FP8
+      measured on the golden sets first. Deferred until the Threadripper is
+      available; development continues on the current setup.
+- [ ] Production Compose file, CI image builds to GHCR, Caddy in front,
+      intake folder and parse cache as volumes shared by API and worker:
+      planned in build-vs-use ("Production layout"), built when the
+      Threadripper is available to try it on.
 
 ### DMS intake API
 
@@ -184,10 +189,13 @@ history.
       the user's question; HyDE feeds semantic search only and writes in the
       corpus language. In 1.0: replaced by the agent loop; kept only as measured
       candidates, with a hard cap on generated queries.
-- [ ] **Corpus languages by a 10 % threshold** (0.5.1): a language counts once it
+- [x] **Corpus languages by a 10 % threshold** (0.5.1): a language counts once it
       holds 10 % of a KB's documents, and generated queries are written in it.
       In 1.0: language per chunk picks the analyzer field; any language-dependent
       query generation is measured.
+      Not adopted: no query is generated per language, and every chunk is
+      indexed under each language analyzer; each document's language is
+      detected at ingest (`detected_language`) and is a filter.
 
 **Reranking and context budgets**
 
@@ -200,21 +208,30 @@ history.
       0.9986 (0.09 without it). Chunks are capped at 1024 tokens against the
       reranker's 4096; the KB statistics count chunks over the reranker budget
       (`RERANK_MAX_TOKENS` minus `RERANK_RESERVE_TOKENS` for query and prompt).
-- [ ] **Token budgets estimated from characters** (`chars / 3.5`, 60 % of
+- [x] **Token budgets estimated from characters** (`chars / 3.5`, 60 % of
       `num_ctx` for expand-context and batch analysis, half for reranking). Table
       padding and other markup made the estimate wrong. In 1.0: real token
       counts from the tokenizer (vLLM's `/tokenize`), budgets per model profile.
-- [ ] **Follow-ups answered from the previous answer's citations** (0.5.1
+      In place: chunks counted with the embedder's tokenizer (`tokens`), the
+      reranker's budget against those counts, batch analysis measured by
+      vLLM's `/tokenize` with the prompt as sent.
+- [x] **Follow-ups answered from the previous answer's citations** (0.5.1
       follow-up fix). In 1.0 the agent decides whether to search again; the
       conversation's evidence pool stays available.
+      In place: a follow-up starts from the previous turn's passages (cited
+      first) and the agent loop decides whether to search again
+      (feature-inventory, Follow-up questions).
 
 **Chunking and ingestion**
 
-- [ ] **Chunk sizes per embedding model** (`max_chunk_tokens`, presets 256 / 512 /
+- [x] **Chunk sizes per embedding model** (`max_chunk_tokens`, presets 256 / 512 /
       480 / 1024 from 0.3.5, aligned to each embedder's context; tokens estimated from
       characters, so padding used up the budget). In 1.0: HybridChunker counts
       with the embedder's tokenizer; chunk size is one of the measured settings
       in the chunking strategy comparison, not a per-model preset.
+      Measured instead of preset: 512, 1024 and 2048 tokens on `dms` and
+      `sds` (eval-plan); 1024, counted with the embedder's tokenizer, is the
+      default.
 - [ ] **Chunk quality filter** (0.3.3): chunks with fewer than 50 non-markup
       characters were merged forward into the next chunk as a heading prefix; a
       trailing one was dropped; after captioning, chunks below the threshold
@@ -256,11 +273,14 @@ history.
       so a KB mixed two chunking versions. In 1.0: the index records parser,
       chunker and settings versions; a change triggers re-chunking, and the
       index is swapped blue/green.
-- [ ] **Query instruction prefix for the embedder** (0.3.9 auto-enabled the
+- [x] **Query instruction prefix for the embedder** (0.3.9 auto-enabled the
       Qwen3-Embedding and nomic prefixes): asymmetric embedders need an
       instruction on the query side only. Check that 1.0 sends Qwen3-Embedding's
       query instruction and no instruction on documents; measure with and
       without.
+      Measured (eval-plan): equal once reranked; without the reranker ahead
+      on the private set (R@1 0.52 → 0.61), within a question on DMS and SDS.
+      Sent on queries only (`EMBED_QUERY_PREFIX`); kept.
 - [ ] **Neighbour and full-document expansion** (`ContextWindowRetriever`,
       expand-context, reading in passes). In 1.0: `SentenceWindowRetriever`,
       `AutoMergingRetriever` and the `read_document` tool; the part-key issue
@@ -401,6 +421,15 @@ one KB per question, fixed for a conversation.
       the Spark (shared with Gemma): median 0.5 s (SDS), 1.2 s (DMS), 2.3 s
       (private, p95 3.7 s); embedding about 85 ms, search about 30 ms.
 
+- [x] Retrieval settings at runtime (`lancy.retrieval_settings`, the
+      admin's General page, `/api/v1/admin/retrieval`): reranker candidates
+      (5–300), passages for the answer (3–30), agent searches (0–10), saved
+      over the deployment's `RERANK_CANDIDATES`, `ANSWER_PASSAGES`,
+      `AGENT_SEARCHES`, back to them on reset; the probe and the eval use
+      them too. The k-NN sub-query fetches at least as many candidates as
+      the pool, so a pool over 100 is filled from both sub-queries.
+- [ ] Answer records do not record the retrieval settings in force; add
+      them if a changed setting has to be traced per answer.
 - [ ] BM25 statistics are index-wide: all KBs share `lancy-chunks-v2`, so the
       ranking inside one KB shifts when another KB is added or removed (and
       the approximate k-NN graph changes as the index grows). Measured
@@ -465,10 +494,23 @@ one KB per question, fixed for a conversation.
       and document revisions, claims, model, prompt version, timings. In
       place; each source records DMS ID, revision, version and whether it was
       superseded or invalid.
-- [ ] Multi-part questions answered in part (9 of the 25 failures with the
-      evidence shown, eval-plan): mostly closed by fuller answers (Correct
-      0.79 → 0.92). Check which of the 9 still fail before adding a list of
-      the question's parts to the schema.
+- [x] Multi-part questions answered in part (9 of the 25 failures with the
+      evidence shown, eval-plan): closed by the fuller answers. On the
+      current prompt (three runs) 8 of the 9 are correct in every run;
+      `dms-109` answers both parts but picks the wrong row for the second
+      (the newest machine of the table, not of the seven updated). No
+      failure is a left-out part any more, so the schema listing the parts
+      is not built.
+- [ ] Abstains with every evidence group shown (5 of the 12 failing `dms2`
+      questions): "the current software" without knowing which release is
+      current (`dms-064`; the metadata in the source blocks below), a part
+      stated but answered as insufficient (`dms-105`), a report's header
+      taken for its content (`dms-120`), "the French bakery" not linked to
+      the customer's name (`dms-032`).
+- [ ] `dms-043` "Welche Version ersetzt KD-SW 2.9" reads both ways (the
+      version that replaces 2.9, or the one 2.9 replaces); the label takes
+      the second, the model answers it in its `missing` note. Rephrase the
+      question. Decision for the golden-set owner.
 - [ ] Golden labels that ask for more than the question (6 failures, about
       4 points of Correct no answer to the question as asked can reach):
       phrase those questions explicitly, or drop the extra key facts.
@@ -477,6 +519,13 @@ one KB per question, fixed for a conversation.
       status, release date; corpus KBs from the manifest at ingest): for
       questions about which version is current or replaces which (`dms-043`,
       `-064`). The deployment's own company name in the prompt (`dms-098`).
+- [ ] An answer whose reply ended with `finish_reason` "stop" but was not
+      valid JSON (an unterminated string at character 2,403; `dms-090`,
+      once in about 900 answers on 2026-11-07, under vLLM's structured
+      output with the JSON schema). The API answers 500, the answer is not
+      recorded. Reproduce with the raw exchange (LLM debug keeps it only
+      for recorded answers: log the reply on this failure), then decide
+      between a vLLM/xgrammar issue and a retry.
 - [ ] Abstention by reranker score: a threshold only once it is calibrated on
       the golden sets' must-abstain questions.
 - [x] Answer language: named in the prompt (decided 2026-11-05). Writing
@@ -512,9 +561,15 @@ one KB per question, fixed for a conversation.
 - [x] Checked by hand on the five DMS 8D reports, four questions: the yes or
       no answers took two prompt rules (a short line is a full quote; a
       stated negative is no, not null) to come out right in all five.
-- [ ] A small golden set for batch analysis (documents, questions, expected
-      answers), so prompt changes are measured rather than checked by hand.
-- [ ] Batch jobs are kept until deleted; add them to data retention.
+- [x] A small golden set for batch analysis (`eval/golden/batch.yaml`, 97
+      labels; `run_batch.py`, `score_batch.py`; eval-plan). First change
+      measured with it: yes or no wherever the document settles the
+      question (`analysis-3`), Correct 0.93–0.94 → 0.96–0.97.
+- [ ] Dangerous goods asked of a sheet with a UN number and a transport
+      class: still null on 3–4 of 5 sheets under `analysis-3`.
+- [x] Batch jobs in data retention: a fourth rule removes jobs with their
+      results by their last activity (finished, or created when never
+      finished); a running job and the saved question sets stay.
 - [ ] The chat and a batch share the LLM: one batch document at a time keeps
       the chat responsive on dev data; check with a long document under load.
 - [x] Select a batch's documents by pasted lines (DMS numbers, paths or
@@ -625,11 +680,19 @@ forwards `/api` to the backend. Checked in headless Chromium.
       Docling parsed them, the passage's items framed and quotes marked;
       PDFs switch between pages and the parsed view (`GET
       /api/v1/kbs/{kb}/parsed`, from the parse cache only).
-- [ ] Citation viewer: a text layer over PDF pages (selectable text).
-- [ ] DOCX parsing, seen in the viewer's parsed view (8D-2026-010): a
-      paragraph split into three around a formatted word, and a table's
-      header row repeated as loose paragraphs after the table. Check the
-      chunks of affected DOCX files and whether it costs retrieval.
+- [x] Citation viewer: a text layer over PDF pages (pdf.js's `TextLayer`),
+      so text can be selected and copied; sized by `--total-scale-factor`
+      as the page's width follows the column.
+- [x] DOCX in the viewer's parsed view (8D-2026-010): a paragraph split
+      into three around a formatted word, a table's header row repeated as
+      loose paragraphs after the table. Both are how Docling stores the
+      document (an inline group of texts; the bold cell texts kept below the
+      table), not lost text: the chunks hold the sentence whole (a line
+      break around the bold word) and the table once, so retrieval does not
+      pay for it. `lancy.structure` now shows an inline group as one block
+      (its `refs` the group's texts) and leaves out what sits below a table
+      and empty texts; every chunk's items of `dms2-all` and `sds-all` still
+      map to a block.
 - [ ] Production: the API host reads the ingest's parse cache
       (`PARSE_CACHE_DIR`) for the viewer's parsed view; share it with the
       worker's in the deployment.
@@ -649,8 +712,10 @@ forwards `/api` to the backend. Checked in headless Chromium.
       probe, chunk browser.
 - [x] Statistics in the admin (`lancy.usage`, `GET /api/v1/admin/stats`),
       generation speed under each answer, the LLM-debug switch (`lancy.debug`).
-- [ ] KB analytics as in 0.x: the token histogram and chunks per document
-      (`GET /api/v1/kbs/{kb}/stats` has them) as charts.
+- [x] KB analytics as in 0.x: the Explorer's Statistics tab (every user, on
+      the KBs they read): documents, chunks, token sizes, short and
+      over-long chunks, the token histogram and chunks per document as
+      charts (each also as a table), the longest chunks.
 - [ ] Chunk browser: the parent tree (needs the chunks' parent pointers).
 - [x] Chunk browser by document: found by part of the file name, with
       chunk counts and token sizes; a document's chunks with a size chart.
@@ -659,7 +724,8 @@ forwards `/api` to the backend. Checked in headless Chromium.
 - [ ] Answer feedback (thumbs): left out for now.
 - [x] Limit failed logins (see KBs and permissions); the login page says
       how long to wait.
-- [ ] Multi-arch image for the frontend, with the backend's.
+- [ ] Multi-arch image for the frontend, with the backend's (planned:
+      build-vs-use, "Production layout").
 
 ## Parsing and chunking
 
@@ -819,6 +885,10 @@ fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
 
 **Docling**
 
+- [x] The DOCX backend keeps a table's bold header cells as text items below
+      the table and splits a paragraph with a bold word into an inline group
+      of texts; `lancy.structure` shows each once. Test:
+      `test_docx_formatting_splits_paragraphs_and_repeats_header_cells`.
 - [ ] docling-parse renders glyphs of fonts not embedded in the PDF as empty
       boxes in its page images; the table reader crops with pdfium
       (`lancy.tables._crops`). Test: a PDF without embedded fonts (to add to

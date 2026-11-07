@@ -164,16 +164,20 @@ async def _search(
 
 async def gather(
     llm: OpenAIChatGenerator, question: str, retrieve: Retrieve, conversation: str | None = None,
-    carried: list[Document] | None = None, emit: Emit = _no_emit,
+    carried: list[Document] | None = None, emit: Emit = _no_emit, answer_passages: int | None = None,
+    agent_searches: int | None = None,
 ) -> Gathered:
     """The evidence pool for `question`: the first search, then the agent's.
     For a follow-up, `conversation` is the earlier turns' block and `carried`
     the previous turn's passages, which take the first search's place. `emit`
-    reports each search as it starts and ends, and the closing check."""
+    reports each search as it starts and ends, and the closing check.
+    `answer_passages` and `agent_searches` default to the deployment's."""
     s = settings()
+    answer_passages = answer_passages or s.answer_passages
+    agent_searches = s.agent_searches if agent_searches is None else agent_searches
     pool = _Pool()
     if conversation is None:
-        first, _ = await _search(retrieve, pool, question, s.answer_passages, "question", emit)
+        first, _ = await _search(retrieve, pool, question, answer_passages, "question", emit)
         if not pool.documents:
             return Gathered(pool.documents, [first])
     else:
@@ -183,7 +187,7 @@ async def gather(
     gathered = Gathered(pool.documents, [first])
 
     async def search(query: str) -> str:
-        if sum(st.by == "agent" for st in gathered.steps) >= s.agent_searches:
+        if sum(st.by == "agent" for st in gathered.steps) >= agent_searches:
             return "No searches left. Call done."
         if searched(query):
             # The loop stops after this turn (`stop_on_repeat`); not a step.
@@ -229,7 +233,7 @@ async def gather(
     # search plus the one that calls done.
     system_prompt = SYSTEM_PROMPT if conversation is None else SYSTEM_PROMPT + FOLLOWUP_NOTE
     loop = Agent(chat_generator=llm, tools=tools, system_prompt=system_prompt, exit_conditions=["done"],
-                 max_agent_steps=s.agent_searches + 2, hooks={"before_tool": [stop_on_repeat]})
+                 max_agent_steps=agent_searches + 2, hooks={"before_tool": [stop_on_repeat]})
     passages = pool.blocks(pool.documents) if pool.documents else "No passages yet."
     message = f"{passages}\n\nQuestion: {question}" if conversation is None else \
         f"{passages}\n\n{conversation}\n\nQuestion: {question}"

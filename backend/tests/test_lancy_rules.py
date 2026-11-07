@@ -112,12 +112,28 @@ def test_superseded_sources_are_marked_only_when_present():
     llm = _CaptureLlm()
     asyncio.run(answer.answer(llm, "Welches Intervall?", [current]))
     plain = llm.messages[1].text
-    assert answer.SUPERSEDED_NOTE not in plain and "status=" not in plain and "revision=" not in plain
+    assert answer.SUPERSEDED_NOTE not in plain and ' status=' not in plain
     asyncio.run(answer.answer(llm, "Welches Intervall?", [current, old]))
     marked = llm.messages[1].text
     assert marked.endswith(answer.SUPERSEDED_NOTE)
     assert '<source id="S2" document="Spec RevB" revision="B" status="superseded">' in marked
-    assert '<source id="S1" document="Spec RevC">' in marked
+    assert '<source id="S1" document="Spec RevC" revision="C">' in marked
+
+
+def test_sources_carry_their_documents_metadata():
+    """Type, the DMS's status, revision and release date as attributes, where
+    the chunk has them; a value cannot end its attribute or the tag."""
+    from haystack import Document
+
+    from lancy import answer
+
+    doc = Document(content="KD-SW 2.9", meta={"doc_title": "RN KD-SW 2.9", "document_type": 'Release "Notes"',
+                                               "status": "released", "document_released_at": "2026-08-28"})
+    assert answer._source_block("S1", doc).startswith(
+        '<source id="S1" document="RN KD-SW 2.9" document_type="Release \'Notes\'" document_status="released"'
+        ' released="2026-08-28">')
+    bare = Document(content="x", meta={"doc_title": "Note"})
+    assert answer._source_block("S1", bare).startswith('<source id="S1" document="Note">')
 
 
 def test_reranker_template_takes_the_instruction_from_the_query():
@@ -236,3 +252,12 @@ def test_parsed_blocks_of_a_docx_and_an_xlsx(monkeypatch, tmp_path):
     assert b[0]["kind"] == "sheet"
     table = next(x for x in b if x["kind"] == "table")
     assert table["rows"][0][0]["header"] and all("text" in c for row in table["rows"] for c in row)
+
+
+def test_chunks_per_document_histogram_has_equal_bars_from_one_chunk():
+    from lancy.stats import PER_DOCUMENT_BARS, per_document_histogram
+
+    assert per_document_histogram([1, 1, 2, 5]) == [(1, 2), (2, 1), (3, 0), (4, 0), (5, 1)]
+    bars = per_document_histogram([1, 30, 31, 90])
+    assert len(bars) == PER_DOCUMENT_BARS and bars[0] == (1, 1) and bars[-1] == (88, 1)
+    assert sum(d for _, d in bars) == 4

@@ -118,7 +118,8 @@ lists with citation chips, the documents panel with passages rendered as
 Markdown and the cited quotes highlighted, the agent's searches and its check
 of the question's parts), the Explorer at `/explore` (the retrieval probe and
 the chunk browser: a document found by part of its file name, its chunks
-with their sizes; both under the KB's filters; on the KBs the user reads),
+with their sizes; both under the KB's filters; and the KB's statistics:
+chunk sizes and chunks per document; on the KBs the user reads),
 batch analysis at `/batch` and, for admins, the
 administration at `/admin`: knowledge bases (title, the groups that read
 each, its reranker instruction, its filters), documents per KB (pushed
@@ -126,9 +127,11 @@ versions with their state and error, documents loaded by the corpus ingest,
 both under the KB's filters; upload by hand through the intake with the
 KB's filter fields, set invalid or valid, delete), accounts, API tokens
 (scopes, shown once when created), statistics (answers, speed, logins,
-ingestion, database and index), the event log with the LLM-debug switch,
-data retention (how long chats with their answer records, LLM exchanges and
-log entries are kept; off by default) and the login settings (`/setup` leads there).
+ingestion, database and index), general settings (how many candidates the
+reranker scores, passages an answer is written from, searches the agent may
+add), the event log with the LLM-debug switch,
+data retention (how long chats with their answer records, LLM exchanges,
+log entries and batch analyses are kept; off by default) and the login settings (`/setup` leads there).
 
 `GET /api/v1/answers/{id}` returns the record of an answer.
 The citation viewer (`/view/{answer id}?doc=…&cite=…`, opened from the
@@ -206,6 +209,7 @@ called `lancy-next`.
 | `eval/run_answers.py` | Records the backend's answers for a golden set |
 | `eval/score_answers.py` | Scores answer runs without a judge (abstention, key facts, cited evidence, quotes); writes a review file |
 | `examples/push_document.py` | Pushes one document version with its metadata through the intake API and waits until it is indexed |
+| `eval/run_batch.py`, `eval/score_batch.py` | Record batch analysis runs for `golden/batch.yaml` and score them (`--check corpus` verifies the labels' quotes) |
 | `eval/push_dms.py` | Pushes the DMS corpus through the intake with DMS numbers and revisions from the manifest |
 | `eval/check_access.py` | Restricted golden questions: asked by an account without access to the KB, every question must return nothing |
 | `eval/runs/` | Recorded runs |

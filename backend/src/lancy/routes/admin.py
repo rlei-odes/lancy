@@ -1,5 +1,5 @@
 """Administration: KBs and their groups, API tokens, accounts, the LLM-debug
-switch, data retention, statistics and the event log."""
+switch, retrieval settings, data retention, statistics and the event log."""
 
 import asyncio
 import logging
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
-from lancy import auth, clients, debug, directory, events, filters, kbs, retention, stats, tokens, usage
+from lancy import auth, clients, debug, directory, events, filters, kbs, retention, retrieval_settings, stats, tokens, usage
 from lancy.config import settings
 from lancy.deps import ADMIN, admin_user
 from lancy.filters import KbFilter
@@ -205,6 +205,38 @@ async def admin_llm_debug() -> DebugSetting:
 async def admin_set_llm_debug(request: DebugSetting) -> DebugSetting:
     await asyncio.to_thread(debug.set_enabled, request.on)
     return request
+
+
+class RetrievalOut(BaseModel):
+    current: retrieval_settings.Retrieval
+    defaults: retrieval_settings.Retrieval  # the deployment's
+    saved: bool  # an admin's settings replace the defaults
+
+
+async def _retrieval() -> RetrievalOut:
+    saved = await asyncio.to_thread(retrieval_settings.saved)
+    return RetrievalOut(current=await asyncio.to_thread(retrieval_settings.current),
+                        defaults=retrieval_settings.defaults(), saved=bool(saved))
+
+
+@router.get("/api/v1/admin/retrieval", dependencies=ADMIN)
+async def admin_retrieval() -> RetrievalOut:
+    """The retrieval settings in force, and the deployment's defaults."""
+    return await _retrieval()
+
+
+@router.put("/api/v1/admin/retrieval", dependencies=ADMIN)
+async def admin_set_retrieval(request: retrieval_settings.Retrieval) -> RetrievalOut:
+    """Replace the retrieval settings; from the next question on."""
+    await asyncio.to_thread(retrieval_settings.save, request)
+    return await _retrieval()
+
+
+@router.delete("/api/v1/admin/retrieval", dependencies=ADMIN)
+async def admin_reset_retrieval() -> RetrievalOut:
+    """Back to the deployment's settings."""
+    await asyncio.to_thread(retrieval_settings.save, None)
+    return await _retrieval()
 
 
 class RetentionOut(BaseModel):

@@ -7,7 +7,7 @@ import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 
-type Rule = { field: "answers_months" | "llm_io_days" | "events_months"; label: Key; hint: Key; unit: Key; max: number; counts: (keyof RetentionCounts)[] };
+type Rule = { field: "answers_months" | "llm_io_days" | "events_months" | "batch_months"; label: Key; hint: Key; unit: Key; max: number; counts: (keyof RetentionCounts)[] };
 
 const RULES: Rule[] = [
     {
@@ -20,28 +20,41 @@ const RULES: Rule[] = [
     },
     { field: "llm_io_days", label: "retention.llmIo", hint: "retention.llmIoHint", unit: "retention.days", max: 365, counts: ["llm_exchanges"] },
     { field: "events_months", label: "retention.events", hint: "retention.eventsHint", unit: "retention.months", max: 120, counts: ["events"] },
+    { field: "batch_months", label: "retention.batch", hint: "retention.batchHint", unit: "retention.months", max: 120, counts: ["batch_jobs"] },
 ];
 
 /** The form: each rule on or off with its period as typed, so a field can be empty or invalid while edited. */
 type Form = { auto: boolean } & Record<Rule["field"], { on: boolean; value: string }>;
 
-const DEFAULTS: Record<Rule["field"], string> = { answers_months: "12", llm_io_days: "30", events_months: "12" };
+const DEFAULTS: Record<Rule["field"], string> = { answers_months: "12", llm_io_days: "30", events_months: "12", batch_months: "6" };
 
 function toForm(p: RetentionPolicy): Form {
     const rule = (f: Rule["field"]) => ({ on: p[f] !== null, value: p[f] !== null ? String(p[f]) : DEFAULTS[f] });
-    return { auto: p.auto, answers_months: rule("answers_months"), llm_io_days: rule("llm_io_days"), events_months: rule("events_months") };
+    return {
+        auto: p.auto,
+        answers_months: rule("answers_months"),
+        llm_io_days: rule("llm_io_days"),
+        events_months: rule("events_months"),
+        batch_months: rule("batch_months"),
+    };
 }
 
 const validPeriod = (v: string, max: number) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= max;
 
 function toPolicy(f: Form): RetentionPolicy {
     const value = (r: Rule["field"]) => (f[r].on ? Number(f[r].value) : null);
-    return { auto: f.auto, answers_months: value("answers_months"), llm_io_days: value("llm_io_days"), events_months: value("events_months") };
+    return {
+        auto: f.auto,
+        answers_months: value("answers_months"),
+        llm_io_days: value("llm_io_days"),
+        events_months: value("events_months"),
+        batch_months: value("batch_months"),
+    };
 }
 
 function useCounts() {
     const { t } = useI18n();
-    return (c: Partial<RetentionCounts>, keys: (keyof RetentionCounts)[] = ["conversations", "answer_records", "llm_exchanges", "events"]) =>
+    return (c: Partial<RetentionCounts>, keys: (keyof RetentionCounts)[] = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"]) =>
         keys
             .filter((k) => c[k])
             .map((k) => t(`retention.count.${k}`, { count: c[k]! }))

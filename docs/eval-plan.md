@@ -37,6 +37,26 @@ no judge, per question type:
 | Quote | citations whose quote occurs in the cited passage (letters and digits) |
 | Cit. doc | citations to a document of the question's evidence; a lower bound of citation precision, since other documents can support a claim too |
 
+**Batch analysis** (`lancy.analysis`, the whole document as context):
+`eval/golden/batch.yaml` puts typed questions to whole documents (8D
+reports of `dms2-all`, safety data sheets of `sds-all`); `eval/run_batch.py` records runs through
+`POST /api/v1/kbs/{kb}/analyze`, `eval/score_batch.py` scores them per set
+and question type:
+
+| Metric | Definition |
+|---|---|
+| Correct | answers matching the label: a boolean or choice exactly, a number within 0.5 %, a text containing every key fact; null where the document does not state it |
+| Null right | of the questions the document does not answer, those answered null |
+| Missed | of the questions the document answers, those answered null |
+| Quote | of the answers given, those whose quote the server found in the document |
+
+A label per document and question: `answer` (null: not stated) or, for text
+questions, `facts` (key facts as in the answer labels); `accept` for further
+right answers (null where the document implies the answer without stating
+it, as "not classified" for a signal word); `quote`, the evidence, which
+`score_batch.py --check corpus` finds in the document with the matching
+rule below. A question without a label for a document is not scored there.
+
 **Agent loop:** retrieval metrics are computed over the set of passages the agent
 actually read, plus step count and latency. The loop is non-deterministic, so it
 runs three times per eval and reports the spread.
@@ -902,6 +922,20 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   `sds` questions by an account without any KB. No leak in any question type:
   every probe and answer request refused as an unknown KB (404), and no
   passage of a question's evidence documents in the `sds` search.
+- Why `dms2` answers fail on the current prompt (`1b13f0564a1f`, plain
+  answer, the three `fullertext` runs; the 12 answerable questions wrong in
+  at least two of three runs, each wrong in all three):
+
+  | Cause | n | Questions |
+  |---|---|---|
+  | abstains with every evidence group shown | 5 | `dms-032`, `-043`, `-064`, `-105`, `-120` |
+  | evidence not shown (Shown R 0.5–0.67) | 4 | `dms-021`, `-023`, `-097`, `-103` |
+  | the wrong row of a table chosen for one part | 1 | `dms-109` |
+  | a detail left out ("the wrong sign" as "an error") | 1 | `dms-035` |
+  | the scorer misses a right answer | 1 | `dms-015` |
+
+  Of the 9 multi-part questions answered in part before the fuller answers,
+  8 are correct in every run; no failure is a left-out part.
 - Metadata filters per KB (`lancy.filters`), reranked min-max, side by side,
   no filter set: before; after the corpus KBs got their metadata
   (`lancy.metadata`: the manifests' fields and `detected_language` written
@@ -924,5 +958,38 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   scores the same. The detected language agrees with the manifest's on all
   72 DMS documents and all 20 SDS sheets. Runs:
   `runs/next-*-filtbefore-rerank.json`, `-filtbackfill-`, `-filtafter-`.
+- Batch analysis on `golden/batch.yaml` (97 labels: five 8D reports, ten
+  SDS sheets; one question no sheet answers, so null is its only right
+  answer), three runs per prompt, side by side:
+
+  | Prompt | Correct | Null right | Missed | Quote |
+  |---|---|---|---|---|
+  | `analysis-2` | 0.93–0.94 | 1.00 | 0.08–0.09 | 1.00 |
+  | `analysis-3`: yes or no wherever the document settles it, in any words | 0.96–0.97 | 1.00 | 0.04–0.05 | 1.00 |
+
+  Every wrong answer is a yes-or-no question answered null. `analysis-2`
+  answers null where the document answers in its own terms: a cause stated
+  as the root cause, a sheet with a UN number and transport class asked
+  whether the product is dangerous goods. `analysis-3` answers all 8D
+  questions and 1–2 more of the 5 dangerous-goods sheets, and never says yes
+  where no sheet states it (biodegradable). Choices, numbers and texts are
+  right in every run; quotes found in every answer. Per document median
+  16 s with the GPU shared. Runs: `runs/batch-base-r*.json`,
+  `runs/batch-yesno-r*.json`.
+- Query instruction for the embedder (`EMBED_QUERY_PREFIX`, Qwen3's
+  `Instruct: … Query:` on queries, nothing on documents) against none, side
+  by side:
+
+  | Corpus, run | R@1 | R@10 | nDCG@10 |
+  |---|---|---|---|
+  | `dms2` hybrid, with / without | 0.40 / 0.41 | 0.84 / 0.85 | 0.64 / 0.65 |
+  | `sds` hybrid | 0.67 / 0.73 | 0.94 / 0.91 | 0.86 / 0.88 |
+  | private hybrid | 0.61 / 0.52 | 0.86 / 0.83 | 0.76 / 0.71 |
+  | all three reranked | the same | the same | the same |
+
+  The reranker evens it out (43 of 150 `dms2` top-10 lists change order, no
+  metric does). Without it the instruction is clearly ahead on the private
+  set and within a question on the others; it stays. Runs:
+  `runs/next-*-prefix*.json`, `-noprefix*`.
 - Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
   correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).

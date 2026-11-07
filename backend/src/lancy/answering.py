@@ -11,7 +11,7 @@ from typing import Literal
 from haystack import Document
 from pydantic import BaseModel
 
-from lancy import agent, answer, auth, clients, debug, filters, kbs, records, search
+from lancy import agent, answer, auth, clients, debug, filters, kbs, records, retrieval_settings, search
 from lancy.config import settings
 
 
@@ -58,7 +58,8 @@ async def retrieve(
     embedding = (await clients.embedder.run_async(text=query))["embedding"]
     t1 = time.perf_counter()
     retriever = search.HybridRetriever(clients.os_client, s.index, search_pipeline or s.search_pipeline)
-    pool = rerank_candidates or s.rerank_candidates
+    # The reranker's pool: the request's (the eval's), else the admin's setting.
+    pool = rerank_candidates or (await asyncio.to_thread(retrieval_settings.current)).rerank_candidates
     documents = (
         await retriever.run_async(
             query=query,
@@ -163,12 +164,13 @@ class AnswerResponse(BaseModel):
 FOLLOWUP_TURNS = 3
 
 
-async def carried(previous: dict, kb: str, include_superseded: bool, metadata: filters.Filters) -> list[Document]:
+async def carried(previous: dict, kb: str, include_superseded: bool, metadata: filters.Filters,
+                  limit: int) -> list[Document]:
     """The previous turn's passages for a follow-up: the cited ones first, then
-    the rest in their order, up to ANSWER_PASSAGES; as they are in the index
+    the rest in their order, up to `limit` (the answer's passages); as they are in the index
     now, so a passage deleted or withdrawn since is left out. Each keeps the
     score it had in that turn."""
-    shown = sorted(previous["sources"], key=lambda x: not x["cited"])[: settings().answer_passages]
+    shown = sorted(previous["sources"], key=lambda x: not x["cited"])[:limit]
     found = await search.by_ids(clients.os_client, settings().index, [x["chunk_id"] for x in shown], [kb],
                                 include_superseded, filters.clauses(metadata))
     scores = {x["chunk_id"]: x["score"] for x in shown}
@@ -190,6 +192,7 @@ async def run(
     keep_io = await asyncio.to_thread(debug.enabled)
     agent_messages: list[dict] | None = None
     s = settings()
+    tuning = await asyncio.to_thread(retrieval_settings.current)
     t_start = time.perf_counter()
     timings: dict[str, float] = {}
     conversation = None
@@ -207,8 +210,10 @@ async def run(
                 timings[k] = round(timings.get(k, 0) + v, 1)
             return found
 
-        previous = await carried(earlier[-1], kb, include_superseded, metadata or {}) if earlier else None
-        gathered = await agent.gather(clients.llm, question, search_kb, conversation, previous, report)
+        previous = (await carried(earlier[-1], kb, include_superseded, metadata or {}, tuning.answer_passages)
+                    if earlier else None)
+        gathered = await agent.gather(clients.llm, question, search_kb, conversation, previous, report,
+                                      tuning.answer_passages, tuning.agent_searches)
         if keep_io:
             agent_messages = debug.messages(gathered.messages)
         documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
@@ -217,7 +222,7 @@ async def run(
         timings["agent"] = gathered.agent_ms  # the LLM's turns, with the searches it issued
     else:
         await report("search", {"query": question, "by": "question"})
-        documents, timings = await retrieve(question, kb, s.answer_passages, rerank=True,
+        documents, timings = await retrieve(question, kb, tuning.answer_passages, rerank=True,
                                              include_superseded=include_superseded, metadata=metadata)
         agent_run = None
         steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in

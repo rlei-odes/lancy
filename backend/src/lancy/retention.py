@@ -1,13 +1,16 @@
 """Data retention: how long the app database keeps what accumulates with use.
 
-Three rules, each off (kept for good) or a period:
+Four rules, each off (kept for good) or a period:
 - conversations and answer records, by age: a conversation goes whole once
   its last turn is older than the period (with its answer records, also of a
   conversation its user deleted, which only hides it); an answer outside a
   conversation (API `/answer`) by its own age;
 - the raw LLM exchanges kept while LLM debug is on, by the record's age (the
   record itself stays);
-- the event log, by the event's age.
+- the event log, by the event's age;
+- batch jobs with their results, by the job's last activity (finished, or
+  created when it never finished); a running job stays, and so do the saved
+  question sets.
 
 Off by default: answer records are the audit trail, and how long to keep
 them is the deployment's decision. With automatic runs on, the API applies
@@ -40,11 +43,12 @@ class Policy(BaseModel):
     answers_months: int | None = Field(None, ge=1, le=120)
     llm_io_days: int | None = Field(None, ge=1, le=365)
     events_months: int | None = Field(None, ge=1, le=120)
+    batch_months: int | None = Field(None, ge=1, le=120)
 
     @model_validator(mode="after")
     def _auto_needs_a_rule(self) -> "Policy":
         # Automatic runs with every rule off would run daily and do nothing.
-        if self.auto and not (self.answers_months or self.llm_io_days or self.events_months):
+        if self.auto and not (self.answers_months or self.llm_io_days or self.events_months or self.batch_months):
             raise ValueError("automatic runs need at least one rule")
         return self
 
@@ -72,7 +76,8 @@ def policy() -> Policy:
     """Blocking."""
     data = db.run(lambda con: _get(con, _KEY)) or {}
     # Saved before automatic runs needed a rule: with none, they had nothing to do.
-    if not (data.get("answers_months") or data.get("llm_io_days") or data.get("events_months")):
+    if not (data.get("answers_months") or data.get("llm_io_days") or data.get("events_months")
+            or data.get("batch_months")):
         data["auto"] = False
     return Policy(**data)
 
@@ -95,11 +100,13 @@ def _cutoffs(p: Policy, t: datetime) -> dict[str, str | None]:
 
     return {"answers": back(p.answers_months and p.answers_months * 30),
             "llm_io": back(p.llm_io_days),
-            "events": back(p.events_months and p.events_months * 30)}
+            "events": back(p.events_months and p.events_months * 30),
+            "batch": back(p.batch_months and p.batch_months * 30)}
 
 
 # Each count, as a query over the cut-off: what the matching delete removes.
 _OLD_CONVERSATIONS = "SELECT id FROM conversation WHERE updated_at < ?"
+_OLD_BATCH_JOBS = "SELECT id FROM batch_job WHERE status != 'running' AND COALESCE(finished_at, created_at) < ?"
 _COUNTS = {
     "conversations": ("answers", "SELECT COUNT(*) FROM conversation WHERE updated_at < ?"),
     "answer_records": ("answers", "SELECT COUNT(*) FROM answer_record WHERE"
@@ -107,6 +114,7 @@ _COUNTS = {
                                   " OR (conversation_id IS NULL AND created_at < ?)"),
     "llm_exchanges": ("llm_io", "SELECT COUNT(*) FROM answer_record WHERE llm_io IS NOT NULL AND created_at < ?"),
     "events": ("events", "SELECT COUNT(*) FROM event_log WHERE created_at < ?"),
+    "batch_jobs": ("batch", f"SELECT COUNT(*) FROM ({_OLD_BATCH_JOBS})"),
 }
 
 
@@ -140,6 +148,9 @@ def apply(p: Policy, user_id: str | None = None, username: str | None = None) ->
             con.execute("UPDATE answer_record SET llm_io = NULL WHERE llm_io IS NOT NULL AND created_at < ?", (c,))
         if c := cut["events"]:
             con.execute("DELETE FROM event_log WHERE created_at < ?", (c,))
+        if c := cut["batch"]:
+            con.execute(f"DELETE FROM batch_item WHERE job_id IN ({_OLD_BATCH_JOBS})", (c,))
+            con.execute(f"DELETE FROM batch_job WHERE id IN ({_OLD_BATCH_JOBS})", (c,))
         _put(con, _LAST_RUN_KEY, {"at": _iso(t), "by": username, "counts": counts})
         return counts
 

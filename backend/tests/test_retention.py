@@ -35,6 +35,15 @@ def _event(days: int) -> None:
         "INSERT INTO event_log (created_at, kind, outcome) VALUES (?, 'login', 'success')", (_ago(days),)))
 
 
+def _batch(jid: str, status: str, created_days: int, finished_days: int | None) -> None:
+    def tx(con):
+        con.execute("INSERT INTO batch_job (id, owner, kb, title, questions, status, created_at, finished_at)"
+                    " VALUES (?, 'u', 'a', '', '[]', ?, ?, ?)",
+                    (jid, status, _ago(created_days), _ago(finished_days) if finished_days is not None else None))
+        con.execute("INSERT INTO batch_item (job_id, position, doc, status) VALUES (?, 0, 'd', 'ok')", (jid,))
+    db.run(tx)
+
+
 def _ids(table: str) -> set[str]:
     return {r[0] for r in db.run(lambda con: con.execute(f"SELECT id FROM {table}").fetchall())}
 
@@ -44,7 +53,9 @@ def data(app_db):
     """Conversations last continued 400 days ago (its first turn older still),
     10 days ago (its first turn 400 days ago) and 400 days ago but deleted by its
     user; answers outside a conversation 400 and 10 days old; LLM exchanges on
-    records 60 and 10 days old; events 400 and 10 days old."""
+    records 60 and 10 days old; events 400 and 10 days old; batch jobs
+    finished 400 and 10 days ago, stopped and never finished since 400 days,
+    and running since 400 days."""
     _conversation("old", 400)
     _record("old-1", 430, "old")
     _record("old-2", 400, "old")
@@ -57,18 +68,23 @@ def data(app_db):
     _record("api-new", 60, llm_io="{}")
     _event(400)
     _event(10)
+    _batch("batch-old", "done", 401, 400)
+    _batch("batch-new", "done", 401, 10)
+    _batch("batch-stopped", "stopped", 400, None)
+    _batch("batch-running", "running", 400, None)
 
 
 def test_off_by_default_and_nothing_due(data):
     p = retention.policy()
     assert p == retention.Policy() and not p.auto
-    assert retention.due(p) == {"conversations": 0, "answer_records": 0, "llm_exchanges": 0, "events": 0}
+    assert retention.due(p) == {"conversations": 0, "answer_records": 0, "llm_exchanges": 0, "events": 0,
+                                "batch_jobs": 0}
 
 
 def test_each_rule_removes_only_what_is_older(data):
-    p = retention.Policy(answers_months=12, llm_io_days=30, events_months=12)
+    p = retention.Policy(answers_months=12, llm_io_days=30, events_months=12, batch_months=12)
     due = retention.due(p)
-    assert due == {"conversations": 2, "answer_records": 4, "llm_exchanges": 1, "events": 1}
+    assert due == {"conversations": 2, "answer_records": 4, "llm_exchanges": 1, "events": 1, "batch_jobs": 2}
 
     assert retention.apply(p, "admin-id", "admin") == due
     # A conversation goes whole by its last turn: "recent" keeps its 400-day-old first turn.
@@ -76,7 +92,12 @@ def test_each_rule_removes_only_what_is_older(data):
     assert _ids("answer_record") == {"recent-1", "recent-2", "api-new"}
     io = dict(db.run(lambda con: con.execute("SELECT id, llm_io FROM answer_record").fetchall()))
     assert io["api-new"] is None and io["recent-2"] == "{}"  # the record stays, its exchange goes
-    assert retention.due(p) == {"conversations": 0, "answer_records": 0, "llm_exchanges": 0, "events": 0}
+    # A batch job goes with its results by its last activity; a running one stays.
+    assert _ids("batch_job") == {"batch-new", "batch-running"}
+    items = {r[0] for r in db.run(lambda con: con.execute("SELECT job_id FROM batch_item").fetchall())}
+    assert items == {"batch-new", "batch-running"}
+    assert retention.due(p) == {"conversations": 0, "answer_records": 0, "llm_exchanges": 0, "events": 0,
+                                "batch_jobs": 0}
 
     # The run itself is logged, after the delete.
     logged = events.query(kind="retention")
@@ -86,7 +107,7 @@ def test_each_rule_removes_only_what_is_older(data):
 
 def test_a_rule_left_off_keeps_everything_it_covers(data):
     retention.apply(retention.Policy(events_months=12))
-    assert len(_ids("answer_record")) == 7 and len(_ids("conversation")) == 3
+    assert len(_ids("answer_record")) == 7 and len(_ids("conversation")) == 3 and len(_ids("batch_job")) == 4
 
 
 def test_automatic_run_once_a_day(data):
@@ -127,3 +148,4 @@ def test_admin_routes(data):
 def test_a_saved_policy_with_automatic_runs_but_no_rule_loads_without_them(app_db):
     db.run(lambda con: retention._put(con, retention._KEY, {"auto": True}))
     assert retention.policy() == retention.Policy()
+

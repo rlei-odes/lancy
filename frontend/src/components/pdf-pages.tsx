@@ -38,7 +38,19 @@ function Page({
     pageRef: (el: HTMLDivElement | null) => void;
 }) {
     const canvas = useRef<HTMLCanvasElement>(null);
+    const text = useRef<HTMLDivElement>(null);
+    const root = useRef<HTMLDivElement | null>(null);
     const [drawn, setDrawn] = useState(false);
+
+    // The text layer is laid out in PDF points times --total-scale-factor: CSS pixels per point at the page's
+    // current width. A CSS variable set on the element, since the width follows the column.
+    useEffect(() => {
+        const el = root.current;
+        if (!el) return;
+        const observer = new ResizeObserver(() => el.style.setProperty("--total-scale-factor", String(el.clientWidth / size.width)));
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [size.width]);
 
     useEffect(() => {
         if (!visible || drawn || !canvas.current) return;
@@ -51,6 +63,11 @@ function Page({
             canvas.current.width = viewport.width;
             canvas.current.height = viewport.height;
             await page.render({ canvas: canvas.current, viewport }).promise;
+            if (cancelled || !text.current) return;
+            // Selectable text over the canvas.
+            const { TextLayer } = await import("pdfjs-dist");
+            text.current.replaceChildren();
+            await new TextLayer({ textContentSource: page.streamTextContent(), container: text.current, viewport: page.getViewport({ scale: 1 }) }).render();
             if (!cancelled) setDrawn(true);
         })();
         return () => {
@@ -59,7 +76,14 @@ function Page({
     }, [pdf, n, size, visible, drawn]);
 
     return (
-        <div ref={pageRef} data-page={n} className="relative bg-white shadow-sm ring-1 ring-border">
+        <div
+            ref={(el) => {
+                root.current = el;
+                pageRef(el);
+            }}
+            data-page={n}
+            className="relative bg-white shadow-sm ring-1 ring-border [--scale-round-x:1px] [--scale-round-y:1px]"
+        >
             {/* Width and height attributes give the placeholder the page's shape until it is drawn. */}
             <canvas ref={canvas} width={size.width} height={size.height} className="block h-auto w-full" />
             <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
@@ -88,6 +112,7 @@ function Page({
                     />
                 ))}
             </svg>
+            <div ref={text} className="textLayer" />
         </div>
     );
 }

@@ -7,7 +7,10 @@ shown this way, and a PDF as Docling read it, next to its pages.
 Blocks: `heading` (level 1–6), `sheet` (an XLSX sheet's name), `text`,
 `list_item` (marker, depth), `table` (rows of cells with spans, header
 flags), `picture` (caption). Page headers and footers stay out, as in the
-chunks.
+chunks, and so do empty texts and what Docling keeps below a table (the
+formatted text of its cells, already in the table's rows). A paragraph with
+formatted words is an inline group of several texts in Docling: it is one
+block, its `refs` the group's texts.
 """
 
 from docling_core.types.doc import (
@@ -48,12 +51,41 @@ def _list_depth(item: ListItem, doc: DoclingDocument) -> int:
     return max(depth, 0)
 
 
+def _inside(item, doc: DoclingDocument) -> TableItem | GroupItem | None:
+    """The table or inline group the item sits in, if any."""
+    node = item.parent.resolve(doc) if item.parent else None
+    while node is not None:
+        if isinstance(node, TableItem) or (isinstance(node, GroupItem) and node.label == GroupLabel.INLINE):
+            return node
+        node = node.parent.resolve(doc) if node.parent else None
+    return None
+
+
+def _joined(texts: list[str]) -> str:
+    """An inline group's texts as one: a space between two runs, none before punctuation."""
+    out = ""
+    for t in texts:
+        if out and t and not out[-1].isspace() and not t[0].isspace() and t[0] not in ".,;:!?)»”":
+            out += " "
+        out += t
+    return out
+
+
 def blocks(doc: DoclingDocument) -> list[dict]:
     out: list[dict] = []
     for item, _ in doc.iterate_items(with_groups=True):
+        if _inside(item, doc) is not None:
+            continue
         page = item.prov[0].page_no if getattr(item, "prov", None) else None
-        base = {"ref": item.self_ref, "page": page}
+        base = {"ref": item.self_ref, "refs": [item.self_ref], "page": page}
         match item:
+            case GroupItem(label=GroupLabel.INLINE):
+                texts = [c.resolve(doc) for c in item.children]
+                texts = [t for t in texts if isinstance(t, TextItem)]
+                if text := _joined([t.text for t in texts]).strip():
+                    page = next((t.prov[0].page_no for t in texts if t.prov), None)
+                    out.append({"ref": item.self_ref, "refs": [t.self_ref for t in texts], "page": page,
+                                "kind": "text", "text": text})
             case GroupItem(label=GroupLabel.SHEET):
                 out.append({**base, "kind": "sheet", "text": item.name})
             case TitleItem():
@@ -67,6 +99,6 @@ def blocks(doc: DoclingDocument) -> list[dict]:
                 out.append({**base, "kind": "table", "rows": _table(item)})
             case PictureItem():
                 out.append({**base, "kind": "picture", "text": item.caption_text(doc)})
-            case TextItem() if item.label not in (DocItemLabel.PAGE_HEADER, DocItemLabel.PAGE_FOOTER):
+            case TextItem() if item.label not in (DocItemLabel.PAGE_HEADER, DocItemLabel.PAGE_FOOTER) and item.text.strip():
                 out.append({**base, "kind": "text", "text": item.text})
     return out

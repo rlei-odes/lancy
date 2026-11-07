@@ -50,23 +50,129 @@ function setField(filters: Filters, field: string, value: string[] | DateFilter)
     return next;
 }
 
-/** The KB's filters as of now; reloaded when the KB changes. Empty while loading or when the KB offers none. */
+/** The KB's filters as of now; reloaded when the KB changes. Empty while loading (`loaded` false) or when the KB offers none. */
 export function useFacets(kb: string) {
     const [facets, setFacets] = useState<Facet[]>([]);
+    const [loaded, setLoaded] = useState(false);
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         setFacets([]);
+        setLoaded(false);
         setError(null);
         if (!kb) return;
         let live = true;
         api.kbFilters(kb)
-            .then((f) => live && setFacets(f))
+            .then((f) => {
+                if (!live) return;
+                setFacets(f);
+                setLoaded(true);
+            })
             .catch((e) => live && setError(e instanceof Error ? e.message : String(e)));
         return () => {
             live = false;
         };
     }, [kb]);
-    return { facets, error };
+    return { facets, loaded, error };
+}
+
+/** What a field's filter holds, in words: its values, years and range; "any" when it holds nothing. */
+function useSummary() {
+    const { t } = useI18n();
+    const valueLabel = useValueLabel();
+    return useCallback(
+        (field: string, value: string[] | DateFilter | undefined) => {
+            if (Array.isArray(value) && value.length)
+                return value.length > 2
+                    ? t("filter.more", { first: valueLabel(field, value[0]), count: value.length - 1 })
+                    : value.map((v) => valueLabel(field, v)).join(", ");
+            if (value && !Array.isArray(value)) {
+                const parts = [];
+                if (value.years?.length) parts.push([...value.years].sort().join(", "));
+                if (value.from && value.to) parts.push(`${formatDate(value.from)}–${formatDate(value.to)}`);
+                else if (value.from) parts.push(t("filter.since", { date: formatDate(value.from) }));
+                else if (value.to) parts.push(t("filter.until", { date: formatDate(value.to) }));
+                return parts.join("; ");
+            }
+            return t("filter.any");
+        },
+        [t, valueLabel],
+    );
+}
+
+/** The KB's filters behind one button, for the chat's composer: its size and place never change, whatever the KB
+ *  offers. The button counts the fields set; its panel holds every field's choices, or, `locked` (a conversation's
+ *  filter, fixed when it started), what was chosen. Disabled when the KB offers none. */
+export function FilterButton({
+    facets,
+    loaded,
+    value,
+    onChange,
+    locked,
+}: {
+    facets: Facet[];
+    loaded: boolean;
+    value: Filters;
+    onChange: (filters: Filters) => void;
+    locked: boolean;
+}) {
+    const { t } = useI18n();
+    const fieldLabel = useFieldLabel();
+    const summary = useSummary();
+    const root = useRef<HTMLDivElement>(null);
+    const [open, setOpen] = useState(false);
+    const close = useCallback(() => setOpen(false), []);
+    useDismiss(root, open, close);
+
+    const count = Object.keys(value).length;
+    const unavailable = (loaded && facets.length === 0) || (locked && count === 0);
+    const hint = unavailable ? t(locked ? "filter.noneSet" : "filter.none") : facets.filter((f) => value[f.field]).map((f) => `${fieldLabel(f.field)}: ${summary(f.field, value[f.field])}`).join("\n");
+
+    return (
+        <div ref={root} className="relative">
+            <button
+                type="button"
+                disabled={unavailable || !loaded}
+                onClick={() => setOpen((o) => !o)}
+                aria-expanded={open}
+                aria-haspopup="dialog"
+                title={hint || undefined}
+                className={cn(
+                    "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] disabled:opacity-50",
+                    count ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted",
+                )}
+            >
+                <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("filter.title")}
+                {count > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] font-medium leading-4 text-primary-foreground">{count}</span>}
+            </button>
+            {open && (
+                <div
+                    role="dialog"
+                    aria-label={t("filter.title")}
+                    className="absolute bottom-full left-0 z-30 mb-1 flex max-h-[70vh] w-80 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-card p-3 text-sm shadow-lg"
+                >
+                    {locked && <p className="px-1.5 text-[12px] text-muted-foreground">{t("filter.locked")}</p>}
+                    {(locked ? facets.filter((f) => value[f.field]) : facets).map((f) => (
+                        <section key={f.field} className="flex flex-col gap-1">
+                            <h3 className="px-1.5 text-[12px] font-medium">{fieldLabel(f.field)}</h3>
+                            {locked ? (
+                                <p className="px-1.5 text-[13px]">{summary(f.field, value[f.field])}</p>
+                            ) : f.kind === "keyword" ? (
+                                <ValueChoices facet={f} value={(value[f.field] as string[] | undefined) ?? []} onChange={(v) => onChange(setField(value, f.field, v))} />
+                            ) : (
+                                <DateChoices facet={f} value={(value[f.field] as DateFilter | undefined) ?? {}} onChange={(v) => onChange(setField(value, f.field, v))} />
+                            )}
+                        </section>
+                    ))}
+                    {!locked && count > 0 && (
+                        <button type="button" onClick={() => onChange({})} className="self-start rounded px-1.5 text-[12px] text-primary hover:underline">
+                            {t("filter.clear")}
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
+    );
 }
 
 /** One chip per filter the KB offers, each opening its choices: values with
@@ -127,25 +233,12 @@ function FilterChip({
     up: boolean;
     onChange: (value: string[] | DateFilter) => void;
 }) {
-    const { t } = useI18n();
     const fieldLabel = useFieldLabel();
-    const valueLabel = useValueLabel();
+    const summary = useSummary()(facet.field, value);
     const root = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
     useDismiss(root, open, close);
-
-    let summary = t("filter.any");
-    if (Array.isArray(value) && value.length) {
-        summary = value.length > 2 ? t("filter.more", { first: valueLabel(facet.field, value[0]), count: value.length - 1 }) : value.map((v) => valueLabel(facet.field, v)).join(", ");
-    } else if (value && !Array.isArray(value)) {
-        const parts = [];
-        if (value.years?.length) parts.push([...value.years].sort().join(", "));
-        if (value.from && value.to) parts.push(`${formatDate(value.from)}–${formatDate(value.to)}`);
-        else if (value.from) parts.push(t("filter.since", { date: formatDate(value.from) }));
-        else if (value.to) parts.push(t("filter.until", { date: formatDate(value.to) }));
-        summary = parts.join("; ");
-    }
     const set = value !== undefined;
 
     return (

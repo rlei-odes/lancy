@@ -126,7 +126,7 @@ export function ParsedView({
             const units: string[] = [];
             const keys: string[] = [];
             for (const b of part.blocks) {
-                if (!refs.has(b.ref)) continue;
+                if (!b.refs.some((x) => refs.has(x))) continue;
                 const key = blockKey(r.part, b.ref);
                 owner.set(key, [...(owner.get(key) ?? []), r.id]);
                 if (b.kind === "table")

@@ -1,5 +1,6 @@
 """Knowledge base statistics, computed on demand by OpenSearch aggregations."""
 
+from math import ceil
 from statistics import median
 from typing import Any
 
@@ -17,6 +18,8 @@ PERCENTILES = [5, 25, 50, 75, 95, 99]
 # documents reports chunks per document over the first this many.
 MAX_DOCUMENTS = 10_000
 LONGEST = 5
+# Bars of the chunks-per-document histogram, at most.
+PER_DOCUMENT_BARS = 30
 
 
 class TokenStats(BaseModel):
@@ -31,6 +34,17 @@ class ChunksPerDocument(BaseModel):
     min: int
     median: float
     max: int
+    histogram: list[tuple[int, int]]  # (lower bound in chunks, documents)
+
+
+def per_document_histogram(counts: list[int]) -> list[tuple[int, int]]:
+    """Documents by their number of chunks, in at most PER_DOCUMENT_BARS
+    bars of equal width from 1 chunk; empty bars included, so the gaps show."""
+    width = max(1, ceil(max(counts) / PER_DOCUMENT_BARS))
+    bars = [0] * ceil(max(counts) / width)
+    for n in counts:
+        bars[(n - 1) // width] += 1
+    return [(1 + i * width, d) for i, d in enumerate(bars)]
 
 
 class SizeFlags(BaseModel):
@@ -123,7 +137,8 @@ async def kb_stats(os_client: AsyncOpenSearch, index: str, kb: str) -> KbStats:
         chunks=chunks,
         documents=aggs["documents"]["value"],
         tokens=tokens,
-        chunks_per_document=ChunksPerDocument(min=min(per_doc), median=median(per_doc), max=max(per_doc))
+        chunks_per_document=ChunksPerDocument(min=min(per_doc), median=median(per_doc), max=max(per_doc),
+                                              histogram=per_document_histogram(per_doc))
         if per_doc
         else None,
         flags=SizeFlags(

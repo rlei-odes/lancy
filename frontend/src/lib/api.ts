@@ -113,6 +113,17 @@ export type BatchJob = {
 };
 export type QuestionSet = { name: string; questions: BatchQuestion[]; updated_at: string };
 
+/** A KB's chunk statistics (lancy.stats): histograms as [lower bound, count]. */
+export type KbStats = {
+    kb: string;
+    chunks: number;
+    documents: number;
+    tokens: { min: number; max: number; avg: number; percentiles: Record<string, number>; histogram: [number, number][] } | null;
+    chunks_per_document: { min: number; median: number; max: number; histogram: [number, number][] } | null;
+    flags: { short: number; over_chunk_limit: number; over_rerank_budget: number };
+    longest: { doc: string; part: string; chunk_index: number; tokens: number }[];
+};
+
 /** A document in the chunk browser's search: its chunk count and token sizes. */
 export type ChunkDocument = {
     doc: string;
@@ -123,7 +134,8 @@ export type ChunkDocument = {
 };
 /** A document as Docling parsed it (lancy.structure), per part: the file, then an email's attachments. */
 export type ParsedCell = { text: string; rowspan: number; colspan: number; header: boolean };
-export type ParsedBlock = { ref: string; page: number | null } & (
+/** `refs`: the Docling items shown in the block (several for a paragraph with formatted words). */
+export type ParsedBlock = { ref: string; refs: string[]; page: number | null } & (
     | { kind: "heading"; level: number; text: string }
     | { kind: "sheet" | "text" | "picture"; text: string }
     | { kind: "list_item"; marker: string; depth: number; text: string }
@@ -177,6 +189,10 @@ export type DirectoryOut = Directory & {
 };
 
 export type TestStep = { step: string; ok: boolean | null; detail: string; optional?: boolean };
+
+/** Retrieval settings in force, an admin's over the deployment's (lancy.retrieval_settings). */
+export type Retrieval = { rerank_candidates: number; answer_passages: number; agent_searches: number };
+export type RetrievalSettings = { current: Retrieval; defaults: Retrieval; saved: boolean };
 
 /** A KB as admins see it (lancy.kbs.list_kbs). */
 export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[]; filters: KbFilter[] };
@@ -274,9 +290,15 @@ export type LogEvent = {
     detail: { chunks?: number; filename?: string; bytes?: number; duration_ms?: number; error?: string; versions?: number } & Partial<RetentionCounts>;
 };
 /** What a retention run removes (llm_exchanges: records that lose their raw LLM exchange). */
-export type RetentionCounts = { conversations: number; answer_records: number; llm_exchanges: number; events: number };
+export type RetentionCounts = { conversations: number; answer_records: number; llm_exchanges: number; events: number; batch_jobs: number };
 /** null: kept for good. */
-export type RetentionPolicy = { auto: boolean; answers_months: number | null; llm_io_days: number | null; events_months: number | null };
+export type RetentionPolicy = {
+    auto: boolean;
+    answers_months: number | null;
+    llm_io_days: number | null;
+    events_months: number | null;
+    batch_months: number | null;
+};
 export type Retention = {
     policy: RetentionPolicy;
     due: RetentionCounts;
@@ -399,6 +421,9 @@ export const api = {
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
     turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean, onEvent: (e: AnswerEvent) => void) =>
         streamAnswer(`${conversationPath(id)}/answer/stream`, { question, agent, include_superseded: includeSuperseded }, onEvent),
+    retrievalSettings: () => request<RetrievalSettings>("/admin/retrieval"),
+    saveRetrievalSettings: (r: Retrieval) => request<RetrievalSettings>("/admin/retrieval", { method: "PUT", body: JSON.stringify(r) }),
+    resetRetrievalSettings: () => request<RetrievalSettings>("/admin/retrieval", { method: "DELETE" }),
     adminKbs: () => request<AdminKb[]>("/admin/kbs"),
     adminGroups: () => request<{ groups: string[]; directory: string }>("/admin/groups"),
     adminDefaults: () => request<{ rerank_instruction: string }>("/admin/defaults"),
@@ -432,6 +457,7 @@ export const api = {
         request<{ total: number; documents: ChunkDocument[] }>(
             `${kbPath(kb)}/chunk-documents?${new URLSearchParams({ name, limit: String(limit), ...filterParam(filters) })}`,
         ),
+    kbStats: (kb: string) => request<KbStats>(`${kbPath(kb)}/stats`),
     batchJobs: () => request<BatchJob[]>("/batch/jobs"),
     batchJob: (id: string) => request<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}`),
     startBatch: (job: { kb: string; title: string; questions: BatchQuestion[]; docs: string[] }) => post<BatchJob>("/batch/jobs", job),

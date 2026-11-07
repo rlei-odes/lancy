@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
 import { api, Chunk, ChunkDocument, ChunkPage, Filters, Me, Passage } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -13,6 +13,7 @@ import { PassageMarkdown } from "@/components/markdown";
 import { UserMenu } from "@/components/user-menu";
 import { Select } from "@/components/select";
 import { FilterBar, useFacets } from "@/components/filter-bar";
+import { KbStatsView } from "@/components/kb-stats";
 
 const PAGE_SIZE = 20;
 
@@ -349,7 +350,7 @@ function Chunks({ kb, filters }: { kb: string; filters: Filters }) {
 export default function ExplorePage() {
     const { t } = useI18n();
     const { me, logout } = useSession();
-    const [tab, setTab] = useState<"probe" | "chunks">("probe");
+    const [tab, setTab] = useState<"probe" | "chunks" | "stats">("probe");
     const [kb, setKb] = useState("");
     const [filters, setFilters] = useState<Filters>({});
     const { facets, error: facetsError } = useFacets(kb);
@@ -362,7 +363,10 @@ export default function ExplorePage() {
     const tabs = [
         { id: "probe", key: "explore.probe", icon: Search },
         { id: "chunks", key: "explore.chunks", icon: Layers },
+        { id: "stats", key: "explore.stats", icon: BarChart3 },
     ] as const;
+    const current = tabs.find((x) => x.id === tab)!;
+    const hints = { probe: "explore.probeHint", chunks: "explore.chunksHint", stats: "explore.statsHint" } as const;
 
     return (
         <main className="flex h-dvh w-full overflow-hidden text-base">
@@ -399,10 +403,7 @@ export default function ExplorePage() {
             </nav>
             <section className="flex-1 overflow-y-auto px-6 py-8">
                 <div className="mx-auto flex max-w-[880px] flex-col gap-4">
-                    <PageTitle
-                        title={t(tab === "probe" ? "explore.probe" : "explore.chunks")}
-                        hint={t(tab === "probe" ? "explore.probeHint" : "explore.chunksHint")}
-                    />
+                    <PageTitle title={t(current.key)} hint={t(hints[tab])} />
                     {me.kbs.length === 0 ? (
                         <p className="text-muted-foreground">{t("chat.noKb")}</p>
                     ) : (
@@ -417,9 +418,11 @@ export default function ExplorePage() {
                                 label={t("chat.kb")}
                                 options={me.kbs.map((k) => ({ value: k.name, label: k.title }))}
                             />
-                            <FilterBar facets={facets} value={filters} onChange={setFilters} />
-                            {facetsError && <p className="text-sm text-destructive">{t("filter.loadError", { detail: facetsError })}</p>}
-                            {kb && (tab === "probe" ? <Probe key={kb} kb={kb} filters={filters} /> : <Chunks key={kb} kb={kb} filters={filters} />)}
+                            {tab !== "stats" && <FilterBar facets={facets} value={filters} onChange={setFilters} />}
+                            {tab !== "stats" && facetsError && <p className="text-sm text-destructive">{t("filter.loadError", { detail: facetsError })}</p>}
+                            {kb && tab === "probe" && <Probe key={kb} kb={kb} filters={filters} />}
+                            {kb && tab === "chunks" && <Chunks key={kb} kb={kb} filters={filters} />}
+                            {kb && tab === "stats" && <KbStatsView kb={kb} />}
                         </>
                     )}
                 </div>

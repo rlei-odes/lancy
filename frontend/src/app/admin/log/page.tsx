@@ -15,7 +15,7 @@ const OUTCOMES: Record<string, string[]> = {
     ingest: ["indexed", "failed", "cancelled", "invalid", "valid", "deleted"],
     retention: ["success", "error"],
 };
-const RETENTION_COUNTS = ["conversations", "answer_records", "llm_exchanges", "events"] as const;
+const RETENTION_COUNTS = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"] as const;
 
 function Outcome({ outcome }: { outcome: string }) {
     const { t } = useI18n();

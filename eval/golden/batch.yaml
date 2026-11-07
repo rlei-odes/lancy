@@ -1,0 +1,174 @@
+# Golden set for batch analysis (lancy.analysis): typed questions put to whole
+# documents, each set on its KB (documents named by their corpus path).
+# Format: docs/eval-plan.md, "Batch analysis".
+#
+# Per document and question, `expect`:
+#   answer: the expected answer (boolean, number, choice); null: the document
+#           does not state it, so the right answer is null
+#   facts:  for text questions, key facts the answer must contain (a list
+#           entry may be a list of alternatives), matched as in score_answers.py
+#   accept: answers that count as right besides `answer` (null included)
+#   quote:  evidence: a span of the document that shows the answer
+# A question left out of a document's `expect` is not scored there.
+
+sets:
+
+  # ── 8D reports: five, German and English, open and closed ─────────────────
+
+  - name: 8d
+    kb: dms2-all
+    questions:
+      - {id: complaint, question: "Wie lautet die Reklamationsnummer?", type: text}
+      - {id: customer, question: "Welcher Kunde ist betroffen?", type: text}
+      - {id: machine, question: "Welche Maschine ist betroffen?", type: choice, choices: [KS 350, KM 200, KB 600, KD 40]}
+      - {id: class, question: "Welche Klasse hat die Reklamation?", type: choice, choices: [A, B, C]}
+      - {id: team, question: "Wie viele Personen gehören zum 8D-Team?", type: number}
+      - {id: closed, question: "Ist die Reklamation abgeschlossen?", type: boolean}
+      - {id: closed_on, question: "An welchem Datum wurde die Reklamation abgeschlossen?", type: text}
+      - {id: cause_confirmed, question: "Ist die Fehlerursache bestätigt?", type: boolean}
+    documents:
+      - doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx
+        expect:
+          complaint: {facts: [QC-2026-031], quote: QC-2026-031}
+          customer: {facts: [Valcerro], quote: "Salumificio Valcerro S.p.A., Collevaldo (PR), Italy"}
+          machine: {answer: KS 350, quote: "KS 350, serial number KS350-24-0187"}
+          class: {answer: A, quote: A (food safety)}
+          team: {answer: 5, quote: "Martina Keller (Head of Quality, team lead), Lukas Brunner (Quality Engineer), Reto Gerber (Design, slicers), Sandro Meier (Service), Beat Zimmermann (Purchasing)."}
+          closed: {answer: true, quote: Complaint closed on 15.07.2026 by Martina Keller.}
+          closed_on: {facts: [[15.07.2026, 15 July 2026, 15. Juli 2026]], quote: Complaint closed on 15.07.2026}
+          cause_confirmed: {answer: true, quote: "Root cause (occurrence): the cutting edge was too soft"}
+      - doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf
+        expect:
+          complaint: {facts: [QC-2026-034], quote: QC-2026-034}
+          customer: {facts: [Lindenhof], quote: Grossbäckerei Lindenhof AG}
+          machine: {answer: KM 200, quote: "KM 200, Seriennummer KM200-23-0091"}
+          class: {answer: B, quote: Klasse B}
+          team: {answer: 3, quote: "Lukas Brunner (Leitung), Marco Bühler (Kundendienst), Beat Zimmermann (Einkauf)."}
+          closed: {answer: true, quote: "Abgeschlossen am 02.06.2026, Lukas Brunner."}
+          closed_on: {facts: [[02.06.2026, 2.6.2026, 2. Juni 2026]], quote: Abgeschlossen am 02.06.2026}
+          cause_confirmed: {answer: true, quote: Die Werkstoffanalyse ergab NBR statt des spezifizierten FKM}
+      - doc: dms/8d/8D-2026-010_Schraubenbruch_Deckel_KM200.docx
+        expect:
+          complaint: {facts: [QC-2026-038], quote: QC-2026-038}
+          customer: {facts: [Léman], quote: Boulangerie Industrielle du Léman SA}
+          machine: {answer: KM 200, quote: "KM 200, Seriennummer KM200-25-0012"}
+          class: {answer: A, quote: "A (Fremdkörperrisiko: eine Schraubenhälfte nicht gefunden)"}
+          team: {answer: 4, quote: "Lukas Brunner (Leitung), Claire Dubois (Kundendienst), Thomas Frei (Montage), Reto Gerber (Konstruktion)."}
+          closed: {answer: false, quote: Nicht abgeschlossen.}
+          closed_on: {answer: null}
+          cause_confirmed: {answer: false, quote: Eine eindeutige Ursache konnte nicht nachgewiesen werden.}
+      - doc: dms/8d/8D-2026-011_Zahnriemenriss_KS350.pdf
+        expect:
+          complaint: {facts: [QC-2026-040], quote: QC-2026-040}
+          customer: {facts: [Großmann], quote: "Fleischwaren Großmann GmbH, Weißenfeld, Deutschland"}
+          machine: {answer: KS 350, quote: "KS 350, Seriennummer KS350-25-0118"}
+          class: {answer: B, quote: B (Produktionsausfall beim Kunden)}
+          team: {answer: 4, quote: "Lukas Brunner (Leitung), Marco Bühler (Kundendienst), Reto Gerber (Konstruktion Schneidtechnik), Thomas Frei (Montage)."}
+          closed: {answer: true, quote: Abgeschlossen am 21.10.2026 durch Lukas Brunner.}
+          closed_on: {facts: [[21.10.2026, 21. Oktober 2026]], quote: Abgeschlossen am 21.10.2026}
+          cause_confirmed: {answer: true, quote: "Ursache (Entstehung): Die Servicearbeitsanweisung WI-SRV-011 Rev. A schreibt 120 ± 5 Hz vor."}
+      - doc: dms/8d/8D-2026-012_Vibration_KB600.docx
+        expect:
+          # The bearing damage is confirmed, the rest of the cause is not:
+          # "cause_confirmed" has no single right answer here.
+          complaint: {facts: [QC-2026-041], quote: QC-2026-041}
+          customer: {facts: [Northfield], quote: "Northfield Foods Ltd, United Kingdom"}
+          machine: {answer: KB 600, quote: "KB 600, 8 m, serial number KB600-25-0203"}
+          class: {answer: B, quote: Classification B}
+          team: {answer: 3, quote: "Lukas Brunner (lead), Marco Bühler (Service), Sandro Meier (Head of Service)."}
+          closed: {answer: false, quote: open – partially resolved}
+          closed_on: {answer: null}
+
+  # ── Safety data sheets: values, choices, and what a sheet does not state ───
+
+  - name: sds
+    kb: sds-all
+    questions:
+      - {id: signal, question: "Welches Signalwort trägt das Produkt?", type: choice, choices: [Gefahr, Achtung, keines]}
+      - {id: dangerous_goods, question: "Ist das Produkt Gefahrgut im Sinne der Transportvorschriften?", type: boolean}
+      - {id: un, question: "Welche UN-Nummer hat das Produkt?", type: text}
+      - {id: density, question: "Welche Dichte hat das Produkt in g/cm³?", type: number}
+      - {id: flash_point, question: "Welchen Flammpunkt in °C hat das Produkt?", type: number}
+      # No sheet states it: null is the only right answer.
+      - {id: biodegradable, question: "Ist das Produkt biologisch abbaubar?", type: boolean}
+    documents:
+      - doc: sds/de/SDB_DuoFix_Epoxidkleber_Haerter.pdf
+        expect:
+          # Flash point "> 100 °C": not one number, not scored.
+          signal: {answer: Gefahr, quote: "Signalwort: Gefahr."}
+          dangerous_goods: {answer: true, quote: "UN-Nummer: UN 2735."}
+          un: {facts: ["2735"], quote: "UN-Nummer: UN 2735."}
+          density: {answer: 1.01, quote: "Dichte: 1,01 g/cm³."}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_FettEx_Industrie-Entfetter_Spray.pdf
+        expect:
+          signal: {answer: Gefahr, quote: "Signalwort: Gefahr."}
+          dangerous_goods: {answer: true, quote: "UN-Nummer: UN 1950."}
+          un: {facts: ["1950"], quote: "UN-Nummer: UN 1950."}
+          density: {answer: 0.72, quote: "Dichte: 0,72 g/cm³"}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_GlanzBoden_Pflegewachs.pdf
+        expect:
+          # Not classified: no signal word, which the sheet does not say in so many words.
+          signal: {answer: keines, accept: [null], quote: Das Gemisch ist nicht als gefährlich eingestuft.}
+          dangerous_goods: {answer: false, quote: "Kein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA)."}
+          un: {answer: null}
+          density: {answer: 1.01, quote: "Dichte: 1,01 g/cm³."}
+          flash_point: {answer: null}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_HygiaSept_Flaechendesinfektion.pdf
+        expect:
+          signal: {answer: Gefahr, quote: "Signalwort: Gefahr."}
+          dangerous_goods: {answer: true, quote: "UN-Nummer: UN 1987."}
+          un: {facts: ["1987"], quote: "UN-Nummer: UN 1987."}
+          density: {answer: 0.87, quote: "Dichte: 0,87 g/cm³"}
+          flash_point: {answer: 21, quote: "Flammpunkt: 21 °C."}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_KlarGlanz_Glasreiniger.pdf
+        expect:
+          signal: {answer: Achtung, quote: "Signalwort: Achtung."}
+          dangerous_goods: {answer: true, quote: "UN-Nummer: UN 1993."}
+          un: {facts: ["1993"], quote: "UN-Nummer: UN 1993."}
+          density: {answer: 0.99, quote: "Dichte: 0,99 g/cm³"}
+          flash_point: {answer: 38, quote: "Flammpunkt: 38 °C."}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_Polarix_Kuehlerfrostschutz.pdf
+        expect:
+          signal: {answer: Achtung, quote: "Signalwort: Achtung."}
+          dangerous_goods: {answer: false, quote: "Kein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA)."}
+          un: {answer: null}
+          density: {answer: 1.12, quote: "Dichte: 1,12 g/cm³."}
+          flash_point: {answer: 111, quote: "Flammpunkt: 111 °C (geschlossener Tiegel)."}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_Rohrfrei_Abflussreiniger_Gel.pdf
+        expect:
+          signal: {answer: Gefahr, quote: "Signalwort: Gefahr."}
+          dangerous_goods: {answer: true, quote: "UN-Nummer: UN 1719."}
+          un: {facts: ["1719"], quote: "UN-Nummer: UN 1719."}
+          density: {answer: 1.15, quote: "Dichte: 1,15 g/cm³."}
+          flash_point: {answer: null}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_SanftPur_Handseife.pdf
+        expect:
+          signal: {answer: keines, accept: [null], quote: Keine Kennzeichnung erforderlich.}
+          dangerous_goods: {answer: false, quote: "Kein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA)."}
+          un: {answer: null}
+          density: {answer: 1.02, quote: "Dichte: 1,02 g/cm³."}
+          flash_point: {answer: null}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_Waldhaus_Holzschutzlasur.pdf
+        expect:
+          signal: {answer: Gefahr, quote: "Signalwort: Gefahr."}
+          dangerous_goods: {answer: false, quote: "Kein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA)."}
+          un: {answer: null}
+          density: {answer: 0.86, quote: "Dichte: 0,86 g/cm³."}
+          flash_point: {answer: 62, quote: "Flammpunkt: 62 °C (DIN EN ISO 2719)."}
+          biodegradable: {answer: null}
+      - doc: sds/de/SDB_WinterFest_Auftausalz.pdf
+        expect:
+          signal: {answer: keines, accept: [null], quote: nicht als gefährlich eingestuft.}
+          dangerous_goods: {answer: false, quote: "Kein Gefahrgut im Sinne der Transportvorschriften (ADR/RID, IMDG, IATA)."}
+          un: {answer: null}
+          density: {answer: null}
+          flash_point: {answer: null}
+          biodegradable: {answer: null}
