@@ -515,10 +515,16 @@ one KB per question, fixed for a conversation.
       4 points of Correct no answer to the question as asked can reach):
       phrase those questions explicitly, or drop the extra key facts.
       Decision for the golden-set owner.
-- [ ] Document metadata in the source blocks (DMS ID, revision, type,
-      status, release date; corpus KBs from the manifest at ingest): for
-      questions about which version is current or replaces which (`dms-043`,
-      `-064`). The deployment's own company name in the prompt (`dms-098`).
+- [x] Document metadata in the source blocks (type, the DMS's status,
+      revision, release date; corpus KBs from their manifest): Correct
+      0.91–0.93 → 0.93–0.95, `dms-105` and `-120` right in every run; Abstain
+      0.93 → 0.80–0.87 through two false-premise questions answered with the
+      right facts but status "answered" (eval-plan). Kept. `dms-064` ("the
+      current software") still fails.
+- [ ] False-premise questions corrected but reported "answered" (`dms-147`,
+      `-148`) since the metadata in the sources: a prompt sentence keeping
+      them "insufficient_evidence", measured, if the status matters.
+- [ ] The deployment's own company name in the prompt (`dms-098`).
 - [ ] An answer whose reply ended with `finish_reason` "stop" but was not
       valid JSON (an unterminated string at character 2,403; `dms-090`,
       once in about 900 answers on 2026-11-07, under vLLM's structured

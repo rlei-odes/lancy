@@ -991,5 +991,27 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   metric does). Without it the instruction is clearly ahead on the private
   set and within a question on the others; it stays. Runs:
   `runs/next-*-prefix*.json`, `-noprefix*`.
+- Document metadata in the source blocks (type, the DMS's status, revision,
+  release date as attributes of each `<source>`, and a system prompt
+  sentence to use them for the current or newest document; prompt
+  `e4be37c1a94d`) against the current prompt (`1b13f0564a1f`), `dms2-all`
+  with the manifest's metadata, three runs each, side by side (two API
+  instances on copies of the app database):
+
+  | Variant | Correct | Abstain | Answered | Cited R |
+  |---|---|---|---|---|
+  | current prompt | 0.91–0.93 | 0.93 | 0.96 | 0.86 |
+  | metadata in sources | 0.93–0.95 | 0.80–0.87 | 0.98–0.99 | 0.87–0.90 |
+
+  Right in all three runs with the metadata and in none without:
+  `dms-105`, `-120` (two of the five abstentions with every evidence group
+  shown); right more often: `dms-035`, `-097`, `-109`. `dms-064` ("the
+  current KD 40 software"), the change's main target, fails either way.
+  Lost: the must-abstain `dms-147` (3 of 3) and `dms-148` (2 of 3), both
+  with a false premise; the variant states the right facts and corrects
+  the premise, but reports "answered" where the prompt asks for
+  "insufficient_evidence"; and `dms-119` in 2 of 3. Kept: more questions
+  right, and the two lost ones state what is true. Runs:
+  `runs/answers-dms2-srcbase-r*.json`, `-srcmeta-r*`.
 - Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
   correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).
