@@ -5,8 +5,7 @@ import { AdminKb, api, UsageStats } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { errorText, formatDate, PageTitle } from "@/components/admin-ui";
-
-const select = "rounded-lg border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-primary";
+import { Select } from "@/components/select";
 
 function Tile({ label, value, note }: { label: string; value: ReactNode; note?: string }) {
     const { locale } = useI18n();
@@ -126,13 +125,13 @@ export default function StatsPage() {
     return (
         <>
             <PageTitle title={t("stats.title")} hint={t("stats.hint")} />
-            <select className={cn(select, "w-fit")} value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label={t("log.period")}>
-                {[7, 30, 90, 365].map((d) => (
-                    <option key={d} value={d}>
-                        {t("log.days", { count: d })}
-                    </option>
-                ))}
-            </select>
+            <Select
+                className="w-44"
+                value={String(days)}
+                label={t("log.period")}
+                onChange={(v) => setDays(Number(v))}
+                options={[7, 30, 90, 365].map((d) => ({ value: String(d), label: t("log.days", { count: d }) }))}
+            />
             {error && <p className="text-sm text-destructive">{error}</p>}
             {stats && a && (
                 <>

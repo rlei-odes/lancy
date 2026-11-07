@@ -6,6 +6,7 @@ import { AdminKb, api, LogEvent, LogPage } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { errorText, formatDateTime, PageTitle } from "@/components/admin-ui";
+import { Select } from "@/components/select";
 
 const PAGE_SIZE = 50;
 const OUTCOMES: Record<string, string[]> = {
@@ -14,7 +15,6 @@ const OUTCOMES: Record<string, string[]> = {
     retention: ["success", "error"],
 };
 const RETENTION_COUNTS = ["conversations", "answer_records", "llm_exchanges", "events"] as const;
-const select = "rounded-lg border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-primary";
 
 function Outcome({ outcome }: { outcome: string }) {
     const { t } = useI18n();
@@ -128,43 +128,44 @@ export default function LogPage() {
                 </div>
             )}
             <div className="flex flex-wrap items-center gap-2">
-                <select
-                    className={select}
+                <Select
+                    className="w-44"
                     value={kind}
-                    aria-label={t("log.kind")}
-                    onChange={(e) => {
-                        setKind(e.target.value);
+                    label={t("log.kind")}
+                    onChange={(v) => {
+                        setKind(v);
                         setOutcome("");
                     }}
-                >
-                    <option value="">{t("log.allKinds")}</option>
-                    <option value="login">{t("log.kind.login")}</option>
-                    <option value="ingest">{t("log.kind.ingest")}</option>
-                    <option value="retention">{t("log.kind.retention")}</option>
-                </select>
-                <select className={select} value={outcome} aria-label={t("log.outcome")} onChange={(e) => setOutcome(e.target.value)}>
-                    <option value="">{t("log.allOutcomes")}</option>
-                    {outcomes.map((o) => (
-                        <option key={o} value={o}>
-                            {t(`log.outcome.${o}` as Key)}
-                        </option>
-                    ))}
-                </select>
-                <select className={select} value={kb} aria-label={t("chat.kb")} onChange={(e) => setKb(e.target.value)}>
-                    <option value="">{t("log.allKbs")}</option>
-                    {kbs.map((k) => (
-                        <option key={k.name} value={k.name}>
-                            {k.title}
-                        </option>
-                    ))}
-                </select>
-                <select className={select} value={days} aria-label={t("log.period")} onChange={(e) => setDays(e.target.value)}>
-                    <option value="1">{t("log.days1")}</option>
-                    <option value="7">{t("log.days", { count: 7 })}</option>
-                    <option value="30">{t("log.days", { count: 30 })}</option>
-                    <option value="90">{t("log.days", { count: 90 })}</option>
-                    <option value="">{t("log.allTime")}</option>
-                </select>
+                    options={[
+                        { value: "", label: t("log.allKinds") },
+                        ...(["login", "ingest", "retention"] as const).map((k) => ({ value: k, label: t(`log.kind.${k}`) })),
+                    ]}
+                />
+                <Select
+                    className="w-40"
+                    value={outcome}
+                    label={t("log.outcome")}
+                    onChange={setOutcome}
+                    options={[{ value: "", label: t("log.allOutcomes") }, ...outcomes.map((o) => ({ value: o, label: t(`log.outcome.${o}` as Key) }))]}
+                />
+                <Select
+                    className="w-52"
+                    value={kb}
+                    label={t("chat.kb")}
+                    onChange={setKb}
+                    options={[{ value: "", label: t("log.allKbs") }, ...kbs.map((k) => ({ value: k.name, label: k.title }))]}
+                />
+                <Select
+                    className="w-40"
+                    value={days}
+                    label={t("log.period")}
+                    onChange={setDays}
+                    options={[
+                        { value: "1", label: t("log.days1") },
+                        ...[7, 30, 90].map((n) => ({ value: String(n), label: t("log.days", { count: n }) })),
+                        { value: "", label: t("log.allTime") },
+                    ]}
+                />
                 <button
                     type="button"
                     onClick={() => load(offset)}

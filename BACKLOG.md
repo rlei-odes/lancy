@@ -552,6 +552,11 @@ forwards `/api` to the backend. Checked in headless Chromium.
       ([docs/eval-plan.md](docs/eval-plan.md)).
 - [x] Fuller answers: three runs on `dms2` (Correct 0.91 in each), one on
       SDS and the private set (no key facts there yet; see eval-plan).
+- [x] Citations the model writes into a claim's text are removed
+      (`lancy.answer.clean_text`, also when a stored answer is shown):
+      parentheses of handles or quotes, a quote followed by a bracketed
+      handle (`"…" [S6]`), bracketed handles, and the JSON syntax that came
+      with them once (`"}, {`, 1 of 4,289 answers). The citations carry them.
 - [x] The citation viewer, P0 (`/view/{answer}`): PDFs with each passage's
       boxes and the quotes marked, the answer's citations beside them;
       chunks carry `boxes` (`lancy.parsing.boxes`); originals served by
@@ -592,6 +597,9 @@ forwards `/api` to the backend. Checked in headless Chromium.
 - [ ] KB analytics as in 0.x: the token histogram and chunks per document
       (`GET /api/v1/kbs/{kb}/stats` has them) as charts.
 - [ ] Chunk browser: the parent tree (needs the chunks' parent pointers).
+- [ ] Chunk browser: paging past 10,000 chunks fails (OpenSearch's
+      `max_result_window`; `wb-all` has about 31,000 when no document or
+      words are chosen). Page with `search_after` instead of `from`.
 - [ ] Answer feedback (thumbs): left out for now.
 - [x] Limit failed logins (see KBs and permissions); the login page says
       how long to wait.

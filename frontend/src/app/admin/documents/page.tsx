@@ -6,8 +6,7 @@ import { AdminKb, api, DocVersion, IntakeJob } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle } from "@/components/admin-ui";
-
-const select = "rounded-lg border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-primary";
+import { Select } from "@/components/select";
 
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
 type Row = { version: DocVersion | null; doc: string; chunks: number | null; state: State };
@@ -212,13 +211,7 @@ export default function DocumentsPage() {
         <>
             <PageTitle title={t("documents.title")} hint={t("documents.hint")} />
             <div className="flex flex-wrap items-center gap-2">
-                <select className={select} value={kb} onChange={(e) => setKb(e.target.value)} aria-label={t("chat.kb")}>
-                    {kbs.map((k) => (
-                        <option key={k.name} value={k.name}>
-                            {k.title}
-                        </option>
-                    ))}
-                </select>
+                <Select className="w-64" value={kb} onChange={setKb} label={t("chat.kb")} options={kbs.map((k) => ({ value: k.name, label: k.title }))} />
                 {rows && (
                     <span className="text-sm text-muted-foreground">
                         {t("documents.summary", { documents: live.length, chunks: live.reduce((n, r) => n + (r.chunks ?? 0), 0), failed })}
@@ -230,14 +223,16 @@ export default function DocumentsPage() {
                 <div className="w-72">
                     <input className={input} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("documents.filter")} />
                 </div>
-                <select className={select} value={state} onChange={(e) => setState(e.target.value as State | "")} aria-label={t("log.outcome")}>
-                    <option value="">{t("documents.allStates")}</option>
-                    {(Object.keys(TONE) as State[]).map((s) => (
-                        <option key={s} value={s}>
-                            {t(`documents.state.${s}` as Key)}
-                        </option>
-                    ))}
-                </select>
+                <Select
+                    className="w-44"
+                    value={state}
+                    onChange={(v) => setState(v as State | "")}
+                    label={t("log.outcome")}
+                    options={[
+                        { value: "", label: t("documents.allStates") },
+                        ...(Object.keys(TONE) as State[]).map((st) => ({ value: st, label: t(`documents.state.${st}` as Key) })),
+                    ]}
+                />
                 <button
                     type="button"
                     onClick={load}

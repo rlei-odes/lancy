@@ -191,6 +191,12 @@ _HANDLE = re.compile(r"\bS\d+\b")
 _QUOTE_MARKS = "\"“”„«»'"
 # A parenthesis of quoted strings only: ("a", "b ... c")
 _ONLY_QUOTES = re.compile(r'\s*(?:["“„«][^"”“»]*["”“»]\s*[,;]?\s*)+')
+# A quoted span right before a bracketed handle: "Lokale Datenanalyse" [S6],
+# escaped quotes inside it, stray quote marks after it.
+_QUOTE_THEN_HANDLE = re.compile(r'\s*["“„«](?:\\.|[^"”“»\\])*["”“»]\s*\[S\d+(?:\s*,\s*S?\d+)*\]["\\]*')
+_BRACKETED_HANDLES = re.compile(r'\s*\[S\d+(?:\s*,\s*S?\d+)*\]["\\]*')
+# JSON syntax ending the text: "}, {  or  ""}
+_JSON_DEBRIS = re.compile(r'[\s"\\]*\}(?:\s*,\s*\{)?[\s"\\]*$')
 
 
 def clean_text(text: str) -> str:
@@ -198,8 +204,11 @@ def clean_text(text: str) -> str:
     despite the prompt: a parenthesis (nested ones included) that names a
     source handle and holds nothing but handles or a quote, such as "(S3, S5)"
     or '("Eingang 26.05.2026" (S2))', or that holds quoted strings only, such
-    as '("Servicetechnikerin", "technicienne de service")'. The citations
-    carry both."""
+    as '("Servicetechnikerin", "technicienne de service")'; a quoted span
+    followed by a bracketed handle, '"Lokale Datenanalyse" [S6]', and bare
+    bracketed handles; and JSON syntax the model wrote into the text's end
+    ('"}, {'), which happens when it writes the citations inline. The
+    citations carry both."""
     out, i = [], 0
     while i < len(text):
         if text[i] == "(":
@@ -219,7 +228,9 @@ def clean_text(text: str) -> str:
                 continue
         out.append(text[i])
         i += 1
-    return "".join(out)
+    text = _QUOTE_THEN_HANDLE.sub("", "".join(out))
+    text = _BRACKETED_HANDLES.sub("", text)
+    return _JSON_DEBRIS.sub("", text)
 
 
 def _normalize(text: str) -> str:

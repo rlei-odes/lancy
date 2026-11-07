@@ -12,8 +12,7 @@ import { errorText } from "@/components/admin-ui";
 import { InlineMarkdown, PassageMarkdown } from "@/components/markdown";
 import { ParsedRegion, ParsedView } from "@/components/parsed-view";
 import { PdfPages, Region } from "@/components/pdf-pages";
-
-const select = "rounded-lg border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-primary";
+import { Select } from "@/components/select";
 
 /** One entry of the passage list: a citation (claim and quote) or a passage only read. */
 type Entry = { handle: string; source: Source; claim?: string; quote?: string };
@@ -156,7 +155,9 @@ function Viewer() {
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+            if (e.defaultPrevented || (e.target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName))) return;
+            // Arrow keys inside an open list move in the list, not between passages.
+            if (e.target instanceof HTMLElement && e.target.getAttribute("aria-expanded") === "true") return;
             const i = active ? order.indexOf(active) : -1;
             if (e.key === "ArrowDown" || e.key === "j") {
                 e.preventDefault();
@@ -248,19 +249,13 @@ function Viewer() {
                     </span>
                 </div>
                 {groups.length > 1 && (
-                    <select
-                        className={cn(select, "max-w-xs")}
+                    <Select
+                        className="w-72 max-w-full"
                         value={doc}
-                        onChange={(e) => go({ doc: e.target.value, cite: null })}
-                        aria-label={t("viewer.document")}
-                    >
-                        {groups.map((g) => (
-                            <option key={g.doc} value={g.doc}>
-                                {fileName(g.doc)}
-                                {g.cited ? ` · ${t("docs.cited")} ${g.cited}` : ""}
-                            </option>
-                        ))}
-                    </select>
+                        label={t("viewer.document")}
+                        onChange={(d) => go({ doc: d, cite: null })}
+                        options={groups.map((g) => ({ value: g.doc, label: fileName(g.doc) + (g.cited ? ` · ${t("docs.cited")} ${g.cited}` : "") }))}
+                    />
                 )}
                 {pdfReady && parsedReady && (
                     <div role="radiogroup" aria-label={t("viewer.mode")} className="flex gap-1 rounded-lg bg-muted p-1 text-[13px]">

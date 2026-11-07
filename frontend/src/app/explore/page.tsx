@@ -11,8 +11,8 @@ import { fileName, pages } from "@/lib/sources";
 import { Button, errorText, input, PageTitle } from "@/components/admin-ui";
 import { PassageMarkdown } from "@/components/markdown";
 import { UserMenu } from "@/components/user-menu";
+import { Select } from "@/components/select";
 
-const select = "rounded-lg border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-primary";
 const PAGE_SIZE = 20;
 
 /** A passage or chunk: where it is from, its text as Markdown (long ones clamped). */
@@ -79,16 +79,16 @@ function Probe({ kb }: { kb: string }) {
             <form onSubmit={run} className="flex flex-col gap-3">
                 <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("explore.query")} autoFocus />
                 <div className="flex flex-wrap items-center gap-3 text-sm">
-                    <label className="flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                         {t("explore.topK")}
-                        <select className={select} value={topK} onChange={(e) => setTopK(Number(e.target.value))}>
-                            {[5, 10, 20, 50].map((n) => (
-                                <option key={n} value={n}>
-                                    {n}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                        <Select
+                            className="w-20"
+                            value={String(topK)}
+                            onChange={(v) => setTopK(Number(v))}
+                            label={t("explore.topK")}
+                            options={[5, 10, 20, 50].map((n) => ({ value: String(n), label: String(n) }))}
+                        />
+                    </div>
                     <label className="flex items-center gap-2">
                         <input type="checkbox" checked={rerank} onChange={(e) => setRerank(e.target.checked)} />
                         {t("explore.rerank")}
@@ -157,14 +157,16 @@ function Chunks({ kb }: { kb: string }) {
                 }}
                 className="flex flex-wrap items-center gap-2"
             >
-                <select className={cn(select, "max-w-md")} value={doc} onChange={(e) => setDoc(e.target.value)} aria-label={t("documents.document")}>
-                    <option value="">{t("explore.allDocuments", { count: documents.length })}</option>
-                    {documents.map((d) => (
-                        <option key={d.doc} value={d.doc}>
-                            {fileName(d.doc)} ({d.chunks})
-                        </option>
-                    ))}
-                </select>
+                <Select
+                    className="w-96 max-w-full"
+                    value={doc}
+                    onChange={setDoc}
+                    label={t("documents.document")}
+                    options={[
+                        { value: "", label: t("explore.allDocuments", { count: documents.length }) },
+                        ...documents.map((d) => ({ value: d.doc, label: `${fileName(d.doc)} (${d.chunks})` })),
+                    ]}
+                />
                 <div className="min-w-64 flex-1">
                     <input className={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("explore.words")} />
                 </div>
@@ -268,13 +270,13 @@ export default function ExplorePage() {
                         <p className="text-muted-foreground">{t("chat.noKb")}</p>
                     ) : (
                         <>
-                            <select className={cn(select, "w-fit")} value={kb} onChange={(e) => setKb(e.target.value)} aria-label={t("chat.kb")}>
-                                {me.kbs.map((k) => (
-                                    <option key={k.name} value={k.name}>
-                                        {k.title}
-                                    </option>
-                                ))}
-                            </select>
+                            <Select
+                                className="w-64"
+                                value={kb}
+                                onChange={setKb}
+                                label={t("chat.kb")}
+                                options={me.kbs.map((k) => ({ value: k.name, label: k.title }))}
+                            />
                             {kb && (tab === "probe" ? <Probe key={kb} kb={kb} /> : <Chunks key={kb} kb={kb} />)}
                         </>
                     )}

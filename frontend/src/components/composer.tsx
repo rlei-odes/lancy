@@ -4,6 +4,7 @@ import { KeyboardEvent, useState } from "react";
 import { ArrowUp, Database } from "lucide-react";
 import { Kb } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { Select } from "@/components/select";
 import { cn } from "@/lib/cn";
 
 export type Options = { kb: string; agent: boolean; includeSuperseded: boolean };
@@ -75,22 +76,17 @@ export function Composer({
                     className="max-h-48 min-h-12 resize-none bg-transparent outline-none"
                 />
                 <div className="flex flex-wrap items-center gap-2">
-                    <label className="flex h-8 items-center gap-1.5 rounded-lg border border-border px-2 text-[13px]" title={t("chat.kb")}>
-                        <Database className="h-4 w-4 text-muted-foreground" />
-                        <select
+                    <div className="h-8 rounded-lg border border-border px-2 text-[13px]" title={t("chat.kb")}>
+                        <Select
+                            bare
                             value={options.kb}
                             disabled={kbLocked}
-                            onChange={(e) => onOptions({ ...options, kb: e.target.value })}
-                            className="bg-transparent outline-none disabled:opacity-70"
-                            aria-label={t("chat.kb")}
-                        >
-                            {kbs.map((kb) => (
-                                <option key={kb.name} value={kb.name}>
-                                    {kb.title}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
+                            onChange={(kb) => onOptions({ ...options, kb })}
+                            options={kbs.map((kb) => ({ value: kb.name, label: kb.title }))}
+                            label={t("chat.kb")}
+                            icon={<Database className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                        />
+                    </div>
                     {!followUp && (
                         <Toggle on={options.agent} onChange={(agent) => onOptions({ ...options, agent })} label={t("chat.agent")} hint={t("chat.agentHint")} />
                     )}

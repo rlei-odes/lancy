@@ -168,6 +168,13 @@ def test_rerank_sends_the_instruction_in_the_query(monkeypatch):
     ("Modell S3 (Grösse S3) und Teil (Seite 3)", "Modell S3 (Grösse S3) und Teil (Seite 3)"),
     ('a **service technician** ("Servicetechnikerin", "technicienne ... de service") for X', "a **service technician** for X"),
     ('the hinge ("Scharnier") of the "KM 200" (model)', 'the hinge of the "KM 200" (model)'),
+    # Citations written inline, with the JSON syntax that followed them (seen once in 4,289 answers).
+    ('Local data analysis "Lokale Datenanalyse und Exploration" [S6]"}, {', "Local data analysis"),
+    ('DuckDB is ideal for "Ideal für:" [S6]:', "DuckDB is ideal for:"),
+    ('Columnar databases "Datenbanken, also \\" Columnar Databases\\"" [S1]" and more "Dies bringt Vorteile" [S1]""}, {',
+     "Columnar databases and more"),
+    ("Stored in documents [S3, S4].", "Stored in documents."),
+    ('A value of "KM 200" stays', 'A value of "KM 200" stays'),
 ])
 def test_citations_written_into_a_claims_text_are_removed(text, cleaned):
     from lancy.answer import clean_text

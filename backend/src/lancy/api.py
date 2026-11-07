@@ -507,7 +507,8 @@ def _from_record(r: dict) -> AnswerResponse:
         status=r["status"],
         language=r["language"],
         claims=[
-            ClaimOut(text=c["text"], layout=c.get("layout", "sentence"), citations=[
+            # Cleaned again: records written before a clean-up rule existed show cleaned too.
+            ClaimOut(text=answer.clean_text(c["text"]), layout=c.get("layout", "sentence"), citations=[
                 CitationOut(**x, superseded=sources[x["source"]]["superseded"], invalid=sources[x["source"]]["invalid"])
                 for x in c["citations"]
             ])

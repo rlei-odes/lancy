@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { Languages, LogOut, MessageSquare, Monitor, Moon, Search, Settings, Sun } from "lucide-react";
 import { Me } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Theme, useTheme } from "@/lib/theme";
+import { useDismiss } from "@/lib/use-dismiss";
 
 const item = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted";
 
@@ -20,6 +21,12 @@ const THEMES = [
 export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void; here: "chat" | "admin" | "explore" }) {
     const { t, lang, setLang } = useI18n();
     const [open, setOpen] = useState(false);
+    const root = useRef<HTMLDivElement>(null);
+    useDismiss(
+        root,
+        open,
+        useCallback(() => setOpen(false), []),
+    );
     const [theme, setTheme] = useTheme();
     const initials = me.display_name
         .split(/\s+/)
@@ -29,7 +36,7 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
         .toUpperCase();
 
     return (
-        <div className="relative">
+        <div ref={root} className="relative">
             {open && (
                 <div className="absolute bottom-full left-0 right-0 mb-2 flex flex-col rounded-lg border border-border bg-card p-1 shadow-lg">
                     <div role="radiogroup" aria-label={t("menu.theme")} className="m-1 flex gap-1 rounded-md bg-muted p-1">
