@@ -64,6 +64,7 @@ async def main() -> None:
     headers = {"Authorization": f"Bearer {s.worker_token.get_secret_value()}"}
     async with httpx.AsyncClient(base_url=f"{s.api_url.rstrip('/')}/api/v1", headers=headers, timeout=120) as api:
         try:
+            await search.ensure_mapping(os_client)
             logger.info("waiting for jobs at %s", s.api_url)
             while True:
                 try:

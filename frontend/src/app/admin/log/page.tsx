@@ -11,7 +11,9 @@ const PAGE_SIZE = 50;
 const OUTCOMES: Record<string, string[]> = {
     login: ["success", "failed", "blocked", "error"],
     ingest: ["indexed", "failed", "cancelled", "invalid", "valid", "deleted"],
+    retention: ["success", "error"],
 };
+const RETENTION_COUNTS = ["conversations", "answer_records", "llm_exchanges", "events"] as const;
 const select = "rounded-lg border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-primary";
 
 function Outcome({ outcome }: { outcome: string }) {
@@ -32,6 +34,13 @@ const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixe
 /** What the event is about, and its details, in one line each. */
 function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | number>) => string): [string, string] {
     if (e.kind === "login") return [e.username ?? "—", e.address ?? ""];
+    if (e.kind === "retention")
+        return [
+            e.username ?? t("retention.automatic"),
+            RETENTION_COUNTS.filter((k) => e.detail[k])
+                .map((k) => t(`retention.count.${k}`, { count: e.detail[k]! }))
+                .join(" · "),
+        ];
     const d = e.detail;
     const what = [e.kb, e.subject, d.filename].filter(Boolean).join(" · ");
     const facts = [
@@ -44,7 +53,7 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
     return [what, facts.join(" · ")];
 }
 
-/** The event log: logins and ingestion results, newest first. */
+/** The event log: logins, ingestion results and retention runs, newest first. */
 export default function LogPage() {
     const { t, locale } = useI18n();
     const [kbs, setKbs] = useState<AdminKb[]>([]);
@@ -131,6 +140,7 @@ export default function LogPage() {
                     <option value="">{t("log.allKinds")}</option>
                     <option value="login">{t("log.kind.login")}</option>
                     <option value="ingest">{t("log.kind.ingest")}</option>
+                    <option value="retention">{t("log.kind.retention")}</option>
                 </select>
                 <select className={select} value={outcome} aria-label={t("log.outcome")} onChange={(e) => setOutcome(e.target.value)}>
                     <option value="">{t("log.allOutcomes")}</option>

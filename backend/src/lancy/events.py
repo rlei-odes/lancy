@@ -1,4 +1,4 @@
-"""The event log: what happened to logins and ingestion, for admins to read.
+"""The event log: what happened to logins, ingestion and retention, for admins to read.
 
 One row per event, of one `kind`:
 
@@ -10,6 +10,9 @@ One row per event, of one `kind`:
 - `ingest`: what became of a pushed document version; outcome `indexed`
   (chunks, duration, file size), `failed` (the error), `cancelled`,
   `invalid`, `valid` or `deleted`.
+- `retention`: a run of the retention policy (`lancy.retention`); outcome
+  `success` with the counts removed, or `error`. `user_id` is the admin who
+  applied it, empty for an automatic run.
 
 `subject` names what the event is about (a document version as
 `doc_id/revision/version`), `detail` holds the rest as JSON. Never a
@@ -21,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 
 from lancy import db
 
-KINDS = ["login", "ingest"]
+KINDS = ["login", "ingest", "retention"]
 
 _COLUMNS = ["id", "created_at", "kind", "outcome", "user_id", "username", "address", "kb", "subject", "detail"]
 

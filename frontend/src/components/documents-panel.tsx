@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, ChevronRight, Maximize2 } from "lucide-react";
 import { Answer, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -11,7 +12,11 @@ import { PassageMarkdown } from "@/components/markdown";
 /** Shown whole up to this length; longer passages start clamped. */
 const CLAMP_CHARS = 420;
 
-function Passage({ source, quotes, focused }: { source: Source; quotes: string[] | undefined; focused: boolean }) {
+/** The citation viewer on this answer, at a document and optionally one passage. */
+const viewerHref = (answerId: string, doc: string, handle?: string) =>
+    `/view/${encodeURIComponent(answerId)}?${new URLSearchParams({ doc, ...(handle ? { cite: handle } : {}) })}`;
+
+function Passage({ source, quotes, focused, href }: { source: Source; quotes: string[] | undefined; focused: boolean; href: string }) {
     const { t } = useI18n();
     const ref = useRef<HTMLDivElement>(null);
     const long = source.text.length > CLAMP_CHARS;
@@ -41,8 +46,21 @@ function Passage({ source, quotes, focused }: { source: Source; quotes: string[]
                 <span className="font-mono text-muted-foreground">{source.handle}</span>
                 <span className="min-w-0 flex-1 font-semibold">{heading}</span>
                 {where && <span className="shrink-0 text-muted-foreground">{where}</span>}
+                <Link
+                    href={href}
+                    title={t("viewer.showInDocument")}
+                    aria-label={t("viewer.showInDocument")}
+                    className="-my-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-primary"
+                >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                </Link>
             </div>
-            <div className={cn("text-[14px] leading-relaxed [overflow-wrap:break-word]", clamped && "max-h-36 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]")}>
+            <div
+                className={cn(
+                    "text-[14px] leading-relaxed [overflow-wrap:break-word]",
+                    clamped && "max-h-36 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]",
+                )}
+            >
                 <PassageMarkdown text={source.text} quotes={quotes ?? []} />
             </div>
             {long && (
@@ -105,27 +123,47 @@ export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus
                     const old = first.superseded || first.invalid;
                     return (
                         <section key={d.doc} className={cn("rounded-xl border bg-card", d.cited ? "border-primary" : "border-border")}>
-                            <button type="button" onClick={() => toggle(d.doc)} className="flex w-full items-start gap-2 px-3 py-2.5 text-left">
-                                {open ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
-                                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                                    <span className="break-all text-[14px] font-medium">{fileName(d.doc)}</span>
-                                    <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-                                        {first.doc_id && <span>{first.doc_id}</span>}
-                                        {first.revision && <span>{t("docs.revision", { revision: first.revision })}</span>}
-                                        <span>{d.passages.length === 1 ? t("docs.passage") : t("docs.passages", { count: d.passages.length })}</span>
-                                        {d.cited > 0 && <span className="font-medium text-primary">· {t("docs.cited")} {d.cited}</span>}
-                                        {old && (
-                                            <span className="rounded-full bg-warning-background px-2 font-medium text-warning">
-                                                {t(first.invalid ? "docs.invalid" : "docs.superseded")}
-                                            </span>
-                                        )}
+                            <div className="flex items-start">
+                                <button type="button" onClick={() => toggle(d.doc)} className="flex min-w-0 flex-1 items-start gap-2 py-2.5 pl-3 text-left">
+                                    {open ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
+                                    <span className="flex min-w-0 flex-1 flex-col gap-1">
+                                        <span className="break-all text-[14px] font-medium">{fileName(d.doc)}</span>
+                                        <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+                                            {first.doc_id && <span>{first.doc_id}</span>}
+                                            {first.revision && <span>{t("docs.revision", { revision: first.revision })}</span>}
+                                            <span>{d.passages.length === 1 ? t("docs.passage") : t("docs.passages", { count: d.passages.length })}</span>
+                                            {d.cited > 0 && (
+                                                <span className="font-medium text-primary">
+                                                    · {t("docs.cited")} {d.cited}
+                                                </span>
+                                            )}
+                                            {old && (
+                                                <span className="rounded-full bg-warning-background px-2 font-medium text-warning">
+                                                    {t(first.invalid ? "docs.invalid" : "docs.superseded")}
+                                                </span>
+                                            )}
+                                        </span>
                                     </span>
-                                </span>
-                            </button>
+                                </button>
+                                <Link
+                                    href={viewerHref(answer.answer_id, d.doc)}
+                                    title={t("viewer.open")}
+                                    aria-label={t("viewer.open")}
+                                    className="m-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-primary"
+                                >
+                                    <Maximize2 className="h-4 w-4" />
+                                </Link>
+                            </div>
                             {open && (
                                 <div className="flex flex-col gap-2 px-3 pb-3">
                                     {d.passages.map((s) => (
-                                        <Passage key={s.handle} source={s} quotes={cited.get(s.handle)} focused={s.handle === focus} />
+                                        <Passage
+                                            key={s.handle}
+                                            source={s}
+                                            quotes={cited.get(s.handle)}
+                                            focused={s.handle === focus}
+                                            href={viewerHref(answer.answer_id, d.doc, s.handle)}
+                                        />
                                     ))}
                                 </div>
                             )}

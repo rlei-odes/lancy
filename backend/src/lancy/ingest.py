@@ -46,6 +46,7 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool) -> int:
     embedder = document_embedder()
     try:
         await search.ensure_search_pipelines(os_client)
+        await search.ensure_mapping(os_client)
         if reset:
             await store.delete_by_filter_async({"field": "meta.kb", "operator": "==", "value": kb})
 

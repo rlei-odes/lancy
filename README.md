@@ -102,12 +102,25 @@ their state and error, documents loaded by the corpus ingest, upload by hand
 through the intake, set invalid or valid, delete), accounts, API tokens
 (scopes, shown once when created), statistics (answers, speed, logins,
 ingestion, database and index), the event log with the LLM-debug switch,
-and the login settings (`/setup` leads there).
+data retention (how long chats with their answer records, LLM exchanges and
+log entries are kept; off by default) and the login settings (`/setup` leads there).
 
 `GET /api/v1/answers/{id}` returns the record of an answer.
+The citation viewer (`/view/{answer id}?doc=…&cite=…`, opened from the
+documents panel) shows a cited PDF with each passage's boxes and the quoted
+words marked; it reads `GET /api/v1/answers/{id}/view`,
+`GET /api/v1/kbs/{kb}/positions?doc=…` (where each chunk sits) and
+`GET /api/v1/kbs/{kb}/file?doc=…` (the original; `&download=true` to save
+it). Pushed originals come from the intake folder, corpus ones from
+`CORPUS_ROOT` (the ingest's `--corpus-root`). Chunks indexed before page
+boxes were stored get them with `python -m lancy.boxes --kb <kb>`, from the
+parse cache.
 `GET /api/v1/admin/events` is the event log: every login attempt and every
 pushed version's outcome (indexed, failed, cancelled, invalid, valid,
-deleted), filtered by `kind`, `outcome`, `kb` and `days`. Failed logins are
+deleted) and every retention run, filtered by `kind`, `outcome`, `kb` and
+`days`. `GET`/`PUT /api/v1/admin/retention` read and set the retention
+policy, `POST …/retention/due` previews a policy, `POST …/retention/apply`
+applies the saved one at once. Failed logins are
 limited per user name and per address (`LOGIN_MAX_FAILURES`,
 `LOGIN_MAX_FAILURES_PER_ADDRESS`, `LOGIN_WINDOW_MINUTES`); behind the
 frontend, the client's address comes from `X-Forwarded-For`, which the TLS

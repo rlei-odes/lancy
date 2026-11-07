@@ -64,6 +64,23 @@ export type Answer = {
     created_at: string | null;
 };
 
+/** An answer as the chat shows it, with its KB and conversation: what the citation viewer opens. */
+export type AnswerView = { kb: string; conversation_id: string | null; answer: Answer };
+/** Where a document's chunks sit on its pages (boxes as page fractions, origin top left). */
+export type DocumentPositions = {
+    doc: string;
+    filename: string;
+    original: boolean;
+    chunks: {
+        id: string;
+        part: string;
+        chunk_index: number | null;
+        page_start: number | null;
+        page_end: number | null;
+        boxes: { page: number; box: [number, number, number, number] }[];
+    }[];
+};
+
 export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number };
 export type ConversationTurns = Conversation & { answers: Answer[] };
 
@@ -185,14 +202,23 @@ export type IntakeJob = { id: string; state: "queued" | "running" | "done" | "fa
 export type LogEvent = {
     id: number;
     created_at: string;
-    kind: "login" | "ingest";
+    kind: "login" | "ingest" | "retention";
     outcome: string;
     user_id: string | null;
     username: string | null;
     address: string | null;
     kb: string | null;
     subject: string | null;
-    detail: { chunks?: number; filename?: string; bytes?: number; duration_ms?: number; error?: string; versions?: number };
+    detail: { chunks?: number; filename?: string; bytes?: number; duration_ms?: number; error?: string; versions?: number } & Partial<RetentionCounts>;
+};
+/** What a retention run removes (llm_exchanges: records that lose their raw LLM exchange). */
+export type RetentionCounts = { conversations: number; answer_records: number; llm_exchanges: number; events: number };
+/** null: kept for good. */
+export type RetentionPolicy = { auto: boolean; answers_months: number | null; llm_io_days: number | null; events_months: number | null };
+export type Retention = {
+    policy: RetentionPolicy;
+    due: RetentionCounts;
+    last_run: { at: string; by: string | null; counts: RetentionCounts } | null;
 };
 export type LogPage = { events: LogEvent[]; total: number; limit: number; offset: number };
 export type LogFilter = { kind?: string; outcome?: string; kb?: string; days?: number; limit: number; offset: number };
@@ -332,10 +358,19 @@ export const api = {
         for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
         return request<ChunkPage>(`/kbs/${encodeURIComponent(kb)}/chunks?${q}`);
     },
+    answerView: (id: string) => request<AnswerView>(`/answers/${encodeURIComponent(id)}/view`),
+    positions: (kb: string, doc: string) => request<DocumentPositions>(`/kbs/${encodeURIComponent(kb)}/positions?${new URLSearchParams({ doc })}`),
+    /** The original file, shown inline or, with `download`, saved. */
+    fileUrl: (kb: string, doc: string, download = false) =>
+        `/api/v1/kbs/${encodeURIComponent(kb)}/file?${new URLSearchParams({ doc, ...(download ? { download: "true" } : {}) })}`,
     answerRecord: (id: string) => request<{ llm_io: LlmIo | null }>(`/answers/${encodeURIComponent(id)}`),
     llmDebug: () => request<{ on: boolean }>("/admin/llm-debug"),
     setLlmDebug: (on: boolean) => request<{ on: boolean }>("/admin/llm-debug", { method: "PUT", body: JSON.stringify({ on }) }),
     stats: (days: number) => request<UsageStats>(`/admin/stats?days=${days}`),
+    retention: () => request<Retention>("/admin/retention"),
+    retentionDue: (p: RetentionPolicy) => post<RetentionCounts>("/admin/retention/due", p),
+    setRetention: (p: RetentionPolicy) => request<Retention>("/admin/retention", { method: "PUT", body: JSON.stringify(p) }),
+    applyRetention: () => post<Retention>("/admin/retention/apply", {}),
     documents: (kb: string) => request<DocVersion[]>(`/kbs/${encodeURIComponent(kb)}/documents`),
     indexed: (kb: string) => request<{ doc: string; chunks: number }[]>(`/kbs/${encodeURIComponent(kb)}/indexed`),
     /** Push one document version through the intake, as a DMS does; returns its job (null: the same file again). */

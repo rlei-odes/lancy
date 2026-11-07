@@ -7,6 +7,7 @@ import pytest
 
 from lancy import intake, parsing
 from lancy.answer import quote_found
+from lancy.config import settings
 from lancy.tables import _max_tokens, _reconcile
 
 
@@ -172,3 +173,27 @@ def test_citations_written_into_a_claims_text_are_removed(text, cleaned):
     from lancy.answer import clean_text
 
     assert clean_text(text) == cleaned
+
+
+def test_original_file_of_a_pushed_or_corpus_document(monkeypatch, tmp_path):
+    """The viewer's original: the intake folder first, then CORPUS_ROOT; never outside either."""
+    monkeypatch.setenv("INTAKE_DIR", str(tmp_path / "intake"))
+    monkeypatch.setenv("CORPUS_ROOT", str(tmp_path / "corpus"))
+    settings.cache_clear()
+    try:
+        pushed = intake.file_path("qm kb", "D-1", "A", "1", "spec.pdf")
+        pushed.parent.mkdir(parents=True)
+        pushed.write_bytes(b"%PDF")
+        corpus = tmp_path / "corpus" / "sds" / "de" / "x.pdf"
+        corpus.parent.mkdir(parents=True)
+        corpus.write_bytes(b"%PDF")
+        (tmp_path / "secret.txt").write_text("no")
+
+        assert intake.original("qm kb", intake.doc_path("D-1", "A", "1", "spec.pdf")) == pushed.resolve()
+        assert intake.original("qm kb", "sds/de/x.pdf") == corpus.resolve()
+        assert intake.original("qm kb", "sds/de/missing.pdf") is None
+        assert intake.original("qm kb", "../secret.txt") is None
+        assert intake.original("qm kb", "../../secret.txt") is None
+        assert intake.original("qm kb", str(tmp_path / "secret.txt")) is None
+    finally:
+        settings.cache_clear()

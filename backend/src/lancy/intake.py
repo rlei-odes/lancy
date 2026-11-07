@@ -65,8 +65,22 @@ def doc_path(doc_id: str, revision: str, version: str, filename: str) -> str:
 
 def file_path(kb: str, doc_id: str, revision: str, version: str, filename: str) -> Path:
     """Where a pushed file is kept: the source of its index, and of the
-    citation viewer later."""
+    citation viewer."""
     return settings().intake_dir / quote(kb, safe="") / doc_path(doc_id, revision, version, filename)
+
+
+def original(kb: str, doc: str) -> Path | None:
+    """The file a document's chunks came from, by their `doc`: a pushed
+    version's in the intake folder, a corpus document's under `CORPUS_ROOT`.
+    None when it is not there. The path is checked to stay inside its
+    folder; the caller checks that the KB has the document. Blocking."""
+    s = settings()
+    roots = [s.intake_dir / quote(kb, safe="")] + ([s.corpus_root] if s.corpus_root else [])
+    for root in roots:
+        path = (root / doc).resolve()
+        if path.is_relative_to(root.resolve()) and path.is_file():
+            return path
+    return None
 
 
 def split_metadata(metadata: dict) -> tuple[dict, dict, list[str]]:

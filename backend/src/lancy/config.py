@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     # Files pushed through the DMS intake, kept per KB and document version;
     # the API writes them, the ingest worker reads them.
     intake_dir: Path = Path("data/intake")
+    # Where the corpus ingest read its files (`--corpus-root`): the citation
+    # viewer serves a corpus document's original from here, by its `doc`
+    # path. None: corpus originals are not served (pushed ones always are).
+    corpus_root: Path | None = None
     # The ingest worker reaches the API's internal job endpoints here, with
     # this token. Without a token the internal endpoints refuse every call.
     api_url: str = "http://localhost:8090"

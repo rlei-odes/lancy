@@ -15,7 +15,7 @@ import json
 import secrets
 
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Query, Request, Response, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 import httpx
 from haystack import Document
@@ -23,10 +23,11 @@ from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
 import dataclasses
+from pathlib import Path
 from datetime import UTC, datetime
 from dataclasses import asdict
 
-from lancy import agent, answer, auth, conversations, db, debug, directory, events, intake, kbs, oidc, ranking, records, search, stats, tokens, usage
+from lancy import agent, answer, auth, conversations, db, debug, directory, events, intake, kbs, oidc, ranking, records, retention, search, stats, tokens, usage
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -39,9 +40,11 @@ async def lifespan(app: FastAPI):
     app.state.llm = answer.generator()
     await db.init()
     await search.ensure_mapping(app.state.os_client)
+    retention_loop = asyncio.create_task(retention.loop())
     try:
         yield
     finally:
+        retention_loop.cancel()
         await app.state.os_client.close()
 
 
@@ -556,6 +559,43 @@ async def kb_chunks(
     )
 
 
+# ── Citation viewer: a document's original and where its chunks sit ─────────
+
+
+class DocumentPositions(BaseModel):
+    doc: str
+    filename: str
+    original: bool        # the original file can be fetched (`/file`)
+    chunks: list[dict]    # {id, part, chunk_index, page_start, page_end, boxes: [{page, box: [l, t, r, b]}]}
+
+
+@app.get("/api/v1/kbs/{kb}/positions")
+async def kb_positions(kb: str, doc: str, user: auth.User = Depends(caller("chunks:read"))) -> DocumentPositions:
+    """For the citation viewer: where each chunk of a document sits on its
+    pages (boxes as fractions of the page, origin top left), and whether the
+    original can be fetched."""
+    await _readable_kb(kb, user)
+    chunks = await search.positions(app.state.os_client, settings().index, kb, doc)
+    if not chunks:
+        raise HTTPException(status_code=404, detail="no such document in this KB")
+    return DocumentPositions(doc=doc, filename=Path(doc).name, chunks=chunks,
+                             original=await asyncio.to_thread(intake.original, kb, doc) is not None)
+
+
+@app.get("/api/v1/kbs/{kb}/file")
+async def kb_file(kb: str, doc: str, download: bool = False,
+                  user: auth.User = Depends(caller("documents:read"))) -> FileResponse:
+    """The original file of a document in the index (also a superseded or
+    invalid version), shown in the browser or, with `download`, saved."""
+    await _readable_kb(kb, user)
+    if not await search.has_document(app.state.os_client, settings().index, kb, doc):
+        raise HTTPException(status_code=404, detail="no such document in this KB")
+    path = await asyncio.to_thread(intake.original, kb, doc)
+    if path is None:
+        raise HTTPException(status_code=404, detail="the original of this document is not available")
+    return FileResponse(path, filename=Path(doc).name, content_disposition_type="attachment" if download else "inline")
+
+
 @app.post("/api/v1/answer")
 async def answer_question(request: AnswerRequest, user: auth.User = Depends(caller("answer"))) -> AnswerResponse:
     """Answer a question from the KB: retrieve and rerank, then the LLM writes
@@ -722,6 +762,22 @@ async def answer_record(answer_id: str, user: auth.User = Depends(current_user))
     if record is None or (record["user_id"] != user.id and not user.is_admin):
         raise HTTPException(status_code=404, detail="no answer record with this ID")
     return record
+
+
+class AnswerView(BaseModel):
+    kb: str
+    conversation_id: str | None
+    answer: AnswerResponse
+
+
+@app.get("/api/v1/answers/{answer_id}/view")
+async def answer_view(answer_id: str, user: auth.User = Depends(current_user)) -> AnswerView:
+    """An answer as the chat shows it, with its KB and conversation: what the
+    citation viewer opens. The asking user's own, or any for an admin."""
+    record = await records.get(answer_id)
+    if record is None or (record["user_id"] != user.id and not user.is_admin):
+        raise HTTPException(status_code=404, detail="no answer record with this ID")
+    return AnswerView(kb=record["kb"], conversation_id=record["conversation_id"], answer=_from_record(record))
 
 
 # ── DMS intake (lancy.intake) ────────────────────────────────────────────────
@@ -1130,6 +1186,40 @@ async def admin_llm_debug() -> DebugSetting:
 async def admin_set_llm_debug(request: DebugSetting) -> DebugSetting:
     await asyncio.to_thread(debug.set_enabled, request.on)
     return request
+
+
+class RetentionOut(BaseModel):
+    policy: retention.Policy
+    due: dict[str, int]            # what applying the policy now would remove
+    last_run: dict | None          # {at, by, counts}
+
+
+@app.get("/api/v1/admin/retention", dependencies=_admin)
+async def admin_retention() -> RetentionOut:
+    """The retention policy (lancy.retention), what it would remove now, its last run."""
+    p = await asyncio.to_thread(retention.policy)
+    return RetentionOut(policy=p, due=await asyncio.to_thread(retention.due, p),
+                        last_run=await asyncio.to_thread(retention.last_run))
+
+
+@app.post("/api/v1/admin/retention/due", dependencies=_admin)
+async def admin_retention_due(request: retention.Policy) -> dict[str, int]:
+    """What a policy would remove now, before it is saved."""
+    return await asyncio.to_thread(retention.due, request)
+
+
+@app.put("/api/v1/admin/retention", dependencies=_admin)
+async def admin_set_retention(request: retention.Policy) -> RetentionOut:
+    await asyncio.to_thread(retention.set_policy, request)
+    return await admin_retention()
+
+
+@app.post("/api/v1/admin/retention/apply")
+async def admin_apply_retention(user: auth.User = Depends(admin_user)) -> RetentionOut:
+    """Apply the saved policy now."""
+    p = await asyncio.to_thread(retention.policy)
+    await asyncio.to_thread(retention.apply, p, user.id, user.username)
+    return await admin_retention()
 
 
 @app.get("/api/v1/admin/stats", dependencies=_admin)

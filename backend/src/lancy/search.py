@@ -75,13 +75,15 @@ MAPPINGS: dict[str, Any] = {
             # ingests) are searched.
             "superseded": {"type": "boolean"},
             "invalid": {"type": "boolean"},
+            # Page boxes for the citation viewer (lancy.parsing.boxes): stored, not indexed.
+            "boxes": {"type": "object", "enabled": False},
         },
     },
 }
 
 # Added to an index created before them; OpenSearch adds new fields to an
 # existing mapping in place.
-_ADDED_FIELDS = ("extra", "superseded", "invalid")
+_ADDED_FIELDS = ("extra", "superseded", "invalid", "boxes")
 
 SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
     "lancy-rrf": {
@@ -104,6 +106,10 @@ SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
 # Candidates each sub-query contributes before fusion.
 CANDIDATES = 100
 
+# Fields a search does not return: the vector, and the page boxes, which only
+# the citation viewer reads (`positions`).
+HIDDEN = ["embedding", "boxes"]
+
 
 def document_store() -> OpenSearchDocumentStore:
     s = settings()
@@ -117,7 +123,7 @@ def client() -> AsyncOpenSearch:
 
 
 async def ensure_mapping(os_client: AsyncOpenSearch) -> None:
-    """Add the fields of pushed documents to the index if it exists already."""
+    """Add the fields added since the index was created (pushed documents, page boxes), if it exists already."""
     index = settings().index
     if await os_client.indices.exists(index=index):
         properties = {f: MAPPINGS["properties"][f] for f in _ADDED_FIELDS}
@@ -168,7 +174,7 @@ class HybridRetriever:
         kb_filter = {"bool": {"filter": [{"terms": {"kb": kbs}}], "must_not": hidden}}
         body = {
             "size": top_k,
-            "_source": {"excludes": ["embedding"]},
+            "_source": {"excludes": HIDDEN},
             "query": {
                 "hybrid": {
                     "queries": [
@@ -235,7 +241,7 @@ async def browse(
         "from": offset,
         "size": limit,
         "track_total_hits": True,
-        "_source": {"excludes": ["embedding"]},
+        "_source": {"excludes": HIDDEN},
         "query": query,
         "aggs": {"docs": {"terms": {"field": "doc", "size": BROWSE_DOCUMENTS, "order": {"_key": "asc"}}}},
     }
@@ -262,8 +268,35 @@ async def by_ids(
     hidden = [] if include_superseded else [{"term": {"superseded": True}}, {"term": {"invalid": True}}]
     body = {
         "size": len(ids),
-        "_source": {"excludes": ["embedding"]},
+        "_source": {"excludes": HIDDEN},
         "query": {"bool": {"filter": [{"ids": {"values": ids}}, {"terms": {"kb": kbs}}], "must_not": hidden}},
     }
     found = {d.id: d for d in _documents(await os_client.search(index=index, body=body))}
     return [found[i] for i in ids if i in found]
+
+
+# Chunks of one document, at most; well above the largest in the corpora.
+POSITIONS = 5000
+
+
+async def positions(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> list[dict]:
+    """Where each chunk of a document sits, for the citation viewer: id,
+    part, chunk_index, pages and boxes (empty for chunks indexed before boxes
+    were stored, and for formats without pages), superseded and invalid ones
+    included."""
+    body = {
+        "size": POSITIONS,
+        "_source": ["part", "chunk_index", "page_start", "page_end", "boxes"],
+        "query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}},
+        "sort": [{"part": "asc"}, {"chunk_index": "asc"}],
+    }
+    response = await os_client.search(index=index, body=body)
+    return [{"id": h["_id"], "part": h["_source"].get("part", ""), "chunk_index": h["_source"].get("chunk_index"),
+             "page_start": h["_source"].get("page_start"), "page_end": h["_source"].get("page_end"),
+             "boxes": h["_source"].get("boxes") or []} for h in response["hits"]["hits"]]
+
+
+async def has_document(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> bool:
+    """Whether the KB has chunks of this document."""
+    body = {"query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}}}
+    return (await os_client.count(index=index, body=body))["count"] > 0

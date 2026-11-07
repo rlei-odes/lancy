@@ -297,8 +297,12 @@ one KB per question, fixed for a conversation.
       sent (nginx: `proxy_set_header X-Forwarded-For $remote_addr`), and the
       backend's `FORWARDED_ALLOW_IPS` must name the frontend host. The
       per-user limit does not depend on it.
-- [ ] Retention of the event log (user names and addresses of logins are
-      personal data): a period per kind, decided with the deployment.
+- [x] Data retention (`lancy.retention`, `/admin/retention`): one rule each
+      for chats with their answer records (a chat by its last turn, API
+      answers by their own age), raw LLM exchanges and the event log; each
+      off or a period; applied daily when on, or at once by an admin, each
+      run an event. Off by default: the periods are the deployment's
+      decision (the log holds user names and addresses of logins).
 - [x] Login settings in the administration (`/admin/directory`): the method
       (LDAP or OIDC), its fields checked as they are typed, a check without
       any user (LDAP: connection and certificate, lookup account, base DN,
@@ -323,9 +327,8 @@ one KB per question, fixed for a conversation.
       checked by hand so far).
 - [ ] Several KBs in one question: `HybridRetriever` filters on a list
       already; the API and conversations take one KB.
-- [ ] Conversations a user deleted stay in the app database (hidden) with
-      their answer records; a retention period for both is a decision for
-      the deployment.
+- [x] Conversations a user deleted stay in the app database (hidden) with
+      their answer records until the retention rule for chats removes them.
 
 ## Retrieval
 
@@ -549,8 +552,20 @@ forwards `/api` to the backend. Checked in headless Chromium.
       ([docs/eval-plan.md](docs/eval-plan.md)).
 - [x] Fuller answers: three runs on `dms2` (Correct 0.91 in each), one on
       SDS and the private set (no key facts there yet; see eval-plan).
-- [ ] The citation viewer: the source document with the cited passage's
-      page and box (Docling has the boxes; the chunks do not keep them yet).
+- [x] The citation viewer, P0 (`/view/{answer}`): PDFs with each passage's
+      boxes and the quotes marked, the answer's citations beside them;
+      chunks carry `boxes` (`lancy.parsing.boxes`); originals served by
+      `GET /api/v1/kbs/{kb}/file` (pushed: intake folder; corpus:
+      `CORPUS_ROOT`). Existing KBs: `python -m lancy.boxes --kb <kb>`
+      (from the parse cache, no parsing or embedding).
+- [ ] Boxes for `wb-all` (on the Spark, from its copy of the backend:
+      `python -m lancy.boxes --kb wb-all` with `CORPUS_ROOT` at the corpus).
+- [ ] Citation viewer P1: DOCX, XLSX (sheet and cell range) and EML
+      attachments as Docling's document, rendered with the cited items
+      marked; a text layer over PDF pages (selectable text).
+- [ ] Citation viewer: when several claims cite one passage, all its
+      quotes are marked at once; the selected claim's quote alone could be
+      the stronger mark.
 - [x] Admin screens (`/admin`): KBs with their groups, reranker
       instruction (the deployment's shown when the KB has none) and service
       tokens; accounts; the event log; the directory settings.

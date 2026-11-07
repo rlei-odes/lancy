@@ -253,6 +253,22 @@ def _pages(chunk) -> tuple[int | None, int | None]:
     return (min(pages), max(pages)) if pages else (None, None)
 
 
+def boxes(chunk, doc: DoclingDocument) -> list[dict]:
+    """Where the chunk's items sit on the pages, for the citation viewer: per
+    item and page, the page number and the box as fractions of the page
+    ([left, top, right, bottom], origin top left), so it scales to any
+    rendering. Empty for formats without pages (DOCX, XLSX, email body)."""
+    out = []
+    for item in chunk.meta.doc_items:
+        for p in item.prov:
+            page = doc.pages.get(p.page_no)
+            if page is None or not page.size.width or not page.size.height:
+                continue
+            b = p.bbox.to_top_left_origin(page.size.height).normalized(page.size)
+            out.append({"page": p.page_no, "box": [round(v, 4) for v in (b.l, b.t, b.r, b.b)]})
+    return out
+
+
 def doc_title(doc: str) -> str:
     """The file name as words: underscores split the parts of DMS file names,
     and keyword search should match each of them."""
@@ -296,6 +312,7 @@ def chunk(result: ParseResult, kb: str, doc: str, meta: dict | None = None) -> l
                         "headings": c.meta.headings or [],
                         "page_start": page_start,
                         "page_end": page_end,
+                        "boxes": boxes(c, part.doc),
                         **(meta or {}),
                     },
                 )

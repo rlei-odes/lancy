@@ -3,7 +3,7 @@
 import { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, BarChart3, Database, FileText, KeyRound, KeySquare, ScrollText, Users } from "lucide-react";
+import { Archive, ArrowLeft, BarChart3, Database, FileText, KeyRound, KeySquare, ScrollText, Users } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
@@ -16,6 +16,7 @@ const pages = [
     { href: "/admin/tokens", key: "tokens.title", icon: KeySquare },
     { href: "/admin/stats", key: "stats.title", icon: BarChart3 },
     { href: "/admin/log", key: "admin.log", icon: ScrollText },
+    { href: "/admin/retention", key: "retention.title", icon: Archive },
     { href: "/admin/directory", key: "admin.directory", icon: KeyRound },
 ] as const;
 

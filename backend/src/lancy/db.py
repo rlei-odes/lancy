@@ -142,11 +142,11 @@ _SCHEMA = [
         value TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )""",
-    # The event log (lancy.events): logins and ingestion results.
+    # The event log (lancy.events): logins, ingestion results, retention runs.
     """CREATE TABLE IF NOT EXISTS event_log (
         id INTEGER PRIMARY KEY,            -- in order of recording
         created_at TEXT NOT NULL,          -- UTC, ISO 8601
-        kind TEXT NOT NULL,                -- login, ingest
+        kind TEXT NOT NULL,                -- login, ingest, retention
         outcome TEXT NOT NULL,
         user_id TEXT,
         username TEXT,                     -- login: the name tried, lower case
