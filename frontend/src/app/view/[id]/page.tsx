@@ -4,12 +4,13 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
-import { AnswerView, api, DocumentPositions, Source } from "@/lib/api";
+import { AnswerView, api, ApiError, DocumentPositions, ParsedPart, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { citations, documents, fileName, pages } from "@/lib/sources";
 import { errorText } from "@/components/admin-ui";
 import { InlineMarkdown, PassageMarkdown } from "@/components/markdown";
+import { ParsedRegion, ParsedView } from "@/components/parsed-view";
 import { PdfPages, Region } from "@/components/pdf-pages";
 
 const select = "rounded-lg border border-border bg-card px-2 py-1.5 text-sm outline-none focus:border-primary";
@@ -91,6 +92,9 @@ function Viewer() {
     const [error, setError] = useState<string | null>(null);
     const [pdfError, setPdfError] = useState<string | null>(null);
     const [located, setLocated] = useState<Set<string> | null>(null);
+    // The document as Docling parsed it; "missing" when the parse cache does not hold it here.
+    const [parsed, setParsed] = useState<ParsedPart[] | "missing" | null>(null);
+    const [mode, setMode] = useState<"original" | "parsed">("original");
 
     useEffect(() => {
         api.answerView(id)
@@ -109,9 +113,14 @@ function Viewer() {
         setPositions(null);
         setPdfError(null);
         setLocated(null);
+        setParsed(null);
+        setMode(/\.pdf$/i.test(doc) ? "original" : "parsed");
         api.positions(view.kb, doc)
             .then(setPositions)
             .catch((e) => setError(errorText(e)));
+        api.parsed(view.kb, doc)
+            .then(setParsed)
+            .catch((e) => (e instanceof ApiError && e.status === 404 ? setParsed("missing") : setError(errorText(e))));
     }, [view, doc]);
 
     // Citations in claim order, then the passages only read.
@@ -130,7 +139,6 @@ function Viewer() {
 
     const order = useMemo(() => [...new Set(entries.map((e) => e.handle))], [entries]);
     const active = params.get("cite") ?? order[0] ?? null;
-    const activeSource = entries.find((e) => e.handle === active)?.source;
 
     const go = useCallback(
         (next: { doc?: string; cite?: string | null }) => {
@@ -172,6 +180,16 @@ function Viewer() {
                 .map((s) => ({ id: s.handle, pageStart: s.page_start, boxes: chunks.get(s.id)?.boxes ?? [], quotes: quotes.get(s.handle) ?? [] })),
         [group, chunks, quotes],
     );
+    const parsedRegions = useMemo<ParsedRegion[]>(
+        () =>
+            (group?.passages ?? []).map((s) => ({
+                id: s.handle,
+                part: s.attachment ?? "",
+                refs: chunks.get(s.id)?.refs ?? [],
+                quotes: quotes.get(s.handle) ?? [],
+            })),
+        [group, chunks, quotes],
+    );
 
     if (error) {
         return (
@@ -186,25 +204,28 @@ function Viewer() {
     if (!view || !answer || !group || !doc) return null;
 
     const first = group.passages[0];
-    const isPdf = /\.pdf$/i.test(doc);
-    const fromAttachment = activeSource?.attachment ?? null;
-    const notice = !positions
-        ? null
-        : fromAttachment
-          ? t("viewer.attachment", { name: fromAttachment })
-          : !positions.original
-            ? t("viewer.noOriginal")
-            : !isPdf
-              ? t("viewer.noPages")
-              : pdfError
-                ? t("viewer.failed", { error: pdfError })
-                : null;
-    const showPdf = positions !== null && positions.original && isPdf && !pdfError && !fromAttachment;
+    // The PDF's pages, or the document as parsed (other formats, and PDFs on request), or the passages as indexed.
+    const pdfReady = positions !== null && positions.original && /\.pdf$/i.test(doc) && !pdfError;
+    const parsedReady = Array.isArray(parsed);
+    const shown = !positions ? null : pdfReady && mode === "original" ? "pdf" : parsedReady ? "parsed" : parsed === null ? null : "passages";
+    const notice =
+        pdfError && shown !== "pdf"
+            ? t("viewer.failed", { error: pdfError })
+            : shown !== "passages"
+              ? null
+              : !positions!.original
+                ? t("viewer.noOriginal")
+                : t("viewer.noParsed");
     const noteFor = (e: Entry) => {
-        if (!showPdf || e.claim === undefined || e.source.attachment) return undefined;
-        if (!chunks.get(e.source.id)?.boxes.length) return t("viewer.noBoxes");
+        if (e.claim === undefined || shown === "passages" || shown === null) return undefined;
+        const c = chunks.get(e.source.id);
+        if (shown === "pdf" ? !c?.boxes.length : !c?.refs.length) return t("viewer.noBoxes");
         if (located && !located.has(e.handle)) return t("viewer.quoteNotFound");
         return undefined;
+    };
+    const switchMode = (m: "original" | "parsed") => {
+        setLocated(null);
+        setMode(m);
     };
 
     return (
@@ -240,6 +261,25 @@ function Viewer() {
                             </option>
                         ))}
                     </select>
+                )}
+                {pdfReady && parsedReady && (
+                    <div role="radiogroup" aria-label={t("viewer.mode")} className="flex gap-1 rounded-lg bg-muted p-1 text-[13px]">
+                        {(["original", "parsed"] as const).map((m) => (
+                            <button
+                                key={m}
+                                type="button"
+                                role="radio"
+                                aria-checked={mode === m}
+                                onClick={() => switchMode(m)}
+                                className={cn(
+                                    "rounded-md px-3 py-1",
+                                    mode === m ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+                                )}
+                            >
+                                {t(m === "original" ? "viewer.original" : "viewer.asParsed")}
+                            </button>
+                        ))}
+                    </div>
                 )}
                 {positions?.original && (
                     <a
@@ -287,7 +327,7 @@ function Viewer() {
                 </aside>
                 <section ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto bg-muted/50 px-4 py-6">
                     {notice && <p className="mx-auto mb-4 max-w-[880px] rounded-lg bg-warning-background px-3 py-2 text-sm text-warning">{notice}</p>}
-                    {showPdf ? (
+                    {shown === "pdf" && (
                         <PdfPages
                             url={api.fileUrl(view.kb, doc)}
                             regions={regions}
@@ -296,16 +336,18 @@ function Viewer() {
                             onFailed={setPdfError}
                             onLocated={setLocated}
                         />
-                    ) : (
-                        positions && <Passages entries={entries} active={active} quotes={quotes} />
                     )}
+                    {shown === "parsed" && (
+                        <ParsedView parts={parsed as ParsedPart[]} regions={parsedRegions} active={active} scroller={scroller} onLocated={setLocated} />
+                    )}
+                    {shown === "passages" && <Passages entries={entries} active={active} quotes={quotes} />}
                 </section>
             </div>
         </main>
     );
 }
 
-/** The citation viewer: one answer's passages in one of its documents, on the document's pages. */
+/** The citation viewer: one answer's passages in one of its documents, on the document's pages or as Docling parsed it. */
 export default function ViewerPage() {
     return (
         <Suspense>

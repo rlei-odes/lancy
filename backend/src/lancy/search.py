@@ -75,15 +75,17 @@ MAPPINGS: dict[str, Any] = {
             # ingests) are searched.
             "superseded": {"type": "boolean"},
             "invalid": {"type": "boolean"},
-            # Page boxes for the citation viewer (lancy.parsing.boxes): stored, not indexed.
+            # For the citation viewer: page boxes (lancy.parsing.boxes) and the
+            # Docling items of the chunk; stored, not indexed.
             "boxes": {"type": "object", "enabled": False},
+            "refs": {"type": "object", "enabled": False},
         },
     },
 }
 
 # Added to an index created before them; OpenSearch adds new fields to an
 # existing mapping in place.
-_ADDED_FIELDS = ("extra", "superseded", "invalid", "boxes")
+_ADDED_FIELDS = ("extra", "superseded", "invalid", "boxes", "refs")
 
 SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
     "lancy-rrf": {
@@ -106,9 +108,9 @@ SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
 # Candidates each sub-query contributes before fusion.
 CANDIDATES = 100
 
-# Fields a search does not return: the vector, and the page boxes, which only
-# the citation viewer reads (`positions`).
-HIDDEN = ["embedding", "boxes"]
+# Fields a search does not return: the vector, and the page boxes and item
+# references, which only the citation viewer reads (`positions`).
+HIDDEN = ["embedding", "boxes", "refs"]
 
 
 def document_store() -> OpenSearchDocumentStore:
@@ -281,19 +283,20 @@ POSITIONS = 5000
 
 async def positions(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> list[dict]:
     """Where each chunk of a document sits, for the citation viewer: id,
-    part, chunk_index, pages and boxes (empty for chunks indexed before boxes
-    were stored, and for formats without pages), superseded and invalid ones
-    included."""
+    part, chunk_index, pages, boxes (empty for formats without pages) and the
+    Docling items it is made of (both empty for chunks indexed before they were
+    stored), superseded and invalid ones included."""
     body = {
         "size": POSITIONS,
-        "_source": ["part", "chunk_index", "page_start", "page_end", "boxes"],
+        "_source": ["part", "chunk_index", "page_start", "page_end", "boxes", "refs"],
         "query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}},
         "sort": [{"part": "asc"}, {"chunk_index": "asc"}],
     }
     response = await os_client.search(index=index, body=body)
     return [{"id": h["_id"], "part": h["_source"].get("part", ""), "chunk_index": h["_source"].get("chunk_index"),
              "page_start": h["_source"].get("page_start"), "page_end": h["_source"].get("page_end"),
-             "boxes": h["_source"].get("boxes") or []} for h in response["hits"]["hits"]]
+             "boxes": h["_source"].get("boxes") or [], "refs": h["_source"].get("refs") or []}
+            for h in response["hits"]["hits"]]
 
 
 async def has_document(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> bool:

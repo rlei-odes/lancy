@@ -558,11 +558,21 @@ forwards `/api` to the backend. Checked in headless Chromium.
       `GET /api/v1/kbs/{kb}/file` (pushed: intake folder; corpus:
       `CORPUS_ROOT`). Existing KBs: `python -m lancy.boxes --kb <kb>`
       (from the parse cache, no parsing or embedding).
-- [ ] Boxes for `wb-all` (on the Spark, from its copy of the backend:
-      `python -m lancy.boxes --kb wb-all` with `CORPUS_ROOT` at the corpus).
-- [ ] Citation viewer P1: DOCX, XLSX (sheet and cell range) and EML
-      attachments as Docling's document, rendered with the cited items
-      marked; a text layer over PDF pages (selectable text).
+- [x] Boxes and item references for `wb-all` (on the Spark, from its copy
+      of the backend: `python -m lancy.boxes --kb wb-all` with `CORPUS_ROOT`
+      at the corpus).
+- [x] Citation viewer P1: DOCX, XLSX and emails with their attachments as
+      Docling parsed them, the passage's items framed and quotes marked;
+      PDFs switch between pages and the parsed view (`GET
+      /api/v1/kbs/{kb}/parsed`, from the parse cache only).
+- [ ] Citation viewer: a text layer over PDF pages (selectable text).
+- [ ] DOCX parsing, seen in the viewer's parsed view (8D-2026-010): a
+      paragraph split into three around a formatted word, and a table's
+      header row repeated as loose paragraphs after the table. Check the
+      chunks of affected DOCX files and whether it costs retrieval.
+- [ ] Production: the API host reads the ingest's parse cache
+      (`PARSE_CACHE_DIR`) for the viewer's parsed view; share it with the
+      worker's in the deployment.
 - [ ] Citation viewer: when several claims cite one passage, all its
       quotes are marked at once; the selected claim's quote alone could be
       the stronger mark.

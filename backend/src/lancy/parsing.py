@@ -144,6 +144,38 @@ def _envelope(msg: EmailMessage, attachment: str) -> str:
     return f"[{' · '.join(parts)}]"
 
 
+def _cache_key(path: Path) -> str:
+    # The PDF backend and the table reader change the parse of PDFs (also as
+    # email attachments); the defaults keep the original key.
+    reader = ""
+    if path.suffix.lower() in {".pdf", ".eml"}:
+        if settings().pdf_backend != "docling_parse":
+            reader += f"pdf_backend:{settings().pdf_backend}"
+        if settings().table_vlm:
+            reader += f"table_vlm:{settings().table_vlm_model}:{tables.READER_VERSION}"
+    return hashlib.sha256(path.read_bytes() + version("docling").encode() + reader.encode()).hexdigest()
+
+
+def _from_cache(data: dict) -> ParseResult:
+    return ParseResult(
+        parts=[
+            Part(DoclingDocument.model_validate(p["doc"]), attachment=p["attachment"], envelope=p["envelope"])
+            for p in data["parts"]
+        ],
+        skipped=data["skipped"],
+    )
+
+
+def cached(path: Path) -> ParseResult | None:
+    """The file's parse from the parse cache, or None when it is not there
+    (never parses: the API reads what the ingest parsed). Blocking."""
+    cache_dir = settings().parse_cache_dir
+    if cache_dir is None:
+        return None
+    entry = cache_dir / f"{_cache_key(path)}.json"
+    return _from_cache(json.loads(entry.read_text())) if entry.exists() else None
+
+
 def parse(path: Path) -> ParseResult:
     """Convert a file into one or more Docling documents, through the parse
     cache when one is configured. Blocking.
@@ -155,25 +187,9 @@ def parse(path: Path) -> ParseResult:
     cache_dir = settings().parse_cache_dir
     if cache_dir is None:
         return _parse(path)
-    # The PDF backend and the table reader change the parse of PDFs (also as
-    # email attachments); the defaults keep the original key.
-    reader = ""
-    if path.suffix.lower() in {".pdf", ".eml"}:
-        if settings().pdf_backend != "docling_parse":
-            reader += f"pdf_backend:{settings().pdf_backend}"
-        if settings().table_vlm:
-            reader += f"table_vlm:{settings().table_vlm_model}:{tables.READER_VERSION}"
-    key = hashlib.sha256(path.read_bytes() + version("docling").encode() + reader.encode()).hexdigest()
-    cached = cache_dir / f"{key}.json"
-    if cached.exists():
-        data = json.loads(cached.read_text())
-        return ParseResult(
-            parts=[
-                Part(DoclingDocument.model_validate(p["doc"]), attachment=p["attachment"], envelope=p["envelope"])
-                for p in data["parts"]
-            ],
-            skipped=data["skipped"],
-        )
+    entry = cache_dir / f"{_cache_key(path)}.json"
+    if entry.exists():
+        return _from_cache(json.loads(entry.read_text()))
     result = _parse(path)
     cache_dir.mkdir(parents=True, exist_ok=True)
     data = {
@@ -183,9 +199,9 @@ def parse(path: Path) -> ParseResult:
         "skipped": result.skipped,
     }
     # Written whole, then renamed, so an interrupted run leaves no partial entry.
-    tmp = cached.with_suffix(".tmp")
+    tmp = entry.with_suffix(".tmp")
     tmp.write_text(json.dumps(data))
-    tmp.replace(cached)
+    tmp.replace(entry)
     return result
 
 
@@ -313,6 +329,9 @@ def chunk(result: ParseResult, kb: str, doc: str, meta: dict | None = None) -> l
                         "page_start": page_start,
                         "page_end": page_end,
                         "boxes": boxes(c, part.doc),
+                        # The Docling items the chunk is made of (`#/texts/12`),
+                        # for the citation viewer's view of the parsed document.
+                        "refs": [item.self_ref for item in c.meta.doc_items],
                         **(meta or {}),
                     },
                 )

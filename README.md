@@ -111,10 +111,12 @@ documents panel) shows a cited PDF with each passage's boxes and the quoted
 words marked; it reads `GET /api/v1/answers/{id}/view`,
 `GET /api/v1/kbs/{kb}/positions?doc=…` (where each chunk sits) and
 `GET /api/v1/kbs/{kb}/file?doc=…` (the original; `&download=true` to save
-it). Pushed originals come from the intake folder, corpus ones from
+it). Other formats, and PDFs on request, are shown as Docling parsed them
+(`GET /api/v1/kbs/{kb}/parsed?doc=…`, read from the parse cache, never parsed
+by the API). Pushed originals come from the intake folder, corpus ones from
 `CORPUS_ROOT` (the ingest's `--corpus-root`). Chunks indexed before page
-boxes were stored get them with `python -m lancy.boxes --kb <kb>`, from the
-parse cache.
+boxes and item references were stored get them with
+`python -m lancy.boxes --kb <kb>`, from the parse cache.
 `GET /api/v1/admin/events` is the event log: every login attempt and every
 pushed version's outcome (indexed, failed, cancelled, invalid, valid,
 deleted) and every retention run, filtered by `kind`, `outcome`, `kb` and

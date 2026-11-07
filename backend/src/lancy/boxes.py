@@ -1,14 +1,15 @@
-"""Add page boxes (lancy.parsing.boxes) to the chunks of a KB indexed before
-chunks carried them, without parsing or embedding again.
+"""Add what the citation viewer reads, page boxes (lancy.parsing.boxes) and
+Docling item references (`refs`), to the chunks of a KB indexed before chunks
+carried them, without parsing or embedding again.
 
     python -m lancy.boxes --kb dms [--kb sds ...]
 
 Each document is chunked again from its original (`lancy.intake.original`:
 the intake folder, or `CORPUS_ROOT`) through the parse cache; a chunk's ID
-follows from its KB, document, part, position and text, so the boxes go onto
-the chunk with the same ID, and only the `boxes` field is written. A chunk
-whose ID is not found (parsed with other settings since) keeps none; the
-report counts those. Run with the parse settings the ingest used: different
+follows from its KB, document, part, position and text, so both go onto the
+chunk with the same ID, and only those two fields are written. A chunk whose
+ID is not found (parsed with other settings since) keeps none; the report
+counts those. Run with the parse settings the ingest used: different
 ones miss the cache and parse anew, slowly and with other chunk IDs.
 """
 
@@ -34,8 +35,8 @@ async def _documents(os_client: AsyncOpenSearch, index: str, kb: str) -> list[st
 
 
 async def backfill(os_client: AsyncOpenSearch, index: str, kb: str) -> dict[str, int]:
-    """Counts: documents done and without their original, chunks given boxes,
-    chunks with no boxes (no pages), chunk IDs not found."""
+    """Counts: documents done and without their original, chunks updated, of
+    them those without boxes (no pages), chunk IDs not found."""
     counts = {"documents": 0, "no_original": 0, "chunks": 0, "no_pages": 0, "not_found": 0}
     for doc in await _documents(os_client, index, kb):
         path = intake.original(kb, doc)
@@ -48,10 +49,9 @@ async def backfill(os_client: AsyncOpenSearch, index: str, kb: str) -> dict[str,
         chunks = await asyncio.to_thread(parsing.chunk, parsed, kb, doc)
         actions = []
         for c in chunks:
-            if not c.meta["boxes"]:
-                counts["no_pages"] += 1
-                continue
-            actions.append({"_op_type": "update", "_index": index, "_id": c.id, "doc": {"boxes": c.meta["boxes"]}})
+            counts["no_pages"] += not c.meta["boxes"]
+            actions.append({"_op_type": "update", "_index": index, "_id": c.id,
+                            "doc": {"boxes": c.meta["boxes"], "refs": c.meta["refs"]}})
         done, errors = await async_bulk(os_client, actions, raise_on_error=False, refresh=True)
         missing = [e for e in errors if e.get("update", {}).get("status") == 404]
         if len(missing) != len(errors):

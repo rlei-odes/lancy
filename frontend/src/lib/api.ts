@@ -78,8 +78,19 @@ export type DocumentPositions = {
         page_start: number | null;
         page_end: number | null;
         boxes: { page: number; box: [number, number, number, number] }[];
+        /** The Docling items the chunk is made of. */
+        refs: string[];
     }[];
 };
+/** A document as Docling parsed it (lancy.structure), per part: the file, then an email's attachments. */
+export type ParsedCell = { text: string; rowspan: number; colspan: number; header: boolean };
+export type ParsedBlock = { ref: string; page: number | null } & (
+    | { kind: "heading"; level: number; text: string }
+    | { kind: "sheet" | "text" | "picture"; text: string }
+    | { kind: "list_item"; marker: string; depth: number; text: string }
+    | { kind: "table"; rows: ParsedCell[][] }
+);
+export type ParsedPart = { attachment: string | null; blocks: ParsedBlock[] };
 
 export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number };
 export type ConversationTurns = Conversation & { answers: Answer[] };
@@ -360,6 +371,7 @@ export const api = {
     },
     answerView: (id: string) => request<AnswerView>(`/answers/${encodeURIComponent(id)}/view`),
     positions: (kb: string, doc: string) => request<DocumentPositions>(`/kbs/${encodeURIComponent(kb)}/positions?${new URLSearchParams({ doc })}`),
+    parsed: (kb: string, doc: string) => request<ParsedPart[]>(`/kbs/${encodeURIComponent(kb)}/parsed?${new URLSearchParams({ doc })}`),
     /** The original file, shown inline or, with `download`, saved. */
     fileUrl: (kb: string, doc: string, download = false) =>
         `/api/v1/kbs/${encodeURIComponent(kb)}/file?${new URLSearchParams({ doc, ...(download ? { download: "true" } : {}) })}`,

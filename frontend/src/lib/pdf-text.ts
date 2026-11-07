@@ -17,7 +17,7 @@ export type PageText = { page: number; runs: TextRun[]; toPage: (x: number, y: n
 
 type Origin = { page: number; run: number; char: number };
 
-function normalizeChar(c: string): string {
+export function normalizeChar(c: string): string {
     return c
         .normalize("NFKC")
         .toLowerCase()

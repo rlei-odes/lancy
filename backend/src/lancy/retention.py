@@ -22,7 +22,7 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from lancy import db, events
 
@@ -40,6 +40,13 @@ class Policy(BaseModel):
     answers_months: int | None = Field(None, ge=1, le=120)
     llm_io_days: int | None = Field(None, ge=1, le=365)
     events_months: int | None = Field(None, ge=1, le=120)
+
+    @model_validator(mode="after")
+    def _auto_needs_a_rule(self) -> "Policy":
+        # Automatic runs with every rule off would run daily and do nothing.
+        if self.auto and not (self.answers_months or self.llm_io_days or self.events_months):
+            raise ValueError("automatic runs need at least one rule")
+        return self
 
 
 def now() -> datetime:
@@ -63,7 +70,11 @@ def _put(con, key: str, value: dict) -> None:
 
 def policy() -> Policy:
     """Blocking."""
-    return Policy(**(db.run(lambda con: _get(con, _KEY)) or {}))
+    data = db.run(lambda con: _get(con, _KEY)) or {}
+    # Saved before automatic runs needed a rule: with none, they had nothing to do.
+    if not (data.get("answers_months") or data.get("llm_io_days") or data.get("events_months")):
+        data["auto"] = False
+    return Policy(**data)
 
 
 def set_policy(p: Policy) -> None:

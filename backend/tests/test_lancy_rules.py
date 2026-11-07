@@ -1,7 +1,9 @@
 """Lancy's own rules on top of the components: quote matching, the table
-reader's reconciliation, revision order, intake metadata, character clean-up."""
+reader's reconciliation, revision order, intake metadata, character clean-up,
+the citation viewer's originals and parsed blocks."""
 
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -122,8 +124,6 @@ def test_reranker_template_takes_the_instruction_from_the_query():
     """deploy/spark/qwen3_reranker.jinja, rendered as vLLM renders chat
     templates (trim_blocks, lstrip_blocks): a query with Lancy's instruction
     lines passes through as written; any other query gets the generic default."""
-    from pathlib import Path
-
     import jinja2
 
     template = (Path(__file__).resolve().parents[2] / "deploy/spark/qwen3_reranker.jinja").read_text()
@@ -197,3 +197,35 @@ def test_original_file_of_a_pushed_or_corpus_document(monkeypatch, tmp_path):
         assert intake.original("qm kb", str(tmp_path / "secret.txt")) is None
     finally:
         settings.cache_clear()
+
+
+DMS = Path(__file__).resolve().parents[2] / "eval/corpus/dms"
+
+
+def test_parsed_blocks_of_a_docx_and_an_xlsx(monkeypatch, tmp_path):
+    """The viewer's parsed view: headings, lists, sheets and tables in reading
+    order, each block with the self_ref a chunk's `refs` name."""
+    from lancy import structure
+
+    monkeypatch.setenv("PARSE_CACHE_DIR", str(tmp_path))
+    settings.cache_clear()
+    try:
+        sop = parsing.parse(DMS / "sops/SOP-PRD-034_Montage_Deckelscharnier_KM200_RevB.docx")
+        sheet = parsing.parse(next((DMS / "spareparts").glob("*.xlsx")))
+        assert parsing.cached(DMS / "sops/SOP-PRD-034_Montage_Deckelscharnier_KM200_RevB.docx") is not None
+    finally:
+        settings.cache_clear()
+
+    b = structure.blocks(sop.parts[0].doc)
+    kinds = [x["kind"] for x in b]
+    assert kinds[0] == "heading" and b[0]["level"] == 1
+    assert "list_item" in kinds and all(x["depth"] == 0 for x in b if x["kind"] == "list_item")
+    refs = {x["ref"] for x in b}
+    assert len(refs) == len(b)
+    chunk_refs = {r for c in parsing.chunk(sop, "kb", "sop.docx") for r in c.meta["refs"]}
+    assert chunk_refs <= refs  # every item a chunk names is shown
+
+    b = structure.blocks(sheet.parts[0].doc)
+    assert b[0]["kind"] == "sheet"
+    table = next(x for x in b if x["kind"] == "table")
+    assert table["rows"][0][0]["header"] and all("text" in c for row in table["rows"] for c in row)

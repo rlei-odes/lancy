@@ -117,7 +117,13 @@ def test_admin_routes(data):
     r = client.post("/api/v1/admin/retention/due", json={"answers_months": 12}, headers=admin)
     assert r.json()["conversations"] == 2
     assert client.put("/api/v1/admin/retention", json={"answers_months": 0}, headers=admin).status_code == 422
+    assert client.put("/api/v1/admin/retention", json={"auto": True}, headers=admin).status_code == 422
     r = client.put("/api/v1/admin/retention", json={"answers_months": 12}, headers=admin)
     assert r.json()["due"]["answer_records"] == 4 and r.json()["last_run"] is None
     r = client.post("/api/v1/admin/retention/apply", headers=admin)
     assert r.json()["last_run"]["counts"]["conversations"] == 2 and r.json()["due"]["conversations"] == 0
+
+
+def test_a_saved_policy_with_automatic_runs_but_no_rule_loads_without_them(app_db):
+    db.run(lambda con: retention._put(con, retention._KEY, {"auto": True}))
+    assert retention.policy() == retention.Policy()

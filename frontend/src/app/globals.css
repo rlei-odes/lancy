@@ -2,7 +2,7 @@
 
 /* Lancy's colours (as in Lancy 0.x), as Tailwind theme colours: bg-primary,
    text-muted-foreground, border-border and so on. Dark mode follows the
-   system setting. */
+   system setting, or the user's choice. */
 @theme {
     --color-background: hsl(210 20% 98%);
     --color-foreground: hsl(216 15% 20%);
@@ -21,8 +21,10 @@
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* Dark: by the system setting unless the user chose light, or chosen
+   (data-theme on <html>, set from the user menu; lib/theme.ts). */
 @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
         --color-background: hsl(216 18% 11%);
         --color-foreground: hsl(210 20% 92%);
         --color-card: hsl(216 17% 15%);
@@ -35,7 +37,28 @@
         --color-warning: hsl(40 90% 70%);
         --color-warning-background: hsl(35 40% 20%);
         --color-mark: hsl(50 60% 30%);
+        color-scheme: dark;
     }
+}
+
+:root[data-theme="dark"] {
+    --color-background: hsl(216 18% 11%);
+    --color-foreground: hsl(210 20% 92%);
+    --color-card: hsl(216 17% 15%);
+    --color-primary: hsl(206 90% 60%);
+    --color-primary-foreground: hsl(216 18% 11%);
+    --color-muted: hsl(216 14% 22%);
+    --color-muted-foreground: hsl(215 12% 65%);
+    --color-border: hsl(216 12% 28%);
+    --color-destructive: hsl(0 70% 65%);
+    --color-warning: hsl(40 90% 70%);
+    --color-warning-background: hsl(35 40% 20%);
+    --color-mark: hsl(50 60% 30%);
+    color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
 }
 
 /* Plain :hover, as in Tailwind 3: v4 wraps hover in @media (hover: hover),

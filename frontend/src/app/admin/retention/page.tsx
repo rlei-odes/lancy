@@ -100,9 +100,13 @@ export default function RetentionPage() {
     if (!saved || !form) return null;
 
     const set = (f: Rule["field"], change: Partial<{ on: boolean; value: string }>) => {
-        setForm({ ...form, [f]: { ...form[f], ...change } });
+        const next = { ...form, [f]: { ...form[f], ...change } };
+        // Automatic runs need a rule to apply; with the last one off they go off too.
+        if (!RULES.some((r) => next[r.field].on)) next.auto = false;
+        setForm(next);
         setNotice(null);
     };
+    const anyRule = RULES.some((r) => form[r.field].on);
 
     const save = async () => {
         if (!policy) return;
@@ -182,11 +186,12 @@ export default function RetentionPage() {
                         type="checkbox"
                         className="mt-1"
                         checked={form.auto}
+                        disabled={!anyRule}
                         onChange={(e) => setForm({ ...form, auto: e.target.checked })}
                     />
-                    <label htmlFor="retention-auto" className="flex flex-col">
+                    <label htmlFor="retention-auto" className={cn("flex flex-col", !anyRule && "opacity-60")}>
                         <span className="font-medium">{t("retention.auto")}</span>
-                        <span className="text-[13px] text-muted-foreground">{t("retention.autoHint")}</span>
+                        <span className="text-[13px] text-muted-foreground">{t(anyRule ? "retention.autoHint" : "retention.autoNeedsRule")}</span>
                     </label>
                 </div>
                 <div className="flex items-center gap-3">

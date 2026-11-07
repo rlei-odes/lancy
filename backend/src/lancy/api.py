@@ -27,7 +27,7 @@ from pathlib import Path
 from datetime import UTC, datetime
 from dataclasses import asdict
 
-from lancy import agent, answer, auth, conversations, db, debug, directory, events, intake, kbs, oidc, ranking, records, retention, search, stats, tokens, usage
+from lancy import agent, answer, auth, conversations, db, debug, directory, events, intake, kbs, oidc, parsing, ranking, records, retention, search, stats, structure, tokens, usage
 from lancy.config import settings
 from lancy.embedding import query_embedder
 
@@ -48,7 +48,10 @@ async def lifespan(app: FastAPI):
         await app.state.os_client.close()
 
 
-app = FastAPI(title="Lancy", lifespan=lifespan)
+# FastAPI's own OpenTelemetry instrumentation off: no spans, metrics or
+# exception logs collected, and no exporter configured from the environment.
+app = FastAPI(title="Lancy", lifespan=lifespan, telemetry={
+    "tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False})
 logger = logging.getLogger("lancy.api")
 
 
@@ -580,6 +583,34 @@ async def kb_positions(kb: str, doc: str, user: auth.User = Depends(caller("chun
         raise HTTPException(status_code=404, detail="no such document in this KB")
     return DocumentPositions(doc=doc, filename=Path(doc).name, chunks=chunks,
                              original=await asyncio.to_thread(intake.original, kb, doc) is not None)
+
+
+class ParsedPart(BaseModel):
+    attachment: str | None     # None: the file itself; else an email attachment's name
+    blocks: list[dict]         # lancy.structure.blocks
+
+
+def _parsed(path: Path) -> list[ParsedPart] | None:
+    result = parsing.cached(path)
+    if result is None:
+        return None
+    parsing.clean(result)  # as the chunks were cleaned
+    return [ParsedPart(attachment=p.attachment, blocks=structure.blocks(p.doc)) for p in result.parts]
+
+
+@app.get("/api/v1/kbs/{kb}/parsed")
+async def kb_parsed(kb: str, doc: str, user: auth.User = Depends(caller("chunks:read"))) -> list[ParsedPart]:
+    """A document as Docling parsed it, in reading order, per part (the file,
+    then an email's attachments): what the citation viewer shows for formats
+    without pages. From the parse cache only; never parses."""
+    await _readable_kb(kb, user)
+    if not await search.has_document(app.state.os_client, settings().index, kb, doc):
+        raise HTTPException(status_code=404, detail="no such document in this KB")
+    path = await asyncio.to_thread(intake.original, kb, doc)
+    parts = await asyncio.to_thread(_parsed, path) if path else None
+    if parts is None:
+        raise HTTPException(status_code=404, detail="the parsed document is not available")
+    return parts
 
 
 @app.get("/api/v1/kbs/{kb}/file")
