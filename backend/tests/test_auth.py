@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from haystack import Document
 from ldap3.core.exceptions import LDAPBindError
 
-from lancy import api, auth, directory, records, search
+from lancy import api, auth, clients, directory, records, search
 from lancy.answer import Answer
 from lancy.config import settings
 
@@ -427,7 +427,7 @@ def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
                 "chunks": [Document(id="c1", content="t", meta={"doc": "d.pdf", "chunk_index": 0, "tokens": 3})]}
 
     monkeypatch.setattr(search, "browse", browse)
-    monkeypatch.setattr(api.app.state, "os_client", None, raising=False)
+    monkeypatch.setattr(clients, "os_client", None)
     page = client.get("/api/v1/kbs/a/chunks", headers=anna).json()
     assert (page["total"], page["chunks"][0]["chunk_index"], page["chunks"][0]["score"]) == (1, 0, 0.0)
     assert client.get("/api/v1/kbs/b/chunks", headers=anna).status_code == 404

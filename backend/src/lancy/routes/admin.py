@@ -1,0 +1,232 @@
+"""Administration: KBs and their groups, API tokens, accounts, the LLM-debug
+switch, data retention, statistics and the event log."""
+
+import asyncio
+import logging
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from ldap3.core.exceptions import LDAPException
+from pydantic import BaseModel, Field
+
+from lancy import auth, clients, debug, directory, events, kbs, retention, stats, tokens, usage
+from lancy.config import settings
+from lancy.deps import ADMIN, admin_user
+
+logger = logging.getLogger("lancy.routes.admin")
+
+router = APIRouter()
+
+
+class KbRequest(BaseModel):
+    title: str = ""
+    # What the reranker judges this KB's passages by; null: the deployment's
+    # RERANK_INSTRUCTION. The request replaces both fields.
+    rerank_instruction: str | None = None
+
+
+class GroupsRequest(BaseModel):
+    # Group DNs as the directory's `memberOf` names them; compared in lower case.
+    groups: list[str]
+
+
+@router.get("/api/v1/admin/kbs", dependencies=ADMIN)
+async def admin_kbs() -> list[dict]:
+    """Every KB with the groups that may read it."""
+    return await asyncio.to_thread(kbs.list_kbs)
+
+
+@router.get("/api/v1/admin/groups", dependencies=ADMIN)
+async def admin_groups() -> dict:
+    """Groups to choose from when granting access: those Lancy has seen (at
+    logins, on KBs), and the directory's own when a lookup account is set.
+    `directory` says whether the directory's were read ("read", "no lookup
+    account", or the error)."""
+    known = await asyncio.to_thread(kbs.known_groups)
+    d = await asyncio.to_thread(directory.load)
+    if not d.url or not d.search_bind_dn:
+        return {"groups": known, "directory": "no lookup account"}
+    try:
+        found = await asyncio.to_thread(directory.groups, d)
+    except (LDAPException, ValueError) as exc:
+        logger.warning("directory groups not read: %s", type(exc).__name__)
+        return {"groups": known, "directory": f"not read: {type(exc).__name__}"}
+    return {"groups": sorted(set(known) | set(found)), "directory": "read"}
+
+
+@router.get("/api/v1/admin/defaults", dependencies=ADMIN)
+async def admin_defaults() -> dict:
+    """The deployment's defaults that a KB's own settings replace."""
+    return {"rerank_instruction": settings().rerank_instruction}
+
+
+@router.put("/api/v1/admin/kbs/{kb}", dependencies=ADMIN)
+async def admin_register_kb(kb: str, request: KbRequest) -> dict:
+    """Create a KB (readable by nobody until it has groups), or change its
+    title and reranker instruction."""
+    await asyncio.to_thread(kbs.register, kb, request.title, request.rerank_instruction)
+    return {"name": kb}
+
+
+@router.put("/api/v1/admin/kbs/{kb}/groups", dependencies=ADMIN)
+async def admin_kb_groups(kb: str, request: GroupsRequest) -> dict:
+    """Replace the groups that may read the KB."""
+    if not await asyncio.to_thread(kbs.set_groups, kb, request.groups):
+        raise HTTPException(status_code=404, detail="no such KB")
+    return {"name": kb, "groups": sorted({g.casefold() for g in request.groups})}
+
+
+class TokenRequest(BaseModel):
+    label: str = Field(min_length=1, max_length=100)
+    # Every KB, present and future; or the KBs listed.
+    all_kbs: bool = False
+    kbs: list[str] = []
+    scopes: list[str] = Field(min_length=1)
+
+
+@router.get("/api/v1/admin/token-scopes", dependencies=ADMIN)
+async def admin_token_scopes() -> list[dict]:
+    """The endpoint scopes a token can hold; `available` false for planned endpoints."""
+    return [{"scope": k, "available": v} for k, v in tokens.SCOPES.items()]
+
+
+@router.get("/api/v1/admin/tokens", dependencies=ADMIN)
+async def admin_tokens() -> list[dict]:
+    """Every API token, without its secret."""
+    return await asyncio.to_thread(tokens.list_tokens)
+
+
+@router.post("/api/v1/admin/tokens", status_code=201)
+async def admin_create_token(request: TokenRequest, user: auth.User = Depends(admin_user)) -> dict:
+    """An API token with these KBs and scopes; the token is shown only in this response."""
+    unknown = set(request.kbs) - {kb["name"] for kb in await asyncio.to_thread(kbs.list_kbs)}
+    if unknown:
+        raise HTTPException(status_code=422, detail=f"no such KBs: {', '.join(sorted(unknown))}")
+    try:
+        token_id, token = await asyncio.to_thread(tokens.create, request.label.strip(), request.all_kbs,
+                                                  request.kbs, request.scopes, user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"id": token_id, "token": token}
+
+
+@router.delete("/api/v1/admin/tokens/{token_id}", dependencies=ADMIN, status_code=204)
+async def admin_delete_token(token_id: str) -> None:
+    if not await asyncio.to_thread(tokens.delete, token_id):
+        raise HTTPException(status_code=404, detail="no such token")
+
+
+@router.get("/api/v1/admin/users", dependencies=ADMIN)
+async def admin_users() -> list[dict]:
+    """Every account with its groups (LDAP users' as of their last login)."""
+    return await asyncio.to_thread(auth.list_users)
+
+
+class LocalUserRequest(BaseModel):
+    username: str
+    password: str
+    display_name: str = ""
+    groups: list[str] = []
+    is_admin: bool = False
+
+
+@router.post("/api/v1/admin/users", dependencies=ADMIN, status_code=201)
+async def admin_create_user(request: LocalUserRequest) -> dict:
+    """A local account (development and the eval; needs LOCAL_LOGIN to log in)."""
+    try:
+        user_id = await asyncio.to_thread(
+            auth.create_local_user, request.username, request.password, request.display_name, request.groups,
+            request.is_admin,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"id": user_id}
+
+
+@router.put("/api/v1/admin/users/{user_id}/groups", dependencies=ADMIN)
+async def admin_user_groups(user_id: str, request: GroupsRequest) -> dict:
+    """Replace a local account's groups; LDAP users' groups come from the directory."""
+    if not await asyncio.to_thread(auth.set_local_groups, user_id, request.groups):
+        raise HTTPException(status_code=404, detail="no such local account")
+    return {"id": user_id, "groups": sorted({g.casefold() for g in request.groups})}
+
+
+class UserStatusRequest(BaseModel):
+    disabled: bool
+
+
+@router.patch("/api/v1/admin/users/{user_id}", dependencies=ADMIN)
+async def admin_user_status(user_id: str, request: UserStatusRequest) -> dict:
+    """Disable an account (its sessions end at once) or enable it again."""
+    if not await asyncio.to_thread(auth.set_disabled, user_id, request.disabled):
+        raise HTTPException(status_code=404, detail="no such account")
+    return {"id": user_id, "disabled": request.disabled}
+
+
+class DebugSetting(BaseModel):
+    on: bool
+
+
+@router.get("/api/v1/admin/llm-debug", dependencies=ADMIN)
+async def admin_llm_debug() -> DebugSetting:
+    """Whether answer records keep the raw LLM exchange (lancy.debug)."""
+    return DebugSetting(on=await asyncio.to_thread(debug.enabled))
+
+
+@router.put("/api/v1/admin/llm-debug", dependencies=ADMIN)
+async def admin_set_llm_debug(request: DebugSetting) -> DebugSetting:
+    await asyncio.to_thread(debug.set_enabled, request.on)
+    return request
+
+
+class RetentionOut(BaseModel):
+    policy: retention.Policy
+    due: dict[str, int]            # what applying the policy now would remove
+    last_run: dict | None          # {at, by, counts}
+
+
+@router.get("/api/v1/admin/retention", dependencies=ADMIN)
+async def admin_retention() -> RetentionOut:
+    """The retention policy (lancy.retention), what it would remove now, its last run."""
+    p = await asyncio.to_thread(retention.policy)
+    return RetentionOut(policy=p, due=await asyncio.to_thread(retention.due, p),
+                        last_run=await asyncio.to_thread(retention.last_run))
+
+
+@router.post("/api/v1/admin/retention/due", dependencies=ADMIN)
+async def admin_retention_due(request: retention.Policy) -> dict[str, int]:
+    """What a policy would remove now, before it is saved."""
+    return await asyncio.to_thread(retention.due, request)
+
+
+@router.put("/api/v1/admin/retention", dependencies=ADMIN)
+async def admin_set_retention(request: retention.Policy) -> RetentionOut:
+    await asyncio.to_thread(retention.set_policy, request)
+    return await admin_retention()
+
+
+@router.post("/api/v1/admin/retention/apply")
+async def admin_apply_retention(user: auth.User = Depends(admin_user)) -> RetentionOut:
+    """Apply the saved policy now."""
+    p = await asyncio.to_thread(retention.policy)
+    await asyncio.to_thread(retention.apply, p, user.id, user.username)
+    return await admin_retention()
+
+
+@router.get("/api/v1/admin/stats", dependencies=ADMIN)
+async def admin_stats(days: int = Query(30, ge=1, le=365)) -> dict:
+    """Usage over the last `days` days (answers, logins, ingestion; lancy.usage),
+    the app database's size, and per KB its documents and chunks in the index."""
+    result = await asyncio.to_thread(usage.usage, days)
+    result["index"] = await stats.index_overview(clients.os_client, settings().index)
+    return result
+
+
+@router.get("/api/v1/admin/events", dependencies=ADMIN)
+async def admin_events(
+    kind: Literal["login", "ingest"] | None = None, outcome: str | None = None, kb: str | None = None,
+    days: int | None = Query(None, ge=1), limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
+) -> dict:
+    """The event log, newest first: logins and ingestion results (lancy.events),
+    filtered by kind, outcome, KB and the last so many days."""
+    return await asyncio.to_thread(events.query, kind, outcome, kb, days, limit, offset)

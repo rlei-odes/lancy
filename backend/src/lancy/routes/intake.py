@@ -1,0 +1,247 @@
+"""The DMS intake (lancy.intake): pushing document versions, their jobs and
+states; and the internal endpoints the ingest worker (lancy.worker) claims
+jobs and reports through."""
+
+import asyncio
+import json
+import secrets
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, Form, Header, HTTPException, Response, UploadFile
+from pydantic import BaseModel
+
+from lancy import auth, clients, events, intake, kbs, stats, tokens
+from lancy.config import settings
+from lancy.deps import intake_caller, intake_kb
+
+router = APIRouter()
+
+
+_VERSION_PATH = "/api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}"
+
+
+class PushResponse(BaseModel):
+    # None when this version is indexed already with the same file content.
+    job_id: str | None
+    unchanged: bool
+
+
+@router.put(_VERSION_PATH, status_code=202)
+async def push_document(
+    kb: str,
+    doc_id: str,
+    revision: str,
+    version: str,
+    response: Response,
+    file: UploadFile,
+    metadata: str = Form("{}", description="JSON: the fixed fields (lancy.intake.FIXED_FIELDS), `related`, anything else"),
+    delete_previous: bool = Form(False, description="delete the document's other versions once this one is indexed"),
+    user: auth.User = Depends(intake_caller("documents:write")),
+) -> PushResponse:
+    """Push one document version (the PDF, or an email with its attachments).
+    Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
+    The KB's service token, or an admin session."""
+    await intake_kb(user, kb)
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    try:
+        meta = json.loads(metadata)
+        if not isinstance(meta, dict):
+            raise ValueError("metadata must be a JSON object")
+        intake.split_metadata(meta)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    data = await file.read()
+    job_id = await asyncio.to_thread(
+        intake.push, kb, doc_id, revision, version, file.filename or "document", data, meta, delete_previous
+    )
+    if job_id is None:
+        response.status_code = 200
+    return PushResponse(job_id=job_id, unchanged=job_id is None)
+
+
+@router.get("/api/v1/jobs/{job_id}")
+async def intake_job(job_id: str, user: auth.User = Depends(intake_caller("documents:read"))) -> dict:
+    """State of an intake job: queued, running (with its step), done, failed, cancelled."""
+    job = await asyncio.to_thread(intake.get_job, job_id)
+    if job is None or (user.token is not None and job["kb"] not in await asyncio.to_thread(tokens.kbs_of, user.token)):
+        raise HTTPException(status_code=404, detail="no intake job with this ID")
+    return job
+
+
+@router.post("/api/v1/jobs/{job_id}/cancel")
+async def cancel_intake_job(job_id: str, user: auth.User = Depends(intake_caller("documents:write"))) -> dict:
+    """Cancel a queued job at once, a running one at its next step."""
+    await intake_job(job_id, user)
+    job = await asyncio.to_thread(intake.cancel_job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="no intake job with this ID")
+    if job["state"] == "cancelled":  # a running job is logged when the worker stops it
+        await asyncio.to_thread(lambda: _log_ingest(job, "cancelled", **_job_detail(job)))
+    return job
+
+
+@router.get("/api/v1/kbs/{kb}/documents")
+async def kb_documents(kb: str, doc_id: str | None = None, user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
+    """Every pushed version of the KB's documents, tombstones included, with
+    status, current flag, content hash, dates, metadata as pushed and links:
+    what the pushing side reconciles against."""
+    await intake_kb(user, kb)
+    return await asyncio.to_thread(intake.list_versions, kb, doc_id)
+
+
+@router.get("/api/v1/kbs/{kb}/indexed")
+async def kb_indexed_documents(kb: str, user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
+    """The KB's documents as the search index holds them, each with its chunk
+    count: also those loaded by the corpus ingest, which have no intake record."""
+    await intake_kb(user, kb)
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    return await stats.indexed_documents(clients.os_client, settings().index, kb)
+
+
+@router.get("/api/v1/kbs/{kb}/documents/{doc_id}/related")
+async def related_documents(kb: str, doc_id: str, user: auth.User = Depends(intake_caller("documents:read"))) -> list[str]:
+    """Documents linked to this one, in either direction."""
+    await intake_kb(user, kb)
+    return await asyncio.to_thread(intake.related_to, kb, doc_id)
+
+
+class StatusRequest(BaseModel):
+    invalid: bool
+
+
+@router.patch(_VERSION_PATH)
+async def set_version_status(
+    kb: str, doc_id: str, revision: str, version: str, request: StatusRequest,
+    user: auth.User = Depends(intake_caller("documents:write")),
+) -> dict:
+    """Set a version invalid (kept, never searched by default) or valid again."""
+    await intake_kb(user, kb)
+    v = await asyncio.to_thread(intake.get_version, kb, doc_id, revision, version)
+    if v is None or v["status"] not in ("indexed", "invalid"):
+        raise HTTPException(status_code=409, detail="only an indexed version can be set invalid or valid")
+    await asyncio.to_thread(intake.set_invalid, kb, doc_id, revision, version, request.invalid)
+    await intake.refresh(clients.os_client, kb, doc_id)
+    await asyncio.to_thread(_log_ingest, v, "invalid" if request.invalid else "valid")
+    return await asyncio.to_thread(intake.get_version, kb, doc_id, revision, version)
+
+
+@router.delete(_VERSION_PATH)
+async def delete_version(
+    kb: str, doc_id: str, revision: str, version: str, user: auth.User = Depends(intake_caller("documents:write"))
+) -> dict:
+    """Delete one version: chunks out of search, the record kept as a tombstone."""
+    await intake_kb(user, kb)
+    n = await intake.delete(clients.os_client, kb, doc_id, revision, version)
+    if n == 0:
+        raise HTTPException(status_code=404, detail="no such version, or deleted already")
+    await asyncio.to_thread(_log_ingest, {"kb": kb, "doc_id": doc_id, "revision": revision, "version": version},
+                            "deleted")
+    return {"deleted_versions": n}
+
+
+@router.delete("/api/v1/kbs/{kb}/documents/{doc_id}")
+async def delete_document(kb: str, doc_id: str, user: auth.User = Depends(intake_caller("documents:write"))) -> dict:
+    """Delete every version of a document; the records stay as tombstones."""
+    await intake_kb(user, kb)
+    n = await intake.delete(clients.os_client, kb, doc_id)
+    if n == 0:
+        raise HTTPException(status_code=404, detail="no such document, or deleted already")
+    await asyncio.to_thread(lambda: events.record("ingest", "deleted", kb=kb, subject=doc_id,
+                                                  detail={"versions": n}))
+    return {"deleted_versions": n}
+
+
+def _log_ingest(job_or_version: dict, outcome: str, **detail) -> None:
+    """One ingest event for a document version (a job or a version record). Blocking."""
+    j = job_or_version
+    events.record("ingest", outcome, kb=j["kb"], subject=f"{j['doc_id']}/{j['revision']}/{j['version']}",
+                  detail={k: v for k, v in detail.items() if v is not None})
+
+
+def _job_detail(job: dict) -> dict:
+    """File name and size of the job's version, and how long the job ran."""
+    v = intake.get_version(job["kb"], job["doc_id"], job["revision"], job["version"])
+    path = intake.file_path(job["kb"], job["doc_id"], job["revision"], job["version"], v["filename"]) if v else None
+    ms = None
+    if job.get("started_at"):
+        ms = round((datetime.now(UTC) - datetime.fromisoformat(job["started_at"])).total_seconds() * 1000)
+    return {"filename": v["filename"] if v else None, "bytes": path.stat().st_size if path and path.exists() else None,
+            "duration_ms": ms}
+
+
+# ── Internal: the ingest worker (lancy.worker) ───────────────────────────────
+# The API is the only process on the app database (Turso locks the file per
+# process); the worker claims jobs and reports their end here.
+
+
+def _worker_token(authorization: str = Header("")) -> None:
+    token = settings().worker_token
+    if token is None:
+        raise HTTPException(status_code=503, detail="internal endpoints disabled: WORKER_TOKEN is not set")
+    if not secrets.compare_digest(authorization, f"Bearer {token.get_secret_value()}"):
+        raise HTTPException(status_code=401, detail="invalid worker token")
+
+
+_internal = [Depends(_worker_token)]
+
+
+@router.post("/api/v1/internal/jobs/claim", dependencies=_internal)
+async def claim_job(response: Response) -> dict | None:
+    """The oldest queued job, now running, with its version (file name and
+    metadata as pushed); 204 when the queue is empty."""
+    job = await asyncio.to_thread(intake.claim_job)
+    if job is None:
+        response.status_code = 204
+        return None
+    v = await asyncio.to_thread(intake.get_version, job["kb"], job["doc_id"], job["revision"], job["version"])
+    return {"job": job, "version": v}
+
+
+class StepRequest(BaseModel):
+    step: str
+
+
+@router.post("/api/v1/internal/jobs/{job_id}/step", dependencies=_internal)
+async def job_step(job_id: str, request: StepRequest) -> dict:
+    """Record the running job's step; `cancel` true when a cancel was requested."""
+    return {"cancel": not await asyncio.to_thread(intake.job_step, job_id, request.step)}
+
+
+async def _running_job(job_id: str) -> dict:
+    job = await asyncio.to_thread(intake.get_job, job_id)
+    if job is None or job["state"] != "running":
+        raise HTTPException(status_code=409, detail="no running job with this ID")
+    return job
+
+
+class IndexedRequest(BaseModel):
+    chunks: int
+    related: list[str]
+
+
+@router.post("/api/v1/internal/jobs/{job_id}/indexed", dependencies=_internal)
+async def job_indexed(job_id: str, request: IndexedRequest) -> dict:
+    """The worker has written the version's chunks: decide the current version,
+    delete the other versions if the push asked for it, finish the job."""
+    job = await _running_job(job_id)
+    current = await intake.complete_job(clients.os_client, job, request.chunks, request.related)
+    await asyncio.to_thread(lambda: _log_ingest(job, "indexed", chunks=request.chunks, **_job_detail(job)))
+    return {"current": {"revision": current["revision"], "version": current["version"]} if current else None}
+
+
+class FailedRequest(BaseModel):
+    error: str
+    cancelled: bool = False
+
+
+@router.post("/api/v1/internal/jobs/{job_id}/failed", dependencies=_internal)
+async def job_failed(job_id: str, request: FailedRequest) -> dict:
+    """The job did not finish: its chunks removed, the error recorded."""
+    job = await _running_job(job_id)
+    await intake.fail_job(clients.os_client, job, request.error, request.cancelled)
+    await asyncio.to_thread(lambda: _log_ingest(
+        job, "cancelled" if request.cancelled else "failed",
+        error=None if request.cancelled else request.error[:1000], **_job_detail(job)))
+    return {"state": "cancelled" if request.cancelled else "failed"}

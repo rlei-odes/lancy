@@ -1,0 +1,110 @@
+"""The KBs a caller reads, retrieval (the Retrieval Probe, also the eval's),
+the chunk browser and KB statistics."""
+
+import asyncio
+import dataclasses
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from lancy import answering, auth, batch, clients, kbs, search, stats
+from lancy.config import settings
+from lancy.deps import caller, readable_kb
+
+router = APIRouter()
+
+
+@router.get("/api/v1/kbs")
+async def readable_kbs(user: auth.User = Depends(caller(None))) -> list[dict]:
+    """The KBs the user, or the API token, may read."""
+    return await asyncio.to_thread(kbs.readable, user)
+
+
+class RetrieveRequest(BaseModel):
+    query: str = Field(min_length=1)
+    kb: str
+    top_k: int = Field(default=20, ge=1, le=200)
+    # Defaults to the configured pipeline; the alternative exists for the eval.
+    search_pipeline: Literal["lancy-rrf", "lancy-minmax"] | None = None
+    # Defaults to the configured boost; the alternative exists for the eval.
+    title_boost: float | None = Field(default=None, ge=0)
+    # Cross-encoder over the hybrid candidates.
+    rerank: bool = False
+    # Defaults to the configured number; the alternative exists for the eval.
+    rerank_candidates: int | None = Field(default=None, ge=1, le=500)
+    # Also search superseded and invalid versions of pushed documents.
+    include_superseded: bool = False
+
+
+
+class RetrieveResponse(BaseModel):
+    passages: list[answering.Passage]
+    # Wall time per step: embed, search, rerank (0 without reranking).
+    timings_ms: dict[str, float]
+
+
+
+@router.post("/api/v1/retrieve")
+async def retrieve(request: RetrieveRequest, user: auth.User = Depends(caller("search"))) -> RetrieveResponse:
+    """Retrieval Probe: ranked passages for a query. Also feeds the eval harness."""
+    await readable_kb(request.kb, user)
+    documents, timings = await answering.retrieve(
+        request.query,
+        request.kb,
+        request.top_k,
+        request.rerank,
+        request.search_pipeline,
+        request.title_boost,
+        request.rerank_candidates,
+        request.include_superseded,
+    )
+    return RetrieveResponse(timings_ms=timings, passages=[answering.passage(d) for d in documents])
+
+
+class ChunkOut(answering.Passage):
+    chunk_index: int | None = None
+    tokens: int | None = None
+
+
+class ChunkPage(BaseModel):
+    total: int
+    chunks: list[ChunkOut]
+    # The documents among the matching chunks (all of the KB's without a
+    # filter), each with its chunk count: the browser's document selection.
+    documents: list[dict]
+
+
+@router.get("/api/v1/kbs/{kb}/chunk-documents")
+async def kb_chunk_documents(kb: str, name: str = "", limit: int = Query(search.FIND_DOCUMENTS, ge=1, le=batch.MAX_DOCUMENTS),
+                             user: auth.User = Depends(caller("chunks:read"))) -> dict:
+    """Chunk browser and batch analysis: the KB's documents whose path
+    contains `name`, with chunk counts and token sizes; the first `limit` by
+    path, and how many match."""
+    await readable_kb(kb, user)
+    return await search.find_documents(clients.os_client, settings().index, kb, name, limit)
+
+
+@router.get("/api/v1/kbs/{kb}/chunks")
+async def kb_chunks(
+    kb: str, doc: str | None = None, text: str | None = None, offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100), user: auth.User = Depends(caller("chunks:read")),
+) -> ChunkPage:
+    """Chunk browser: a KB's chunks in document order, or those containing
+    every word of `text` by relevance; optionally of one document."""
+    await readable_kb(kb, user)
+    page = await search.browse(clients.os_client, settings().index, kb, doc, text, offset, limit)
+    return ChunkPage(
+        total=page["total"],
+        documents=page["documents"],
+        # In document order the hits have no score.
+        chunks=[ChunkOut(**answering.passage(dataclasses.replace(d, score=d.score or 0.0)).model_dump(),
+                         chunk_index=d.meta.get("chunk_index"), tokens=d.meta.get("tokens")) for d in page["chunks"]],
+    )
+
+
+@router.get("/api/v1/kbs/{kb}/stats")
+async def kb_stats(kb: str, user: auth.User = Depends(caller("stats"))) -> stats.KbStats:
+    """Chunk counts and size distribution of a knowledge base."""
+    await readable_kb(kb, user)
+    return await stats.kb_stats(clients.os_client, settings().index, kb)

@@ -165,7 +165,7 @@ called `lancy-next`.
 | [docs/eval-plan.md](docs/eval-plan.md) | Golden set format, metrics, corpora, comparison with Lancy 0.x |
 | [docs/build-vs-use.md](docs/build-vs-use.md) | What each component provides, what Lancy builds, deployment |
 | [BACKLOG.md](BACKLOG.md) | Next steps, open decisions, items to verify |
-| `backend/` | Backend (Python, Haystack): ingest and retrieval |
+| `backend/` | Backend (Python, Haystack). In `src/lancy/`: `api.py` (the app and its lifespan), `routes/` (the HTTP routes by area: auth, search, viewer, chat, batch, intake, admin, directory), `deps.py` (who calls, and which KBs they reach), `answering.py` (the answer pipeline), and one module per capability (ingest, intake, search, answer, agent, analysis, batch, …) |
 | `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |
 | `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder, reranker and table reader, Langfuse); `.env.example` documents the memory settings |
 | `eval/golden/` | Golden question sets |

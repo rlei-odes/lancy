@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from haystack import Document, component
 from haystack.dataclasses import ChatMessage, StreamingChunk, ToolCall
 
-from lancy import answer, api, auth, search
+from lancy import answer, answering, api, auth, clients, search
 
 PASSWORD = "correct horse battery"
 
@@ -65,12 +65,12 @@ def llm(monkeypatch):
         return [Document(id=i, content=CHUNKS[i].content, meta=dict(CHUNKS[i].meta), score=0.0) for i in ids]
 
     by_ids.asked = []
-    monkeypatch.setattr(api, "_retrieve", retrieve)
+    monkeypatch.setattr(answering, "retrieve", retrieve)
     monkeypatch.setattr(search, "by_ids", by_ids)
-    monkeypatch.setattr(api.app.state, "os_client", None, raising=False)
+    monkeypatch.setattr(clients, "os_client", None)
     scripted = ScriptedLlm()
     scripted.by_ids = by_ids
-    monkeypatch.setattr(api.app.state, "llm", scripted, raising=False)
+    monkeypatch.setattr(clients, "llm", scripted)
     return scripted
 
 
@@ -256,7 +256,7 @@ def test_a_failed_streamed_turn_ends_with_an_error_event(users, llm, monkeypatch
     async def broken(*args, **kwargs):
         raise RuntimeError("secret detail")
 
-    monkeypatch.setattr(api, "_retrieve", broken)
+    monkeypatch.setattr(answering, "retrieve", broken)
     events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"}, headers=anna))
     assert events[-1] == ("error", {"detail": "the answer failed (RuntimeError)"})
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 0

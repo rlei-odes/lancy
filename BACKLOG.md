@@ -24,7 +24,7 @@ about 4.6 GB of it were in use by other processes when it was checked.
 ### DMS intake API
 
 Decided (2026-11-03) and built (`lancy.intake`, `lancy.worker`, endpoints in
-`lancy.api`), tested against the DMS corpus: two revisions, current and
+`lancy.routes.intake`), tested against the DMS corpus: two revisions, current and
 superseded in search, invalid and valid again, delete earlier versions on
 push, delete with tombstones, links, a filter on an `extra` key. Open:
 
@@ -413,6 +413,14 @@ one KB per question, fixed for a conversation.
       them out across shards).
       The experiment KBs (`wb-cc`, `wb-tv`, `wb-pp`, `*-tw`, `*-tv`, …) can be
       removed once their results are recorded.
+- [ ] Metadata filters per KB, defined by an admin (which metadata fields a
+      KB offers as filters: document type, product, status, date, language,
+      DMS fields from `extra`). See "Metadata filters" in
+      [docs/feature-inventory.md](docs/feature-inventory.md) (P0).
+- [ ] Where a KB's filters apply when set: the chat (the search and the
+      agent's `search` tool), batch analysis (selecting documents), the
+      intake (which metadata a push must carry), and the document and chunk
+      lists (admin Documents page, Explorer).
 
 ## Answers
 
@@ -488,6 +496,8 @@ one KB per question, fixed for a conversation.
 - [ ] Batch jobs are kept until deleted; add them to data retention.
 - [ ] The chat and a batch share the LLM: one batch document at a time keeps
       the chat responsive on dev data; check with a long document under load.
+- [ ] Optional: select a batch's documents by pasted document IDs or file
+      names, one per line, with the ones not found listed.
 
 ## Agent loop
 

@@ -1,0 +1,305 @@
+"""Answering a question: retrieve and rerank (or, with the agent or in a
+follow-up, gather), let the LLM write the claims (lancy.answer), and record
+the answer (lancy.records). Also the shape an answer takes in the API, live
+and as stored, which the chat routes and the answer records share."""
+
+import asyncio
+import dataclasses
+import time
+from typing import Literal
+
+from haystack import Document
+from pydantic import BaseModel
+
+from lancy import agent, answer, auth, clients, debug, kbs, records, search
+from lancy.config import settings
+
+
+class Passage(BaseModel):
+    id: str
+    doc: str
+    attachment: str | None
+    page_start: int | None
+    page_end: int | None
+    headings: list[str]
+    score: float
+    text: str
+    # Pushed documents only (lancy.intake): the DMS identity of the version,
+    # and whether it is superseded or invalid (shown only when asked for).
+    doc_id: str | None = None
+    revision: str | None = None
+    version: str | None = None
+    superseded: bool = False
+    invalid: bool = False
+
+
+class RetrieveResponse(BaseModel):
+    passages: list[Passage]
+    # Wall time per step: embed, search, rerank (0 without reranking).
+    timings_ms: dict[str, float]
+
+
+async def retrieve(
+    query: str,
+    kb: str,
+    top_k: int,
+    rerank: bool,
+    search_pipeline: str | None = None,
+    title_boost: float | None = None,
+    rerank_candidates: int | None = None,
+    include_superseded: bool = False,
+) -> tuple[list[Document], dict[str, float]]:
+    """Hybrid search, then the cross-encoder if `rerank`; returns the passages
+    and the wall time per step (embed, search, rerank) in ms."""
+    s = settings()
+    t0 = time.perf_counter()
+    embedding = (await clients.embedder.run_async(text=query))["embedding"]
+    t1 = time.perf_counter()
+    retriever = search.HybridRetriever(clients.os_client, s.index, search_pipeline or s.search_pipeline)
+    pool = rerank_candidates or s.rerank_candidates
+    documents = (
+        await retriever.run_async(
+            query=query,
+            query_embedding=embedding,
+            kbs=[kb],
+            top_k=max(top_k, pool) if rerank else top_k,
+            title_boost=s.title_boost if title_boost is None else title_boost,
+            include_superseded=include_superseded,
+        )
+    )["documents"]
+    t2 = time.perf_counter()
+    if rerank and documents:
+        instruction = await asyncio.to_thread(kbs.rerank_instruction, kb)
+        documents = await clients.ranker.rerank(query, documents, top_k, instruction)
+    t3 = time.perf_counter()
+    timings = {"embed": t1 - t0, "search": t2 - t1, "rerank": t3 - t2}
+    return documents, {k: round(v * 1000, 1) for k, v in timings.items()}
+
+
+def passage(d: Document) -> Passage:
+    return Passage(
+        id=d.id,
+        doc=d.meta["doc"],
+        attachment=d.meta.get("attachment"),
+        page_start=d.meta.get("page_start"),
+        page_end=d.meta.get("page_end"),
+        headings=d.meta.get("headings") or [],
+        score=d.score,
+        text=d.content,
+        doc_id=d.meta.get("doc_id"),
+        revision=d.meta.get("revision"),
+        version=d.meta.get("version"),
+        superseded=bool(d.meta.get("superseded")),
+        invalid=bool(d.meta.get("invalid")),
+    )
+
+
+class Source(Passage):
+    handle: str
+
+
+class CitationOut(BaseModel):
+    source: str  # handle of a source in `sources`
+    quote: str
+    # The quote's letters and digits occur in the cited passage, in order
+    # (see lancy.answer.quote_found).
+    quote_found: bool
+    # The cited passage is from a superseded or invalid document version.
+    superseded: bool = False
+    invalid: bool = False
+
+
+class ClaimOut(BaseModel):
+    text: str  # may hold **bold**
+    citations: list[CitationOut]
+    # How the claim is set: continuing the paragraph, starting one, a list
+    # item, a numbered step (lancy.answer.LAYOUTS).
+    layout: Literal["sentence", "paragraph", "bullet", "step"] = "sentence"
+
+
+class StepOut(BaseModel):
+    """One search of the answer: the question's own, or one the agent issued;
+    in a follow-up, first the previous turn's passages (`by` "conversation",
+    no query)."""
+    query: str
+    by: Literal["question", "agent", "conversation"]
+    passages: list[str]  # handles in `sources`, best first
+    new: int  # passages not found by an earlier step
+    ms: float
+
+
+class AnswerResponse(BaseModel):
+    # ID of the answer record (`GET /api/v1/answers/{id}`).
+    answer_id: str
+    question: str
+    status: Literal["answered", "partial", "insufficient_evidence"]
+    # ISO 639-1 code of the question; the claims are written in it.
+    language: str
+    claims: list[ClaimOut]
+    missing: str
+    # Every passage the model was shown, by handle, in rank order (with the
+    # agent: in the order found).
+    sources: list[Source]
+    # The searches behind the sources; one without the agent.
+    steps: list[StepOut]
+    # With the agent: why it stopped (exit_reason "done" or
+    # "max_agent_steps"), its LLM turns, calls per tool, the tokens of its
+    # turns (also counted in `usage`), and its closing check of the question's
+    # parts, each with the source it named or null.
+    agent: dict | None = None
+    model: str
+    prompt_version: str
+    # Wall time per step: embed, search, rerank, generate; total for the whole
+    # answer.
+    timings_ms: dict[str, float]
+    usage: dict[str, int]
+    created_at: str | None = None
+
+
+# A follow-up sees this many earlier turns of its conversation.
+FOLLOWUP_TURNS = 3
+
+
+async def carried(previous: dict, kb: str, include_superseded: bool) -> list[Document]:
+    """The previous turn's passages for a follow-up: the cited ones first, then
+    the rest in their order, up to ANSWER_PASSAGES; as they are in the index
+    now, so a passage deleted or withdrawn since is left out. Each keeps the
+    score it had in that turn."""
+    shown = sorted(previous["sources"], key=lambda x: not x["cited"])[: settings().answer_passages]
+    found = await search.by_ids(clients.os_client, settings().index, [x["chunk_id"] for x in shown], [kb],
+                                include_superseded)
+    scores = {x["chunk_id"]: x["score"] for x in shown}
+    return [dataclasses.replace(d, score=scores[d.id]) for d in found]
+
+
+async def run(
+    user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
+    conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
+) -> AnswerResponse:
+    """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
+    the LLM writes claims; the record is written before the answer is
+    returned. `earlier` holds a conversation's previous turns' records. With
+    `emit`, progress is reported as it happens: each search ("search",
+    "step"), the agent's check ("parts"), the passages the answer is written
+    from ("sources") and each claim as generated ("claim")."""
+    report = emit or agent._no_emit
+    keep_io = await asyncio.to_thread(debug.enabled)
+    agent_messages: list[dict] | None = None
+    s = settings()
+    t_start = time.perf_counter()
+    timings: dict[str, float] = {}
+    conversation = None
+    if earlier:
+        conversation = answer.conversation_block([
+            answer.Turn(r["question"], [c["text"] for c in r["claims"]], r["missing"])
+            for r in earlier[-FOLLOWUP_TURNS:]
+        ])
+    if use_agent or conversation:
+        async def search_kb(query: str, top_k: int) -> list[Document]:
+            found, t = await retrieve(query, kb, top_k, rerank=True, include_superseded=include_superseded)
+            for k, v in t.items():
+                timings[k] = round(timings.get(k, 0) + v, 1)
+            return found
+
+        previous = await carried(earlier[-1], kb, include_superseded) if earlier else None
+        gathered = await agent.gather(clients.llm, question, search_kb, conversation, previous, report)
+        if keep_io:
+            agent_messages = debug.messages(gathered.messages)
+        documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
+        agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
+                     "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}
+        timings["agent"] = gathered.agent_ms  # the LLM's turns, with the searches it issued
+    else:
+        await report("search", {"query": question, "by": "question"})
+        documents, timings = await retrieve(question, kb, s.answer_passages, rerank=True,
+                                             include_superseded=include_superseded)
+        agent_run = None
+        steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
+                                                                  range(len(documents))],
+                         new=len(documents), ms=sum(timings.values()))]
+        await report("step", steps[0].model_dump())
+    await report("sources", {"sources": [Source(handle=answer.handle(i), **passage(d).model_dump()).model_dump()
+                                         for i, d in enumerate(documents, start=1)]})
+
+    async def on_claim(claim: dict) -> None:
+        await report("claim", claim | {"text": answer.clean_text(claim["text"])})
+
+    t0 = time.perf_counter()
+    result = await answer.answer(clients.llm, question, documents, conversation,
+                                 earlier[-1]["language"] if earlier else None, on_claim if emit else None)
+    timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
+    timings["total"] = round((time.perf_counter() - t_start) * 1000, 1)
+    usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
+    # The answer's own output, apart from the agent's turns: its generation speed.
+    usage["answer_completion_tokens"] = usage.get("completion_tokens", 0)
+    if agent_run:
+        for k, v in agent_run["token_usage"].items():
+            usage[k] = usage.get(k, 0) + v
+    llm_io = {"agent": agent_messages, "answer": debug.messages(result.prompt), "reply": result.reply} if keep_io else None
+    answer_id = await records.write(
+        user.id, kb, question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
+        [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded, llm_io,
+    )
+    return AnswerResponse(
+        answer_id=answer_id,
+        question=question,
+        status=result.status,
+        language=result.language,
+        claims=[
+            ClaimOut(
+                text=c.text,
+                layout=c.layout,
+                citations=[
+                    CitationOut(
+                        **vars(x),
+                        superseded=bool(result.sources[x.source].meta.get("superseded")),
+                        invalid=bool(result.sources[x.source].meta.get("invalid")),
+                    )
+                    for x in c.citations
+                ],
+            )
+            for c in result.claims
+        ],
+        missing=result.missing,
+        sources=[Source(handle=h, **passage(d).model_dump()) for h, d in result.sources.items()],
+        steps=steps,
+        agent=agent_run,
+        model=s.llm_model,
+        prompt_version=answer.PROMPT_VERSION,
+        timings_ms=timings,
+        usage=usage,
+    )
+
+
+def from_record(r: dict) -> AnswerResponse:
+    """A stored turn, as it was answered."""
+    sources = {x["handle"]: x for x in r["sources"]}
+    return AnswerResponse(
+        answer_id=r["id"],
+        question=r["question"],
+        status=r["status"],
+        language=r["language"],
+        claims=[
+            # Cleaned again: records written before a clean-up rule existed show cleaned too.
+            ClaimOut(text=answer.clean_text(c["text"]), layout=c.get("layout", "sentence"), citations=[
+                CitationOut(**x, superseded=sources[x["source"]]["superseded"], invalid=sources[x["source"]]["invalid"])
+                for x in c["citations"]
+            ])
+            for c in r["claims"]
+        ],
+        missing=r["missing"],
+        sources=[
+            Source(handle=x["handle"], id=x["chunk_id"], doc=x["doc"], attachment=x["attachment"],
+                   page_start=x["page_start"], page_end=x["page_end"], headings=x.get("headings") or [],
+                   score=x["score"], text=x["text"], doc_id=x["doc_id"], revision=x["revision"],
+                   version=x["version"], superseded=x["superseded"], invalid=x["invalid"])
+            for x in r["sources"]
+        ],
+        steps=[StepOut(**st) for st in r["steps"] or []],
+        agent=r["agent"],
+        model=r["model"],
+        prompt_version=r["prompt_version"],
+        timings_ms=r["timings_ms"],
+        usage=r["usage"],
+        created_at=r["created_at"],
+    )
