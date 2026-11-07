@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, Download, Plus, Square, Play, Trash, X } from "lucide-react";
 import { api, BatchAnswer, BatchItemStatus, BatchJob, BatchQuestion, ChunkDocument, Filters, Me, QuestionSet, QuestionType } from "@/lib/api";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
 import { fileName } from "@/lib/sources";
-import { Button, Card, errorText, formatDate, formatDateTime, input, PageTitle } from "@/components/admin-ui";
+import { Button, Card, errorText, input, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
 import { FilterBar, useFacets } from "@/components/filter-bar";
 import { UserMenu } from "@/components/user-menu";
@@ -437,7 +438,7 @@ function AnswerCell({ a, type }: { a: BatchAnswer; type: QuestionType }) {
 }
 
 function JobView({ id, kbTitle, onChanged, onDeleted }: { id: string; kbTitle: (kb: string) => string; onChanged: () => void; onDeleted: () => void }) {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const [job, setJob] = useState<BatchJob | null>(null);
     const [confirm, setConfirm] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -484,9 +485,9 @@ function JobView({ id, kbTitle, onChanged, onDeleted }: { id: string; kbTitle: (
         <>
             <div className="flex flex-wrap items-start gap-3">
                 <div className="min-w-0 flex-1">
-                    <h1 className="text-xl font-semibold">{job.title || t("batch.untitled", { date: formatDate(job.created_at, locale) })}</h1>
+                    <h1 className="text-xl font-semibold">{job.title || t("batch.untitled", { date: formatDate(job.created_at) })}</h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        {kbTitle(job.kb)} · {formatDateTime(job.created_at, locale)} · {t(`batch.status.${job.status}` as Key)}
+                        {kbTitle(job.kb)} · {formatDateTime(job.created_at)} · {t(`batch.status.${job.status}` as Key)}
                     </p>
                 </div>
                 {job.status === "running" ? (
@@ -585,7 +586,7 @@ function JobView({ id, kbTitle, onChanged, onDeleted }: { id: string; kbTitle: (
 }
 
 function Batch() {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const { me, logout } = useSession();
     const params = useSearchParams();
     const router = useRouter();
@@ -646,7 +647,7 @@ function Batch() {
                             aria-current={selected === j.id ? "page" : undefined}
                             className={cn("flex flex-col gap-1 rounded-lg px-2.5 py-2 text-left hover:bg-muted", selected === j.id && "bg-muted")}
                         >
-                            <span className="truncate text-sm font-medium">{j.title || t("batch.untitled", { date: formatDate(j.created_at, locale) })}</span>
+                            <span className="truncate text-sm font-medium">{j.title || t("batch.untitled", { date: formatDate(j.created_at) })}</span>
                             <Progress job={j} />
                             <span className="text-[12px] text-muted-foreground">
                                 {t("batch.progress", { done: done(j), total: total(j) })} · {t(`batch.status.${j.status}` as Key)}

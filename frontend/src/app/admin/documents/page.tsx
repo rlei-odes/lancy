@@ -3,11 +3,13 @@
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { RefreshCw, Upload } from "lucide-react";
 import { AdminKb, api, DocVersion, Facet, Filters, IntakeJob } from "@/lib/api";
+import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, input, Notice, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
 import { FilterBar, useFacets, useFieldLabel } from "@/components/filter-bar";
+import { DateInput } from "@/components/date-input";
 
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
 type Row = { version: DocVersion | null; doc: string; chunks: number | null; state: State };
@@ -151,13 +153,16 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
                 </Field>
                 {fields.map((f) => (
                     <Field key={f.field} label={f.required ? `${fieldLabel(f.field)} *` : fieldLabel(f.field)} hint={f.required ? t("documents.requiredField") : undefined}>
-                        <input
-                            className={input}
-                            type={f.kind === "date" ? "date" : "text"}
-                            list={f.kind === "keyword" ? `values-${f.field}` : undefined}
-                            value={meta[f.field] ?? ""}
-                            onChange={(e) => setMeta((m) => ({ ...m, [f.field]: e.target.value }))}
-                        />
+                        {f.kind === "date" ? (
+                            <DateInput className={input} value={meta[f.field] ?? ""} onChange={(iso) => setMeta((m) => ({ ...m, [f.field]: iso }))} />
+                        ) : (
+                            <input
+                                className={input}
+                                list={`values-${f.field}`}
+                                value={meta[f.field] ?? ""}
+                                onChange={(e) => setMeta((m) => ({ ...m, [f.field]: e.target.value }))}
+                            />
+                        )}
                         {f.kind === "keyword" && (
                             <datalist id={`values-${f.field}`}>
                                 {f.values.map((v) => (
@@ -196,7 +201,7 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
 
 /** A KB's documents: pushed versions with their state, and what the corpus ingest loaded; upload, invalid, delete. */
 export default function DocumentsPage() {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const [kbs, setKbs] = useState<AdminKb[]>([]);
     const [kb, setKb] = useState("");
     const [rows, setRows] = useState<Row[] | null>(null);
@@ -336,7 +341,7 @@ export default function DocumentsPage() {
                                         </td>
                                         <td className="px-3 py-2 text-right text-[13px]">{r.chunks ?? "—"}</td>
                                         <td className="whitespace-nowrap px-3 py-2 text-[13px] text-muted-foreground">
-                                            {v ? formatDateTime(v.pushed_at, locale) : "—"}
+                                            {v ? formatDateTime(v.pushed_at) : "—"}
                                         </td>
                                         <td className="whitespace-nowrap px-3 py-2 text-right">
                                             {v && v.status !== "deleted" && v.status !== "pending" && (

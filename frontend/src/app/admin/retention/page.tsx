@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { api, Retention, RetentionCounts, RetentionPolicy } from "@/lib/api";
+import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, formatDateTime, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
+import { Button, Card, errorText, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 
 type Rule = { field: "answers_months" | "llm_io_days" | "events_months"; label: Key; hint: Key; unit: Key; max: number; counts: (keyof RetentionCounts)[] };
 
@@ -49,7 +50,7 @@ function useCounts() {
 
 /** Data retention: one rule each for chats with their answer records, LLM exchanges and log entries; applied daily or at once. */
 export default function RetentionPage() {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const counts = useCounts();
     const [saved, setSaved] = useState<Retention | null>(null);
     const [form, setForm] = useState<Form | null>(null);
@@ -223,8 +224,8 @@ export default function RetentionPage() {
                 <p className="text-[13px] text-muted-foreground">
                     {last
                         ? counts(last.counts)
-                            ? t("retention.lastRun", { when: formatDateTime(last.at, locale), by, what: counts(last.counts) })
-                            : t("retention.lastRunNothing", { when: formatDateTime(last.at, locale), by })
+                            ? t("retention.lastRun", { when: formatDateTime(last.at), by, what: counts(last.counts) })
+                            : t("retention.lastRunNothing", { when: formatDateTime(last.at), by })
                         : t("retention.neverRun")}
                 </p>
                 {error && <p className="text-sm text-destructive">{error}</p>}

@@ -71,12 +71,6 @@ export function Notice({ notice }: { notice: { ok: boolean; text: string } | nul
 
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// Two-digit day and month: 06.11.2026 in Swiss German (de-CH alone writes 6.11.2026).
-const DATE = { day: "2-digit", month: "2-digit", year: "numeric" } as const;
-export const formatDate = (iso: string, locale: string) => new Date(iso).toLocaleDateString(locale, DATE);
-export const formatDateTime = (iso: string, locale: string) =>
-    new Date(iso).toLocaleString(locale, { ...DATE, hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
 /** The steps of a settings check or test login: good, failed, or not run. */
 export function StepList({ steps }: { steps: TestStep[] }) {
     const { t } = useI18n();

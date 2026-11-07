@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { AdminKb, api, LogEvent, LogPage } from "@/lib/api";
+import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { errorText, formatDateTime, PageTitle } from "@/components/admin-ui";
+import { errorText, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
 
 const PAGE_SIZE = 50;
@@ -55,7 +56,7 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
 
 /** The event log: logins, ingestion results and retention runs, newest first. */
 export default function LogPage() {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const [kbs, setKbs] = useState<AdminKb[]>([]);
     const [kind, setKind] = useState("");
     const [outcome, setOutcome] = useState("");
@@ -195,7 +196,7 @@ export default function LogPage() {
                                 return (
                                     <tr key={e.id} className="align-top">
                                         <td className="whitespace-nowrap px-3 py-2 text-[13px] text-muted-foreground">
-                                            {formatDateTime(e.created_at, locale)}
+                                            {formatDateTime(e.created_at)}
                                         </td>
                                         <td className="px-3 py-2 text-[13px]">{t(`log.kind.${e.kind}` as Key)}</td>
                                         <td className="px-3 py-2">

@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Account, api } from "@/lib/api";
+import { formatDateTime } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, Field, formatDateTime, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
 
 function Badge({ children, tone = "muted" }: { children: string; tone?: "muted" | "primary" | "warning" }) {
@@ -26,7 +27,7 @@ function Badge({ children, tone = "muted" }: { children: string; tone?: "muted" 
 
 /** One account: who, from where, its groups and last login; disable or enable it, and a local account's groups. */
 function AccountRow({ account, self, onChanged }: { account: Account; self: boolean; onChanged: () => void }) {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const [editing, setEditing] = useState(false);
     const [groups, setGroups] = useState(account.groups);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -55,7 +56,7 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                     </div>
                     <div className="mt-1 break-all font-mono text-[12px] text-muted-foreground">{account.groups.join(" · ") || t("admin.noGroups")}</div>
                     <div className="mt-0.5 text-[12px] text-muted-foreground">
-                        {account.last_login_at ? t("admin.lastLogin", { when: formatDateTime(account.last_login_at, locale) }) : t("admin.neverLoggedIn")}
+                        {account.last_login_at ? t("admin.lastLogin", { when: formatDateTime(account.last_login_at) }) : t("admin.neverLoggedIn")}
                     </div>
                 </div>
                 <div className="flex shrink-0 gap-2">

@@ -3,7 +3,8 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { MoreHorizontal, Pencil, Search, SquarePen, Trash } from "lucide-react";
 import { Conversation, Me } from "@/lib/api";
-import { formatWhen, groupByPeriod } from "@/lib/conversations";
+import { groupByPeriod } from "@/lib/conversations";
+import { formatWhen } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { UserMenu } from "@/components/user-menu";
@@ -26,7 +27,7 @@ function Item({
     onRename: (title: string) => void;
     onDelete: () => void;
 }) {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const [menu, setMenu] = useState<"closed" | "open" | "confirm">("closed");
     const [editing, setEditing] = useState(false);
     const [title, setTitle] = useState(conversation.title);
@@ -73,7 +74,7 @@ function Item({
         <div ref={ref} className={cn("group relative flex items-center rounded-lg", selected ? "bg-muted" : "hover:bg-muted/70")}>
             <button type="button" onClick={onOpen} aria-current={selected ? "page" : undefined} className="flex min-w-0 flex-1 flex-col px-2.5 py-1.5 text-left">
                 <span className={cn("truncate text-sm", selected && "font-medium")}>{conversation.title}</span>
-                <span className="truncate text-xs text-muted-foreground">{[kbTitle, formatWhen(conversation.updated_at, locale)].join(" · ")}</span>
+                <span className="truncate text-xs text-muted-foreground">{[kbTitle, formatWhen(conversation.updated_at)].join(" · ")}</span>
             </button>
             <button
                 type="button"

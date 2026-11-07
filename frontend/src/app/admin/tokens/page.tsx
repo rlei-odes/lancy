@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Plus, Trash } from "lucide-react";
 import { AdminKb, api, ApiToken } from "@/lib/api";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, Field, formatDate, formatDateTime, input, Notice, PageTitle } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, input, Notice, PageTitle } from "@/components/admin-ui";
 import { MultiSelect } from "@/components/multi-select";
 
 /** The routes behind each scope (lancy.tokens.SCOPES), as the API names them. */
@@ -153,7 +154,7 @@ function NewToken({ kbs, scopes, onCreated }: { kbs: AdminKb[]; scopes: { scope:
 
 /** API tokens for scripts and systems: each reaches its KBs and its endpoints only. */
 export default function TokensPage() {
-    const { t, locale } = useI18n();
+    const { t } = useI18n();
     const [tokens, setTokens] = useState<ApiToken[] | null>(null);
     const [kbs, setKbs] = useState<AdminKb[]>([]);
     const [scopes, setScopes] = useState<{ scope: string; available: boolean }[]>([]);
@@ -228,8 +229,8 @@ export default function TokensPage() {
                                     ))}
                                 </div>
                                 <span className="text-[12px] text-muted-foreground">
-                                    {t("tokens.created", { when: formatDate(token.created_at, locale) })} ·{" "}
-                                    {token.last_used_at ? t("tokens.lastUsed", { when: formatDateTime(token.last_used_at, locale) }) : t("tokens.neverUsed")}
+                                    {t("tokens.created", { when: formatDate(token.created_at) })} ·{" "}
+                                    {token.last_used_at ? t("tokens.lastUsed", { when: formatDateTime(token.last_used_at) }) : t("tokens.neverUsed")}
                                 </span>
                             </div>
                             {confirm === token.id ? (

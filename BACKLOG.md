@@ -434,8 +434,11 @@ one KB per question, fixed for a conversation.
       backfilled yet.
 - [ ] The agent choosing filters itself (`search(query, filters)` in the
       feature inventory): measured on its own before it is offered.
-- [ ] Date filters use the browser's date input, which shows the browser's
-      date format (mm/dd/yyyy in an English browser), not the UI language's.
+- [x] Dates in the Swiss format in both UI languages (`frontend/src/lib/dates.ts`:
+      31.12.2026, 14:05; day and month in the chat list); dates are typed as
+      31.12.2026 (`DateInput`), since the browser's date input shows the
+      browser's own format.
+- [ ] The date format as a deployment setting, if a deployment needs another.
 - [ ] A conversation keeps its filter when the admin later removes the
       field from the KB; it is applied as stored and shown only while the KB
       still offers the field.

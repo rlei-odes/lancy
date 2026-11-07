@@ -6,6 +6,8 @@ import { api, DateFilter, Facet, Filters } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useDismiss } from "@/lib/use-dismiss";
+import { formatDate } from "@/lib/dates";
+import { DateInput } from "@/components/date-input";
 
 /** Values listed in a field's menu before it offers a search box. */
 const SEARCH_FROM = 10;
@@ -35,12 +37,6 @@ function useValueLabel() {
         },
         [locale],
     );
-}
-
-/** dd.mm.yyyy in German, the locale's own date otherwise. */
-function useDate() {
-    const { locale } = useI18n();
-    return (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 export const isEmpty = (filters: Filters) => Object.keys(filters).length === 0;
@@ -134,7 +130,6 @@ function FilterChip({
     const { t } = useI18n();
     const fieldLabel = useFieldLabel();
     const valueLabel = useValueLabel();
-    const date = useDate();
     const root = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
@@ -146,9 +141,9 @@ function FilterChip({
     } else if (value && !Array.isArray(value)) {
         const parts = [];
         if (value.years?.length) parts.push([...value.years].sort().join(", "));
-        if (value.from && value.to) parts.push(`${date(value.from)}–${date(value.to)}`);
-        else if (value.from) parts.push(t("filter.since", { date: date(value.from) }));
-        else if (value.to) parts.push(t("filter.until", { date: date(value.to) }));
+        if (value.from && value.to) parts.push(`${formatDate(value.from)}–${formatDate(value.to)}`);
+        else if (value.from) parts.push(t("filter.since", { date: formatDate(value.from) }));
+        else if (value.to) parts.push(t("filter.until", { date: formatDate(value.to) }));
         summary = parts.join("; ");
     }
     const set = value !== undefined;
@@ -255,12 +250,9 @@ function DateChoices({ facet, value, onChange }: { facet: Facet & { kind: "date"
                     <label key={key} className="flex flex-col gap-0.5 text-[12px] text-muted-foreground">
                         {t(key === "from" ? "filter.from" : "filter.to")}
                         <span className="flex items-center gap-1">
-                            <input
-                                type="date"
+                            <DateInput
                                 value={value[key] ?? ""}
-                                min={facet.min ?? undefined}
-                                max={facet.max ?? undefined}
-                                onChange={(e) => bound(key, e.target.value)}
+                                onChange={(iso) => bound(key, iso)}
                                 className="h-8 w-full min-w-0 rounded-md border border-border bg-background px-1.5 text-[13px] text-foreground outline-none focus:border-primary"
                             />
                             {value[key] && (

@@ -34,14 +34,3 @@ export function groupByPeriod(
     }
     return [...groups.entries()].map(([label, items]) => ({ label, conversations: items }));
 }
-
-/** Time of day for today's conversations, the date for older ones (the year only when it differs). */
-export function formatWhen(iso: string, locale: string, now: Date = new Date()): string {
-    const date = new Date(iso);
-    if (date.toDateString() === now.toDateString()) return date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
-    return date.toLocaleDateString(locale, {
-        day: "numeric",
-        month: "short",
-        ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-    });
-}

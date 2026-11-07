@@ -170,7 +170,7 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 | Data retention | conversations older than N months deleted, by hand or automatically at startup; SQLite auto-vacuum; daily file backup | One rule each for chats with their answer records (a chat by its last turn, so an ongoing one stays whole; API answers by their own age), raw LLM exchanges (the record stays) and the event log; each off or a period; a preview of what is due, applied daily or at once, each run logged. Off by default, since answer records are the audit trail. Backups are the deployment's (a copy of the Turso file). In place (`lancy.retention`, `/admin/retention`) | Carry | P0 |
 | Generation stats | duration, tokens/s, model | Carry, from the answer record. In place: seconds and tokens per second (the answer's own output over its generation time) under each answer, medians in the statistics | Carry | P0 |
 | Feedback | backlog (thumbs) | Thumbs, citation clicks and "no answer" events in the answer record; failed answers exported to the development environment for annotation and promotion into the golden set | New | P1 |
-| i18n | DE / EN / FR / IT | Carry. The German UI uses Swiss spelling (ss) and Swiss date format (31.12.2026) | Carry | P0 |
+| i18n | DE / EN / FR / IT | Carry. The German UI uses Swiss spelling (ss). Dates and times in the Swiss format (31.12.2026, 14:05) in every UI language, also where they are typed; one setting in the frontend (`lib/dates.ts`) | Carry | P0 |
 | Colour theme | light and dark | Light and dark, following the system or chosen in the user menu (kept in the browser, applied before the first paint). In place | Carry | P0 |
 | Branding | partial | Carry the existing scope | Carry | P2 |
 

@@ -2,9 +2,10 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { AdminKb, api, UsageStats } from "@/lib/api";
+import { formatDate } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { errorText, formatDate, PageTitle } from "@/components/admin-ui";
+import { errorText, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
 
 function Tile({ label, value, note }: { label: string; value: ReactNode; note?: string }) {
@@ -34,7 +35,7 @@ const bytes = (n: number) => (n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(0)} MB`
  *  it); thin bars rounded at the top and standing on the baseline, a 2px gap
  *  between them; the hovered day named above the chart; the counts also as
  *  a table. */
-function PerDay({ days, locale }: { days: [string, number][]; locale: string }) {
+function PerDay({ days }: { days: [string, number][] }) {
     const { t } = useI18n();
     const [hover, setHover] = useState<number | null>(null);
     const max = Math.max(1, ...days.map(([, n]) => n));
@@ -51,7 +52,7 @@ function PerDay({ days, locale }: { days: [string, number][]; locale: string }) 
         <div className="flex flex-col gap-1 rounded-xl border border-border bg-card px-4 py-3">
             <div className="flex justify-between text-[12px] text-muted-foreground">
                 <span>{t("stats.perDay")}</span>
-                <span className="text-foreground">{hover !== null ? `${formatDate(days[hover][0], locale)}: ${days[hover][1]}` : ""}</span>
+                <span className="text-foreground">{hover !== null ? `${formatDate(days[hover][0])}: ${days[hover][1]}` : ""}</span>
             </div>
             <svg viewBox={`0 0 ${days.length * W} ${H}`} preserveAspectRatio="none" className="h-28 w-full" role="img" aria-label={t("stats.perDay")}>
                 <line x1={0} y1={H} x2={days.length * W} y2={H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
@@ -64,9 +65,9 @@ function PerDay({ days, locale }: { days: [string, number][]; locale: string }) 
                 ))}
             </svg>
             <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>{formatDate(days[0][0], locale)}</span>
+                <span>{formatDate(days[0][0])}</span>
                 <span>{t("stats.max", { count: max })}</span>
-                <span>{formatDate(days[days.length - 1][0], locale)}</span>
+                <span>{formatDate(days[days.length - 1][0])}</span>
             </div>
             <details className="text-[12px] text-muted-foreground">
                 <summary className="cursor-pointer">{t("stats.asTable")}</summary>
@@ -76,7 +77,7 @@ function PerDay({ days, locale }: { days: [string, number][]; locale: string }) 
                             .filter(([, n]) => n > 0)
                             .map(([day, n]) => (
                                 <tr key={day}>
-                                    <td className="pr-4">{formatDate(day, locale)}</td>
+                                    <td className="pr-4">{formatDate(day)}</td>
                                     <td className="text-right tabular-nums">{n}</td>
                                 </tr>
                             ))}
@@ -142,7 +143,7 @@ export default function StatsPage() {
                             <Tile label={t("stats.followUps")} value={a.follow_ups} note={t("stats.inConversations", { count: a.in_conversations })} />
                             <Tile label={t("stats.agent")} value={share(a.agent)} note={t("stats.agentCount", { count: a.agent })} />
                         </div>
-                        <PerDay days={a.per_day} locale={locale} />
+                        <PerDay days={a.per_day} />
                         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                             {["answered", "partial", "insufficient_evidence"].map((st) => (
                                 <Tile key={st} label={t(`stats.status.${st}` as Key)} value={a.status[st] ?? 0} note={share(a.status[st] ?? 0)} />
