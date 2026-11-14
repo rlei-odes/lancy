@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, ReactNode, useEffect, useState } from "react";
 import { AlertTriangle, Bug, Check, ChevronDown, ChevronRight, Copy, FileText, Search } from "lucide-react";
 import { Answer, api, Layout, LlmIo, LlmMessage, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -114,12 +114,13 @@ export function Claims({ claims, sources, onOpen }: { claims: ClaimLike[]; sourc
     );
 }
 
-/** One search of an answer: the question's own, the agent's, or the passages carried from the chat. */
-export function StepLine({ step }: { step: Step }) {
+/** One search of an answer: the question's own, the agent's, or the passages carried from the chat.
+ *  `icon` replaces the search glyph (the live trace's check). */
+export function StepLine({ step, icon, className }: { step: Step; icon?: ReactNode; className?: string }) {
     const { t } = useI18n();
     return (
-        <li className="flex items-baseline gap-2">
-            <Search className="h-3.5 w-3.5 shrink-0 translate-y-0.5 text-muted-foreground" />
+        <li className={cn("flex items-baseline gap-2", className)}>
+            {icon ?? <Search className="h-3.5 w-3.5 shrink-0 translate-y-0.5 text-muted-foreground" />}
             <span className="shrink-0 text-muted-foreground">
                 {t(step.by === "question" ? "answer.stepQuestion" : step.by === "agent" ? "answer.stepAgent" : "answer.stepConversation")}
             </span>

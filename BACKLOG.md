@@ -549,6 +549,14 @@ one KB per question, fixed for a conversation.
 - [x] Streaming the answer to the UI (see Frontend).
 - [ ] One private must-abstain question is answered from a filled-in exercise
       sheet: check the label or the table's header before tuning for it.
+- [ ] A failed turn disappears when the conversation is reloaded: the
+      conversation is rebuilt from answer records
+      (`GET /api/v1/conversations/{id}`), and a turn whose answer fails (a
+      model endpoint down, `APIConnectionError`) writes none; the stream only
+      sends "error". Proposed: record it with status `failed` (question, KB,
+      error class, no claims), shown with its error and a retry; follow-up
+      context, KB statistics, the eval and batch skip `failed` records;
+      retention treats them like answers.
 
 ## Batch analysis
 

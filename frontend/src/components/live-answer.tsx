@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { AgentRun, AnswerEvent, LiveClaim, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Claims, StepLine } from "@/components/answer-view";
 import { LoadingState } from "@/components/loading-state";
+import { Trace, TraceCheck, TraceSpinner } from "@/components/thinking-trace";
 
 /** What a streamed answer has shown so far. */
 export type Live = {
@@ -33,33 +35,48 @@ export function applyEvent(live: Live, e: AnswerEvent): Live {
     }
 }
 
-/** An answer while it is worked on: the searches so far, what runs now, and the claims written so far.
- *  `startedAt` (performance.now() when the question was sent) runs the timer. */
+/** An answer while it is worked on: the searches so far and the one running, the claims written so far, and
+ *  what runs now until the answer is complete. `startedAt` (performance.now() when the question was sent)
+ *  runs the timer. */
 export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number }) {
     const { t } = useI18n();
+    const [traceOpen, setTraceOpen] = useState(true);
     const activity = live.searching
         ? live.searching.by === "question"
             ? t("live.searching")
             : t("live.searchingFor", { query: live.searching.query })
-        : live.claims.length
-          ? null
-          : live.sources.length
-            ? t("live.writing")
-            : live.steps.length
-              ? t("live.checking")
-              : t("chat.thinking");
+        : live.sources.length
+          ? t("live.writing")
+          : live.steps.length
+            ? t("live.checking")
+            : t("chat.thinking");
+    const searches = live.steps.filter((step) => step.by !== "conversation").length + (live.searching ? 1 : 0);
     return (
         <div className="flex flex-col gap-3">
-            {/* The question's own search only repeats the question; steps show once the agent or the chat adds some. */}
-            {live.steps.some((step) => step.by !== "question") && (
-                <ol className="flex flex-col gap-1.5 text-[13px]">
-                    {live.steps.map((step, i) => (
-                        <StepLine key={i} step={step} />
-                    ))}
-                </ol>
+            {(live.steps.length > 0 || live.searching) && (
+                <Trace
+                    label={searches === 0 ? t("answer.noSearch") : searches === 1 ? t("answer.search") : t("answer.searches", { count: searches })}
+                    open={traceOpen}
+                    onToggle={() => setTraceOpen((open) => !open)}
+                >
+                    <ol className="flex flex-col gap-1.5 text-[13px]">
+                        {live.steps.map((step, i) => (
+                            <StepLine key={i} step={step} icon={<TraceCheck />} className="trace-row" />
+                        ))}
+                        {live.searching && (
+                            <li className="trace-row flex items-baseline gap-2">
+                                <TraceSpinner />
+                                <span className="shrink-0 text-muted-foreground">
+                                    {t(live.searching.by === "question" ? "answer.stepQuestion" : "answer.stepAgent")}
+                                </span>
+                                <span className="min-w-0 flex-1 font-medium">{live.searching.query}</span>
+                            </li>
+                        )}
+                    </ol>
+                </Trace>
             )}
             {live.claims.length > 0 && <Claims claims={live.claims} sources={live.sources} onOpen={() => undefined} />}
-            {activity && <LoadingState text={activity} startedAt={startedAt} />}
+            <LoadingState text={activity} startedAt={startedAt} />
         </div>
     );
 }
