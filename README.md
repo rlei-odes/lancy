@@ -5,7 +5,9 @@ OpenSearch, Turso and vLLM, aimed at retrieval quality on regulated
 manufacturing documents (8D reports, specifications, SOPs) sourced from a DMS.
 
 The eval tools run in their own environment:
-`uv venv .venv && uv pip install -r eval/requirements.txt`.
+`uv venv .venv && uv pip install -r eval/requirements.txt`. Both this and
+the backend environment use Python 3.13 (`.python-version`), which uv
+installs if the system lacks it, independent of the system Python.
 
 The backend runs locally against the services on the Spark
 ([deploy/spark/](deploy/spark/)):

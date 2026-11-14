@@ -1007,7 +1007,7 @@ services idle:
 | Qwen3-Embedding-4B (2 GiB KV cache) | ~12 GB | — |
 | Qwen3-Reranker-4B (2 GiB KV cache) | ~9 GB | ~10 GB |
 | OpenSearch (6 GB heap, 8 GB limit) | ~7 GB | ~8 GB |
-| Langfuse, all six containers | ~1 GB idle (limits total ~5 GB) | ~5 GB |
+| Langfuse, all six containers | ~1 GB idle (limits total ~6 GB) | ~6 GB |
 | Total | ~30 GB, ~19 GB left | |
 
 Qwen3-Embedding-8B for the eval needs roughly 8 GB more than the 4B
@@ -1023,7 +1023,7 @@ it. Docling models (~3 GB) run on the dev machine for the dev corpora.
       weights in a loop.
 - [ ] Lancy 0.x backend and the new stack do not run on the Spark at the same
       time.
-- [ ] Backend and frontend run locally against the Spark services
+- [x] Backend and frontend run locally against the Spark services
       (`OPENSEARCH_URL`, vLLM base URLs, Langfuse host in `.env`).
 - [x] Docling on the local CPU for the dev corpora (SDS, DMS); the ingest
       worker as a container on the Spark for the private corpus (509 files).
@@ -1034,6 +1034,12 @@ it. Docling models (~3 GB) run on the dev machine for the dev corpora.
 - [ ] Base images and the uv image pinned by digest (now pinned by tag), and
       a multi-arch build (`docker buildx`, `linux/arm64` + `linux/amd64`); the
       image is built on the Spark for arm64 only so far.
+- [x] Python version for the dev environments: `.python-version` (3.13) at
+      the repo root pins the backend and eval venvs to a uv-managed Python,
+      so an OS upgrade of the system Python does not break them. The image
+      keeps its own `python:3.13` base.
+- [ ] Python 3.14: the backend needs `>=3.12,<3.14`; check whether the
+      dependencies run on 3.14 before raising the upper bound.
 - [ ] Optional: edit directly on the Spark with VSCodium's "Open Remote – SSH"
       extension (Microsoft's Remote-SSH is not available in VSCodium).
 
