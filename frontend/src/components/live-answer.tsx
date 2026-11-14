@@ -3,6 +3,7 @@
 import { AgentRun, AnswerEvent, LiveClaim, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Claims, StepLine } from "@/components/answer-view";
+import { LoadingState } from "@/components/loading-state";
 
 /** What a streamed answer has shown so far. */
 export type Live = {
@@ -32,17 +33,9 @@ export function applyEvent(live: Live, e: AnswerEvent): Live {
     }
 }
 
-function Activity({ text }: { text: string }) {
-    return (
-        <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-foreground" />
-            <span className="min-w-0 truncate">{text}</span>
-        </p>
-    );
-}
-
-/** An answer while it is worked on: the searches so far, what runs now, and the claims written so far. */
-export function LiveAnswer({ live }: { live: Live }) {
+/** An answer while it is worked on: the searches so far, what runs now, and the claims written so far.
+ *  `startedAt` (performance.now() when the question was sent) runs the timer. */
+export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number }) {
     const { t } = useI18n();
     const activity = live.searching
         ? live.searching.by === "question"
@@ -66,7 +59,7 @@ export function LiveAnswer({ live }: { live: Live }) {
                 </ol>
             )}
             {live.claims.length > 0 && <Claims claims={live.claims} sources={live.sources} onOpen={() => undefined} />}
-            {activity && <Activity text={activity} />}
+            {activity && <LoadingState text={activity} startedAt={startedAt} />}
         </div>
     );
 }

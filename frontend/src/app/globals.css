@@ -120,6 +120,67 @@ body {
     }
 }
 
+/* Loading state (components/loading-state.tsx). The grid's cells light up
+   in a chevron wavefront moving right: each cell's delay is 90 ms × (column
+   + distance from the middle row), and the 650 ms cycle is shorter than the
+   sweep, so two fronts are in flight. Without motion (reduced motion), the
+   grid stays dim and the label plain. */
+.pixel-grid > span {
+    opacity: 0.15;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .pixel-grid > span {
+        animation: pixel-on 650ms ease-in-out infinite;
+    }
+    .pixel-grid > span:nth-child(1),
+    .pixel-grid > span:nth-child(5),
+    .pixel-grid > span:nth-child(7) {
+        animation-delay: 90ms;
+    }
+    .pixel-grid > span:nth-child(2),
+    .pixel-grid > span:nth-child(6),
+    .pixel-grid > span:nth-child(8) {
+        animation-delay: 180ms;
+    }
+    .pixel-grid > span:nth-child(3),
+    .pixel-grid > span:nth-child(9) {
+        animation-delay: 270ms;
+    }
+    .shimmer-text {
+        background-image: linear-gradient(
+            90deg,
+            var(--color-muted-foreground) 35%,
+            var(--color-foreground) 50%,
+            var(--color-muted-foreground) 65%
+        );
+        background-size: 200% 100%;
+        background-clip: text;
+        color: transparent;
+        animation: shimmer-text 1.4s linear infinite;
+    }
+}
+@keyframes pixel-on {
+    0%,
+    100% {
+        opacity: 0.15;
+    }
+    18%,
+    42% {
+        opacity: 1;
+    }
+    62% {
+        opacity: 0.15;
+    }
+}
+@keyframes shimmer-text {
+    from {
+        background-position: 150% center;
+    }
+    to {
+        background-position: -50% center;
+    }
+}
+
 /* pdf.js's text layer over a drawn PDF page (the rules of pdfjs-dist's
    web/pdf_viewer.css it needs): the page's text, transparent and placed on
    the canvas, so it can be selected and copied. Its size follows

@@ -12,8 +12,18 @@ import { Composer, Options } from "@/components/composer";
 import { DocumentsPanel } from "@/components/documents-panel";
 import { useFacets } from "@/components/filter-bar";
 import { applyEvent, emptyLive, Live, LiveAnswer } from "@/components/live-answer";
+import { LoadingState } from "@/components/loading-state";
 
-type Turn = { id: number; question: string; kb: string; answer?: Answer; live?: Live; error?: string; seconds?: number };
+type Turn = {
+    id: number;
+    question: string;
+    kb: string;
+    answer?: Answer;
+    live?: Live;
+    error?: string;
+    seconds?: number;
+    startedAt?: number; // performance.now() when asked in this session
+};
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -123,8 +133,8 @@ export function Chat() {
     const ask = async (question: string) => {
         const id = nextId.current++;
         const kb = options.kb;
-        setTurns((prev) => [...prev, { id, question, kb }]);
         const t0 = performance.now();
+        setTurns((prev) => [...prev, { id, question, kb, startedAt: t0 }]);
         let conversation = idRef.current;
         try {
             if (!conversation) {
@@ -211,10 +221,7 @@ export function Chat() {
                         {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
                         {loadError && <p className="pt-24 text-center text-muted-foreground">{loadError}</p>}
                         {loading && (
-                            <p className="flex items-center justify-center gap-2 pt-24 text-sm text-muted-foreground">
-                                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-foreground" />
-                                {t("chat.loading")}
-                            </p>
+                            <LoadingState text={t("chat.loading")} className="justify-center pt-24" />
                         )}
                         {me.kbs.length > 0 && !conversationId && turns.length === 0 && (
                             <p className="pt-24 text-center text-2xl font-medium">{t("chat.welcome")}</p>
@@ -243,7 +250,7 @@ export function Chat() {
                                                 {turn.error}
                                             </p>
                                         ) : (
-                                            <LiveAnswer live={turn.live ?? emptyLive} />
+                                            <LiveAnswer live={turn.live ?? emptyLive} startedAt={turn.startedAt} />
                                         )}
                                     </div>
                                 </div>

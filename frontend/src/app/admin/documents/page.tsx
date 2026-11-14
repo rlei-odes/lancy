@@ -10,6 +10,7 @@ import { Button, Card, errorText, Field, input, Notice, PageTitle } from "@/comp
 import { Select } from "@/components/select";
 import { FilterBar, useFacets, useFieldLabel } from "@/components/filter-bar";
 import { DateInput } from "@/components/date-input";
+import { LoadingState } from "@/components/loading-state";
 
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
 type Row = { version: DocVersion | null; doc: string; chunks: number | null; state: State };
@@ -188,10 +189,9 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
                     {t("chat.cancel")}
                 </Button>
                 {running && (
-                    <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-foreground" />
-                        {t("documents.jobState", { state: t(`documents.job.${job.state}` as Key), step: job.step ?? "" })}
-                    </span>
+                    <LoadingState
+                        text={t("documents.jobState", { state: t(`documents.job.${job.state}` as Key), step: job.step ?? "" })}
+                    />
                 )}
                 <Notice notice={notice} />
             </div>

@@ -5,6 +5,7 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import { locate, overlap, PageText, Rect, TextRun } from "@/lib/pdf-text";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { LoadingState } from "@/components/loading-state";
 
 /** A passage on the pages: the chunk's boxes and the quotes cited from it. */
 export type Region = { id: string; pageStart: number | null; boxes: { page: number; box: Rect }[]; quotes: string[] };
@@ -251,7 +252,7 @@ export function PdfPages({
         scroller.current.scrollTo({ top: el.offsetTop + target[1] * el.clientHeight - 120, behavior: "smooth" });
     }, [pdf, active, marks, regions, scroller]);
 
-    if (!pdf) return <p className="p-6 text-sm text-muted-foreground">{t("viewer.loading")}</p>;
+    if (!pdf) return <LoadingState text={t("viewer.loading")} className="p-6" />;
 
     return (
         <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4">
