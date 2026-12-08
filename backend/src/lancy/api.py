@@ -46,3 +46,10 @@ app = FastAPI(title="Lancy", lifespan=lifespan, telemetry={
 
 for routes in (auth, search_routes, viewer, chat, batch_routes, intake, admin, directory):
     app.include_router(routes.router)
+
+
+@app.get("/healthz", include_in_schema=False)
+async def healthz() -> dict:
+    """Liveness for container healthchecks and proxies: the process serves
+    requests. No login, and nothing about the services behind it."""
+    return {"status": "ok"}

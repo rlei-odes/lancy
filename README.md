@@ -153,6 +153,8 @@ by the API). Pushed originals come from the intake folder, corpus ones from
 `CORPUS_ROOT` (the ingest's `--corpus-root`). Chunks indexed before page
 boxes and item references were stored get them with
 `python -m lancy.boxes --kb <kb>`, from the parse cache.
+`GET /healthz` answers `{"status": "ok"}` without a login, for container
+healthchecks and proxies (liveness only).
 `GET /api/v1/admin/events` is the event log: every login attempt and every
 pushed version's outcome (indexed, failed, cancelled, invalid, valid,
 deleted) and every retention run, filtered by `kind`, `outcome`, `kb` and

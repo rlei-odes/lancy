@@ -450,3 +450,8 @@ def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
     assert client.get("/api/v1/kbs/b/chunk-documents", headers=anna).status_code == 404
     assert client.get("/api/v1/kbs/b/chunk-documents", headers=no_scope).status_code == 403
     assert asked[-1] == ("a", "8D")
+
+
+def test_the_health_check_needs_no_login(app_db):
+    r = TestClient(api.app).get("/healthz")
+    assert r.status_code == 200 and r.json() == {"status": "ok"}
