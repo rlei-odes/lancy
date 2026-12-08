@@ -34,61 +34,66 @@ def _multilingual(similarity: str | None = None) -> dict[str, Any]:
     }
 
 
-SETTINGS: dict[str, Any] = {
-    "index.knn": True,
-    "similarity": {"lancy_bm25": {"type": "BM25", "b": settings().bm25_b}},
-}
+def index_settings() -> dict[str, Any]:
+    """The index settings, built when asked for, from the current settings."""
+    return {
+        "index.knn": True,
+        "similarity": {"lancy_bm25": {"type": "BM25", "b": settings().bm25_b}},
+    }
+
 
 # Keyword search reads two fields: `content` (the chunk with its heading path,
 # as shown and cited) with the lowered BM25 `b`, and `doc_title` (the file
 # name as words) with its own boost, so a question naming a product finds its
 # sheet even where the section never says the name.
-MAPPINGS: dict[str, Any] = {
-    "dynamic_templates": [
-        {"strings": {"match_mapping_type": "string", "mapping": {"type": "keyword"}}},
-    ],
-    "properties": {
-        "content": _multilingual(similarity="lancy_bm25"),
-        "doc_title": _multilingual(),
-        "part": {"type": "keyword"},
-        "tokens": {"type": "integer"},
-        "chars": {"type": "integer"},
-        "embedding": {
-            "type": "knn_vector",
-            "dimension": settings().embed_dim,
-            "method": {"name": "hnsw", "engine": "faiss", "space_type": "cosinesimil"},
+def mappings() -> dict[str, Any]:
+    """The index mappings, built when asked for, from the current settings."""
+    return {
+        "dynamic_templates": [
+            {"strings": {"match_mapping_type": "string", "mapping": {"type": "keyword"}}},
+        ],
+        "properties": {
+            "content": _multilingual(similarity="lancy_bm25"),
+            "doc_title": _multilingual(),
+            "part": {"type": "keyword"},
+            "tokens": {"type": "integer"},
+            "chars": {"type": "integer"},
+            "embedding": {
+                "type": "knn_vector",
+                "dimension": settings().embed_dim,
+                "method": {"name": "hnsw", "engine": "faiss", "space_type": "cosinesimil"},
+            },
+            "kb": {"type": "keyword"},
+            "doc": {"type": "keyword"},
+            "attachment": {"type": "keyword"},
+            "chunk_index": {"type": "integer"},
+            "page_start": {"type": "integer"},
+            "page_end": {"type": "integer"},
+            **{
+                # Pushed documents (lancy.intake). The DMS fields are keywords
+                # through the dynamic template; these need their own types.
+                # Metadata outside the fixed set, as pushed: one field however
+                # many keys arrive, each key still filterable (extra.<key>).
+                "extra": {"type": "flat_object"},
+                # YYYY-MM-DD, filtered by range and by year.
+                "document_created_at": {"type": "date"},
+                "document_released_at": {"type": "date"},
+                # Detected per part at ingest (lancy.parsing.part_language), for
+                # every document; `language` is the DMS's, where pushed.
+                "detected_language": {"type": "keyword"},
+                # Set on every chunk of a version that is not the document's
+                # current one, or that was set invalid; such chunks are not
+                # searched unless asked for. Chunks without the fields (corpus
+                # ingests) are searched.
+                "superseded": {"type": "boolean"},
+                "invalid": {"type": "boolean"},
+                # For the citation viewer: page boxes (lancy.parsing.boxes) and the
+                # Docling items of the chunk; stored, not indexed.
+                "boxes": {"type": "object", "enabled": False},
+                "refs": {"type": "object", "enabled": False},
+            },
         },
-        "kb": {"type": "keyword"},
-        "doc": {"type": "keyword"},
-        "attachment": {"type": "keyword"},
-        "chunk_index": {"type": "integer"},
-        "page_start": {"type": "integer"},
-        "page_end": {"type": "integer"},
-        **{
-            # Pushed documents (lancy.intake). The DMS fields are keywords
-            # through the dynamic template; these need their own types.
-            # Metadata outside the fixed set, as pushed: one field however
-            # many keys arrive, each key still filterable (extra.<key>).
-            "extra": {"type": "flat_object"},
-            # YYYY-MM-DD, filtered by range and by year.
-            "document_created_at": {"type": "date"},
-            "document_released_at": {"type": "date"},
-            # Detected per part at ingest (lancy.parsing.part_language), for
-            # every document; `language` is the DMS's, where pushed.
-            "detected_language": {"type": "keyword"},
-            # Set on every chunk of a version that is not the document's
-            # current one, or that was set invalid; such chunks are not
-            # searched unless asked for. Chunks without the fields (corpus
-            # ingests) are searched.
-            "superseded": {"type": "boolean"},
-            "invalid": {"type": "boolean"},
-            # For the citation viewer: page boxes (lancy.parsing.boxes) and the
-            # Docling items of the chunk; stored, not indexed.
-            "boxes": {"type": "object", "enabled": False},
-            "refs": {"type": "object", "enabled": False},
-        },
-    },
-}
+    }
 
 # Added to an index created before them; OpenSearch adds new fields to an
 # existing mapping in place.
@@ -124,7 +129,7 @@ HIDDEN = ["embedding", "boxes", "refs"]
 def document_store() -> OpenSearchDocumentStore:
     s = settings()
     return OpenSearchDocumentStore(
-        hosts=s.opensearch_url, index=s.index, embedding_dim=s.embed_dim, mappings=MAPPINGS, settings=SETTINGS
+        hosts=s.opensearch_url, index=s.index, embedding_dim=s.embed_dim, mappings=mappings(), settings=index_settings()
     )
 
 
@@ -139,13 +144,13 @@ async def ensure_mapping(os_client: AsyncOpenSearch) -> None:
     index = settings().index
     if not await os_client.indices.exists(index=index):
         try:
-            await os_client.indices.create(index=index, body={"mappings": MAPPINGS, "settings": SETTINGS})
+            await os_client.indices.create(index=index, body={"mappings": mappings(), "settings": index_settings()})
             return
         except RequestError as exc:
             # Another process (the API, the worker) created it meanwhile.
             if exc.error != "resource_already_exists_exception":
                 raise
-    properties = {f: MAPPINGS["properties"][f] for f in _ADDED_FIELDS}
+    properties = {f: mappings()["properties"][f] for f in _ADDED_FIELDS}
     await os_client.indices.put_mapping(index=index, body={"properties": properties})
 
 

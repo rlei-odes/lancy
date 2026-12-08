@@ -357,3 +357,16 @@ def test_email_attachments_of_one_name_and_a_forwarded_email_are_all_read(monkey
     assert [p.attachment for p in result.parts[1:]] == ["notes.md", "notes.md", "message-3.eml"]
     texts = [p.doc.export_to_markdown() for p in result.parts[1:]]
     assert "25 Nm" in texts[0] and "58 HRC" in texts[1] and "M. Keller" in texts[2]
+
+
+def test_the_index_body_follows_the_current_settings(monkeypatch):
+    from lancy import search
+
+    monkeypatch.setenv("EMBED_DIM", "1024")
+    monkeypatch.setenv("BM25_B", "0.5")
+    settings.cache_clear()
+    try:
+        assert search.mappings()["properties"]["embedding"]["dimension"] == 1024
+        assert search.index_settings()["similarity"]["lancy_bm25"]["b"] == 0.5
+    finally:
+        settings.cache_clear()
