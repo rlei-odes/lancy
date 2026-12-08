@@ -665,6 +665,14 @@ forwards `/api` to the backend. Checked in headless Chromium.
       answers show problems.
 - [x] Streaming (`/answer/stream`, server-sent events): the searches as they
       run, then each claim as it is written, then the whole answer.
+- [ ] Stop a running answer (Lancy 0.x has it: a Stop button in place of
+      Send while an answer is written). An answer whose client goes away
+      keeps running on the server and is recorded, so stopping needs both
+      sides: a route that cancels the conversation's running answer task
+      (`routes/chat.py` `_running`) and decides what the turn keeps (nothing,
+      or the claims so far marked as stopped), and the client aborting its
+      stream (`streamAnswer` with an `AbortSignal`) and showing the turn as
+      stopped.
 - [x] Passages rendered as Markdown (tables, lists, emphasis), the cited
       quotes highlighted inside them.
 - [x] Answer rendering: a `layout` per claim in the answer schema
