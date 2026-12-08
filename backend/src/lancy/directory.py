@@ -69,46 +69,56 @@ class Directory:
     def problems(self) -> dict[str, str]:
         """What keeps these settings from working, by field, before any
         connection; only the chosen method's fields count."""
-        out: dict[str, str] = {}
-        if self.method == "ldap":
-            if not self.url or not re.fullmatch(r"ldaps://[^\s/:]+(:\d{1,5})?/?", self.url):
-                out["url"] = "ldaps://host or ldaps://host:port: passwords never cross the network in clear text"
-            if "{username}" not in self.bind_template:
-                out["bind_template"] = "must contain {username}"
-            if not _DN.fullmatch(self.base_dn):
-                out["base_dn"] = "a DN such as dc=corp,dc=example"
-            if not self.user_attribute.strip():
-                out["user_attribute"] = "empty"
-            if not self.display_name_attribute.strip():
-                out["display_name_attribute"] = "empty"
-            if self.search_bind_dn and not _DN.fullmatch(self.search_bind_dn):
-                out["search_bind_dn"] = "a DN such as cn=lancy,ou=service,dc=corp,dc=example"
-            elif self.search_bind_dn and settings().ldap_search_bind_password is None:
-                out["search_bind_dn"] = "set, but LDAP_SEARCH_BIND_PASSWORD is not"
-            if self.admin_group and not _DN.fullmatch(self.admin_group):
-                out["admin_group"] = "the group's DN, as memberOf names it"
-            if self.ca_pem and "-----BEGIN CERTIFICATE-----" not in self.ca_pem:
-                out["ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
-        elif self.method == "oidc":
-            if not self.oidc_issuer or not re.fullmatch(r"https://[^\s/]+(/\S*)?", self.oidc_issuer):
-                out["oidc_issuer"] = "https://… : the provider's address, as its discovery document names it"
-            if not self.oidc_client_id.strip():
-                out["oidc_client_id"] = "empty"
-            elif settings().oidc_client_secret is None:
-                out["oidc_client_id"] = "set, but OIDC_CLIENT_SECRET is not"
-            if "openid" not in self.oidc_scopes.split():
-                out["oidc_scopes"] = "must include openid"
-            for name in ("oidc_username_claim", "oidc_display_name_claim", "oidc_groups_claim"):
-                if not getattr(self, name).strip():
-                    out[name] = "empty"
-            if not self.public_url or not re.fullmatch(r"(https://[^\s/]+|http://localhost(:\d+)?)/?", self.public_url):
-                out["public_url"] = "https://… (http://localhost only in development), without a path"
-            if self.oidc_ca_pem and "-----BEGIN CERTIFICATE-----" not in self.oidc_ca_pem:
-                out["oidc_ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
-        else:
-            out["method"] = "ldap or oidc"
+        match self.method:
+            case "ldap":
+                out = self._ldap_problems()
+            case "oidc":
+                out = self._oidc_problems()
+            case _:
+                out = {"method": "ldap or oidc"}
         if not 1 <= self.timeout_s <= 120:
             out["timeout_s"] = "1 to 120 seconds"
+        return out
+
+    def _ldap_problems(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        if not self.url or not re.fullmatch(r"ldaps://[^\s/:]+(:\d{1,5})?/?", self.url):
+            out["url"] = "ldaps://host or ldaps://host:port: passwords never cross the network in clear text"
+        if "{username}" not in self.bind_template:
+            out["bind_template"] = "must contain {username}"
+        if not _DN.fullmatch(self.base_dn):
+            out["base_dn"] = "a DN such as dc=corp,dc=example"
+        if not self.user_attribute.strip():
+            out["user_attribute"] = "empty"
+        if not self.display_name_attribute.strip():
+            out["display_name_attribute"] = "empty"
+        if self.search_bind_dn and not _DN.fullmatch(self.search_bind_dn):
+            out["search_bind_dn"] = "a DN such as cn=lancy,ou=service,dc=corp,dc=example"
+        elif self.search_bind_dn and settings().ldap_search_bind_password is None:
+            out["search_bind_dn"] = "set, but LDAP_SEARCH_BIND_PASSWORD is not"
+        if self.admin_group and not _DN.fullmatch(self.admin_group):
+            out["admin_group"] = "the group's DN, as memberOf names it"
+        if self.ca_pem and "-----BEGIN CERTIFICATE-----" not in self.ca_pem:
+            out["ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
+        return out
+
+    def _oidc_problems(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        if not self.oidc_issuer or not re.fullmatch(r"https://[^\s/]+(/\S*)?", self.oidc_issuer):
+            out["oidc_issuer"] = "https://… : the provider's address, as its discovery document names it"
+        if not self.oidc_client_id.strip():
+            out["oidc_client_id"] = "empty"
+        elif settings().oidc_client_secret is None:
+            out["oidc_client_id"] = "set, but OIDC_CLIENT_SECRET is not"
+        if "openid" not in self.oidc_scopes.split():
+            out["oidc_scopes"] = "must include openid"
+        for name in ("oidc_username_claim", "oidc_display_name_claim", "oidc_groups_claim"):
+            if not getattr(self, name).strip():
+                out[name] = "empty"
+        if not self.public_url or not re.fullmatch(r"(https://[^\s/]+|http://localhost(:\d+)?)/?", self.public_url):
+            out["public_url"] = "https://… (http://localhost only in development), without a path"
+        if self.oidc_ca_pem and "-----BEGIN CERTIFICATE-----" not in self.oidc_ca_pem:
+            out["oidc_ca_pem"] = "a PEM certificate (-----BEGIN CERTIFICATE-----)"
         return out
 
     def bind_name(self, username: str) -> str:
