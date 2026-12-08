@@ -88,7 +88,7 @@ Lancy builds itself is mapped in [build-vs-use.md](build-vs-use.md).
 
 | Feature | Lancy 0.x | New Lancy | Status | Phase |
 |---|---|---|---|---|
-| Formats | PDF, MD, TXT, XLSX, XLS, EPUB, DOCX, DOC, EML with recursive attachments, images | PDF, DOCX, XLSX, EML with recursive attachments, MD, TXT; EPUB to check (see BACKLOG.md). Legacy `.doc`/`.xls` and `.msg` are skipped at ingest and listed as skipped. PPTX only if a need appears | Rework | P0 |
+| Formats | PDF, MD, TXT, XLSX, XLS, EPUB, DOCX, DOC, EML with recursive attachments, images | PDF, DOCX, XLSX, PPTX, ODT, EML with recursive attachments, MD, TXT, in a push and in a corpus (`lancy.parsing.SUFFIXES`; a push of any other type is refused). EPUB to check (see BACKLOG.md). RTF and the legacy `.doc`/`.xls`/`.ppt` need LibreOffice in the image (Docling converts them through it); `.msg` is skipped at ingest and listed as skipped. HTML, SVG and XML stay out: originals are served on the app's own origin | Rework | P0 |
 | EML | message plus each attachment through its own chunker (Lancy 0.x since 0.4.0; also in lcf) | Carry: header and body as chunks, attachments as child documents with a parent pointer to the message | Carry | P0 |
 | Parsing | Docling, one path for everything | Native structure from born-digital files; layout model for PDFs; OCR only for pages without a text layer. Parser picked on table quality (see below) | Rework | P0 |
 | Structure-aware chunking | fixed-token chunks with a header splitter | Chunks follow parser structure: section, table, list item, figure caption, email header/body. Each chunk keeps a parent pointer (section → document), heading path, page and bounding boxes | New | P0 |

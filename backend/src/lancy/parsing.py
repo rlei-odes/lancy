@@ -37,6 +37,12 @@ from lancy.config import settings
 
 logger = logging.getLogger(__name__)
 
+# The formats Lancy reads, in a push and in a corpus (docs/feature-inventory.md).
+# Others Docling reads stay out: HTML, SVG and XML, as originals are served on
+# the app's own origin; RTF and the legacy Office formats, which Docling
+# converts through LibreOffice, not in the image.
+SUFFIXES = {".pdf", ".docx", ".xlsx", ".pptx", ".odt", ".eml", ".md", ".txt"}
+
 # Attachments without a text path until image captioning (P1); kept by name in
 # the message's attachment list.
 _IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp"}

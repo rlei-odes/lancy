@@ -2,16 +2,26 @@ version = 1
 revision = 5
 requires-python = ">=3.12, <3.14"
 resolution-markers = [
-    "sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
-    "sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
-    "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
-    "sys_platform == 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "sys_platform == 'emscripten' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform == 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform == 'emscripten' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
 ]
 conflicts = [[
     { package = "lancy", extra = "cpu" },
@@ -987,6 +997,7 @@ dependencies = [
     { name = "httpx" },
     { name = "jina-haystack" },
     { name = "ldap3" },
+    { name = "odfdo" },
     { name = "opensearch-haystack" },
     { name = "py3langid" },
     { name = "pydantic-settings" },
@@ -1023,6 +1034,7 @@ requires-dist = [
     { name = "httpx", specifier = "==0.28.1" },
     { name = "jina-haystack", specifier = "==2.0.1" },
     { name = "ldap3", specifier = "==2.9.1" },
+    { name = "odfdo", specifier = "==3.28.0" },
     { name = "opensearch-haystack", specifier = "==9.0.0" },
     { name = "py3langid", specifier = "==0.4.0" },
     { name = "pydantic-settings", specifier = "==2.16.2" },
@@ -1520,6 +1532,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/49/ee/16bde09927e7ffacd50b117cd7d1dc764d145f03249fc41fdf6dfba3301f/nvidia_nvtx-13.2.86-py3-none-manylinux1_x86_64.manylinux_2_5_x86_64.whl", hash = "sha256:968ce72baee2a01791c7d3254000eac81f24677b0b91c62d21b449a1f309c245", size = 153463, upload-time = "2026-07-16T09:41:23.242Z" },
     { url = "https://files.pythonhosted.org/packages/52/5f/74e2d29240de30a971d59ca20f4a3c4f2720cd49752809eeb4177d385c2c/nvidia_nvtx-13.2.86-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:1c6ae1be92fba569dd271f7b9b3056f99f5642726dc6c53d1b93ae4110c398fb", size = 154292, upload-time = "2026-07-16T09:40:53.791Z" },
     { url = "https://files.pythonhosted.org/packages/df/b3/00239b7a93d2f44dabce1c2b5579d275e83678d6699727ec43de427523ac/nvidia_nvtx-13.2.86-py3-none-win_amd64.whl", hash = "sha256:7f3f430a87bb1e2db3371832d21a5c1efcf77bef7cacfd772fd71649e121cd58", size = 142533, upload-time = "2026-07-16T10:03:02.777Z" },
+]
+
+[[package]]
+name = "odfdo"
+version = "3.28.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "lxml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/75/cc/ba418d412e2141a0dc27fcc15127d1a08e229dc29708e9abf301533bf84d/odfdo-3.28.0.tar.gz", hash = "sha256:6bed14c84fa124dae4d15371df3247c764a18ac5740edade8f72a766ccbf8410", size = 342859, upload-time = "2026-12-05T13:12:51.558Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8c/87/b509858939c33581cfc8f7226b466b18d0fa23080ce74712db4d9efefa97/odfdo-3.28.0-py3-none-any.whl", hash = "sha256:c07e605f2b17b04067a09c14b6dce78f89f5b3cf378f5d52eadbb7767c083fd7", size = 440926, upload-time = "2026-12-05T13:12:50.127Z" },
 ]
 
 [[package]]
@@ -2567,7 +2591,8 @@ name = "torch"
 version = "2.15.0"
 source = { registry = "https://download.pytorch.org/whl/cpu" }
 resolution-markers = [
-    "sys_platform == 'darwin'",
+    "python_full_version >= '3.13' and sys_platform == 'darwin'",
+    "python_full_version < '3.13' and sys_platform == 'darwin'",
 ]
 dependencies = [
     { name = "filelock", marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
@@ -2588,9 +2613,12 @@ name = "torch"
 version = "2.15.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "sys_platform == 'win32'",
-    "sys_platform == 'emscripten'",
-    "sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'emscripten'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
@@ -2624,9 +2652,12 @@ name = "torch"
 version = "2.15.0+cpu"
 source = { registry = "https://download.pytorch.org/whl/cpu" }
 resolution-markers = [
-    "sys_platform == 'win32'",
-    "sys_platform == 'emscripten'",
-    "sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'emscripten'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "filelock", marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
@@ -2655,7 +2686,8 @@ name = "torchvision"
 version = "0.29.2"
 source = { registry = "https://download.pytorch.org/whl/cpu" }
 resolution-markers = [
-    "sys_platform == 'darwin'",
+    "python_full_version >= '3.13' and sys_platform == 'darwin'",
+    "python_full_version < '3.13' and sys_platform == 'darwin'",
 ]
 dependencies = [
     { name = "numpy", marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
@@ -2671,9 +2703,12 @@ name = "torchvision"
 version = "0.29.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "sys_platform == 'win32'",
-    "sys_platform == 'emscripten'",
-    "sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'emscripten'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "numpy", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
@@ -2692,9 +2727,12 @@ name = "torchvision"
 version = "0.29.2+cpu"
 source = { registry = "https://download.pytorch.org/whl/cpu" }
 resolution-markers = [
-    "sys_platform == 'win32'",
-    "sys_platform == 'emscripten'",
-    "sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version >= '3.13' and sys_platform == 'emscripten'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
+    "python_full_version >= '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "numpy", marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },

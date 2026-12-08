@@ -288,3 +288,38 @@ def test_chunks_per_document_histogram_has_equal_bars_from_one_chunk():
     bars = per_document_histogram([1, 30, 31, 90])
     assert len(bars) == PER_DOCUMENT_BARS and bars[0] == (1, 1) and bars[-1] == (88, 1)
     assert sum(d for _, d in bars) == 4
+
+
+def test_the_formats_beyond_pdf_office_and_email_are_read(monkeypatch, tmp_path):
+    """PPTX, ODT (Docling's ODT backend needs odfdo) and plain text, as a push
+    or a corpus may carry them (`parsing.SUFFIXES`)."""
+    import zipfile
+
+    from pptx import Presentation
+
+    deck = Presentation()
+    slide = deck.slides.add_slide(deck.slide_layouts[1])
+    slide.shapes.title.text = "Klingenwechsel KS 350"
+    slide.placeholders[1].text = "Drehmoment der Klemmschraube 25 Nm"
+    deck.save(tmp_path / "schulung.pptx")
+    with zipfile.ZipFile(tmp_path / "pruefung.odt", "w") as z:
+        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
+        z.writestr("content.xml", '<?xml version="1.0" encoding="UTF-8"?><office:document-content'
+                   ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
+                   ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">'
+                   '<office:body><office:text><text:p>Die Klingenhärte beträgt 58 HRC.</text:p>'
+                   '</office:text></office:body></office:document-content>')
+    (tmp_path / "log.txt").write_text("Ölwechsel durchgeführt, 4,5 l synthetisches Öl.\n", encoding="utf-8")
+
+    monkeypatch.setenv("PARSE_CACHE_DIR", str(tmp_path / "cache"))
+    settings.cache_clear()
+    try:
+        texts = {}
+        for name in ("schulung.pptx", "pruefung.odt", "log.txt"):
+            assert Path(name).suffix in parsing.SUFFIXES
+            texts[name] = " ".join(c.content for c in parsing.chunk(parsing.parse(tmp_path / name), "kb", name))
+    finally:
+        settings.cache_clear()
+    assert "25 Nm" in texts["schulung.pptx"]
+    assert "58 HRC" in texts["pruefung.odt"]
+    assert "4,5 l" in texts["log.txt"]

@@ -40,8 +40,8 @@ server-sent events: each search as it starts and returns, the passages, each
 claim as it is written, then the whole answer. Each claim carries a `layout`
 (`sentence`, `paragraph`, `bullet`, `step`), and its text may hold `**bold**`.
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
-are indexed by the ingest worker; a push carries PDF, DOCX, XLSX, EML, MD or
-TXT, any other file type is refused (415). The API is the only process on the app
+are indexed by the ingest worker; a push carries PDF, DOCX, XLSX, PPTX, ODT,
+EML, MD or TXT, any other file type is refused (415). The API is the only process on the app
 database (`data/lancy.db`; Turso locks the file per process), so the worker
 claims its jobs through the API's internal endpoints, with a shared token:
 

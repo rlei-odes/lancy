@@ -146,7 +146,7 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
         <Card>
             <p className="text-sm text-muted-foreground">{t("documents.uploadHint")}</p>
             <Field label={t("documents.file")}>
-                <input type="file" onChange={choose} className="text-sm" accept=".pdf,.docx,.xlsx,.eml,.md,.txt" />
+                <input type="file" onChange={choose} className="text-sm" accept=".pdf,.docx,.xlsx,.pptx,.odt,.eml,.md,.txt" />
             </Field>
             <div className="grid grid-cols-2 gap-4">
                 <Field label={t("documents.docId")} hint={t("documents.docIdHint")}>

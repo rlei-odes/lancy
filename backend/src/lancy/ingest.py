@@ -22,10 +22,10 @@ from haystack.document_stores.types import DuplicatePolicy
 
 from lancy import metadata, parsing, search
 from lancy.embedding import document_embedder
+from lancy.parsing import SUFFIXES
 
 logger = logging.getLogger("lancy.ingest")
 
-SUFFIXES = {".pdf", ".docx", ".xlsx", ".eml", ".md"}
 
 
 async def index_file(

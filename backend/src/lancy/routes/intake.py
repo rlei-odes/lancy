@@ -15,6 +15,7 @@ from lancy import auth, clients, events, intake, kbs, search, stats, tokens
 from lancy.config import settings
 from lancy.deps import intake_caller, intake_kb, query_filter
 from lancy.filters import clauses, missing
+from lancy.parsing import SUFFIXES
 
 router = APIRouter()
 
@@ -41,7 +42,7 @@ async def push_document(
     user: auth.User = Depends(intake_caller("documents:write")),
 ) -> PushResponse:
     """Push one document version (the PDF, or an email with its attachments;
-    lancy.intake.SUFFIXES lists the formats accepted).
+    lancy.parsing.SUFFIXES lists the formats accepted).
     Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
     The KB's service token, or an admin session. Metadata the KB requires
     (its filters marked required) must be present, or the push is refused."""
@@ -49,9 +50,9 @@ async def push_document(
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
     filename = file.filename or "document"
-    if Path(filename).suffix.lower() not in intake.SUFFIXES:
+    if Path(filename).suffix.lower() not in SUFFIXES:
         raise HTTPException(status_code=415,
-                            detail=f"unsupported file type; one of {', '.join(sorted(intake.SUFFIXES))}")
+                            detail=f"unsupported file type; one of {', '.join(sorted(SUFFIXES))}")
     try:
         intake.check_version(doc_id, revision, version, filename)
         meta = json.loads(metadata)
