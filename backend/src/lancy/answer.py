@@ -163,13 +163,15 @@ _SOURCE_META = (
 )
 
 
-def _attribute(value) -> str:
-    """A metadata value inside a double-quoted attribute: it cannot end the attribute or the tag."""
+def attribute(value) -> str:
+    """A value inside a double-quoted attribute of a prompt's tag: it cannot
+    end the attribute or the tag (a pushed file name, revision or metadata
+    value is the pusher's text)."""
     return str(value).replace('"', "'").replace(">", " ").replace("\n", " ")
 
 
 def _source_block(h: str, doc: Document) -> str:
-    meta = "".join(f' {name}="{_attribute(doc.meta[field])}"' for name, field in _SOURCE_META
+    meta = "".join(f' {name}="{attribute(doc.meta[field])}"' for name, field in _SOURCE_META
                    if doc.meta.get(field) not in (None, "") and not (field == "revision" and _hidden(doc)))
     pages = ""
     if (start := doc.meta.get("page_start")) is not None:
@@ -178,10 +180,11 @@ def _source_block(h: str, doc: Document) -> str:
     status = ""
     if _hidden(doc):
         state = "invalid" if doc.meta.get("invalid") else "superseded"
-        status = f' revision="{doc.meta.get("revision")}" status="{state}"'
+        status = f' revision="{attribute(doc.meta.get("revision"))}" status="{state}"'
     # A passage cannot close its own block.
     text = doc.content.replace("</source", "</ source")
-    return f'<source id="{h}" document="{doc.meta["doc_title"]}"{meta}{pages}{status}>\n{text}\n</source>'
+    title = attribute(doc.meta.get("doc_title") or doc.meta.get("doc", ""))
+    return f'<source id="{h}" document="{title}"{meta}{pages}{status}>\n{text}\n</source>'
 
 
 @dataclass

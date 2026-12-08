@@ -28,7 +28,7 @@ from opensearchpy import AsyncOpenSearch
 from pydantic import BaseModel, Field, model_validator
 
 from lancy import debug
-from lancy.answer import quote_found
+from lancy.answer import attribute, quote_found
 from lancy.config import settings
 
 PROMPT_VERSION = "analysis-3"
@@ -170,7 +170,7 @@ def _user(doc: str, chunks: list[str], questions: list[Question], part: tuple[in
     # The document cannot close its own block.
     text = text.replace("</document", "</ document")
     note = PART_NOTE.format(part=part[0], parts=part[1]) if part else ""
-    return f'<document name="{doc}">\n{text}\n</document>{note}\n\nQuestions:\n{_questions_block(questions)}'
+    return f'<document name="{attribute(doc)}">\n{text}\n</document>{note}\n\nQuestions:\n{_questions_block(questions)}'
 
 
 async def _fits(doc: str, chunks: list[str], questions: list[Question], limit: int) -> bool:
