@@ -62,9 +62,10 @@ async def push_document(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if absent := missing(meta, await asyncio.to_thread(kbs.kb_filters, kb)):
         raise HTTPException(status_code=422, detail=f"missing required metadata: {', '.join(absent)}")
-    data = await file.read()
+    if file.size is not None and file.size > settings().max_upload_mb * 2**20:
+        raise HTTPException(status_code=413, detail=f"file larger than {settings().max_upload_mb} MB")
     job_id = await asyncio.to_thread(
-        intake.push, kb, doc_id, revision, version, filename, data, meta, delete_previous
+        intake.push, kb, doc_id, revision, version, filename, file.file, meta, delete_previous
     )
     if job_id is None:
         response.status_code = 200

@@ -6,6 +6,7 @@ days earlier are. The endpoints: pushes with a service token, the worker's
 side with WORKER_TOKEN (same file again, cancel, failed and indexed jobs)."""
 
 import asyncio
+import io
 
 import pytest
 from haystack import Document
@@ -25,8 +26,8 @@ async def _index(store, os_client, revision: str, version: str, delete_previous:
     version."""
     filename = f"Spec_Rev{revision}.pdf"
     job_id = await asyncio.to_thread(
-        intake.push, KB, DOC, revision, version, filename, f"{revision}/{version}".encode(), {"title": "Spec"},
-        delete_previous,
+        intake.push, KB, DOC, revision, version, filename, io.BytesIO(f"{revision}/{version}".encode()),
+        {"title": "Spec"}, delete_previous,
     )
     job = await asyncio.to_thread(intake.claim_job)
     assert job["id"] == job_id

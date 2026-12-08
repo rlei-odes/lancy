@@ -24,15 +24,19 @@ import asyncio
 import hashlib
 import json
 import re
+import shutil
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import BinaryIO
 from urllib.parse import quote
 
 from opensearchpy import AsyncOpenSearch
 
 from lancy import db
 from lancy.config import settings
+
+_BLOCK = 1 << 20
 
 # The formats a push may carry (docs/feature-inventory.md): the corpus
 # ingest's and plain text. Anything else Docling reads, HTML and SVG among
@@ -139,14 +143,24 @@ def chunk_meta(doc_id: str, revision: str, version: str, metadata: dict) -> dict
 # ── Push and jobs ────────────────────────────────────────────────────────────
 
 
+def _sha256(source: BinaryIO) -> str:
+    source.seek(0)
+    digest = hashlib.sha256()
+    while block := source.read(_BLOCK):
+        digest.update(block)
+    return digest.hexdigest()
+
+
 def push(
-    kb: str, doc_id: str, revision: str, version: str, filename: str, data: bytes, metadata: dict, delete_previous: bool
+    kb: str, doc_id: str, revision: str, version: str, filename: str, source: BinaryIO, metadata: dict,
+    delete_previous: bool,
 ) -> str | None:
     """Store a pushed file and queue its job; returns the job ID (the waiting
     one when the same file is queued already), or None when this version is
-    indexed with the same content. Blocking."""
+    indexed with the same content. The file is read in blocks, never whole,
+    and appears under its name only once complete. Blocking."""
     split_metadata(metadata)  # rejects malformed metadata before anything is stored
-    content_hash = hashlib.sha256(data).hexdigest()
+    content_hash = _sha256(source)
 
     def tx(con) -> str | None:
         row = con.execute(
@@ -166,7 +180,11 @@ def push(
                 return waiting[0]
         path = file_path(kb, doc_id, revision, version, filename)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        part = path.with_name(path.name + ".part")
+        source.seek(0)
+        with part.open("wb") as out:
+            shutil.copyfileobj(source, out, _BLOCK)
+        part.replace(path)
         pushed = now()
         con.execute(
             """INSERT INTO document_version (kb, doc_id, revision, version, filename, content_hash, metadata,

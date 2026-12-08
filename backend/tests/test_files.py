@@ -61,3 +61,18 @@ def test_a_push_of_an_unsupported_file_type_is_refused(admin):
 def test_a_kb_name_that_is_not_a_folder_is_refused(admin):
     client, headers = admin
     assert client.put("/api/v1/admin/kbs/%2E%2E", json={"title": "x"}, headers=headers).status_code == 422
+
+
+def test_a_push_is_stored_whole_and_capped_in_size(admin, monkeypatch, tmp_path):
+    client, headers = admin
+    url = "/api/v1/kbs/a/documents/SPEC-1/revisions/C/versions/1"
+    data = b"%PDF-1.7 " + bytes(range(256)) * 4096
+    r = client.put(url, files={"file": ("Spec.pdf", data, "application/pdf")}, headers=headers)
+    assert r.status_code == 202, r.text
+    stored = [p for p in (tmp_path / "intake" / "a").rglob("*") if p.is_file() and "SPEC-1" in p.parts]
+    assert [p.name for p in stored] == ["Spec.pdf"] and stored[0].read_bytes() == data
+
+    monkeypatch.setenv("MAX_UPLOAD_MB", "0")
+    settings.cache_clear()
+    r = client.put(url.replace("/1", "/2"), files={"file": ("Spec.pdf", data, "application/pdf")}, headers=headers)
+    assert r.status_code == 413

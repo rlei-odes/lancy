@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     # Files pushed through the DMS intake, kept per KB and document version;
     # the API writes them, the ingest worker reads them.
     intake_dir: Path = Path("data/intake")
+    # The largest file a push may carry; a larger one is refused (413).
+    max_upload_mb: int = 200
     # Where the corpus ingest read its files (`--corpus-root`): the citation
     # viewer serves a corpus document's original from here, by its `doc`
     # path. None: corpus originals are not served (pushed ones always are).

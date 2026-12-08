@@ -3,6 +3,7 @@ the filter inside the hybrid search, the facets and the flat_object quirk
 against OpenSearch (service)."""
 
 import asyncio
+import io
 from datetime import date
 
 import pytest
@@ -221,7 +222,7 @@ def test_extra_keys_filter_in_opensearch_and_list_from_the_app_database(test_ind
         try:
             for doc_id, plant in (("D-1", {"site": "W1", "line": "KM"}), ("D-2", {"site": "W2"})):
                 metadata = {"title": doc_id, "plant": plant}
-                await asyncio.to_thread(intake.push, KB, doc_id, "A", "1", f"{doc_id}.pdf", doc_id.encode(), metadata,
+                await asyncio.to_thread(intake.push, KB, doc_id, "A", "1", f"{doc_id}.pdf", io.BytesIO(doc_id.encode()), metadata,
                                         False)
                 job = await asyncio.to_thread(intake.claim_job)
                 await store.write_documents_async([Document(
