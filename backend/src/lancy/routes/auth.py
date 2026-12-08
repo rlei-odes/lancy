@@ -27,14 +27,19 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class KbOut(BaseModel):
+    name: str
+    title: str
+
+
 class Me(BaseModel):
     id: str
     username: str
     display_name: str
-    source: str
+    source: auth.AccountSource  # /auth/me takes sessions only, never a token
     is_admin: bool
     groups: list[str]
-    kbs: list[dict]
+    kbs: list[KbOut]
 
 
 async def _me(user: auth.User) -> Me:

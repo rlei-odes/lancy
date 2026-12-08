@@ -475,3 +475,4 @@ def test_a_ca_file_that_is_not_there_stops_the_start(monkeypatch, tmp_path):
     (tmp_path / "ca.pem").write_text("-----BEGIN CERTIFICATE-----\n")
     monkeypatch.setenv("LDAP_CA_FILE", str(tmp_path / "ca.pem"))
     assert Settings().ldap_ca_file == tmp_path / "ca.pem"
+

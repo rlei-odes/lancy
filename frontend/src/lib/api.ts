@@ -1,24 +1,20 @@
 /** The backend's API, through this server's /api proxy (next.config.mjs).
  *  The session is the HttpOnly cookie the login sets; the browser never
- *  holds the token itself. Types mirror lancy.api's response models. */
+ *  holds the token itself. Types: from the backend's OpenAPI schema
+ *  (api-schema.d.ts, generated: `npm run api-types`) where its routes
+ *  declare a model; written here for the routes that return plain dicts. */
+import type { components, operations } from "@/lib/api-schema";
 import { readEvents } from "@/lib/sse";
 
-export type Kb = { name: string; title: string };
+type Schemas = components["schemas"];
 
-export type Me = {
-    id: string;
-    username: string;
-    display_name: string;
-    source: "ldap" | "local" | "oidc";
-    is_admin: boolean;
-    groups: string[];
-    kbs: Kb[];
-};
+export type Kb = Schemas["KbOut"];
+export type Me = Schemas["Me"];
 
-export type Citation = { source: string; quote: string; quote_found: boolean; superseded: boolean; invalid: boolean };
+export type Citation = Schemas["CitationOut"];
 /** How a claim is set: continuing the paragraph, starting one, a bulleted item, a numbered step. */
-export type Layout = "sentence" | "paragraph" | "bullet" | "step";
-export type Claim = { text: string; layout: Layout; citations: Citation[] };
+export type Layout = Schemas["ClaimOut"]["layout"];
+export type Claim = Schemas["ClaimOut"];
 
 export type Source = {
     handle: string;
@@ -38,7 +34,7 @@ export type Source = {
 };
 
 /** One search of the answer; in a follow-up, first the previous turn's passages ("conversation", no query). */
-export type Step = { query: string; by: "question" | "agent" | "conversation"; passages: string[]; new: number; ms: number };
+export type Step = Schemas["StepOut"];
 
 export type AgentRun = {
     exit_reason: string | null;
@@ -115,15 +111,7 @@ export type BatchJob = {
 export type QuestionSet = { name: string; questions: BatchQuestion[]; updated_at: string };
 
 /** A KB's chunk statistics (lancy.stats): histograms as [lower bound, count]. */
-export type KbStats = {
-    kb: string;
-    chunks: number;
-    documents: number;
-    tokens: { min: number; max: number; avg: number; percentiles: Record<string, number>; histogram: [number, number][] } | null;
-    chunks_per_document: { min: number; median: number; max: number; histogram: [number, number][] } | null;
-    flags: { short: number; over_chunk_limit: number; over_rerank_budget: number };
-    longest: { doc: string; part: string; chunk_index: number; tokens: number }[];
-};
+export type KbStats = Schemas["KbStats"];
 
 /** A document in the chunk browser's search: its chunk count and token sizes. */
 export type ChunkDocument = {
@@ -154,7 +142,7 @@ export type Facet = { field: string; kind: "keyword" | "date"; required: boolean
 );
 /** A field a KB could offer as a filter (admin), with the current documents carrying it. */
 export type KbField = { field: string; kind: "keyword" | "date"; documents: number };
-export type KbFilter = { field: string; required: boolean };
+export type KbFilter = Schemas["KbFilter"];
 
 export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number; filters: Filters };
 export type ConversationTurns = Conversation & { answers: Answer[] };
@@ -192,8 +180,8 @@ export type DirectoryOut = Directory & {
 export type TestStep = { step: string; ok: boolean | null; detail: string; optional?: boolean };
 
 /** Retrieval settings in force, an admin's over the deployment's (lancy.retrieval_settings). */
-export type Retrieval = { rerank_candidates: number; answer_passages: number; agent_searches: number };
-export type RetrievalSettings = { current: Retrieval; defaults: Retrieval; saved: boolean };
+export type Retrieval = Schemas["Retrieval"];
+export type RetrievalSettings = Schemas["RetrievalOut"];
 
 /** A KB as admins see it (lancy.kbs.list_kbs). */
 export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[]; filters: KbFilter[] };
@@ -211,7 +199,7 @@ export type ApiToken = {
 export type NewToken = { label: string; all_kbs: boolean; kbs: string[]; scopes: string[] };
 export type Account = {
     id: string;
-    source: "ldap" | "local" | "oidc";
+    source: Me["source"];
     username: string;
     display_name: string;
     is_admin: boolean;
@@ -281,7 +269,7 @@ export type IntakeJob = { id: string; state: "queued" | "running" | "done" | "fa
 export type LogEvent = {
     id: number;
     created_at: string;
-    kind: "login" | "ingest" | "retention";
+    kind: LogKind;
     outcome: string;
     user_id: string | null;
     username: string | null;
@@ -306,7 +294,9 @@ export type Retention = {
     last_run: { at: string; by: string | null; counts: RetentionCounts } | null;
 };
 export type LogPage = { events: LogEvent[]; total: number; limit: number; offset: number };
-export type LogFilter = { kind?: string; outcome?: string; kb?: string; days?: number; limit: number; offset: number };
+/** The event log's filter: the route's query parameters (lancy.events.Kind for the kinds). */
+export type LogFilter = NonNullable<operations["admin_events_api_v1_admin_events_get"]["parameters"]["query"]>;
+export type LogKind = NonNullable<LogFilter["kind"]>;
 
 export class ApiError extends Error {
     constructor(
@@ -502,7 +492,7 @@ export const api = {
     deleteVersion: (v: DocVersion) => request<{ deleted_versions: number }>(versionPath(v), { method: "DELETE" }),
     events: (f: LogFilter) => {
         const q = new URLSearchParams();
-        for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "") q.set(k, String(v));
+        for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
         return request<LogPage>(`/admin/events?${q}`);
     },
     directory: () => request<DirectoryOut>("/admin/directory"),

@@ -1,0 +1,5992 @@
+{
+ "components": {
+  "schemas": {
+   "AnalyzeRequest": {
+    "properties": {
+     "doc": {
+      "minLength": 1,
+      "title": "Doc",
+      "type": "string"
+     },
+     "questions": {
+      "items": {
+       "$ref": "#/components/schemas/Question"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Questions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "doc",
+     "questions"
+    ],
+    "title": "AnalyzeRequest",
+    "type": "object"
+   },
+   "AnalyzeResponse": {
+    "properties": {
+     "answers": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Answers",
+      "type": "array"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "ms": {
+      "title": "Ms",
+      "type": "integer"
+     },
+     "parts": {
+      "title": "Parts",
+      "type": "integer"
+     },
+     "status": {
+      "enum": [
+       "ok",
+       "too_long",
+       "not_found"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "doc",
+     "status",
+     "answers",
+     "tokens",
+     "parts",
+     "ms"
+    ],
+    "title": "AnalyzeResponse",
+    "type": "object"
+   },
+   "AnswerRequest": {
+    "properties": {
+     "agent": {
+      "default": false,
+      "title": "Agent",
+      "type": "boolean"
+     },
+     "filters": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "$ref": "#/components/schemas/DateFilter"
+        }
+       ]
+      },
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "include_superseded": {
+      "default": false,
+      "title": "Include Superseded",
+      "type": "boolean"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "question": {
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+     }
+    },
+    "required": [
+     "question",
+     "kb"
+    ],
+    "title": "AnswerRequest",
+    "type": "object"
+   },
+   "AnswerResponse": {
+    "properties": {
+     "agent": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent"
+     },
+     "answer_id": {
+      "title": "Answer Id",
+      "type": "string"
+     },
+     "claims": {
+      "items": {
+       "$ref": "#/components/schemas/ClaimOut"
+      },
+      "title": "Claims",
+      "type": "array"
+     },
+     "created_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Created At"
+     },
+     "language": {
+      "title": "Language",
+      "type": "string"
+     },
+     "missing": {
+      "title": "Missing",
+      "type": "string"
+     },
+     "model": {
+      "title": "Model",
+      "type": "string"
+     },
+     "prompt_version": {
+      "title": "Prompt Version",
+      "type": "string"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     },
+     "sources": {
+      "items": {
+       "$ref": "#/components/schemas/Source"
+      },
+      "title": "Sources",
+      "type": "array"
+     },
+     "status": {
+      "enum": [
+       "answered",
+       "partial",
+       "insufficient_evidence"
+      ],
+      "title": "Status",
+      "type": "string"
+     },
+     "steps": {
+      "items": {
+       "$ref": "#/components/schemas/StepOut"
+      },
+      "title": "Steps",
+      "type": "array"
+     },
+     "timings_ms": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Timings Ms",
+      "type": "object"
+     },
+     "usage": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Usage",
+      "type": "object"
+     }
+    },
+    "required": [
+     "answer_id",
+     "question",
+     "status",
+     "language",
+     "claims",
+     "missing",
+     "sources",
+     "steps",
+     "model",
+     "prompt_version",
+     "timings_ms",
+     "usage"
+    ],
+    "title": "AnswerResponse",
+    "type": "object"
+   },
+   "AnswerView": {
+    "properties": {
+     "answer": {
+      "$ref": "#/components/schemas/AnswerResponse"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversation Id"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kb",
+     "conversation_id",
+     "answer"
+    ],
+    "title": "AnswerView",
+    "type": "object"
+   },
+   "BatchJobRequest": {
+    "properties": {
+     "docs": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5000,
+      "minItems": 1,
+      "title": "Docs",
+      "type": "array"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "questions": {
+      "items": {
+       "$ref": "#/components/schemas/Question"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Questions",
+      "type": "array"
+     },
+     "title": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kb",
+     "questions",
+     "docs"
+    ],
+    "title": "BatchJobRequest",
+    "type": "object"
+   },
+   "Body_push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put": {
+    "properties": {
+     "delete_previous": {
+      "default": false,
+      "description": "delete the document's other versions once this one is indexed",
+      "title": "Delete Previous",
+      "type": "boolean"
+     },
+     "file": {
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "type": "string"
+     },
+     "metadata": {
+      "default": "{}",
+      "description": "JSON: the fixed fields (lancy.intake.FIXED_FIELDS), `related`, anything else",
+      "title": "Metadata",
+      "type": "string"
+     }
+    },
+    "required": [
+     "file"
+    ],
+    "title": "Body_push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put",
+    "type": "object"
+   },
+   "ChunkOut": {
+    "properties": {
+     "attachment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attachment"
+     },
+     "chunk_index": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chunk Index"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "doc_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Id"
+     },
+     "headings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Headings",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "invalid": {
+      "default": false,
+      "title": "Invalid",
+      "type": "boolean"
+     },
+     "page_end": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page End"
+     },
+     "page_start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Start"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tokens"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "id",
+     "doc",
+     "attachment",
+     "page_start",
+     "page_end",
+     "headings",
+     "score",
+     "text"
+    ],
+    "title": "ChunkOut",
+    "type": "object"
+   },
+   "ChunkPage": {
+    "properties": {
+     "chunks": {
+      "items": {
+       "$ref": "#/components/schemas/ChunkOut"
+      },
+      "title": "Chunks",
+      "type": "array"
+     },
+     "documents": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Documents",
+      "type": "array"
+     },
+     "total": {
+      "title": "Total",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "total",
+     "chunks",
+     "documents"
+    ],
+    "title": "ChunkPage",
+    "type": "object"
+   },
+   "ChunksPerDocument": {
+    "properties": {
+     "histogram": {
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "type": "array"
+      },
+      "title": "Histogram",
+      "type": "array"
+     },
+     "max": {
+      "title": "Max",
+      "type": "integer"
+     },
+     "median": {
+      "title": "Median",
+      "type": "number"
+     },
+     "min": {
+      "title": "Min",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "min",
+     "median",
+     "max",
+     "histogram"
+    ],
+    "title": "ChunksPerDocument",
+    "type": "object"
+   },
+   "CitationOut": {
+    "properties": {
+     "invalid": {
+      "default": false,
+      "title": "Invalid",
+      "type": "boolean"
+     },
+     "quote": {
+      "title": "Quote",
+      "type": "string"
+     },
+     "quote_found": {
+      "title": "Quote Found",
+      "type": "boolean"
+     },
+     "source": {
+      "title": "Source",
+      "type": "string"
+     },
+     "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "source",
+     "quote",
+     "quote_found"
+    ],
+    "title": "CitationOut",
+    "type": "object"
+   },
+   "ClaimOut": {
+    "properties": {
+     "citations": {
+      "items": {
+       "$ref": "#/components/schemas/CitationOut"
+      },
+      "title": "Citations",
+      "type": "array"
+     },
+     "layout": {
+      "default": "sentence",
+      "enum": [
+       "sentence",
+       "paragraph",
+       "bullet",
+       "step"
+      ],
+      "title": "Layout",
+      "type": "string"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text",
+     "citations"
+    ],
+    "title": "ClaimOut",
+    "type": "object"
+   },
+   "ConversationOut": {
+    "properties": {
+     "created_at": {
+      "title": "Created At",
+      "type": "string"
+     },
+     "filters": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "turns": {
+      "title": "Turns",
+      "type": "integer"
+     },
+     "updated_at": {
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kb",
+     "title",
+     "created_at",
+     "updated_at",
+     "turns"
+    ],
+    "title": "ConversationOut",
+    "type": "object"
+   },
+   "ConversationRequest": {
+    "properties": {
+     "filters": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "$ref": "#/components/schemas/DateFilter"
+        }
+       ]
+      },
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kb"
+    ],
+    "title": "ConversationRequest",
+    "type": "object"
+   },
+   "ConversationTurns": {
+    "properties": {
+     "answers": {
+      "items": {
+       "$ref": "#/components/schemas/AnswerResponse"
+      },
+      "title": "Answers",
+      "type": "array"
+     },
+     "created_at": {
+      "title": "Created At",
+      "type": "string"
+     },
+     "filters": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "turns": {
+      "title": "Turns",
+      "type": "integer"
+     },
+     "updated_at": {
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kb",
+     "title",
+     "created_at",
+     "updated_at",
+     "turns",
+     "answers"
+    ],
+    "title": "ConversationTurns",
+    "type": "object"
+   },
+   "DateFilter": {
+    "additionalProperties": false,
+    "description": "A range (either end open), or any of the years given; both, when both are set.",
+    "properties": {
+     "from": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "From"
+     },
+     "to": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "To"
+     },
+     "years": {
+      "default": [],
+      "items": {
+       "type": "integer"
+      },
+      "maxItems": 200,
+      "title": "Years",
+      "type": "array"
+     }
+    },
+    "title": "DateFilter",
+    "type": "object"
+   },
+   "DebugSetting": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "DebugSetting",
+    "type": "object"
+   },
+   "DirectoryOut": {
+    "properties": {
+     "admin_group": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Admin Group"
+     },
+     "base_dn": {
+      "default": "",
+      "title": "Base Dn",
+      "type": "string"
+     },
+     "bind_template": {
+      "default": "{username}",
+      "title": "Bind Template",
+      "type": "string"
+     },
+     "ca_pem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ca Pem"
+     },
+     "display_name_attribute": {
+      "default": "displayName",
+      "title": "Display Name Attribute",
+      "type": "string"
+     },
+     "local_login": {
+      "title": "Local Login",
+      "type": "boolean"
+     },
+     "method": {
+      "default": "ldap",
+      "enum": [
+       "ldap",
+       "oidc"
+      ],
+      "title": "Method",
+      "type": "string"
+     },
+     "oidc_admin_group": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oidc Admin Group"
+     },
+     "oidc_ca_pem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oidc Ca Pem"
+     },
+     "oidc_client_id": {
+      "default": "",
+      "title": "Oidc Client Id",
+      "type": "string"
+     },
+     "oidc_client_secret_set": {
+      "title": "Oidc Client Secret Set",
+      "type": "boolean"
+     },
+     "oidc_display_name_claim": {
+      "default": "name",
+      "title": "Oidc Display Name Claim",
+      "type": "string"
+     },
+     "oidc_groups_claim": {
+      "default": "groups",
+      "title": "Oidc Groups Claim",
+      "type": "string"
+     },
+     "oidc_issuer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oidc Issuer"
+     },
+     "oidc_scopes": {
+      "default": "openid profile email",
+      "title": "Oidc Scopes",
+      "type": "string"
+     },
+     "oidc_username_claim": {
+      "default": "preferred_username",
+      "title": "Oidc Username Claim",
+      "type": "string"
+     },
+     "public_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Url"
+     },
+     "redirect_uri": {
+      "title": "Redirect Uri",
+      "type": "string"
+     },
+     "search_bind_dn": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Search Bind Dn"
+     },
+     "search_bind_password_set": {
+      "title": "Search Bind Password Set",
+      "type": "boolean"
+     },
+     "timeout_s": {
+      "default": 10,
+      "maximum": 120.0,
+      "minimum": 1.0,
+      "title": "Timeout S",
+      "type": "integer"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "user_attribute": {
+      "default": "sAMAccountName",
+      "title": "User Attribute",
+      "type": "string"
+     }
+    },
+    "required": [
+     "search_bind_password_set",
+     "oidc_client_secret_set",
+     "local_login",
+     "redirect_uri"
+    ],
+    "title": "DirectoryOut",
+    "type": "object"
+   },
+   "DirectorySettings": {
+    "description": "How users log in (lancy.directory.Directory): the method, and the\nfields of each; secrets stay in the environment.",
+    "properties": {
+     "admin_group": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Admin Group"
+     },
+     "base_dn": {
+      "default": "",
+      "title": "Base Dn",
+      "type": "string"
+     },
+     "bind_template": {
+      "default": "{username}",
+      "title": "Bind Template",
+      "type": "string"
+     },
+     "ca_pem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ca Pem"
+     },
+     "display_name_attribute": {
+      "default": "displayName",
+      "title": "Display Name Attribute",
+      "type": "string"
+     },
+     "method": {
+      "default": "ldap",
+      "enum": [
+       "ldap",
+       "oidc"
+      ],
+      "title": "Method",
+      "type": "string"
+     },
+     "oidc_admin_group": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oidc Admin Group"
+     },
+     "oidc_ca_pem": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oidc Ca Pem"
+     },
+     "oidc_client_id": {
+      "default": "",
+      "title": "Oidc Client Id",
+      "type": "string"
+     },
+     "oidc_display_name_claim": {
+      "default": "name",
+      "title": "Oidc Display Name Claim",
+      "type": "string"
+     },
+     "oidc_groups_claim": {
+      "default": "groups",
+      "title": "Oidc Groups Claim",
+      "type": "string"
+     },
+     "oidc_issuer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Oidc Issuer"
+     },
+     "oidc_scopes": {
+      "default": "openid profile email",
+      "title": "Oidc Scopes",
+      "type": "string"
+     },
+     "oidc_username_claim": {
+      "default": "preferred_username",
+      "title": "Oidc Username Claim",
+      "type": "string"
+     },
+     "public_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Public Url"
+     },
+     "search_bind_dn": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Search Bind Dn"
+     },
+     "timeout_s": {
+      "default": 10,
+      "maximum": 120.0,
+      "minimum": 1.0,
+      "title": "Timeout S",
+      "type": "integer"
+     },
+     "url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     },
+     "user_attribute": {
+      "default": "sAMAccountName",
+      "title": "User Attribute",
+      "type": "string"
+     }
+    },
+    "title": "DirectorySettings",
+    "type": "object"
+   },
+   "DirectoryTestRequest": {
+    "properties": {
+     "password": {
+      "title": "Password",
+      "type": "string"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/DirectorySettings"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "settings",
+     "username",
+     "password"
+    ],
+    "title": "DirectoryTestRequest",
+    "type": "object"
+   },
+   "DocumentPositions": {
+    "properties": {
+     "chunks": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Chunks",
+      "type": "array"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "filename": {
+      "title": "Filename",
+      "type": "string"
+     },
+     "original": {
+      "title": "Original",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "doc",
+     "filename",
+     "original",
+     "chunks"
+    ],
+    "title": "DocumentPositions",
+    "type": "object"
+   },
+   "FailedRequest": {
+    "properties": {
+     "cancelled": {
+      "default": false,
+      "title": "Cancelled",
+      "type": "boolean"
+     },
+     "error": {
+      "title": "Error",
+      "type": "string"
+     }
+    },
+    "required": [
+     "error"
+    ],
+    "title": "FailedRequest",
+    "type": "object"
+   },
+   "FiltersRequest": {
+    "properties": {
+     "filters": {
+      "items": {
+       "$ref": "#/components/schemas/KbFilter"
+      },
+      "title": "Filters",
+      "type": "array"
+     }
+    },
+    "required": [
+     "filters"
+    ],
+    "title": "FiltersRequest",
+    "type": "object"
+   },
+   "GroupsRequest": {
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     }
+    },
+    "required": [
+     "groups"
+    ],
+    "title": "GroupsRequest",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "IndexedRequest": {
+    "properties": {
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "related": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Related",
+      "type": "array"
+     }
+    },
+    "required": [
+     "chunks",
+     "related"
+    ],
+    "title": "IndexedRequest",
+    "type": "object"
+   },
+   "KbFilter": {
+    "description": "A field a KB offers as a filter.",
+    "properties": {
+     "field": {
+      "title": "Field",
+      "type": "string"
+     },
+     "required": {
+      "default": false,
+      "title": "Required",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "field"
+    ],
+    "title": "KbFilter",
+    "type": "object"
+   },
+   "KbOut": {
+    "properties": {
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "title"
+    ],
+    "title": "KbOut",
+    "type": "object"
+   },
+   "KbRequest": {
+    "properties": {
+     "rerank_instruction": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rerank Instruction"
+     },
+     "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "title": "KbRequest",
+    "type": "object"
+   },
+   "KbStats": {
+    "properties": {
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "chunks_per_document": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ChunksPerDocument"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "documents": {
+      "title": "Documents",
+      "type": "integer"
+     },
+     "flags": {
+      "$ref": "#/components/schemas/SizeFlags"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "longest": {
+      "items": {
+       "$ref": "#/components/schemas/LongChunk"
+      },
+      "title": "Longest",
+      "type": "array"
+     },
+     "tokens": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TokenStats"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "kb",
+     "chunks",
+     "documents",
+     "tokens",
+     "chunks_per_document",
+     "flags",
+     "longest"
+    ],
+    "title": "KbStats",
+    "type": "object"
+   },
+   "LocalUserRequest": {
+    "properties": {
+     "display_name": {
+      "default": "",
+      "title": "Display Name",
+      "type": "string"
+     },
+     "groups": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "is_admin": {
+      "default": false,
+      "title": "Is Admin",
+      "type": "boolean"
+     },
+     "password": {
+      "title": "Password",
+      "type": "string"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "password"
+    ],
+    "title": "LocalUserRequest",
+    "type": "object"
+   },
+   "LoginRequest": {
+    "properties": {
+     "password": {
+      "title": "Password",
+      "type": "string"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "username",
+     "password"
+    ],
+    "title": "LoginRequest",
+    "type": "object"
+   },
+   "LongChunk": {
+    "properties": {
+     "chunk_index": {
+      "title": "Chunk Index",
+      "type": "integer"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "part": {
+      "title": "Part",
+      "type": "string"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "doc",
+     "part",
+     "chunk_index",
+     "tokens"
+    ],
+    "title": "LongChunk",
+    "type": "object"
+   },
+   "MatchRequest": {
+    "properties": {
+     "lines": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 5000,
+      "title": "Lines",
+      "type": "array"
+     }
+    },
+    "required": [
+     "lines"
+    ],
+    "title": "MatchRequest",
+    "type": "object"
+   },
+   "Me": {
+    "properties": {
+     "display_name": {
+      "title": "Display Name",
+      "type": "string"
+     },
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Groups",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "is_admin": {
+      "title": "Is Admin",
+      "type": "boolean"
+     },
+     "kbs": {
+      "items": {
+       "$ref": "#/components/schemas/KbOut"
+      },
+      "title": "Kbs",
+      "type": "array"
+     },
+     "source": {
+      "enum": [
+       "ldap",
+       "oidc",
+       "local"
+      ],
+      "title": "Source",
+      "type": "string"
+     },
+     "username": {
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "username",
+     "display_name",
+     "source",
+     "is_admin",
+     "groups",
+     "kbs"
+    ],
+    "title": "Me",
+    "type": "object"
+   },
+   "ParsedPart": {
+    "properties": {
+     "attachment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attachment"
+     },
+     "blocks": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Blocks",
+      "type": "array"
+     }
+    },
+    "required": [
+     "attachment",
+     "blocks"
+    ],
+    "title": "ParsedPart",
+    "type": "object"
+   },
+   "Passage": {
+    "properties": {
+     "attachment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attachment"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "doc_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Id"
+     },
+     "headings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Headings",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "invalid": {
+      "default": false,
+      "title": "Invalid",
+      "type": "boolean"
+     },
+     "page_end": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page End"
+     },
+     "page_start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Start"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "id",
+     "doc",
+     "attachment",
+     "page_start",
+     "page_end",
+     "headings",
+     "score",
+     "text"
+    ],
+    "title": "Passage",
+    "type": "object"
+   },
+   "Policy": {
+    "description": "None: kept for good.",
+    "properties": {
+     "answers_months": {
+      "anyOf": [
+       {
+        "maximum": 120.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Answers Months"
+     },
+     "auto": {
+      "default": false,
+      "title": "Auto",
+      "type": "boolean"
+     },
+     "batch_months": {
+      "anyOf": [
+       {
+        "maximum": 120.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Batch Months"
+     },
+     "events_months": {
+      "anyOf": [
+       {
+        "maximum": 120.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Events Months"
+     },
+     "llm_io_days": {
+      "anyOf": [
+       {
+        "maximum": 365.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Llm Io Days"
+     }
+    },
+    "title": "Policy",
+    "type": "object"
+   },
+   "PushResponse": {
+    "properties": {
+     "job_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Job Id"
+     },
+     "unchanged": {
+      "title": "Unchanged",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "job_id",
+     "unchanged"
+    ],
+    "title": "PushResponse",
+    "type": "object"
+   },
+   "Question": {
+    "properties": {
+     "choices": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Choices",
+      "type": "array"
+     },
+     "question": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+     },
+     "type": {
+      "default": "text",
+      "enum": [
+       "text",
+       "boolean",
+       "number",
+       "choice"
+      ],
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "question"
+    ],
+    "title": "Question",
+    "type": "object"
+   },
+   "QuestionSetRequest": {
+    "properties": {
+     "questions": {
+      "items": {
+       "$ref": "#/components/schemas/Question"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Questions",
+      "type": "array"
+     }
+    },
+    "required": [
+     "questions"
+    ],
+    "title": "QuestionSetRequest",
+    "type": "object"
+   },
+   "RenameRequest": {
+    "properties": {
+     "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "title": "RenameRequest",
+    "type": "object"
+   },
+   "RetentionOut": {
+    "properties": {
+     "due": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Due",
+      "type": "object"
+     },
+     "last_run": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Run"
+     },
+     "policy": {
+      "$ref": "#/components/schemas/Policy"
+     }
+    },
+    "required": [
+     "policy",
+     "due",
+     "last_run"
+    ],
+    "title": "RetentionOut",
+    "type": "object"
+   },
+   "Retrieval": {
+    "properties": {
+     "agent_searches": {
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "title": "Agent Searches",
+      "type": "integer"
+     },
+     "answer_passages": {
+      "maximum": 30.0,
+      "minimum": 3.0,
+      "title": "Answer Passages",
+      "type": "integer"
+     },
+     "rerank_candidates": {
+      "maximum": 300.0,
+      "minimum": 5.0,
+      "title": "Rerank Candidates",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "rerank_candidates",
+     "answer_passages",
+     "agent_searches"
+    ],
+    "title": "Retrieval",
+    "type": "object"
+   },
+   "RetrievalOut": {
+    "properties": {
+     "current": {
+      "$ref": "#/components/schemas/Retrieval"
+     },
+     "defaults": {
+      "$ref": "#/components/schemas/Retrieval"
+     },
+     "saved": {
+      "title": "Saved",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "current",
+     "defaults",
+     "saved"
+    ],
+    "title": "RetrievalOut",
+    "type": "object"
+   },
+   "RetrieveRequest": {
+    "properties": {
+     "filters": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "$ref": "#/components/schemas/DateFilter"
+        }
+       ]
+      },
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "include_superseded": {
+      "default": false,
+      "title": "Include Superseded",
+      "type": "boolean"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "query": {
+      "minLength": 1,
+      "title": "Query",
+      "type": "string"
+     },
+     "rerank": {
+      "default": false,
+      "title": "Rerank",
+      "type": "boolean"
+     },
+     "rerank_candidates": {
+      "anyOf": [
+       {
+        "maximum": 500.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rerank Candidates"
+     },
+     "search_pipeline": {
+      "anyOf": [
+       {
+        "enum": [
+         "lancy-rrf",
+         "lancy-minmax"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Search Pipeline"
+     },
+     "title_boost": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title Boost"
+     },
+     "top_k": {
+      "default": 20,
+      "maximum": 200.0,
+      "minimum": 1.0,
+      "title": "Top K",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "query",
+     "kb"
+    ],
+    "title": "RetrieveRequest",
+    "type": "object"
+   },
+   "RetrieveResponse": {
+    "properties": {
+     "passages": {
+      "items": {
+       "$ref": "#/components/schemas/Passage"
+      },
+      "title": "Passages",
+      "type": "array"
+     },
+     "timings_ms": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Timings Ms",
+      "type": "object"
+     }
+    },
+    "required": [
+     "passages",
+     "timings_ms"
+    ],
+    "title": "RetrieveResponse",
+    "type": "object"
+   },
+   "SizeFlags": {
+    "properties": {
+     "over_chunk_limit": {
+      "title": "Over Chunk Limit",
+      "type": "integer"
+     },
+     "over_rerank_budget": {
+      "title": "Over Rerank Budget",
+      "type": "integer"
+     },
+     "short": {
+      "title": "Short",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "short",
+     "over_chunk_limit",
+     "over_rerank_budget"
+    ],
+    "title": "SizeFlags",
+    "type": "object"
+   },
+   "Source": {
+    "properties": {
+     "attachment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attachment"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "doc_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Id"
+     },
+     "handle": {
+      "title": "Handle",
+      "type": "string"
+     },
+     "headings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Headings",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "invalid": {
+      "default": false,
+      "title": "Invalid",
+      "type": "boolean"
+     },
+     "page_end": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page End"
+     },
+     "page_start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Start"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "id",
+     "doc",
+     "attachment",
+     "page_start",
+     "page_end",
+     "headings",
+     "score",
+     "text",
+     "handle"
+    ],
+    "title": "Source",
+    "type": "object"
+   },
+   "StatusRequest": {
+    "properties": {
+     "invalid": {
+      "title": "Invalid",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "invalid"
+    ],
+    "title": "StatusRequest",
+    "type": "object"
+   },
+   "StepOut": {
+    "description": "One search of the answer: the question's own, or one the agent issued;\nin a follow-up, first the previous turn's passages (`by` \"conversation\",\nno query).",
+    "properties": {
+     "by": {
+      "enum": [
+       "question",
+       "agent",
+       "conversation"
+      ],
+      "title": "By",
+      "type": "string"
+     },
+     "ms": {
+      "title": "Ms",
+      "type": "number"
+     },
+     "new": {
+      "title": "New",
+      "type": "integer"
+     },
+     "passages": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Passages",
+      "type": "array"
+     },
+     "query": {
+      "title": "Query",
+      "type": "string"
+     }
+    },
+    "required": [
+     "query",
+     "by",
+     "passages",
+     "new",
+     "ms"
+    ],
+    "title": "StepOut",
+    "type": "object"
+   },
+   "StepRequest": {
+    "properties": {
+     "step": {
+      "title": "Step",
+      "type": "string"
+     }
+    },
+    "required": [
+     "step"
+    ],
+    "title": "StepRequest",
+    "type": "object"
+   },
+   "TokenRequest": {
+    "properties": {
+     "all_kbs": {
+      "default": false,
+      "title": "All Kbs",
+      "type": "boolean"
+     },
+     "kbs": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Kbs",
+      "type": "array"
+     },
+     "label": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Label",
+      "type": "string"
+     },
+     "scopes": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "title": "Scopes",
+      "type": "array"
+     }
+    },
+    "required": [
+     "label",
+     "scopes"
+    ],
+    "title": "TokenRequest",
+    "type": "object"
+   },
+   "TokenStats": {
+    "properties": {
+     "avg": {
+      "title": "Avg",
+      "type": "number"
+     },
+     "histogram": {
+      "items": {
+       "maxItems": 2,
+       "minItems": 2,
+       "prefixItems": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "integer"
+        }
+       ],
+       "type": "array"
+      },
+      "title": "Histogram",
+      "type": "array"
+     },
+     "max": {
+      "title": "Max",
+      "type": "integer"
+     },
+     "min": {
+      "title": "Min",
+      "type": "integer"
+     },
+     "percentiles": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Percentiles",
+      "type": "object"
+     }
+    },
+    "required": [
+     "min",
+     "max",
+     "avg",
+     "percentiles",
+     "histogram"
+    ],
+    "title": "TokenStats",
+    "type": "object"
+   },
+   "TurnRequest": {
+    "properties": {
+     "agent": {
+      "default": false,
+      "title": "Agent",
+      "type": "boolean"
+     },
+     "include_superseded": {
+      "default": false,
+      "title": "Include Superseded",
+      "type": "boolean"
+     },
+     "question": {
+      "minLength": 1,
+      "title": "Question",
+      "type": "string"
+     }
+    },
+    "required": [
+     "question"
+    ],
+    "title": "TurnRequest",
+    "type": "object"
+   },
+   "UserStatusRequest": {
+    "properties": {
+     "disabled": {
+      "title": "Disabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "disabled"
+    ],
+    "title": "UserStatusRequest",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "title": "Lancy",
+  "version": "0.1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/api/v1/admin/defaults": {
+   "get": {
+    "description": "The deployment's defaults that a KB's own settings replace.",
+    "operationId": "admin_defaults_api_v1_admin_defaults_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Defaults Api V1 Admin Defaults Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Defaults"
+   }
+  },
+  "/api/v1/admin/directory": {
+   "get": {
+    "description": "The login settings in use: the environment's, overlaid by the saved ones.",
+    "operationId": "admin_directory_api_v1_admin_directory_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectoryOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Directory"
+   },
+   "put": {
+    "description": "Save the login settings; they apply from the next login. Fields the\nrequest leaves out keep their values, so the other method's settings\nstay when an admin switches. Refused while a field of the chosen method\ncould not work (422, detail by field).",
+    "operationId": "admin_save_directory_api_v1_admin_directory_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DirectorySettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DirectoryOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Save Directory"
+   }
+  },
+  "/api/v1/admin/directory/check": {
+   "post": {
+    "description": "The settings, unsaved, tried without any user, step by step ({step, ok,\ndetail}; ok null for a step not run). LDAP: settings, connection,\nlookup account, base DN, admin group. OIDC: settings, discovery, client.",
+    "operationId": "admin_check_directory_api_v1_admin_directory_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DirectorySettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Admin Check Directory Api V1 Admin Directory Check Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Check Directory"
+   }
+  },
+  "/api/v1/admin/directory/oidc-test": {
+   "post": {
+    "description": "Start a test login at the OIDC provider with these settings, unsaved:\nthe browser opens `url`; after the provider, the callback keeps the result\n(`GET /api/v1/admin/directory/oidc-test/{state}`) and creates no session.",
+    "operationId": "admin_start_oidc_test_api_v1_admin_directory_oidc_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DirectorySettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Start Oidc Test Api V1 Admin Directory Oidc Test Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Start Oidc Test"
+   }
+  },
+  "/api/v1/admin/directory/oidc-test/{state}": {
+   "get": {
+    "description": "The result of a test login this admin started: {done, steps}.",
+    "operationId": "admin_oidc_test_result_api_v1_admin_directory_oidc_test__state__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "state",
+      "required": true,
+      "schema": {
+       "title": "State",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Oidc Test Result Api V1 Admin Directory Oidc Test  State  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Oidc Test Result"
+   }
+  },
+  "/api/v1/admin/directory/test": {
+   "post": {
+    "description": "An LDAP login with these settings, unsaved, as a test user: bind,\nentry, groups, admin group. Proves the bind name template and the groups.",
+    "operationId": "admin_test_directory_api_v1_admin_directory_test_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DirectoryTestRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Admin Test Directory Api V1 Admin Directory Test Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Test Directory"
+   }
+  },
+  "/api/v1/admin/events": {
+   "get": {
+    "description": "The event log, newest first: logins and ingestion results (lancy.events),\nfiltered by kind, outcome, KB and the last so many days.",
+    "operationId": "admin_events_api_v1_admin_events_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "login",
+          "ingest",
+          "retention"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "in": "query",
+      "name": "outcome",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Outcome"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kb",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kb"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Days"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Events Api V1 Admin Events Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Events"
+   }
+  },
+  "/api/v1/admin/groups": {
+   "get": {
+    "description": "Groups to choose from when granting access: those Lancy has seen (at\nlogins, on KBs), and the directory's own when a lookup account is set.\n`directory` says whether the directory's were read (\"read\", \"no lookup\naccount\", or the error).",
+    "operationId": "admin_groups_api_v1_admin_groups_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Groups Api V1 Admin Groups Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Groups"
+   }
+  },
+  "/api/v1/admin/kbs": {
+   "get": {
+    "description": "Every KB with the groups that may read it.",
+    "operationId": "admin_kbs_api_v1_admin_kbs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Admin Kbs Api V1 Admin Kbs Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Kbs"
+   }
+  },
+  "/api/v1/admin/kbs/{kb}": {
+   "put": {
+    "description": "Create a KB (readable by nobody until it has groups), or change its\ntitle and reranker instruction.",
+    "operationId": "admin_register_kb_api_v1_admin_kbs__kb__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/KbRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Register Kb Api V1 Admin Kbs  Kb  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Register Kb"
+   }
+  },
+  "/api/v1/admin/kbs/{kb}/fields": {
+   "get": {
+    "description": "The metadata fields the KB could offer as filters, each with the number\nof current documents that carry it, and the KB's current documents.",
+    "operationId": "admin_kb_fields_api_v1_admin_kbs__kb__fields_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Kb Fields Api V1 Admin Kbs  Kb  Fields Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Kb Fields"
+   }
+  },
+  "/api/v1/admin/kbs/{kb}/filters": {
+   "put": {
+    "description": "Replace the metadata fields the KB offers as filters. Conversations\nkeep the filter they were started with.",
+    "operationId": "admin_kb_filters_api_v1_admin_kbs__kb__filters_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FiltersRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Kb Filters Api V1 Admin Kbs  Kb  Filters Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Kb Filters"
+   }
+  },
+  "/api/v1/admin/kbs/{kb}/groups": {
+   "put": {
+    "description": "Replace the groups that may read the KB.",
+    "operationId": "admin_kb_groups_api_v1_admin_kbs__kb__groups_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GroupsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Kb Groups Api V1 Admin Kbs  Kb  Groups Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Kb Groups"
+   }
+  },
+  "/api/v1/admin/llm-debug": {
+   "get": {
+    "description": "Whether answer records keep the raw LLM exchange (lancy.debug).",
+    "operationId": "admin_llm_debug_api_v1_admin_llm_debug_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DebugSetting"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Llm Debug"
+   },
+   "put": {
+    "operationId": "admin_set_llm_debug_api_v1_admin_llm_debug_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DebugSetting"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DebugSetting"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Llm Debug"
+   }
+  },
+  "/api/v1/admin/retention": {
+   "get": {
+    "description": "The retention policy (lancy.retention), what it would remove now, its last run.",
+    "operationId": "admin_retention_api_v1_admin_retention_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Retention"
+   },
+   "put": {
+    "operationId": "admin_set_retention_api_v1_admin_retention_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Policy"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Retention"
+   }
+  },
+  "/api/v1/admin/retention/apply": {
+   "post": {
+    "description": "Apply the saved policy now.",
+    "operationId": "admin_apply_retention_api_v1_admin_retention_apply_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetentionOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Apply Retention"
+   }
+  },
+  "/api/v1/admin/retention/due": {
+   "post": {
+    "description": "What a policy would remove now, before it is saved.",
+    "operationId": "admin_retention_due_api_v1_admin_retention_due_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Policy"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "integer"
+         },
+         "title": "Response Admin Retention Due Api V1 Admin Retention Due Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Retention Due"
+   }
+  },
+  "/api/v1/admin/retrieval": {
+   "delete": {
+    "description": "Back to the deployment's settings.",
+    "operationId": "admin_reset_retrieval_api_v1_admin_retrieval_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetrievalOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Reset Retrieval"
+   },
+   "get": {
+    "description": "The retrieval settings in force, and the deployment's defaults.",
+    "operationId": "admin_retrieval_api_v1_admin_retrieval_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetrievalOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Retrieval"
+   },
+   "put": {
+    "description": "Replace the retrieval settings; from the next question on.",
+    "operationId": "admin_set_retrieval_api_v1_admin_retrieval_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Retrieval"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetrievalOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Retrieval"
+   }
+  },
+  "/api/v1/admin/stats": {
+   "get": {
+    "description": "Usage over the last `days` days (answers, logins, ingestion; lancy.usage),\nthe app database's size, and per KB its documents and chunks in the index.",
+    "operationId": "admin_stats_api_v1_admin_stats_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 365,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Stats Api V1 Admin Stats Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Stats"
+   }
+  },
+  "/api/v1/admin/token-scopes": {
+   "get": {
+    "description": "The endpoint scopes a token can hold; `available` false for planned endpoints.",
+    "operationId": "admin_token_scopes_api_v1_admin_token_scopes_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Admin Token Scopes Api V1 Admin Token Scopes Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Token Scopes"
+   }
+  },
+  "/api/v1/admin/tokens": {
+   "get": {
+    "description": "Every API token, without its secret.",
+    "operationId": "admin_tokens_api_v1_admin_tokens_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Admin Tokens Api V1 Admin Tokens Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Tokens"
+   },
+   "post": {
+    "description": "An API token with these KBs and scopes; the token is shown only in this response.",
+    "operationId": "admin_create_token_api_v1_admin_tokens_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TokenRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Create Token Api V1 Admin Tokens Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Create Token"
+   }
+  },
+  "/api/v1/admin/tokens/{token_id}": {
+   "delete": {
+    "operationId": "admin_delete_token_api_v1_admin_tokens__token_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token_id",
+      "required": true,
+      "schema": {
+       "title": "Token Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Delete Token"
+   }
+  },
+  "/api/v1/admin/users": {
+   "get": {
+    "description": "Every account with its groups (LDAP users' as of their last login).",
+    "operationId": "admin_users_api_v1_admin_users_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Admin Users Api V1 Admin Users Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Users"
+   },
+   "post": {
+    "description": "A local account (development and the eval; needs LOCAL_LOGIN to log in).",
+    "operationId": "admin_create_user_api_v1_admin_users_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LocalUserRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Create User Api V1 Admin Users Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Create User"
+   }
+  },
+  "/api/v1/admin/users/{user_id}": {
+   "patch": {
+    "description": "Disable an account (its sessions end at once) or enable it again.",
+    "operationId": "admin_user_status_api_v1_admin_users__user_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UserStatusRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin User Status Api V1 Admin Users  User Id  Patch",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin User Status"
+   }
+  },
+  "/api/v1/admin/users/{user_id}/groups": {
+   "put": {
+    "description": "Replace a local account's groups; LDAP users' groups come from the directory.",
+    "operationId": "admin_user_groups_api_v1_admin_users__user_id__groups_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GroupsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin User Groups Api V1 Admin Users  User Id  Groups Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin User Groups"
+   }
+  },
+  "/api/v1/answer": {
+   "post": {
+    "description": "Answer a question from the KB: retrieve and rerank, then the LLM writes\nclaims, each cited by source handle and verbatim quote. Stateless: the\nanswer is not part of a conversation.",
+    "operationId": "answer_question_api_v1_answer_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AnswerRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnswerResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer Question"
+   }
+  },
+  "/api/v1/answers/{answer_id}": {
+   "get": {
+    "description": "The stored record of an answer: question, claims, every passage shown,\nmodel, prompt version, timings. The asking user's own, or any for an admin.",
+    "operationId": "answer_record_api_v1_answers__answer_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "answer_id",
+      "required": true,
+      "schema": {
+       "title": "Answer Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Answer Record Api V1 Answers  Answer Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer Record"
+   }
+  },
+  "/api/v1/answers/{answer_id}/view": {
+   "get": {
+    "description": "An answer as the chat shows it, with its KB and conversation: what the\ncitation viewer opens. The asking user's own, or any for an admin.",
+    "operationId": "answer_view_api_v1_answers__answer_id__view_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "answer_id",
+      "required": true,
+      "schema": {
+       "title": "Answer Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnswerView"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer View"
+   }
+  },
+  "/api/v1/auth/login": {
+   "post": {
+    "description": "Log in with the directory account (or a local one, in development).\nSets the session cookie and returns the token for Bearer use. After too\nmany failed logins for the user name or from the address, 429 with\nRetry-After, without asking the directory. Every attempt is logged.",
+    "operationId": "login_api_v1_auth_login_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Login Api V1 Auth Login Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Login"
+   }
+  },
+  "/api/v1/auth/logout": {
+   "post": {
+    "operationId": "logout_api_v1_auth_logout_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Logout"
+   }
+  },
+  "/api/v1/auth/me": {
+   "get": {
+    "description": "The logged-in user, their groups and the KBs they may read.",
+    "operationId": "me_api_v1_auth_me_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Me"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Me"
+   }
+  },
+  "/api/v1/auth/methods": {
+   "get": {
+    "description": "How the login page lets users in: the method (\"ldap\": user name and\npassword; \"oidc\": a button to the provider), and whether local accounts\nmay log in with a password besides it.",
+    "operationId": "login_methods_api_v1_auth_methods_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Login Methods Api V1 Auth Methods Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Login Methods"
+   }
+  },
+  "/api/v1/auth/oidc/callback": {
+   "get": {
+    "description": "Where the OIDC provider sends the browser back to. A real login gets a\nsession and lands on the chat; a test login keeps its result and lands\non the page that reports it. Every login is logged.",
+    "operationId": "oidc_callback_api_v1_auth_oidc_callback_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "state",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "State",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "code",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Code",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "error",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Error",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Oidc Callback"
+   }
+  },
+  "/api/v1/auth/oidc/login": {
+   "get": {
+    "description": "Send the browser to the OIDC provider.",
+    "operationId": "oidc_login_start_api_v1_auth_oidc_login_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Oidc Login Start"
+   }
+  },
+  "/api/v1/batch/jobs": {
+   "get": {
+    "description": "The caller's batch jobs on KBs they may still read, newest first, with\ncounts by document status.",
+    "operationId": "batch_jobs_api_v1_batch_jobs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Batch Jobs Api V1 Batch Jobs Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Batch Jobs"
+   },
+   "post": {
+    "description": "Start a job: the questions put to each document, one after another, on the server.",
+    "operationId": "batch_create_api_v1_batch_jobs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BatchJobRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Batch Create Api V1 Batch Jobs Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Create"
+   }
+  },
+  "/api/v1/batch/jobs/{job_id}": {
+   "delete": {
+    "operationId": "batch_delete_api_v1_batch_jobs__job_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Delete"
+   },
+   "get": {
+    "description": "A job with each document's status and answers.",
+    "operationId": "batch_job_api_v1_batch_jobs__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Batch Job Api V1 Batch Jobs  Job Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Job"
+   }
+  },
+  "/api/v1/batch/jobs/{job_id}/export": {
+   "get": {
+    "description": "The results as CSV (a row per document, answer and quote per question) or JSON.",
+    "operationId": "batch_export_api_v1_batch_jobs__job_id__export_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "default": "csv",
+       "enum": [
+        "csv",
+        "json"
+       ],
+       "title": "Format",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Export"
+   }
+  },
+  "/api/v1/batch/jobs/{job_id}/resume": {
+   "post": {
+    "description": "Continue: the documents still missing and those that failed.",
+    "operationId": "batch_resume_api_v1_batch_jobs__job_id__resume_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Batch Resume Api V1 Batch Jobs  Job Id  Resume Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Resume"
+   }
+  },
+  "/api/v1/batch/jobs/{job_id}/stop": {
+   "post": {
+    "description": "Stop after the document under way.",
+    "operationId": "batch_stop_api_v1_batch_jobs__job_id__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Batch Stop Api V1 Batch Jobs  Job Id  Stop Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Stop"
+   }
+  },
+  "/api/v1/batch/question-sets": {
+   "get": {
+    "description": "The caller's saved question sets.",
+    "operationId": "batch_question_sets_api_v1_batch_question_sets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Batch Question Sets Api V1 Batch Question Sets Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Batch Question Sets"
+   }
+  },
+  "/api/v1/batch/question-sets/{name}": {
+   "delete": {
+    "operationId": "batch_delete_question_set_api_v1_batch_question_sets__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Delete Question Set"
+   },
+   "put": {
+    "operationId": "batch_save_question_set_api_v1_batch_question_sets__name__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/QuestionSetRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Batch Save Question Set Api V1 Batch Question Sets  Name  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Batch Save Question Set"
+   }
+  },
+  "/api/v1/conversations": {
+   "get": {
+    "description": "The user's conversations with at least one answer, the most recent first.",
+    "operationId": "list_conversations_api_v1_conversations_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ConversationOut"
+         },
+         "title": "Response List Conversations Api V1 Conversations Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Conversations"
+   },
+   "post": {
+    "description": "A new conversation on one KB and under one metadata filter, both fixed for all its turns.",
+    "operationId": "create_conversation_api_v1_conversations_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConversationRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversationOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Create Conversation"
+   }
+  },
+  "/api/v1/conversations/{conversation_id}": {
+   "delete": {
+    "description": "Hide the conversation; its answer records stay.",
+    "operationId": "delete_conversation_api_v1_conversations__conversation_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Conversation"
+   },
+   "get": {
+    "description": "A conversation with every answer in it.",
+    "operationId": "get_conversation_api_v1_conversations__conversation_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ConversationTurns"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Conversation"
+   },
+   "patch": {
+    "operationId": "rename_conversation_api_v1_conversations__conversation_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenameRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rename Conversation Api V1 Conversations  Conversation Id  Patch",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rename Conversation"
+   }
+  },
+  "/api/v1/conversations/{conversation_id}/answer": {
+   "post": {
+    "description": "The next turn: answered from the conversation's KB; a follow-up sees the\nearlier turns and starts from the previous turn's passages.",
+    "operationId": "answer_in_conversation_api_v1_conversations__conversation_id__answer_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TurnRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnswerResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer In Conversation"
+   }
+  },
+  "/api/v1/conversations/{conversation_id}/answer/stream": {
+   "post": {
+    "description": "The next turn, as server-sent events while it is answered: \"search\"\n(a search starts: query, by), \"step\" (it returned: as in `steps`),\n\"parts\" (the agent's check), \"sources\" (the passages the answer is\nwritten from, by handle), \"claim\" (each claim as generated: layout, text,\ncitations without the quote check), then \"answer\" (the whole response,\nas the JSON route returns it) or \"error\" (detail). The answer runs to the\nend and is recorded even if the client leaves. The conversation is\nchecked by a dependency, so a refusal comes before the stream starts.",
+    "operationId": "stream_in_conversation_api_v1_conversations__conversation_id__answer_stream_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TurnRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "text/event-stream": {
+        "itemSchema": {
+         "properties": {
+          "data": {
+           "type": "string"
+          },
+          "event": {
+           "type": "string"
+          },
+          "id": {
+           "type": "string"
+          },
+          "retry": {
+           "minimum": 0,
+           "type": "integer"
+          }
+         },
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stream In Conversation"
+   }
+  },
+  "/api/v1/internal/jobs/claim": {
+   "post": {
+    "description": "The oldest queued job, now running, with its version (file name and\nmetadata as pushed); 204 when the queue is empty.",
+    "operationId": "claim_job_api_v1_internal_jobs_claim_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Authorization",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "additionalProperties": true,
+           "type": "object"
+          },
+          {
+           "type": "null"
+          }
+         ],
+         "title": "Response Claim Job Api V1 Internal Jobs Claim Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Claim Job"
+   }
+  },
+  "/api/v1/internal/jobs/interrupted": {
+   "post": {
+    "description": "Called by the worker as it starts: one worker takes jobs, so a job\nstill running then was cut off when the worker stopped (a restart, an\nout-of-memory kill). Each is failed, its chunks removed, so that the\nversion can be pushed again; not queued again, as a document that kills\nthe worker would kill it on every start.",
+    "operationId": "interrupted_jobs_api_v1_internal_jobs_interrupted_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Authorization",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Interrupted Jobs Api V1 Internal Jobs Interrupted Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Interrupted Jobs"
+   }
+  },
+  "/api/v1/internal/jobs/{job_id}/failed": {
+   "post": {
+    "description": "The job did not finish: its chunks removed, the error recorded.",
+    "operationId": "job_failed_api_v1_internal_jobs__job_id__failed_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Authorization",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FailedRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Job Failed Api V1 Internal Jobs  Job Id  Failed Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Job Failed"
+   }
+  },
+  "/api/v1/internal/jobs/{job_id}/indexed": {
+   "post": {
+    "description": "The worker has written the version's chunks: decide the current version,\ndelete the other versions if the push asked for it, finish the job.",
+    "operationId": "job_indexed_api_v1_internal_jobs__job_id__indexed_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Authorization",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IndexedRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Job Indexed Api V1 Internal Jobs  Job Id  Indexed Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Job Indexed"
+   }
+  },
+  "/api/v1/internal/jobs/{job_id}/step": {
+   "post": {
+    "description": "Record the running job's step; `cancel` true when a cancel was requested.",
+    "operationId": "job_step_api_v1_internal_jobs__job_id__step_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Authorization",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StepRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Job Step Api V1 Internal Jobs  Job Id  Step Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Job Step"
+   }
+  },
+  "/api/v1/jobs/{job_id}": {
+   "get": {
+    "description": "State of an intake job: queued, running (with its step), done, failed, cancelled.",
+    "operationId": "intake_job_api_v1_jobs__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Intake Job Api V1 Jobs  Job Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Intake Job"
+   }
+  },
+  "/api/v1/jobs/{job_id}/cancel": {
+   "post": {
+    "description": "Cancel a queued job at once, a running one at its next step.",
+    "operationId": "cancel_intake_job_api_v1_jobs__job_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Cancel Intake Job Api V1 Jobs  Job Id  Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Intake Job"
+   }
+  },
+  "/api/v1/kbs": {
+   "get": {
+    "description": "The KBs the user, or the API token, may read.",
+    "operationId": "readable_kbs_api_v1_kbs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Readable Kbs Api V1 Kbs Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Readable Kbs"
+   }
+  },
+  "/api/v1/kbs/{kb}/analyze": {
+   "post": {
+    "description": "Process a full document: each question answered from the document's\nwhole text (in parts when it is longer than the model's context), with\nthe quote that supports it; null where the document does not say.",
+    "operationId": "analyze_document_api_v1_kbs__kb__analyze_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AnalyzeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AnalyzeResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Analyze Document"
+   }
+  },
+  "/api/v1/kbs/{kb}/chunk-documents": {
+   "get": {
+    "description": "Chunk browser and batch analysis: the KB's documents whose path\ncontains `name`, under the metadata filter, with chunk counts and token\nsizes; the first `limit` by path, and how many match.",
+    "operationId": "kb_chunk_documents_api_v1_kbs__kb__chunk_documents_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "name",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 5000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "JSON: the metadata filter",
+      "in": "query",
+      "name": "filters",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "JSON: the metadata filter",
+       "title": "Filters"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Kb Chunk Documents Api V1 Kbs  Kb  Chunk Documents Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Chunk Documents"
+   }
+  },
+  "/api/v1/kbs/{kb}/chunks": {
+   "get": {
+    "description": "Chunk browser: a KB's chunks in document order, or those containing\nevery word of `text` by relevance; optionally of one document, or under\nthe metadata filter.",
+    "operationId": "kb_chunks_api_v1_kbs__kb__chunks_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "doc",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Doc"
+      }
+     },
+     {
+      "in": "query",
+      "name": "text",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Text"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "JSON: the metadata filter",
+      "in": "query",
+      "name": "filters",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "JSON: the metadata filter",
+       "title": "Filters"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChunkPage"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Chunks"
+   }
+  },
+  "/api/v1/kbs/{kb}/documents": {
+   "get": {
+    "description": "Every pushed version of the KB's documents, tombstones included, with\nstatus, current flag, content hash, dates, metadata as pushed and links:\nwhat the pushing side reconciles against. Under a metadata filter, only\nindexed versions that match it.",
+    "operationId": "kb_documents_api_v1_kbs__kb__documents_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "doc_id",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Doc Id"
+      }
+     },
+     {
+      "description": "JSON: the metadata filter",
+      "in": "query",
+      "name": "filters",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "JSON: the metadata filter",
+       "title": "Filters"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Kb Documents Api V1 Kbs  Kb  Documents Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Documents"
+   }
+  },
+  "/api/v1/kbs/{kb}/documents/match": {
+   "post": {
+    "description": "Batch analysis: pasted lines (DMS numbers, document paths or file\nnames, one per line) matched to the KB's documents; a DMS number names\nits current version. {found: [{line, doc}], missing: [line]}.",
+    "operationId": "kb_match_documents_api_v1_kbs__kb__documents_match_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Kb Match Documents Api V1 Kbs  Kb  Documents Match Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Match Documents"
+   }
+  },
+  "/api/v1/kbs/{kb}/documents/{doc_id}": {
+   "delete": {
+    "description": "Delete every version of a document; the records stay as tombstones.",
+    "operationId": "delete_document_api_v1_kbs__kb__documents__doc_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "doc_id",
+      "required": true,
+      "schema": {
+       "title": "Doc Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Document Api V1 Kbs  Kb  Documents  Doc Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Document"
+   }
+  },
+  "/api/v1/kbs/{kb}/documents/{doc_id}/related": {
+   "get": {
+    "description": "Documents linked to this one, in either direction.",
+    "operationId": "related_documents_api_v1_kbs__kb__documents__doc_id__related_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "doc_id",
+      "required": true,
+      "schema": {
+       "title": "Doc Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "type": "string"
+         },
+         "title": "Response Related Documents Api V1 Kbs  Kb  Documents  Doc Id  Related Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Related Documents"
+   }
+  },
+  "/api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}": {
+   "delete": {
+    "description": "Delete one version: chunks out of search, the record kept as a tombstone.",
+    "operationId": "delete_version_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "doc_id",
+      "required": true,
+      "schema": {
+       "title": "Doc Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "revision",
+      "required": true,
+      "schema": {
+       "title": "Revision",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+       "title": "Version",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Version Api V1 Kbs  Kb  Documents  Doc Id  Revisions  Revision  Versions  Version  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Version"
+   },
+   "patch": {
+    "description": "Set a version invalid (kept, never searched by default) or valid again.",
+    "operationId": "set_version_status_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "doc_id",
+      "required": true,
+      "schema": {
+       "title": "Doc Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "revision",
+      "required": true,
+      "schema": {
+       "title": "Revision",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+       "title": "Version",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StatusRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Version Status Api V1 Kbs  Kb  Documents  Doc Id  Revisions  Revision  Versions  Version  Patch",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Version Status"
+   },
+   "put": {
+    "description": "Push one document version (the PDF, or an email with its attachments;\nlancy.parsing.SUFFIXES lists the formats accepted).\nQueues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.\nThe KB's service token, or an admin session. Metadata the KB requires\n(its filters marked required) must be present, or the push is refused.",
+    "operationId": "push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "doc_id",
+      "required": true,
+      "schema": {
+       "title": "Doc Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "revision",
+      "required": true,
+      "schema": {
+       "title": "Revision",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "version",
+      "required": true,
+      "schema": {
+       "title": "Version",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PushResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Push Document"
+   }
+  },
+  "/api/v1/kbs/{kb}/file": {
+   "get": {
+    "description": "The original file of a document in the index (also a superseded or\ninvalid version), shown in the browser or, with `download`, saved.\nOnly a PDF is shown inline: any other file is served on the app's own\norigin, where an HTML or SVG file would run its scripts, so it is always\na download, sandboxed should a browser render it anyway.",
+    "operationId": "kb_file_api_v1_kbs__kb__file_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "doc",
+      "required": true,
+      "schema": {
+       "title": "Doc",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "download",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Download",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb File"
+   }
+  },
+  "/api/v1/kbs/{kb}/filters": {
+   "get": {
+    "description": "The metadata filters the KB offers, each with what can be chosen,\ncounted in documents of the current versions: `values` for a keyword\nfield; `years`, `min` and `max` for a date. Readers of the KB, and admins\nfor the documents page (which lists the KB's documents to them already).",
+    "operationId": "kb_filters_api_v1_kbs__kb__filters_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Kb Filters Api V1 Kbs  Kb  Filters Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Filters"
+   }
+  },
+  "/api/v1/kbs/{kb}/indexed": {
+   "get": {
+    "description": "The KB's documents as the search index holds them, each with its chunk\ncount: also those loaded by the corpus ingest, which have no intake record.",
+    "operationId": "kb_indexed_documents_api_v1_kbs__kb__indexed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "description": "JSON: the metadata filter",
+      "in": "query",
+      "name": "filters",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "JSON: the metadata filter",
+       "title": "Filters"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Kb Indexed Documents Api V1 Kbs  Kb  Indexed Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Indexed Documents"
+   }
+  },
+  "/api/v1/kbs/{kb}/parsed": {
+   "get": {
+    "description": "A document as Docling parsed it, in reading order, per part (the file,\nthen an email's attachments): what the citation viewer shows for formats\nwithout pages. From the parse cache only; never parses.",
+    "operationId": "kb_parsed_api_v1_kbs__kb__parsed_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "doc",
+      "required": true,
+      "schema": {
+       "title": "Doc",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ParsedPart"
+         },
+         "title": "Response Kb Parsed Api V1 Kbs  Kb  Parsed Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Parsed"
+   }
+  },
+  "/api/v1/kbs/{kb}/positions": {
+   "get": {
+    "description": "For the citation viewer: where each chunk of a document sits on its\npages (boxes as fractions of the page, origin top left), and whether the\noriginal can be fetched.",
+    "operationId": "kb_positions_api_v1_kbs__kb__positions_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "doc",
+      "required": true,
+      "schema": {
+       "title": "Doc",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentPositions"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Positions"
+   }
+  },
+  "/api/v1/kbs/{kb}/stats": {
+   "get": {
+    "description": "Chunk counts and size distribution of a knowledge base.",
+    "operationId": "kb_stats_api_v1_kbs__kb__stats_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/KbStats"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Stats"
+   }
+  },
+  "/api/v1/retrieve": {
+   "post": {
+    "description": "Retrieval Probe: ranked passages for a query. Also feeds the eval harness.",
+    "operationId": "retrieve_api_v1_retrieve_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RetrieveRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RetrieveResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Retrieve"
+   }
+  }
+ }
+}

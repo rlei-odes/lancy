@@ -37,6 +37,10 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked --extra cpu
       - run: uv run --no-sync ruff check src tests
+      # The OpenAPI schema the frontend's types come from matches the routes.
+      - run: |
+          uv run --no-sync python -m lancy.openapi > ../frontend/openapi.json
+          git diff --exit-code ../frontend/openapi.json
       # Docling's layout and table models and the chunker's tokenizer, which
       # the parsing tests download on first use.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -60,6 +64,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # The generated API types match the committed schema.
+      - run: |
+          npm run api-types
+          git diff --exit-code src/lib/api-schema.d.ts
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

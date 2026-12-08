@@ -665,6 +665,18 @@ forwards `/api` to the backend. Checked in headless Chromium.
       answers show problems.
 - [x] Streaming (`/answer/stream`, server-sent events): the searches as they
       run, then each claim as it is written, then the whole answer.
+- [ ] API types from the OpenAPI schema for every route. In place: the
+      schema exported (`python -m lancy.openapi` → `frontend/openapi.json`),
+      types generated (`npm run api-types` → `src/lib/api-schema.d.ts`), CI
+      checks both are current; `api.ts` takes the types of routes with a
+      response model from it (Me, claims, citations, steps, KB stats,
+      retrieval settings, KB filters, the event log's query). Left: 59
+      routes return a plain `dict` and are typed by hand, and some models
+      carry `dict` fields (`Answer.agent`, position chunks, parsed blocks,
+      conversation filters, retention counts). Each gets a response model,
+      then its hand-written type becomes an alias. Output models also need
+      `json_schema_serialization_defaults_required`, so fields with a
+      default are not optional in the generated types.
 - [ ] Stop a running answer (Lancy 0.x has it: a Stop button in place of
       Send while an answer is written). An answer whose client goes away
       keeps running on the server and is recorded, so stopping needs both

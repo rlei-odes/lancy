@@ -21,10 +21,13 @@ password, a token or document text. The table is defined in `lancy.db`.
 
 import json
 from datetime import UTC, datetime, timedelta
+from typing import Literal, get_args
 
 from lancy import db
 
-KINDS = ["login", "ingest", "retention"]
+# What the log records; the admin route filters by the same type.
+Kind = Literal["login", "ingest", "retention"]
+KINDS: list[str] = list(get_args(Kind))
 
 _COLUMNS = ["id", "created_at", "kind", "outcome", "user_id", "username", "address", "kb", "subject", "detail"]
 

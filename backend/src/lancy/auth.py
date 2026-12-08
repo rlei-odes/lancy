@@ -30,7 +30,7 @@ import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from ldap3.core.exceptions import LDAPException
 
@@ -49,12 +49,17 @@ SESSION_PREFIX = "ls_"
 _BAD_USERNAME = re.compile(r'[\s"/\\\[\]:;|=,+*?<>()&!~\x00]')
 
 
+# Where an account comes from; an API token calls as a user of its own kind.
+AccountSource = Literal["ldap", "oidc", "local"]
+UserSource = AccountSource | Literal["token"]
+
+
 @dataclass(frozen=True)
 class User:
     """Who calls: a person logged in, or an API token (`token` set), which
     reads only its KBs and is never an admin."""
     id: str
-    source: str  # ldap, oidc, local, token
+    source: UserSource
     username: str
     display_name: str
     is_admin: bool

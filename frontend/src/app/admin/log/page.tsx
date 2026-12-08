@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { AdminKb, api, LogEvent, LogPage } from "@/lib/api";
+import { AdminKb, api, LogEvent, LogKind, LogPage } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { useLatest } from "@/lib/latest";
@@ -11,7 +11,8 @@ import { errorText, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
 
 const PAGE_SIZE = 50;
-const OUTCOMES: Record<string, string[]> = {
+/** Every kind the backend logs (a new one fails the typecheck until it is listed here). */
+const OUTCOMES: Record<LogKind, string[]> = {
     login: ["success", "failed", "blocked", "error"],
     ingest: ["indexed", "failed", "cancelled", "invalid", "valid", "deleted"],
     retention: ["success", "error"],
@@ -59,7 +60,7 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
 export default function LogPage() {
     const { t } = useI18n();
     const [kbs, setKbs] = useState<AdminKb[]>([]);
-    const [kind, setKind] = useState("");
+    const [kind, setKind] = useState<LogKind | "">("");
     const [outcome, setOutcome] = useState("");
     const [kb, setKb] = useState("");
     const [days, setDays] = useState("7");
@@ -85,7 +86,7 @@ export default function LogPage() {
         (at: number) => {
             const isLatest = begin();
             return api
-                .events({ kind, outcome, kb, days: days ? Number(days) : undefined, limit: PAGE_SIZE, offset: at })
+                .events({ kind: kind || undefined, outcome, kb, days: days ? Number(days) : undefined, limit: PAGE_SIZE, offset: at })
                 .then((p) => {
                     if (!isLatest()) return;
                     setPage(p);
@@ -139,12 +140,12 @@ export default function LogPage() {
                     value={kind}
                     label={t("log.kind")}
                     onChange={(v) => {
-                        setKind(v);
+                        setKind(v as LogKind | "");
                         setOutcome("");
                     }}
                     options={[
                         { value: "", label: t("log.allKinds") },
-                        ...(["login", "ingest", "retention"] as const).map((k) => ({ value: k, label: t(`log.kind.${k}`) })),
+                        ...(Object.keys(OUTCOMES) as LogKind[]).map((k) => ({ value: k, label: t(`log.kind.${k}`) })),
                     ]}
                 />
                 <Select

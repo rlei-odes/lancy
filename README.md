@@ -201,6 +201,17 @@ cd backend && .venv/bin/ruff check src tests && .venv/bin/python -m pytest -q
 cd frontend && npm run typecheck && npm test && npm run build
 ```
 
+The frontend's API types come from the backend's OpenAPI schema. After
+changing a route or a response model:
+
+```
+cd backend && .venv/bin/python -m lancy.openapi > ../frontend/openapi.json
+cd frontend && npm run api-types
+```
+
+CI fails when either file is out of date. Routes that return a plain `dict`
+are still typed by hand in `frontend/src/lib/api.ts`.
+
 The service tests need OpenSearch (and some vLLM) on the Spark:
 `pytest --service`. CI skips them.
 
