@@ -11,6 +11,7 @@ import { Select } from "@/components/select";
 import { FilterBar, useFacets, useFieldLabel } from "@/components/filter-bar";
 import { DateInput } from "@/components/date-input";
 import { LoadingState } from "@/components/loading-state";
+import { useLatest } from "@/lib/latest";
 import { fileName } from "@/lib/sources";
 
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
@@ -76,6 +77,8 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
     const [replace, setReplace] = useState(false);
     const [job, setJob] = useState<IntakeJob | null>(null);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+    // Counts failed polls, so a failure schedules the next poll as a new state of the job would.
+    const [failedPolls, setFailedPolls] = useState(0);
     const running = job !== null && (job.state === "queued" || job.state === "running");
 
     useEffect(() => {
@@ -86,15 +89,20 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
                     .job(job.id)
                     .then((j) => {
                         setJob(j);
+                        setNotice(null);
                         if (j.state === "done") setNotice({ ok: true, text: t("documents.indexed") });
                         if (j.state === "failed") setNotice({ ok: false, text: t("documents.failed", { error: j.error ?? "" }) });
                         if (j.state !== "queued" && j.state !== "running") onDone();
                     })
-                    .catch((e) => setNotice({ ok: false, text: errorText(e) })),
-            2000,
+                    .catch((e) => {
+                        // The job goes on on the server; the next poll may reach it.
+                        setNotice({ ok: false, text: errorText(e) });
+                        setFailedPolls((n) => n + 1);
+                    }),
+            failedPolls ? 5000 : 2000,
         );
         return () => clearTimeout(timer);
-    }, [job, running, onDone, t]);
+    }, [job, running, failedPolls, onDone, t]);
 
     const choose = (e: ChangeEvent<HTMLInputElement>) => {
         const f = e.target.files?.[0] ?? null;
@@ -223,10 +231,13 @@ export default function DocumentsPage() {
             .catch((e) => setError(errorText(e)));
     }, []);
 
+    const begin = useLatest();
     const load = useCallback(() => {
         if (!kb) return;
+        const isLatest = begin();
         Promise.all([api.documents(kb, filters), api.indexed(kb, filters)])
             .then(([versions, indexed]) => {
+                if (!isLatest()) return;
                 const chunks = new Map(indexed.map((d) => [d.doc, d.chunks]));
                 const pushed = new Set(versions.map((v) => v.doc));
                 setRows([
@@ -241,8 +252,8 @@ export default function DocumentsPage() {
                 ]);
                 setError(null);
             })
-            .catch((e) => setError(errorText(e)));
-    }, [kb, filters]);
+            .catch((e) => isLatest() && setError(errorText(e)));
+    }, [kb, filters, begin]);
 
     useEffect(() => {
         setRows(null);

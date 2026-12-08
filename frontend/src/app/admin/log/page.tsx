@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { AdminKb, api, LogEvent, LogPage } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
+import { useLatest } from "@/lib/latest";
 import { cn } from "@/lib/cn";
 import { errorText, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
@@ -79,17 +80,21 @@ export default function LogPage() {
             .catch((e) => setError(errorText(e)));
     }, []);
 
+    const begin = useLatest();
     const load = useCallback(
-        (at: number) =>
-            api
+        (at: number) => {
+            const isLatest = begin();
+            return api
                 .events({ kind, outcome, kb, days: days ? Number(days) : undefined, limit: PAGE_SIZE, offset: at })
                 .then((p) => {
+                    if (!isLatest()) return;
                     setPage(p);
                     setOffset(at);
                     setError(null);
                 })
-                .catch((e) => setError(errorText(e))),
-        [kind, outcome, kb, days],
+                .catch((e) => isLatest() && setError(errorText(e)));
+        },
+        [kind, outcome, kb, days, begin],
     );
     useEffect(() => {
         load(0);

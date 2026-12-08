@@ -268,20 +268,26 @@ function Chunks({ kb, filters }: { kb: string; filters: Filters }) {
     const [doc, setDoc] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
-    // The list follows the typing, shortly after the last key.
+    // The list follows the typing, shortly after the last key; an answer to
+    // an earlier key arriving late is dropped.
     useEffect(() => {
+        let stale = false;
         const timer = setTimeout(
             () =>
                 api
                     .chunkDocuments(kb, name, undefined, filters)
                     .then((r) => {
+                        if (stale) return;
                         setFound(r);
                         setError(null);
                     })
-                    .catch((e) => setError(errorText(e))),
+                    .catch((e) => !stale && setError(errorText(e))),
             200,
         );
-        return () => clearTimeout(timer);
+        return () => {
+            stale = true;
+            clearTimeout(timer);
+        };
     }, [kb, name, filters]);
 
     if (doc) return <DocumentChunks kb={kb} doc={doc} onBack={() => setDoc(null)} />;
