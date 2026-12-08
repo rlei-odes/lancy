@@ -15,7 +15,10 @@ issuer, audience, expiry and nonce are checked. This keeps a JWT and crypto
 library out of the backend; the issuer must be https.
 
 Pending logins live in `oidc_login` for ten minutes, one row per state. A
-test login (an admin trying unsaved settings) carries those settings and
+real login's state is also kept in an HttpOnly cookie of the browser that
+started it, and the callback takes only that browser's state: otherwise a
+link to the callback with someone else's state would log the victim in as
+that someone (login CSRF). A test login (an admin trying unsaved settings) carries those settings and
 keeps its result there instead of creating a session.
 """
 
@@ -62,6 +65,27 @@ def _secret() -> str:
     return secret.get_secret_value()
 
 
+def _json(r: httpx.Response, what: str) -> dict:
+    """A provider's JSON answer; a proxy's HTML error page is a LoginError,
+    not an unhandled decode error."""
+    try:
+        data = r.json()
+    except ValueError as exc:
+        raise LoginError(f"{what}: HTTP {r.status_code}, not JSON") from exc
+    if not isinstance(data, dict):
+        raise LoginError(f"{what}: HTTP {r.status_code}, not a JSON object")
+    return data
+
+
+def _error(r: httpx.Response) -> str:
+    """The OAuth `error` of a refused request, if it says one."""
+    try:
+        data = r.json()
+    except ValueError:
+        return ""
+    return str(data.get("error", "")) if isinstance(data, dict) else ""
+
+
 def discovery(d: Directory) -> dict:
     """The provider's discovery document; its issuer must be the configured
     one. Blocking."""
@@ -70,7 +94,7 @@ def discovery(d: Directory) -> dict:
         r = http.get(f"{issuer}/.well-known/openid-configuration")
     if r.status_code != 200:
         raise LoginError(f"discovery: HTTP {r.status_code} from {issuer}/.well-known/openid-configuration")
-    doc = r.json()
+    doc = _json(r, "discovery")
     if doc.get("issuer", "").rstrip("/") != issuer:
         raise LoginError(f"discovery: the document names the issuer {doc.get('issuer')!r}, not {issuer!r}")
     for key in ("authorization_endpoint", "token_endpoint"):
@@ -128,8 +152,11 @@ def pending(state: str) -> dict | None:
     return p
 
 
-def forget(state: str) -> None:
-    db.run(lambda con: con.execute("DELETE FROM oidc_login WHERE state = ?", (state,)))
+def take(state: str) -> bool:
+    """Consume a pending login's state: True for the one caller that removed
+    it, so a state is used once even by two callbacks at the same time. Blocking."""
+    return bool(db.run(lambda con: con.execute(
+        "DELETE FROM oidc_login WHERE state = ? RETURNING state", (state,)).fetchall()))
 
 
 def keep_result(state: str, result: dict) -> None:
@@ -172,8 +199,8 @@ def finish(d: Directory, p: dict, code: str) -> dict:
             "code_verifier": p["verifier"],
         })
         if r.status_code != 200:
-            raise LoginError(f"token endpoint: HTTP {r.status_code} {r.json().get('error', '') if r.content else ''}")
-        tokens = r.json()
+            raise LoginError(f"token endpoint: HTTP {r.status_code} {_error(r)}".strip())
+        tokens = _json(r, "token endpoint")
         if "id_token" not in tokens:
             raise LoginError("the token response has no ID token: is openid among the scopes?")
         claims = _claims(tokens["id_token"])
@@ -182,8 +209,9 @@ def finish(d: Directory, p: dict, code: str) -> dict:
         # (groups, often); it must name the same subject.
         if doc.get("userinfo_endpoint") and tokens.get("access_token"):
             u = http.get(doc["userinfo_endpoint"], headers={"Authorization": f"Bearer {tokens['access_token']}"})
-            if u.status_code == 200 and u.json().get("sub") == claims.get("sub"):
-                claims = {**u.json(), **claims}
+            info = _json(u, "userinfo endpoint") if u.status_code == 200 else {}
+            if info.get("sub") == claims.get("sub"):
+                claims = {**info, **claims}
     username = claims.get(d.oidc_username_claim)
     if not isinstance(username, str) or not username.strip():
         raise LoginError(f"no {d.oidc_username_claim!r} claim; claims: {', '.join(sorted(claims))}")

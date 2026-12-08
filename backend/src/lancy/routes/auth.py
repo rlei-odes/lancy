@@ -4,6 +4,8 @@ or through an OIDC provider; who is logged in."""
 import asyncio
 import logging
 import math
+import secrets
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -97,6 +99,17 @@ async def login_methods() -> dict:
     return {"method": d.method, "local_login": settings().local_login}
 
 
+OIDC_STATE_COOKIE = "lancy_oidc_state"
+OIDC_COOKIE_PATH = "/api/v1/auth/oidc"
+
+
+def _oidc_done(response: RedirectResponse) -> RedirectResponse:
+    """The real login's state cookie is spent, whatever the outcome."""
+    response.delete_cookie(OIDC_STATE_COOKIE, path=OIDC_COOKIE_PATH, httponly=True,
+                           secure=settings().cookie_secure, samesite="lax")
+    return response
+
+
 @router.get("/api/v1/auth/oidc/login")
 async def oidc_login_start() -> RedirectResponse:
     """Send the browser to the OIDC provider."""
@@ -108,7 +121,11 @@ async def oidc_login_start() -> RedirectResponse:
     except (oidc.LoginError, httpx.HTTPError) as exc:
         logger.error("OIDC login not started: %s", exc)
         return RedirectResponse("/login?error=oidc", status_code=303)
-    return RedirectResponse(url, status_code=303)
+    response = RedirectResponse(url, status_code=303)
+    response.set_cookie(OIDC_STATE_COOKIE, parse_qs(urlparse(url).query)["state"][0],
+                        max_age=oidc.PENDING_MINUTES * 60, path=OIDC_COOKIE_PATH, httponly=True,
+                        secure=settings().cookie_secure, samesite="lax")
+    return response
 
 
 @router.get("/api/v1/auth/oidc/callback")
@@ -118,10 +135,17 @@ async def oidc_callback(http: Request, state: str = "", code: str = "", error: s
     on the page that reports it. Every login is logged."""
     address = http.client.host if http.client else None
     p = await asyncio.to_thread(oidc.pending, state) if state else None
-    if p is None:
+    refused = "unknown or expired state" if p is None else None
+    if p is not None and p["test_by"] is None:
+        # A real login: only the browser that started it, and only once.
+        if not secrets.compare_digest(http.cookies.get(OIDC_STATE_COOKIE, ""), state):
+            refused = "state not started by this browser"
+        elif not await asyncio.to_thread(oidc.take, state):
+            refused = "unknown or expired state"
+    if refused:
         await asyncio.to_thread(lambda: events.record("login", "failed", address=address,
-                                                      detail={"method": "oidc", "error": "unknown or expired state"}))
-        return RedirectResponse("/login?error=oidc", status_code=303)
+                                                      detail={"method": "oidc", "error": refused}))
+        return _oidc_done(RedirectResponse("/login?error=oidc", status_code=303))
     test = p["test_by"] is not None
     d = p["settings"] if test else await asyncio.to_thread(directory.load)
     steps = directory.Steps(["provider", "token", "user", "groups", "admin group"], frozenset({"admin group"}))
@@ -136,11 +160,10 @@ async def oidc_callback(http: Request, state: str = "", code: str = "", error: s
         if test:
             await asyncio.to_thread(oidc.keep_result, state, steps.fail(detail))
             return RedirectResponse(f"/admin/oidc-test?state={state}", status_code=303)
-        await asyncio.to_thread(oidc.forget, state)
         await asyncio.to_thread(lambda: events.record("login", "failed", address=address,
                                                       detail={"method": "oidc", "error": detail}))
         logger.warning("OIDC login failed: %s", detail)
-        return RedirectResponse("/login?error=oidc", status_code=303)
+        return _oidc_done(RedirectResponse("/login?error=oidc", status_code=303))
     if test:
         steps.ok(f"{found['username']} ({found['display_name']})")
         if found["groups"]:
@@ -156,18 +179,17 @@ async def oidc_callback(http: Request, state: str = "", code: str = "", error: s
                 steps.skip("none set: only local accounts administer Lancy")
         await asyncio.to_thread(oidc.keep_result, state, steps.steps)
         return RedirectResponse(f"/admin/oidc-test?state={state}", status_code=303)
-    await asyncio.to_thread(oidc.forget, state)
     session = await asyncio.to_thread(auth.oidc_login, found["username"], found["display_name"], found["groups"],
                                       d.oidc_admin_group)
     if session is None:
         await asyncio.to_thread(lambda: events.record("login", "failed", username=found["username"], address=address,
                                                       detail={"method": "oidc", "error": "account disabled"}))
-        return RedirectResponse("/login?error=disabled", status_code=303)
+        return _oidc_done(RedirectResponse("/login?error=disabled", status_code=303))
     token, user_id = session
     await asyncio.to_thread(lambda: events.record("login", "success", user_id=user_id, username=found["username"],
                                                   address=address, detail={"method": "oidc"}))
     s = settings()
-    response = RedirectResponse("/", status_code=303)
+    response = _oidc_done(RedirectResponse("/", status_code=303))
     response.set_cookie(SESSION_COOKIE, token, max_age=int(s.session_hours * 3600), httponly=True,
                         secure=s.cookie_secure, samesite="lax")
     return response

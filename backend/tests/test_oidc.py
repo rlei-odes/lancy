@@ -35,6 +35,7 @@ class Provider:
         self.wrong_nonce = False
         self.secret = "client-secret"
         self.token_requests: list[dict] = []
+        self.html_error = False  # the token endpoint behind a proxy that answers with an HTML page
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         url = str(request.url)
@@ -42,6 +43,8 @@ class Provider:
             return httpx.Response(200, json={
                 "issuer": self.issuer, "authorization_endpoint": f"{ISSUER}/auth",
                 "token_endpoint": f"{ISSUER}/token", "userinfo_endpoint": f"{ISSUER}/userinfo"})
+        if url == f"{ISSUER}/token" and self.html_error:
+            return httpx.Response(502, text="<html><body>Bad Gateway</body></html>")
         if url == f"{ISSUER}/token":
             form = parse_qs(request.content.decode())
             self.token_requests.append(form)
@@ -136,6 +139,27 @@ def test_a_token_that_does_not_fit_the_login_is_refused(client, provider, change
         provider.issuer = "https://evil.test/realms/lancy"
     r = client.get(f"/api/v1/auth/oidc/callback?state={state}&code=c1")
     assert r.headers["location"] == "/login?error=oidc" and api.SESSION_COOKIE not in r.cookies
+
+
+def test_a_callback_from_another_browser_is_refused(client, provider):
+    """Login CSRF: the attacker starts a login, then has the victim's browser
+    open the callback with the attacker's state and code."""
+    client.put("/api/v1/admin/directory", json=SETTINGS)
+    state = _authorize(provider, client.get("/api/v1/auth/oidc/login").headers["location"])
+    victim = TestClient(api.app, follow_redirects=False)
+    r = victim.get(f"/api/v1/auth/oidc/callback?state={state}&code=c1")
+    assert r.headers["location"] == "/login?error=oidc" and api.SESSION_COOKIE not in r.cookies
+    assert events.query(kind="login")["events"][0]["detail"]["error"] == "state not started by this browser"
+    assert provider.token_requests == []
+
+
+def test_a_provider_error_page_that_is_not_json_fails_the_login(client, provider):
+    client.put("/api/v1/admin/directory", json=SETTINGS)
+    state = _authorize(provider, client.get("/api/v1/auth/oidc/login").headers["location"])
+    provider.html_error = True
+    r = client.get(f"/api/v1/auth/oidc/callback?state={state}&code=c1")
+    assert r.status_code == 303 and r.headers["location"] == "/login?error=oidc"
+    assert "HTTP 502" in events.query(kind="login")["events"][0]["detail"]["error"]
 
 
 def test_switching_the_method_keeps_the_other_methods_settings(client):
