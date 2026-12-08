@@ -37,12 +37,15 @@ _JOB = ["id", "owner", "kb", "title", "questions", "status", "created_at", "fini
 _ITEM = ["position", "doc", "status", "answers", "tokens", "parts", "ms", "error", "finished_at"]
 
 # Set when a job is started or continued, so the idle runner looks at once.
-_wake = asyncio.Event()
+# Made by the runner in its own event loop: an Event binds to the first loop
+# that waits on it.
+_wake: asyncio.Event | None = None
 
 
 def wake() -> None:
     """Called from the event loop (not a worker thread) after a job was started or continued."""
-    _wake.set()
+    if _wake is not None:
+        _wake.set()
 
 
 def _now() -> str:
@@ -159,13 +162,18 @@ def _record(job_id: str, position: int, status: str, a: analysis.Analysis | None
            json.dumps({"model": settings().llm_model, "prompt_version": analysis.PROMPT_VERSION, "usage": a.usage,
                        **({"llm_io": a.llm_io} if a and a.llm_io else {})}, ensure_ascii=False) if a else None,
            _now(), job_id, position)
-    db.run(lambda con: con.execute(
-        "UPDATE batch_item SET status = ?, answers = ?, tokens = ?, parts = ?, ms = ?, error = ?, meta = ?, finished_at = ? "
-        "WHERE job_id = ? AND position = ?", row))
+    def tx(con):
+        con.execute("UPDATE batch_item SET status = ?, answers = ?, tokens = ?, parts = ?, ms = ?, error = ?, meta = ?,"
+                    " finished_at = ? WHERE job_id = ? AND position = ?", row)
+        # A job stopped while this document was read has none under way now.
+        con.execute("UPDATE batch_job SET current = NULL WHERE id = ? AND status != 'running'", (job_id,))
+    db.run(tx)
 
 
 async def loop(llm: OpenAIChatGenerator, os_client: AsyncOpenSearch) -> None:
     """The runner, started with the API: one document at a time across all running jobs."""
+    global _wake
+    _wake = asyncio.Event()
     while True:
         try:
             nxt = await asyncio.to_thread(_next)

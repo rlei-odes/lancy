@@ -40,7 +40,6 @@ def _run_until_idle(monkeypatch, results: dict):
     monkeypatch.setattr(analysis, "analyze", fake)
 
     async def main():
-        batch._wake = asyncio.Event()
         task = asyncio.create_task(batch.loop(None, None))
         for _ in range(200):
             await asyncio.sleep(0.02)
@@ -85,6 +84,31 @@ def test_the_csv_export_keeps_document_text_from_running_as_formulas():
     assert rows[0][2:] == ["'=1+1", "'=1+1 (quote)"]
     assert rows[1] == ["'@SUM(A1).pdf", "ok", "-0,05", "'+41 =HYPERLINK(x)"]  # a plain number stays one
     assert rows[2][2:] == ["12.5", "'-Toleranz"]
+
+
+def test_a_job_stopped_while_a_document_is_read_has_none_under_way_after(app_db, monkeypatch):
+    job = batch.create("u1", "a", "", QUESTIONS[:1], ["a.pdf", "b.pdf"])
+    seen = {}
+
+    async def reading(llm, os_client, kb, doc, questions):
+        seen["current"] = (await asyncio.to_thread(batch.get, "u1", job["id"]))["current"]
+        await asyncio.to_thread(batch.stop, "u1", job["id"])
+        return Analysis("ok", [{"answer": "x", "quote": "", "quote_found": False}], tokens=1, parts=1, ms=1)
+
+    monkeypatch.setattr(analysis, "analyze", reading)
+
+    async def main():
+        task = asyncio.create_task(batch.loop(None, None))
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            if (await asyncio.to_thread(batch.get, "u1", job["id"]))["counts"].get("ok"):
+                break
+        task.cancel()
+
+    asyncio.run(main())
+    after = batch.get("u1", job["id"])
+    assert seen["current"] == "a.pdf"
+    assert (after["status"], after["current"], after["counts"]) == ("stopped", None, {"ok": 1, "pending": 1})
 
 
 def test_a_stopped_job_is_not_run(app_db, monkeypatch):
