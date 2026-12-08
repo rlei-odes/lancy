@@ -194,14 +194,22 @@ async def stream_in_conversation(
         yield event
 
 
+async def _record(answer_id: str, user: auth.User) -> dict:
+    """An answer record the caller may see: an admin any (the audit trail);
+    a user their own, while they may still read its KB, as its passages
+    quote the KB's documents."""
+    record = await records.get(answer_id)
+    if record is not None and (user.is_admin or (record["user_id"] == user.id
+                                                 and await asyncio.to_thread(kbs.can_read, user, record["kb"]))):
+        return record
+    raise HTTPException(status_code=404, detail="no answer record with this ID")
+
+
 @router.get("/api/v1/answers/{answer_id}")
 async def answer_record(answer_id: str, user: auth.User = Depends(current_user)) -> dict:
     """The stored record of an answer: question, claims, every passage shown,
     model, prompt version, timings. The asking user's own, or any for an admin."""
-    record = await records.get(answer_id)
-    if record is None or (record["user_id"] != user.id and not user.is_admin):
-        raise HTTPException(status_code=404, detail="no answer record with this ID")
-    return record
+    return await _record(answer_id, user)
 
 
 class AnswerView(BaseModel):
@@ -214,7 +222,5 @@ class AnswerView(BaseModel):
 async def answer_view(answer_id: str, user: auth.User = Depends(current_user)) -> AnswerView:
     """An answer as the chat shows it, with its KB and conversation: what the
     citation viewer opens. The asking user's own, or any for an admin."""
-    record = await records.get(answer_id)
-    if record is None or (record["user_id"] != user.id and not user.is_admin):
-        raise HTTPException(status_code=404, detail="no answer record with this ID")
+    record = await _record(answer_id, user)
     return AnswerView(kb=record["kb"], conversation_id=record["conversation_id"], answer=answering.from_record(record))

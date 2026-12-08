@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from lancy import analysis, auth, batch, clients
+from lancy import analysis, auth, batch, clients, kbs
 from lancy.deps import caller, readable_kb
 
 router = APIRouter()
@@ -48,8 +48,12 @@ class BatchJobRequest(BaseModel):
 
 @router.get("/api/v1/batch/jobs")
 async def batch_jobs(user: auth.User = Depends(caller("batch"))) -> list[dict]:
-    """The caller's batch jobs, newest first, with counts by document status."""
-    return await asyncio.to_thread(batch.list_for, user.id)
+    """The caller's batch jobs on KBs they may still read, newest first, with
+    counts by document status."""
+    jobs, readable = await asyncio.gather(asyncio.to_thread(batch.list_for, user.id),
+                                          asyncio.to_thread(kbs.readable, user))
+    names = {kb["name"] for kb in readable}
+    return [j for j in jobs if j["kb"] in names]
 
 
 @router.post("/api/v1/batch/jobs", status_code=201)
@@ -62,8 +66,10 @@ async def batch_create(request: BatchJobRequest, user: auth.User = Depends(calle
 
 
 async def _batch_job(job_id: str, user: auth.User) -> dict:
+    """The caller's job, while they may still read its KB: its answers quote
+    the KB's documents."""
     job = await asyncio.to_thread(batch.get, user.id, job_id)
-    if job is None:
+    if job is None or not await asyncio.to_thread(kbs.can_read, user, job["kb"]):
         raise HTTPException(status_code=404, detail="no such batch job")
     return job
 
@@ -85,8 +91,7 @@ async def batch_stop(job_id: str, user: auth.User = Depends(caller("batch"))) ->
 @router.post("/api/v1/batch/jobs/{job_id}/resume")
 async def batch_resume(job_id: str, user: auth.User = Depends(caller("batch"))) -> dict:
     """Continue: the documents still missing and those that failed."""
-    job = await _batch_job(job_id, user)
-    await readable_kb(job["kb"], user)
+    await _batch_job(job_id, user)
     await asyncio.to_thread(batch.resume, user.id, job_id)
     batch.wake()
     return await _batch_job(job_id, user)

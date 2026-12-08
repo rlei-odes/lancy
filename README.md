@@ -136,7 +136,9 @@ add), the event log with the LLM-debug switch,
 data retention (how long chats with their answer records, LLM exchanges,
 log entries and batch analyses are kept; off by default) and the login settings (`/setup` leads there).
 
-`GET /api/v1/answers/{id}` returns the record of an answer.
+`GET /api/v1/answers/{id}` returns the record of an answer: to its user while
+they may still read its KB, and to admins. Batch jobs, likewise, only while
+their KB is readable.
 The citation viewer (`/view/{answer id}?doc=…&cite=…`, opened from the
 documents panel) shows a cited PDF with each passage's boxes and the quoted
 words marked; it reads `GET /api/v1/answers/{id}/view`,

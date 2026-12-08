@@ -164,12 +164,18 @@ def test_a_conversation_on_an_unreadable_kb_is_refused_and_hidden(users, llm):
     client, admin, anna, _, ids = users
     assert client.post("/api/v1/conversations", json={"kb": "b"}, headers=anna).status_code == 404
     cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
-    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"}, headers=anna)
+    aid = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"},
+                      headers=anna).json()["answer_id"]
+    assert client.get(f"/api/v1/answers/{aid}", headers=anna).status_code == 200
     client.put(f"/api/v1/admin/users/{ids['anna']}/groups", json={"groups": ["hr"]}, headers=admin)
     anna = _login(client, "anna")
     assert client.get("/api/v1/conversations", headers=anna).json() == []
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).status_code == 404
     assert client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "x"}, headers=anna).status_code == 404
+    # Nor the answer's record, which quotes the KB's passages; the admin keeps the audit trail.
+    for path in (f"/api/v1/answers/{aid}", f"/api/v1/answers/{aid}/view"):
+        assert client.get(path, headers=anna).status_code == 404
+        assert client.get(path, headers=admin).status_code == 200
 
 
 def test_rename_delete_and_empty_conversations(users, llm):

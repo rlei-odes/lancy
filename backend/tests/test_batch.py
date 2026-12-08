@@ -113,6 +113,30 @@ def test_batch_routes_follow_kb_access_and_ownership(app_db):
     assert client.delete("/api/v1/batch/question-sets/8D checks", headers=script).status_code == 204
 
 
+def test_a_batch_job_is_hidden_once_its_kb_is_no_longer_readable(app_db):
+    client = TestClient(api.app)
+    auth.create_local_user("admin", PASSWORD, "Admin", [], is_admin=True)
+    auth.create_local_user("anna", PASSWORD, "Anna", ["qm"], is_admin=False)
+    heads = {}
+    for name in ("admin", "anna"):
+        r = client.post("/api/v1/auth/login", json={"username": name, "password": PASSWORD})
+        client.cookies.clear()
+        heads[name] = {"Authorization": f"Bearer {r.json()['token']}"}
+    client.put("/api/v1/admin/kbs/a", json={"title": "A"}, headers=heads["admin"])
+    client.put("/api/v1/admin/kbs/a/groups", json={"groups": ["qm"]}, headers=heads["admin"])
+    body = {"kb": "a", "questions": [{"question": "Which machine?"}], "docs": ["a.pdf"]}
+    job_id = client.post("/api/v1/batch/jobs", json=body, headers=heads["anna"]).json()["id"]
+    assert client.get(f"/api/v1/batch/jobs/{job_id}/export", headers=heads["anna"]).status_code == 200
+
+    client.put("/api/v1/admin/kbs/a/groups", json={"groups": ["hr"]}, headers=heads["admin"])
+    assert client.get("/api/v1/batch/jobs", headers=heads["anna"]).json() == []
+    for path in ("", "/export", "/export?format=json"):
+        assert client.get(f"/api/v1/batch/jobs/{job_id}{path}", headers=heads["anna"]).status_code == 404
+    assert client.post(f"/api/v1/batch/jobs/{job_id}/resume", headers=heads["anna"]).status_code == 404
+    # Deleting one's own job stays possible.
+    assert client.delete(f"/api/v1/batch/jobs/{job_id}", headers=heads["anna"]).status_code == 204
+
+
 def test_a_long_document_is_read_in_parts_and_the_answers_combined(monkeypatch):
     """A document over the context: each part asked alone, then one call
     combines the part answers; the quote is checked against the whole text."""
