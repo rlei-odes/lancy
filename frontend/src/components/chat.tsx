@@ -61,7 +61,9 @@ export function Chat() {
     const [options, setOptions] = useState<Options>({ kb: "", agent: false, includeSuperseded: false, filters: {} });
     const [panel, setPanel] = useState<{ turn: number; focus: string | null } | null>(null);
     const [panelOpen, setPanelOpen] = useState(true);
-    const endRef = useRef<HTMLDivElement>(null);
+    const scroller = useRef<HTMLDivElement>(null);
+    // Whether the view follows new content: while the reader is at the bottom.
+    const follow = useRef(true);
     const nextId = useRef(1);
     const { facets, loaded: facetsLoaded } = useFacets(options.kb);
     const busy = loading || turns.some((turn) => !turn.answer && !turn.error);
@@ -84,6 +86,8 @@ export function Chat() {
         setTurns([]);
         setPanel(null);
         setLoadError(null);
+        setLoading(false);
+        follow.current = true;
     }, []);
 
     useEffect(() => {
@@ -119,12 +123,19 @@ export function Chat() {
                 if (idRef.current !== routeId) return;
                 setLoadError(e instanceof ApiError && e.status === 404 ? t("chat.notFound") : t("chat.loadError", { detail: errorText(e) }));
             })
-            .finally(() => setLoading(false));
+            .finally(() => idRef.current === routeId && setLoading(false));
     }, [routeId, show, t]);
 
+    // Instant, not smooth: a smooth scroll's own scroll events would read as the reader leaving the bottom.
     useEffect(() => {
-        endRef.current?.scrollIntoView({ behavior: "smooth" });
+        const el = scroller.current;
+        if (el && follow.current) el.scrollTop = el.scrollHeight;
     }, [turns]);
+
+    const onScroll = () => {
+        const el = scroller.current;
+        if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    };
 
     if (!me) return null;
 
@@ -134,6 +145,7 @@ export function Chat() {
         const id = nextId.current++;
         const kb = options.kb;
         const t0 = performance.now();
+        follow.current = true;
         setTurns((prev) => [...prev, { id, question, kb, startedAt: t0 }]);
         let conversation = idRef.current;
         try {
@@ -216,7 +228,7 @@ export function Chat() {
                     </button>
                 </header>
 
-                <div className="flex-1 overflow-y-auto px-6 py-8">
+                <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto px-6 py-8">
                     <div className="mx-auto flex max-w-[760px] flex-col gap-7">
                         {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
                         {loadError && <p className="pt-24 text-center text-muted-foreground">{loadError}</p>}
@@ -256,7 +268,6 @@ export function Chat() {
                                 </div>
                             </div>
                         ))}
-                        <div ref={endRef} />
                     </div>
                 </div>
 
