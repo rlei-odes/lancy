@@ -318,6 +318,27 @@ def test_vllm_ranker_raises_on_http_error_and_sets_timeout(monkeypatch):
     assert seen["timeout"] == 60
 
 
+def test_vllm_ranker_reuses_its_connection_pool(monkeypatch):
+    made = []
+    real_client = httpx.AsyncClient
+
+    def client(*args, **kwargs):
+        made.append(kwargs)
+        return real_client(transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"model": "m", "results": [{"index": 0, "relevance_score": 0.5}], "usage": {}})))
+
+    monkeypatch.setattr(ranking.httpx, "AsyncClient", client)
+    ranker = ranking.VllmRanker(model="m", base_url="http://vllm/v1/rerank", timeout_s=60, doc_title=False)
+
+    async def run():
+        for _ in range(3):
+            await ranker.run_async(query="q", documents=[Document(content="a", meta={"doc_title": "t"})])
+        await ranker.aclose()
+
+    asyncio.run(run())
+    assert len(made) == 1
+
+
 def test_app_db_selects_by_age_through_an_index(app_db):
     """Usage and retention filter answer records and the event log by
     `created_at` alone; Turso's planner searches the index instead of

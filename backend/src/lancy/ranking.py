@@ -38,6 +38,13 @@ class VllmRanker(JinaRanker):
         JinaRanker.__init__(self, model=model, api_key=Secret.from_token("unused"), base_url=base_url)
         self.timeout_s = timeout_s
         self.doc_title = doc_title
+        # One connection pool for every rerank, made on first use (inside the event loop).
+        self._http: httpx.AsyncClient | None = None
+
+    async def aclose(self) -> None:
+        if self._http is not None:
+            await self._http.aclose()
+            self._http = None
 
     async def rerank(self, query: str, documents: list[Document], top_k: int | None, instruction: str) -> list[Document]:
         """The documents best first, scored against `query` as `instruction` says."""
@@ -59,8 +66,9 @@ class VllmRanker(JinaRanker):
             [replace(d, content=f"{d.meta['doc_title']}\n{d.content}") for d in documents] if self.doc_title else documents
         )
         data, top_k, score_threshold = self._prepare_request_data(query, scored, top_k, score_threshold)
-        async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-            response = await client.post(self.base_url, json=data, headers=self._headers)
+        if self._http is None:
+            self._http = httpx.AsyncClient(timeout=self.timeout_s)
+        response = await self._http.post(self.base_url, json=data, headers=self._headers)
         response.raise_for_status()
         return self._parse_response(response.json(), documents, top_k, score_threshold)
 

@@ -21,13 +21,12 @@ import time
 from dataclasses import dataclass, field
 from typing import Literal
 
-import httpx
 from haystack.components.generators.chat import OpenAIChatGenerator
 from haystack.dataclasses import ChatMessage
 from opensearchpy import AsyncOpenSearch
 from pydantic import BaseModel, Field, model_validator
 
-from lancy import debug
+from lancy import clients, debug
 from lancy.answer import attribute, quote_found
 from lancy.config import settings
 
@@ -160,8 +159,7 @@ async def _count(messages: list[dict]) -> tuple[int, int]:
     """The prompt's length and the model's context length, from vLLM."""
     s = settings()
     url = s.llm_base_url.rstrip("/").removesuffix("/v1") + "/tokenize"
-    async with httpx.AsyncClient(timeout=60) as client:
-        r = (await client.post(url, json={"model": s.llm_model, "messages": messages})).raise_for_status().json()
+    r = (await clients.http.post(url, json={"model": s.llm_model, "messages": messages})).raise_for_status().json()
     return r["count"], r["max_model_len"]
 
 

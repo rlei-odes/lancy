@@ -6,6 +6,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import FastAPI
 
 from lancy import answer, batch, clients, db, ranking, retention, search
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI):
     clients.embedder = query_embedder()
     clients.ranker = ranking.ranker()
     clients.llm = answer.generator()
+    clients.http = httpx.AsyncClient(timeout=60)
     await db.init()
     await search.ensure_mapping(clients.os_client)
     await search.ensure_search_pipelines(clients.os_client)
@@ -36,6 +38,8 @@ async def lifespan(app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        await clients.ranker.aclose()
+        await clients.http.aclose()
         await clients.os_client.close()
 
 
