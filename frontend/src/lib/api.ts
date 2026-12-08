@@ -8,7 +8,7 @@ export type Me = {
     id: string;
     username: string;
     display_name: string;
-    source: "ldap" | "local";
+    source: "ldap" | "local" | "oidc";
     is_admin: boolean;
     groups: string[];
     kbs: Kb[];
@@ -210,7 +210,7 @@ export type ApiToken = {
 export type NewToken = { label: string; all_kbs: boolean; kbs: string[]; scopes: string[] };
 export type Account = {
     id: string;
-    source: "ldap" | "local";
+    source: "ldap" | "local" | "oidc";
     username: string;
     display_name: string;
     is_admin: boolean;

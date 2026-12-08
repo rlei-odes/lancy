@@ -4,11 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { Account, api } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
-import { useI18n } from "@/lib/i18n";
+import { Key, useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
+
+const SOURCE_LABELS: Record<Account["source"], Key> = {
+    ldap: "admin.sourceLdap",
+    local: "admin.sourceLocal",
+    oidc: "admin.sourceOidc",
+};
 
 function Badge({ children, tone = "muted" }: { children: string; tone?: "muted" | "primary" | "warning" }) {
     return (
@@ -50,7 +56,7 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{account.display_name || account.username}</span>
                         <span className="font-mono text-[13px] text-muted-foreground">{account.username}</span>
-                        <Badge>{t(account.source === "ldap" ? "admin.sourceLdap" : "admin.sourceLocal")}</Badge>
+                        <Badge>{t(SOURCE_LABELS[account.source])}</Badge>
                         {account.is_admin && <Badge tone="primary">{t("admin.isAdmin")}</Badge>}
                         {account.disabled && <Badge tone="warning">{t("admin.disabled")}</Badge>}
                     </div>

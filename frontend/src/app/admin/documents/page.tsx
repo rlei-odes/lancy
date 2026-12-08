@@ -11,6 +11,7 @@ import { Select } from "@/components/select";
 import { FilterBar, useFacets, useFieldLabel } from "@/components/filter-bar";
 import { DateInput } from "@/components/date-input";
 import { LoadingState } from "@/components/loading-state";
+import { fileName } from "@/lib/sources";
 
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
 type Row = { version: DocVersion | null; doc: string; chunks: number | null; state: State };
@@ -261,7 +262,6 @@ export default function DocumentsPage() {
     const shown = (rows ?? []).filter((r) => (!state || r.state === state) && (!q || r.doc.toLowerCase().includes(q)));
     const live = (rows ?? []).filter((r) => r.state === "current" || r.state === "corpus");
     const failed = (rows ?? []).filter((r) => r.state === "failed").length;
-    const name = (doc: string) => decodeURIComponent(doc.split("/").pop() ?? doc);
 
     return (
         <>
@@ -329,7 +329,7 @@ export default function DocumentsPage() {
                                 return (
                                     <tr key={r.doc} className="align-top">
                                         <td className="px-3 py-2">
-                                            <div className="break-all font-medium">{v?.filename ?? name(r.doc)}</div>
+                                            <div className="break-all font-medium">{v?.filename ?? fileName(r.doc)}</div>
                                             <div className="break-all font-mono text-[12px] text-muted-foreground">{v ? v.doc_id : r.doc}</div>
                                             {v?.error && <div className="mt-1 break-words text-[12px] text-destructive">{v.error}</div>}
                                         </td>

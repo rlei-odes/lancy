@@ -1,7 +1,15 @@
 import { Answer, Source } from "@/lib/api";
 
-/** A document's file name: `doc` is a corpus path, or DMS ID/revision/version/file for a pushed one. */
-export const fileName = (doc: string) => decodeURIComponent(doc.split("/").pop() ?? doc);
+/** A document's file name: `doc` is a corpus path, or DMS ID/revision/version/file for a pushed one.
+ *  A pushed one's is URL-encoded; a corpus one's is not and may hold a bare "%" ("NaOH_50%.pdf"). */
+export function fileName(doc: string): string {
+    const last = doc.split("/").pop() ?? doc;
+    try {
+        return decodeURIComponent(last);
+    } catch {
+        return last;
+    }
+}
 
 export const pages = (s: Pick<Source, "page_start" | "page_end">): string | null =>
     s.page_start == null ? null : s.page_end != null && s.page_end !== s.page_start ? `${s.page_start}–${s.page_end}` : `${s.page_start}`;
