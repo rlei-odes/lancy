@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
 import { AnswerView, api, ApiError, DocumentPositions, ParsedPart, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
 import { citations, documents, fileName, pages } from "@/lib/sources";
 import { errorText } from "@/components/admin-ui";
@@ -94,12 +95,15 @@ function Viewer() {
     // The document as Docling parsed it; "missing" when the parse cache does not hold it here.
     const [parsed, setParsed] = useState<ParsedPart[] | "missing" | null>(null);
     const [mode, setMode] = useState<"original" | "parsed">("original");
+    // Without a session, the login page (useSession), not "401" as the answer's error.
+    const { me } = useSession();
 
     useEffect(() => {
+        if (!me) return;
         api.answerView(id)
             .then(setView)
             .catch((e) => setError(errorText(e)));
-    }, [id]);
+    }, [id, me]);
 
     const answer = view?.answer;
     const groups = useMemo(() => (answer ? documents(answer) : []), [answer]);
