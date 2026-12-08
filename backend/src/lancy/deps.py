@@ -8,7 +8,6 @@ from pydantic import TypeAdapter, ValidationError
 
 from lancy import auth, filters, kbs, tokens
 
-
 SESSION_COOKIE = "lancy_session"
 
 

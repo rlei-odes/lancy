@@ -256,8 +256,8 @@ def test_app_db_takes_concurrent_writers(monkeypatch, tmp_path):
         def write(n):
             for i in range(25):
                 try:
-                    db.run(lambda con: con.execute("INSERT INTO kb (name, title, created_at) VALUES (?, ?, ?)",
-                                                   (f"{n}-{i}", "t", "x")))
+                    db.run(lambda con, name=f"{n}-{i}": con.execute(
+                        "INSERT INTO kb (name, title, created_at) VALUES (?, ?, ?)", (name, "t", "x")))
                 except Exception as exc:
                     errors.append(exc)
 

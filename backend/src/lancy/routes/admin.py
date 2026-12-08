@@ -9,7 +9,20 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
-from lancy import auth, clients, debug, directory, events, filters, kbs, retention, retrieval_settings, stats, tokens, usage
+from lancy import (
+    auth,
+    clients,
+    debug,
+    directory,
+    events,
+    filters,
+    kbs,
+    retention,
+    retrieval_settings,
+    stats,
+    tokens,
+    usage,
+)
 from lancy.config import settings
 from lancy.deps import ADMIN, admin_user
 from lancy.filters import KbFilter

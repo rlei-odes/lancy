@@ -34,9 +34,9 @@ from docling.datamodel.document import ConversionResult
 from docling.datamodel.pipeline_options import TableStructureOptions
 from docling.exceptions import OperationNotAllowed
 from docling.models.stages.table_structure.table_structure_model import TableStructureModel
+from docling.utils.locks import pypdfium2_lock
 from docling.utils.otsl import parse_otsl_output
 from docling.utils.profiling import ProfilingItem, ProfilingScope
-from docling.utils.locks import pypdfium2_lock
 from docling.utils.text_normalization import normalize_extracted_text
 from docling_core.types.doc.page import TextCellUnit
 from PIL import Image

@@ -234,7 +234,7 @@ async def interrupted_jobs() -> dict:
     jobs = await asyncio.to_thread(intake.running_jobs)
     for job in jobs:
         await intake.fail_job(clients.os_client, job, INTERRUPTED, False)
-        await asyncio.to_thread(lambda: _log_ingest(job, "failed", error=INTERRUPTED, **_job_detail(job)))
+        await asyncio.to_thread(lambda job=job: _log_ingest(job, "failed", error=INTERRUPTED, **_job_detail(job)))
     return {"failed": len(jobs)}
 
 

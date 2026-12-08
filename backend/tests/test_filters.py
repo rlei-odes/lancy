@@ -119,7 +119,7 @@ def test_admin_sets_filters_and_requests_are_checked_against_them(app_db, monkey
     assert r.json()["filters"] == {"document_type": ["SOP"], "document_released_at": {"years": [2025, 2026]}}
     assert client.post("/api/v1/conversations", headers=admin,
                        json={"kb": "a", "filters": {"language": ["de"]}}).status_code == 422
-    assert client.get(f"/api/v1/kbs/a/chunks?filters=%7B%22language%22%3A%5B%22de%22%5D%7D",
+    assert client.get("/api/v1/kbs/a/chunks?filters=%7B%22language%22%3A%5B%22de%22%5D%7D",
                       headers=admin).status_code == 422
     assert client.get("/api/v1/kbs/a/chunks?filters=not-json", headers=admin).status_code == 422
 

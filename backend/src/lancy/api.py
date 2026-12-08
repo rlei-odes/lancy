@@ -11,8 +11,9 @@ from fastapi import FastAPI
 from lancy import answer, batch, clients, db, ranking, retention, search
 from lancy.deps import SESSION_COOKIE  # noqa: F401  (the session cookie's name, also for tests)
 from lancy.embedding import query_embedder
-from lancy.routes import admin, auth, chat, directory, intake, search as search_routes, viewer
+from lancy.routes import admin, auth, chat, directory, intake, viewer
 from lancy.routes import batch as batch_routes
+from lancy.routes import search as search_routes
 
 
 @asynccontextmanager

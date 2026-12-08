@@ -64,4 +64,18 @@ explicit = true
 [dependency-groups]
 dev = [
     "pytest==9.1.1",
+    # Lint in CI (.github/workflows/ci.yml).
+    "ruff==0.17.6",
 ]
+
+[tool.ruff]
+line-length = 120
+src = ["src"]
+
+[tool.ruff.lint]
+# Errors, imports, bugbear, upgrades, async. Not enforced: line length (the
+# code runs past it where a line reads better whole), FastAPI's Depends() in
+# defaults (B008), zip(strict=) over matching column lists (B905), PEP 695
+# type parameters (UP047).
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
+ignore = ["E501", "B008", "B905", "UP047"]

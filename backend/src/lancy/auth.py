@@ -28,10 +28,9 @@ import os
 import re
 import secrets
 import uuid
-from typing import TYPE_CHECKING
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-
+from typing import TYPE_CHECKING
 
 from ldap3.core.exceptions import LDAPException
 

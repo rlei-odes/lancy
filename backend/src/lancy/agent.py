@@ -31,8 +31,8 @@ from dataclasses import dataclass, field
 
 from haystack import Document
 from haystack.components.agents import Agent
-from haystack.components.generators.chat import OpenAIChatGenerator
 from haystack.components.agents.state import State
+from haystack.components.generators.chat import OpenAIChatGenerator
 from haystack.dataclasses import ChatMessage
 from haystack.hooks import hook
 from haystack.tools import Tool
