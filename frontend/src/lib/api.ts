@@ -1,6 +1,7 @@
 /** The backend's API, through this server's /api proxy (next.config.mjs).
  *  The session is the HttpOnly cookie the login sets; the browser never
  *  holds the token itself. Types mirror lancy.api's response models. */
+import { readEvents } from "@/lib/sse";
 
 export type Kb = { name: string; title: string };
 
@@ -364,29 +365,12 @@ async function streamAnswer(path: string, body: unknown, onEvent: (e: AnswerEven
         body: JSON.stringify(body),
     });
     if (!response.ok) throw await apiError(response);
-    const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
-    let buffer = "";
     let answer: Answer | null = null;
-    for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += value.replace(/\r\n?/g, "\n");
-        let end;
-        while ((end = buffer.indexOf("\n\n")) >= 0) {
-            const block = buffer.slice(0, end);
-            buffer = buffer.slice(end + 2);
-            let event = "";
-            const data: string[] = [];
-            for (const line of block.split("\n")) {
-                if (line.startsWith("event:")) event = line.slice(6).trim();
-                else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
-            }
-            if (!event || !data.length) continue; // a keep-alive comment
-            const e = { event, data: JSON.parse(data.join("\n")) } as AnswerEvent;
-            if (e.event === "error") throw new Error(e.data.detail);
-            if (e.event === "answer") answer = e.data;
-            onEvent(e);
-        }
+    for await (const { event, data } of readEvents(response.body!.pipeThrough(new TextDecoderStream()))) {
+        const e = { event, data: JSON.parse(data) } as AnswerEvent;
+        if (e.event === "error") throw new Error(e.data.detail);
+        if (e.event === "answer") answer = e.data;
+        onEvent(e);
     }
     if (!answer) throw new Error("the answer stream ended before the answer");
     return answer;
