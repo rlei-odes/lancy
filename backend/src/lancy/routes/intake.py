@@ -221,6 +221,23 @@ async def claim_job(response: Response) -> dict | None:
     return {"job": job, "version": v}
 
 
+INTERRUPTED = "interrupted: the ingest worker stopped during the job"
+
+
+@router.post("/api/v1/internal/jobs/interrupted", dependencies=_internal)
+async def interrupted_jobs() -> dict:
+    """Called by the worker as it starts: one worker takes jobs, so a job
+    still running then was cut off when the worker stopped (a restart, an
+    out-of-memory kill). Each is failed, its chunks removed, so that the
+    version can be pushed again; not queued again, as a document that kills
+    the worker would kill it on every start."""
+    jobs = await asyncio.to_thread(intake.running_jobs)
+    for job in jobs:
+        await intake.fail_job(clients.os_client, job, INTERRUPTED, False)
+        await asyncio.to_thread(lambda: _log_ingest(job, "failed", error=INTERRUPTED, **_job_detail(job)))
+    return {"failed": len(jobs)}
+
+
 class StepRequest(BaseModel):
     step: str
 

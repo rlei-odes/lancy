@@ -8,7 +8,8 @@ through the API's internal endpoints (`API_URL`, `WORKER_TOKEN`), reads the
 pushed file from the intake folder, and writes the chunks to OpenSearch. One
 job at a time, so a document is never indexed by two jobs at once. Chunks are
 written superseded; the API decides the current version when the worker
-reports the job indexed. A cancel requested while a job runs takes effect at
+reports the job indexed. As it starts, the worker has the API fail any job
+still marked running: the previous worker stopped during it. A cancel requested while a job runs takes effect at
 its next step; a cancelled or failed job leaves no chunks of its version (the
 API removes them).
 """
@@ -26,6 +27,8 @@ from lancy.ingest import index_file
 logger = logging.getLogger("lancy.worker")
 
 POLL_S = 2.0
+RETRY_S = POLL_S * 5
+REPORT_ATTEMPTS = 5
 
 
 class Cancelled(Exception):
@@ -54,6 +57,36 @@ async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embed
                 f"{current['revision']}/{current['version']}" if current else "none")
 
 
+async def _report_failed(api: httpx.AsyncClient, job_id: str, error: str, cancelled: bool) -> None:
+    """Tell the API a job did not finish, through an API restart. Should the
+    API stay away, the job stays marked running until the worker's next start
+    fails it."""
+    for attempt in range(1, REPORT_ATTEMPTS + 1):
+        try:
+            (await api.post(f"/internal/jobs/{job_id}/failed",
+                            json={"error": error, "cancelled": cancelled})).raise_for_status()
+            return
+        except httpx.HTTPError as exc:
+            logger.warning("job %s: reporting its end failed (%s), attempt %d of %d",
+                           job_id, exc, attempt, REPORT_ATTEMPTS)
+            await asyncio.sleep(RETRY_S)
+    logger.error("job %s: end not reported; failed at the worker's next start", job_id)
+
+
+async def _fail_interrupted(api: httpx.AsyncClient) -> None:
+    """Fail the jobs the previous worker left running; waits for the API."""
+    while True:
+        try:
+            failed = (await api.post("/internal/jobs/interrupted")).raise_for_status().json()["failed"]
+        except httpx.HTTPError as exc:
+            logger.warning("API not reachable (%s); retrying", exc)
+            await asyncio.sleep(RETRY_S)
+            continue
+        if failed:
+            logger.warning("%d job(s) interrupted by the previous worker's stop marked failed", failed)
+        return
+
+
 async def main() -> None:
     s = settings()
     if s.worker_token is None:
@@ -65,14 +98,16 @@ async def main() -> None:
     async with httpx.AsyncClient(base_url=f"{s.api_url.rstrip('/')}/api/v1", headers=headers, timeout=120) as api:
         try:
             await search.ensure_mapping(os_client)
+            await _fail_interrupted(api)
             logger.info("waiting for jobs at %s", s.api_url)
             while True:
                 try:
                     resp = (await api.post("/internal/jobs/claim")).raise_for_status()
-                except httpx.TransportError as exc:
-                    # The API restarting is no reason to stop; it is logged.
+                except httpx.HTTPError as exc:
+                    # The API restarting, or a proxy's 502 meanwhile, is no
+                    # reason to stop; it is logged.
                     logger.warning("API not reachable (%s); retrying", exc)
-                    await asyncio.sleep(POLL_S * 5)
+                    await asyncio.sleep(RETRY_S)
                     continue
                 if resp.status_code == 204:
                     await asyncio.sleep(POLL_S)
@@ -88,10 +123,7 @@ async def main() -> None:
                         logger.info("job %s cancelled", job["id"])
                     else:
                         logger.exception("job %s failed", job["id"])
-                    (await api.post(
-                        f"/internal/jobs/{job['id']}/failed",
-                        json={"error": f"{type(exc).__name__}: {exc}", "cancelled": cancelled},
-                    )).raise_for_status()
+                    await _report_failed(api, job["id"], f"{type(exc).__name__}: {exc}", cancelled)
         finally:
             await os_client.close()
             await store.close_async()

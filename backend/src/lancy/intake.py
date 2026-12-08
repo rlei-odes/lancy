@@ -262,11 +262,20 @@ def claim_job() -> dict | None:
 
 
 def job_step(job_id: str, step: str) -> bool:
-    """Record the running job's step; False when a cancel was requested."""
+    """Record the running job's step; False when a cancel was requested or
+    the job is not running (unknown, or ended without the worker)."""
     def tx(con):
-        con.execute("UPDATE intake_job SET step = ? WHERE id = ?", (step, job_id))
-        return not con.execute("SELECT cancel_requested FROM intake_job WHERE id = ?", (job_id,)).fetchone()[0]
+        con.execute("UPDATE intake_job SET step = ? WHERE id = ? AND state = 'running'", (step, job_id))
+        row = con.execute("SELECT cancel_requested, state FROM intake_job WHERE id = ?", (job_id,)).fetchone()
+        return row is not None and row[1] == "running" and not row[0]
     return db.run(tx)
+
+
+def running_jobs() -> list[dict]:
+    """The jobs marked running. Blocking."""
+    rows = db.run(lambda con: con.execute(
+        f"SELECT {', '.join(_JOB_COLUMNS)} FROM intake_job WHERE state = 'running' ORDER BY started_at").fetchall())
+    return [_job(r) for r in rows]
 
 
 def finish_job(job_id: str, state: str, error: str | None = None) -> None:

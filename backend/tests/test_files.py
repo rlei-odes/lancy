@@ -1,10 +1,14 @@
 """Files in and out, offline: which pushed file types the intake accepts, and
-how the citation viewer serves an original (only a PDF inline)."""
+how the citation viewer serves an original (only a PDF inline); intake jobs
+the ingest worker left behind, and its retries while the API is away."""
 
+import asyncio
+
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from lancy import api, auth, clients, search
+from lancy import api, auth, clients, intake, search, worker
 from lancy.config import settings
 
 PASSWORD = "correct horse battery"
@@ -76,3 +80,51 @@ def test_a_push_is_stored_whole_and_capped_in_size(admin, monkeypatch, tmp_path)
     settings.cache_clear()
     r = client.put(url.replace("/1", "/2"), files={"file": ("Spec.pdf", data, "application/pdf")}, headers=headers)
     assert r.status_code == 413
+
+
+def test_jobs_left_running_by_a_stopped_worker_are_failed(admin, monkeypatch):
+    client, headers = admin
+    monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
+    settings.cache_clear()
+    removed = []
+
+    async def delete_chunks(os_client, kb, doc_id, revision=None, version=None):
+        removed.append((kb, doc_id, revision, version))
+
+    async def refresh(os_client, kb, doc_id):
+        return None
+
+    monkeypatch.setattr(intake, "delete_chunks", delete_chunks)
+    monkeypatch.setattr(intake, "refresh", refresh)
+    w = {"Authorization": "Bearer worker-secret"}
+    url = "/api/v1/kbs/a/documents/SPEC-1/revisions/C/versions/1"
+    job = client.put(url, files={"file": ("Spec.pdf", b"%PDF one", "application/pdf")}, headers=headers).json()["job_id"]
+    assert client.post("/api/v1/internal/jobs/claim", headers=w).json()["job"]["id"] == job
+
+    assert client.post("/api/v1/internal/jobs/interrupted", headers=w).json() == {"failed": 1}
+    assert removed == [("a", "SPEC-1", "C", "1")]
+    state = client.get(f"/api/v1/jobs/{job}", headers=headers).json()
+    assert state["state"] == "failed" and state["error"].startswith("interrupted")
+    # A step of a job no longer running, or of none, tells the worker to stop.
+    assert client.post(f"/api/v1/internal/jobs/{job}/step", headers=w, json={"step": "indexing"}).json() == {"cancel": True}
+    assert client.post("/api/v1/internal/jobs/nope/step", headers=w, json={"step": "indexing"}).json() == {"cancel": True}
+    # The same file pushed again is a new job.
+    again = client.put(url, files={"file": ("Spec.pdf", b"%PDF one", "application/pdf")}, headers=headers).json()
+    assert again["job_id"] not in (None, job)
+
+
+def test_the_worker_reports_a_failed_job_through_api_errors(monkeypatch):
+    monkeypatch.setattr(worker, "RETRY_S", 0)
+    answers = iter([503, 502, 200])
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(next(answers), json={"state": "failed"})
+
+    async def run():
+        async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(handler)) as client:
+            await worker._report_failed(client, "j1", "ValueError: x", False)
+
+    asyncio.run(run())
+    assert calls == ["/api/v1/internal/jobs/j1/failed"] * 3
