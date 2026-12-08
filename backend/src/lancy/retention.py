@@ -179,5 +179,9 @@ async def loop() -> None:
         except Exception:
             # ⚠️ Logged, not raised: a failed run must not stop the API; the next check tries again.
             logger.exception("retention run failed")
-            await asyncio.to_thread(events.record, "retention", "error")
+            try:
+                await asyncio.to_thread(events.record, "retention", "error")
+            except Exception:
+                # ⚠️ Logged, not raised: when the run failed on the database, so does this; the loop goes on.
+                logger.exception("retention failure not recorded in the event log")
         await asyncio.sleep(_CHECK_SECONDS)

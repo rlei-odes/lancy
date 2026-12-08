@@ -149,3 +149,30 @@ def test_a_saved_policy_with_automatic_runs_but_no_rule_loads_without_them(app_d
     db.run(lambda con: retention._put(con, retention._KEY, {"auto": True}))
     assert retention.policy() == retention.Policy()
 
+
+
+def test_the_loop_survives_a_failure_it_cannot_record(monkeypatch):
+    """A run that fails on the database fails its event record too; the loop goes on."""
+    import asyncio
+
+    runs = []
+
+    def failing():
+        runs.append(1)
+        raise RuntimeError("database is locked")
+
+    def unrecordable(*args, **kwargs):
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(retention, "_run_due", failing)
+    monkeypatch.setattr(events, "record", unrecordable)
+    monkeypatch.setattr(retention, "_CHECK_SECONDS", 0.01)
+
+    async def run():
+        task = asyncio.create_task(retention.loop())
+        await asyncio.sleep(0.2)
+        assert not task.done()
+        task.cancel()
+
+    asyncio.run(run())
+    assert len(runs) > 2
