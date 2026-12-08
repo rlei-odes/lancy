@@ -65,7 +65,10 @@ async def admin_defaults() -> dict:
 async def admin_register_kb(kb: str, request: KbRequest) -> dict:
     """Create a KB (readable by nobody until it has groups), or change its
     title and reranker instruction."""
-    await asyncio.to_thread(kbs.register, kb, request.title, request.rerank_instruction)
+    try:
+        await asyncio.to_thread(kbs.register, kb, request.title, request.rerank_instruction)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"name": kb}
 
 

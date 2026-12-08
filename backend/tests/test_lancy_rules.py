@@ -79,6 +79,33 @@ def test_doc_path_is_unique_per_version_and_ends_in_the_file_name():
     assert "/" not in intake.doc_path("A/B", "C", "1", "x.pdf").split("/")[0]
 
 
+@pytest.mark.parametrize(
+    ("kb", "doc_id", "revision", "version", "filename"),
+    [
+        ("t", "..", "C", "1", "x.pdf"),
+        ("t", "SPEC-1", "..", "1", "x.pdf"),
+        ("t", "SPEC-1", "C", ".", "x.pdf"),
+        ("t", "SPEC-1", "C", "1", ".."),
+        ("t", "SPEC-1", "C", "1", "dir/.."),
+        ("t", "", "C", "1", "x.pdf"),
+        ("t", "SPEC\n1", "C", "1", "x.pdf"),
+        ("..", "SPEC-1", "C", "1", "x.pdf"),
+        ("", "SPEC-1", "C", "1", "x.pdf"),
+    ],
+)
+def test_pushed_file_path_stays_inside_the_kb_folder(monkeypatch, tmp_path, kb, doc_id, revision, version, filename):
+    monkeypatch.setenv("INTAKE_DIR", str(tmp_path))
+    settings.cache_clear()
+    try:
+        with pytest.raises(ValueError):
+            intake.file_path(kb, doc_id, revision, version, filename)
+        # A slash inside an ID is encoded, not a folder; the file name keeps only its last part.
+        path = intake.file_path("t", "A/B", "C", "1", "../x.pdf")
+        assert path.resolve().is_relative_to((tmp_path / "t").resolve()) and path.name == "x.pdf"
+    finally:
+        settings.cache_clear()
+
+
 def test_character_clean_up():
     counts = Counter()
     text = parsing._clean_text("gëmäss\x00 a\tb\x07  �", counts)

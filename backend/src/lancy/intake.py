@@ -57,6 +57,21 @@ def order_key(label: str) -> tuple:
     return tuple((0, int(p), "") if p.isdigit() else (1, 0, p.casefold()) for p in re.findall(r"\d+|\D+", label))
 
 
+def check_segment(value: str, what: str) -> None:
+    """Refuse a name that is not a path segment of its own: empty, `.`, `..`
+    or with a control character. `quote` encodes slashes but leaves dots
+    alone, so `..` would climb out of the KB's folder."""
+    if value in ("", ".", "..") or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError(f"invalid {what}: {value!r}")
+
+
+def check_version(doc_id: str, revision: str, version: str, filename: str) -> None:
+    """Refuse IDs and a file name that would not stay inside the KB's folder."""
+    for value, what in ((doc_id, "document ID"), (revision, "revision"), (version, "version")):
+        check_segment(value, what)
+    check_segment(Path(filename).name, "file name")
+
+
 def doc_path(doc_id: str, revision: str, version: str, filename: str) -> str:
     """The `doc` of a pushed version's chunks: unique per version, readable,
     ending in the file name (keyword search reads its words)."""
@@ -65,8 +80,15 @@ def doc_path(doc_id: str, revision: str, version: str, filename: str) -> str:
 
 def file_path(kb: str, doc_id: str, revision: str, version: str, filename: str) -> Path:
     """Where a pushed file is kept: the source of its index, and of the
-    citation viewer."""
-    return settings().intake_dir / quote(kb, safe="") / doc_path(doc_id, revision, version, filename)
+    citation viewer. Raises ValueError on a name that would leave the KB's
+    folder."""
+    check_segment(kb, "KB name")
+    check_version(doc_id, revision, version, filename)
+    root = settings().intake_dir / quote(kb, safe="")
+    path = root / doc_path(doc_id, revision, version, filename)
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise ValueError("path outside the KB's intake folder")
+    return path
 
 
 def original(kb: str, doc: str) -> Path | None:

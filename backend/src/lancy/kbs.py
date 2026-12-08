@@ -10,14 +10,16 @@ looks like one that does not exist.
 import json
 from datetime import UTC, datetime
 
-from lancy import db, filters, tokens
+from lancy import db, filters, intake, tokens
 from lancy.auth import User
 from lancy.config import settings
 
 
 def register(name: str, title: str, rerank_instruction: str | None = None) -> None:
     """Create a KB, or change its title and reranker instruction (None: the
-    deployment's). Blocking."""
+    deployment's). Raises ValueError on a name that cannot be a folder of
+    its own. Blocking."""
+    intake.check_segment(name, "KB name")
     db.run(lambda con: con.execute(
         "INSERT INTO kb (name, title, created_at, rerank_instruction) VALUES (?, ?, ?, ?)"
         " ON CONFLICT (name) DO UPDATE SET title = excluded.title, rerank_instruction = excluded.rerank_instruction",

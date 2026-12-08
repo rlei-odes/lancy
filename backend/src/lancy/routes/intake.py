@@ -47,6 +47,7 @@ async def push_document(
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
     try:
+        intake.check_version(doc_id, revision, version, file.filename or "document")
         meta = json.loads(metadata)
         if not isinstance(meta, dict):
             raise ValueError("metadata must be a JSON object")
