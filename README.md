@@ -40,7 +40,8 @@ server-sent events: each search as it starts and returns, the passages, each
 claim as it is written, then the whole answer. Each claim carries a `layout`
 (`sentence`, `paragraph`, `bullet`, `step`), and its text may hold `**bold**`.
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
-are indexed by the ingest worker. The API is the only process on the app
+are indexed by the ingest worker; a push carries PDF, DOCX, XLSX, EML, MD or
+TXT, any other file type is refused (415). The API is the only process on the app
 database (`data/lancy.db`; Turso locks the file per process), so the worker
 claims its jobs through the API's internal endpoints, with a shared token:
 
@@ -141,7 +142,8 @@ documents panel) shows a cited PDF with each passage's boxes and the quoted
 words marked; it reads `GET /api/v1/answers/{id}/view`,
 `GET /api/v1/kbs/{kb}/positions?doc=…` (where each chunk sits) and
 `GET /api/v1/kbs/{kb}/file?doc=…` (the original; `&download=true` to save
-it). Other formats, and PDFs on request, are shown as Docling parsed them
+it; anything but a PDF is always a sandboxed download, as originals are
+served on the app's own origin). Other formats, and PDFs on request, are shown as Docling parsed them
 (`GET /api/v1/kbs/{kb}/parsed?doc=…`, read from the parse cache, never parsed
 by the API). Pushed originals come from the intake folder, corpus ones from
 `CORPUS_ROOT` (the ingest's `--corpus-root`). Chunks indexed before page

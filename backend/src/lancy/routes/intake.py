@@ -6,6 +6,7 @@ import asyncio
 import json
 import secrets
 from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
@@ -39,15 +40,20 @@ async def push_document(
     delete_previous: bool = Form(False, description="delete the document's other versions once this one is indexed"),
     user: auth.User = Depends(intake_caller("documents:write")),
 ) -> PushResponse:
-    """Push one document version (the PDF, or an email with its attachments).
+    """Push one document version (the PDF, or an email with its attachments;
+    lancy.intake.SUFFIXES lists the formats accepted).
     Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
     The KB's service token, or an admin session. Metadata the KB requires
     (its filters marked required) must be present, or the push is refused."""
     await intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
+    filename = file.filename or "document"
+    if Path(filename).suffix.lower() not in intake.SUFFIXES:
+        raise HTTPException(status_code=415,
+                            detail=f"unsupported file type; one of {', '.join(sorted(intake.SUFFIXES))}")
     try:
-        intake.check_version(doc_id, revision, version, file.filename or "document")
+        intake.check_version(doc_id, revision, version, filename)
         meta = json.loads(metadata)
         if not isinstance(meta, dict):
             raise ValueError("metadata must be a JSON object")
@@ -58,7 +64,7 @@ async def push_document(
         raise HTTPException(status_code=422, detail=f"missing required metadata: {', '.join(absent)}")
     data = await file.read()
     job_id = await asyncio.to_thread(
-        intake.push, kb, doc_id, revision, version, file.filename or "document", data, meta, delete_previous
+        intake.push, kb, doc_id, revision, version, filename, data, meta, delete_previous
     )
     if job_id is None:
         response.status_code = 200

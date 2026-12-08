@@ -34,6 +34,11 @@ from opensearchpy import AsyncOpenSearch
 from lancy import db
 from lancy.config import settings
 
+# The formats a push may carry (docs/feature-inventory.md): the corpus
+# ingest's and plain text. Anything else Docling reads, HTML and SVG among
+# them, is refused: originals are served on the app's own origin.
+SUFFIXES = {".pdf", ".docx", ".xlsx", ".eml", ".md", ".txt"}
+
 FIXED_FIELDS = (
     "title",
     "document_class",  # the level above the document type

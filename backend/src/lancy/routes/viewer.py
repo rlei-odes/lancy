@@ -67,11 +67,19 @@ async def kb_parsed(kb: str, doc: str, user: auth.User = Depends(caller("chunks:
 async def kb_file(kb: str, doc: str, download: bool = False,
                   user: auth.User = Depends(caller("documents:read"))) -> FileResponse:
     """The original file of a document in the index (also a superseded or
-    invalid version), shown in the browser or, with `download`, saved."""
+    invalid version), shown in the browser or, with `download`, saved.
+    Only a PDF is shown inline: any other file is served on the app's own
+    origin, where an HTML or SVG file would run its scripts, so it is always
+    a download, sandboxed should a browser render it anyway."""
     await readable_kb(kb, user)
     if not await search.has_document(clients.os_client, settings().index, kb, doc):
         raise HTTPException(status_code=404, detail="no such document in this KB")
     path = await asyncio.to_thread(intake.original, kb, doc)
     if path is None:
         raise HTTPException(status_code=404, detail="the original of this document is not available")
-    return FileResponse(path, filename=Path(doc).name, content_disposition_type="attachment" if download else "inline")
+    inline = not download and path.suffix.lower() == ".pdf"
+    headers = {"X-Content-Type-Options": "nosniff"}
+    if not inline:
+        headers["Content-Security-Policy"] = "sandbox"
+    return FileResponse(path, filename=Path(doc).name, headers=headers,
+                        content_disposition_type="inline" if inline else "attachment")
