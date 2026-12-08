@@ -212,6 +212,66 @@ def test_turso_wal_threads_and_sqlite_compatibility(tmp_path):
     assert sqlite3.connect(path).execute("SELECT count(*) FROM t").fetchone()[0] == 101
 
 
+def test_turso_concurrent_writers_need_a_busy_timeout(tmp_path):
+    """lancy.db.connect: a second writer fails at once with "database is
+    locked" unless the connection sets `busy_timeout`; with it, it waits.
+    When the default changes, the pragma can go."""
+    path = str(tmp_path / "t.db")
+    con = turso.connect(path)
+    con.execute("CREATE TABLE t (n INTEGER)")
+    con.commit()
+    con.execute("INSERT INTO t VALUES (0)")  # a write transaction held open
+    other = turso.connect(path)
+    with pytest.raises(turso.OperationalError, match="database is locked"):
+        other.execute("INSERT INTO t VALUES (1)")
+    other.close()
+
+    def release():
+        con.commit()
+        con.close()
+
+    waiting = turso.connect(path)
+    waiting.execute("PRAGMA busy_timeout = 5000")
+    timer = threading.Timer(0.2, release)
+    timer.start()
+    waiting.execute("INSERT INTO t VALUES (1)")
+    waiting.commit()
+    timer.join()
+    assert waiting.execute("SELECT count(*) FROM t").fetchone()[0] == 2
+    waiting.close()
+
+
+def test_app_db_takes_concurrent_writers(monkeypatch, tmp_path):
+    """lancy.db.run from many threads at once, as requests, the batch runner
+    and retention do: every write lands."""
+    from lancy import db
+    from lancy.config import settings
+
+    monkeypatch.setenv("APP_DB_PATH", str(tmp_path / "lancy.db"))
+    settings.cache_clear()
+    try:
+        asyncio.run(db.init())
+        errors = []
+
+        def write(n):
+            for i in range(25):
+                try:
+                    db.run(lambda con: con.execute("INSERT INTO kb (name, title, created_at) VALUES (?, ?, ?)",
+                                                   (f"{n}-{i}", "t", "x")))
+                except Exception as exc:
+                    errors.append(exc)
+
+        threads = [threading.Thread(target=write, args=(n,)) for n in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert errors == []
+        assert db.run(lambda con: con.execute("SELECT count(*) FROM kb").fetchone()[0]) == 200
+    finally:
+        settings.cache_clear()
+
+
 def _hold_connection(path, ready, done):
     con = turso.connect(path)
     ready.set()

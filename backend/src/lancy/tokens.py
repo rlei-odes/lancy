@@ -15,7 +15,7 @@ carry them now and gains the endpoint when it exists.
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from lancy import db
 from lancy.auth import _new_token, _token_hash
@@ -42,6 +42,9 @@ class Token:
     all_kbs: bool
     kbs: frozenset[str]  # the listed KBs; empty with all_kbs
     scopes: frozenset[str]
+
+
+LAST_USED_RESOLUTION = timedelta(minutes=5)
 
 
 def _now() -> str:
@@ -73,14 +76,18 @@ def create(label: str, all_kbs: bool, kbs: list[str], scopes: list[str], created
 
 
 def lookup(token: str) -> Token | None:
-    """The token's grant, and its use recorded; None for an unknown token. Blocking."""
+    """The token's grant, and its use recorded (to the minutes: a write on
+    every request would queue them all behind each other); None for an
+    unknown token. Blocking."""
     def tx(con):
-        row = con.execute("SELECT id, label, all_kbs, scopes FROM api_token WHERE token_hash = ?",
+        row = con.execute("SELECT id, label, all_kbs, scopes, last_used_at FROM api_token WHERE token_hash = ?",
                           (_token_hash(token),)).fetchone()
         if row is None:
             return None
         kbs = [r[0] for r in con.execute("SELECT kb FROM api_token_kb WHERE token_id = ?", (row[0],))]
-        con.execute("UPDATE api_token SET last_used_at = ? WHERE id = ?", (_now(), row[0]))
+        now = datetime.now(UTC)
+        if row[4] is None or datetime.fromisoformat(row[4]) < now - LAST_USED_RESOLUTION:
+            con.execute("UPDATE api_token SET last_used_at = ? WHERE id = ?", (_now(), row[0]))
         return Token(row[0], row[1], bool(row[2]), frozenset(kbs), frozenset(json.loads(row[3])))
 
     return db.run(tx)

@@ -313,7 +313,10 @@ other connections see the committed state while a writer works, JSON
 functions are there, and the file opens with the standard `sqlite3` tools
 (backups, inspection). A connection is not shared across threads
 (`threadsafety` 1), so every blocking call opens its own in a worker thread
-(`lancy.db`). One process owns the file: while it holds a connection, Turso
+(`lancy.db`). A second writer fails at once with "database is locked" unless
+the connection sets `busy_timeout`; every connection sets it, so concurrent
+writes (requests, the batch runner, retention) wait their turn. API tokens
+record their last use to five minutes, not on every request. One process owns the file: while it holds a connection, Turso
 refuses connections from any other process, so the API is the only process on
 the app database. In use: answer records, intake records and the intake queue,
 accounts and their groups, sessions, the KB registry with its groups, service

@@ -244,14 +244,23 @@ _LATE_INDEXES = [
 ]
 
 
+BUSY_TIMEOUT_MS = 5000
+
+
 def connect() -> turso.Connection:
+    """A connection that waits for another one's write to end: without a
+    busy timeout, concurrent writers (requests, the batch runner, retention)
+    fail at once with "database is locked"."""
     path: Path = settings().app_db_path
     path.parent.mkdir(parents=True, exist_ok=True)
-    return turso.connect(str(path))
+    con = turso.connect(str(path))
+    con.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
+    return con
 
 
 def run(fn: Callable[[turso.Connection], T]) -> T:
-    """Call `fn` with a fresh connection and commit. Blocking."""
+    """Call `fn` with a fresh connection and commit; on an error, closing
+    without commit rolls back. Blocking."""
     con = connect()
     try:
         result = fn(con)

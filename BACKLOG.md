@@ -985,6 +985,10 @@ fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
       golden questions). Test: the golden questions, offline.
 - [x] pyturso: WAL by default, a file the sqlite3 tools open, one connection
       per thread (`threadsafety` 1).
+- [x] pyturso fails a concurrent writer at once ("database is locked") unless
+      the connection sets `busy_timeout`, which it honours. Test: a held
+      write transaction, a second writer refused, then one waiting; and
+      `lancy.db.run` from eight threads.
 - [x] pyturso locks the database file per process: a second process is refused
       while the first holds a connection. Test: two processes, the second
       refused; when this changes, the worker could open the database itself. Test: write, read from other threads,
