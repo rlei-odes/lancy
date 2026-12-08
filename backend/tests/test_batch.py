@@ -77,6 +77,16 @@ def test_a_job_runs_records_each_document_and_continues_the_failed(app_db, monke
     assert batch.delete("u1", job["id"]) and batch.list_for("u1") == []
 
 
+def test_the_csv_export_keeps_document_text_from_running_as_formulas():
+    job = {"questions": [{"question": "=1+1"}],
+           "items": [{"doc": "@SUM(A1).pdf", "status": "ok", "answers": [{"answer": "-0,05", "quote": "+41 =HYPERLINK(x)"}]},
+                     {"doc": "b.pdf", "status": "ok", "answers": [{"answer": 12.5, "quote": "-Toleranz"}]}]}
+    rows = list(csv.reader(io.StringIO(batch.export_csv(job))))
+    assert rows[0][2:] == ["'=1+1", "'=1+1 (quote)"]
+    assert rows[1] == ["'@SUM(A1).pdf", "ok", "-0,05", "'+41 =HYPERLINK(x)"]  # a plain number stays one
+    assert rows[2][2:] == ["12.5", "'-Toleranz"]
+
+
 def test_a_stopped_job_is_not_run(app_db, monkeypatch):
     job = batch.create("u1", "a", "", QUESTIONS[:1], ["a.pdf"])
     assert batch.stop("u1", job["id"])

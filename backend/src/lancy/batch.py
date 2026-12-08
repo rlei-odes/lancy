@@ -192,6 +192,21 @@ async def loop(llm: OpenAIChatGenerator, os_client: AsyncOpenSearch) -> None:
                                     f"{type(exc).__name__}: {exc}"[:300])
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _cell(value):
+    """A cell Excel shows as text: one starting like a formula gets a leading
+    quote (answers and quotes are document text), a plain number stays one."""
+    if not isinstance(value, str) or not value.startswith(_FORMULA_START):
+        return value
+    try:
+        float(value.replace(",", "."))
+        return value
+    except ValueError:
+        return "'" + value
+
+
 def export_csv(job: dict) -> str:
     """One row per document: its status, then per question the answer and its quote."""
     out = io.StringIO()
@@ -199,13 +214,13 @@ def export_csv(job: dict) -> str:
     header = ["document", "status"]
     for q in job["questions"]:
         header += [q["question"], f"{q['question']} (quote)"]
-    w.writerow(header)
+    w.writerow([_cell(c) for c in header])
     for i in job["items"]:
         row = [i["doc"], i["status"]]
         for a in i["answers"] or [{}] * len(job["questions"]):
             v = a.get("answer")
             row += ["" if v is None else ("yes" if v is True else "no" if v is False else v), a.get("quote", "")]
-        w.writerow(row)
+        w.writerow([_cell(c) for c in row])
     return out.getvalue()
 
 
