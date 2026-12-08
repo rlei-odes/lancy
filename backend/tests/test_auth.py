@@ -461,3 +461,17 @@ def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
 def test_the_health_check_needs_no_login(app_db):
     r = TestClient(api.app).get("/healthz")
     assert r.status_code == 200 and r.json() == {"status": "ok"}
+
+
+def test_a_ca_file_that_is_not_there_stops_the_start(monkeypatch, tmp_path):
+    """Not every login page later: settings refuse it at once."""
+    from pydantic import ValidationError
+
+    from lancy.config import Settings
+
+    monkeypatch.setenv("LDAP_CA_FILE", str(tmp_path / "missing.pem"))
+    with pytest.raises(ValidationError, match="ldap_ca_file"):
+        Settings()
+    (tmp_path / "ca.pem").write_text("-----BEGIN CERTIFICATE-----\n")
+    monkeypatch.setenv("LDAP_CA_FILE", str(tmp_path / "ca.pem"))
+    assert Settings().ldap_ca_file == tmp_path / "ca.pem"

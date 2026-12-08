@@ -24,6 +24,8 @@ import re
 import ssl
 from dataclasses import asdict, dataclass, fields
 from datetime import UTC, datetime
+from functools import lru_cache
+from pathlib import Path
 
 import ldap3
 from ldap3.core.exceptions import LDAPBindError, LDAPException
@@ -123,6 +125,12 @@ class Directory:
 _DN = re.compile(r"[A-Za-z][\w-]*=[^,=]+(,\s*[A-Za-z][\w-]*=[^,=]+)*")
 
 
+@lru_cache
+def _pem(path: Path | None) -> str | None:
+    """A CA file's certificate, read once, like the rest of the environment's settings."""
+    return path.read_text() if path else None
+
+
 def from_environment() -> Directory:
     s = settings()
     return Directory(
@@ -134,7 +142,7 @@ def from_environment() -> Directory:
         oidc_display_name_claim=s.oidc_display_name_claim,
         oidc_groups_claim=s.oidc_groups_claim,
         oidc_admin_group=s.oidc_admin_group,
-        oidc_ca_pem=s.oidc_ca_file.read_text() if s.oidc_ca_file else None,
+        oidc_ca_pem=_pem(s.oidc_ca_file),
         public_url=s.public_url,
         url=s.ldap_url,
         bind_template=s.ldap_bind_template,
@@ -142,7 +150,7 @@ def from_environment() -> Directory:
         user_attribute=s.ldap_user_attribute,
         display_name_attribute=s.ldap_display_name_attribute,
         search_bind_dn=s.ldap_search_bind_dn,
-        ca_pem=s.ldap_ca_file.read_text() if s.ldap_ca_file else None,
+        ca_pem=_pem(s.ldap_ca_file),
         admin_group=s.admin_group,
         timeout_s=s.ldap_timeout_s,
     )

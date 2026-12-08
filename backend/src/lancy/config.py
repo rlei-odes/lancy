@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import FilePath, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -111,8 +111,9 @@ class Settings(BaseSettings):
     ldap_search_bind_dn: str | None = None
     ldap_search_bind_password: SecretStr | None = None
     # CA certificate of the directory's TLS certificate; the system's CAs
-    # without it. The certificate is always verified.
-    ldap_ca_file: Path | None = None
+    # without it. The certificate is always verified. A file that is not
+    # there stops the start (FilePath), not every login later.
+    ldap_ca_file: FilePath | None = None
     ldap_timeout_s: int = 10  # whole seconds: ldap3 packs it into a socket option
     # Members of this group (its DN, as `memberOf` names it) administer
     # Lancy: KBs, their groups, service tokens, local accounts. Reading a KB
@@ -130,7 +131,7 @@ class Settings(BaseSettings):
     oidc_display_name_claim: str = "name"
     oidc_groups_claim: str = "groups"
     oidc_admin_group: str | None = None  # as the groups claim names it, e.g. /lancy-admins
-    oidc_ca_file: Path | None = None  # CA of the provider's TLS certificate; the system's CAs without it
+    oidc_ca_file: FilePath | None = None  # CA of the provider's TLS certificate; the system's CAs without it
     # Lancy's address as users open it; the OIDC redirect URI is
     # {public_url}/api/v1/auth/oidc/callback.
     public_url: str | None = None
