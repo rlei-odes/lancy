@@ -328,6 +328,8 @@ function Viewer() {
                     {notice && <p className="mx-auto mb-4 max-w-[880px] rounded-lg bg-warning-background px-3 py-2 text-sm text-warning">{notice}</p>}
                     {shown === "pdf" && (
                         <PdfPages
+                            // A fresh component per document: its page texts and drawn pages belong to one PDF.
+                            key={doc}
                             url={api.fileUrl(view.kb, doc)}
                             regions={regions}
                             active={active}
