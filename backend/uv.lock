@@ -3,24 +3,24 @@ revision = 5
 requires-python = ">=3.12, <3.14"
 resolution-markers = [
     "python_full_version >= '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform == 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform == 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
     "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra != 'extra-5-lancy-cpu' and extra != 'extra-5-lancy-cuda'",
 ]
 conflicts = [[
@@ -40,7 +40,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "safetensors" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f5/b5/1d3ed029ac71d3f2961346829a268da923698e9fd63f218f78841f216bfd/accelerate-1.15.0.tar.gz", hash = "sha256:5654f8c5eaa0d4fa68b33e287a97765da6849bf6d51dcac874e73fbbddfb6134", size = 422615, upload-time = "2026-09-09T13:04:49.078Z" }
@@ -68,7 +68,7 @@ dependencies = [
     { name = "frozenlist" },
     { name = "multidict" },
     { name = "propcache" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
     { name = "yarl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6c/4c/bdccd81e9ee225b69c60e7766c9a5b05364f118f4d383713b89a682d772d/aiohttp-3.14.5.tar.gz", hash = "sha256:5558a7f5a05af9ecf744af91e5baefc436f93c9333e656c27ec253f9a6bbe178", size = 8078052, upload-time = "2026-10-11T01:05:12.408Z" }
@@ -123,7 +123,7 @@ version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "frozenlist" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
 wheels = [
@@ -286,7 +286,7 @@ name = "colorlog"
 version = "6.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8c/55/ba79756cb90c8d69d599d57785398ac87bba7b19c80e87f4e8a562197c93/colorlog-6.12.0.tar.gz", hash = "sha256:2a7924c1dadf18b22a0eb8b06d1c7b01d5341707ec1641eb6fcc4fde0c3e8e5f", size = 18151, upload-time = "2026-07-23T13:40:40.71Z" }
 wheels = [
@@ -329,40 +329,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 
 [[package]]
@@ -463,10 +463,10 @@ dependencies = [
     { name = "pillow" },
     { name = "safetensors", extra = ["torch"] },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "transformers" },
 ]
@@ -483,7 +483,7 @@ dependencies = [
     { name = "docling-core" },
     { name = "pillow" },
     { name = "pydantic" },
-    { name = "pywin32", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4b/9a/e4386991b1f2c19bc0da294c5e5bc58ad373c69ec44f29c99208ff9d1c49/docling_parse-7.24.2.tar.gz", hash = "sha256:8b4e98e0a836dbe7e48e3f041a552ac252bd437ed0a52a62cf4a5f6f8fe73cb0", size = 7159741, upload-time = "2026-10-29T16:48:04.27Z" }
 wheels = [
@@ -546,10 +546,10 @@ standard = [
     { name = "rtree" },
     { name = "scipy" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "typer" },
     { name = "websockets" },
@@ -586,7 +586,7 @@ name = "faker"
 version = "40.44.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "tzdata", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/87/22/965c7b822f4c80f6e003c696d5fa01b48eea6cc7852d61aec8779519b346/faker-40.44.0.tar.gz", hash = "sha256:97245a3756dcaf35418b89bea9f03ae6881557db0032bf048744c2aaee2a9108", size = 2034259, upload-time = "2026-10-28T17:06:41.048Z" }
 wheels = [
@@ -612,11 +612,11 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.2.6"
+version = "4.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/35/6c/730b340182f1fd74d4ef8d3f35431ce84f8f97b1a1f2afd145174b7bb047/filelock-4.2.6.tar.gz", hash = "sha256:ee7af8ede36dcaf12e1016d9f7c3a63ecd5497d46f85dab21b8c779b8f944e97", size = 661339, upload-time = "2026-10-31T15:10:16.889Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6c/bf/a895b0b8e83d0a64d134f658e393e83998abfc22bbb8b58181ce55268706/filelock-4.3.0.tar.gz", hash = "sha256:143407310acf479e82d88068e3b9a6486f45fb410c0ed8729fe7359eaabeb6f1", size = 742199, upload-time = "2026-11-22T02:15:03.187Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/8d/3f849fcb79359259737bc2d8ddcaee6149ffb773239a260c9ff20179736f/filelock-4.2.6-py3-none-any.whl", hash = "sha256:fd7d4fca497bf3e3d0945a13261f8e684f2aef12ce7cf76aef26e13bf7388b88", size = 164378, upload-time = "2026-10-31T15:10:15.322Z" },
+    { url = "https://files.pythonhosted.org/packages/68/66/870b527908a06c7ec0e91239bd2c4d0bb22921efd4f915428b4e47d461a6/filelock-4.3.0-py3-none-any.whl", hash = "sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979", size = 244553, upload-time = "2026-11-22T02:15:01.667Z" },
 ]
 
 [[package]]
@@ -798,8 +798,8 @@ name = "httpcore2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "h11" },
+    { name = "truststore" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c0/61/afa9d6b7452f9eca73f73d45324eb0bb52f098fd5e6049bf6b8263be9b4e/httpcore2-2.16.0.tar.gz", hash = "sha256:c72cd0413563b17e1cd8354677dff887466f8ec2551679759e93126534428643", size = 69886, upload-time = "2026-10-21T07:09:45.31Z" }
 wheels = [
@@ -826,12 +826,12 @@ name = "httpx2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "httpcore2", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "anyio", marker = "sys_platform != 'emscripten'" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
+    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten'" },
     { name = "idna" },
-    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "truststore", marker = "sys_platform != 'emscripten'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/73/5ca2cedf5e4e50423d1c258877865a6b62793633b561c58499f8aeb33b7e/httpx2-2.16.0.tar.gz", hash = "sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f", size = 103116, upload-time = "2026-10-21T07:09:46.348Z" }
 wheels = [
@@ -855,7 +855,7 @@ dependencies = [
     { name = "click" },
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
     { name = "httpx" },
     { name = "packaging" },
     { name = "pyyaml" },
@@ -1236,7 +1236,7 @@ version = "2.10.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pygments" },
-    { name = "pywin32", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "pywin32", marker = "sys_platform == 'win32'" },
     { name = "tqdm" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/3a/93/80ac75c20ce54c785648b4ed363c88f148bf22637e10c9863db4fbe73e74/mpire-2.10.2.tar.gz", hash = "sha256:f66a321e93fadff34585a4bfa05e95bd946cf714b442f51c529038eb45773d97", size = 271270, upload-time = "2024-05-07T14:00:31.815Z" }
@@ -1690,7 +1690,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "python-dateutil" },
-    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/55/b1/a10c0d1a7e3ce44eb42635771004aa503e3b9ddde0bd39c524dda65f7eff/pandas-3.1.0.tar.gz", hash = "sha256:ecb9b2d8a817b1e1ba1fdb90c0abe9eab31b4fdf2562b7a56b86ac66ace17e49", size = 5933421, upload-time = "2026-10-22T11:57:03.087Z" }
 wheels = [
@@ -2033,7 +2033,7 @@ name = "pytest"
 version = "9.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -2200,7 +2200,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
     { name = "rpds-py" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/22/f5/df4e9027acead3ecc63e50fe1e36aca1523e1719559c499951bb4b53188f/referencing-0.37.0.tar.gz", hash = "sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8", size = 78036, upload-time = "2025-10-13T15:30:48.871Z" }
 wheels = [
@@ -2394,7 +2394,7 @@ wheels = [
 torch = [
     { name = "numpy" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 
@@ -2522,7 +2522,7 @@ version = "1.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
@@ -2614,27 +2614,27 @@ version = "2.15.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.13' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
     { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "filelock", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
-    { name = "fsspec", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
-    { name = "jinja2", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
-    { name = "networkx", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "filelock", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "fsspec", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "jinja2", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "networkx", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "setuptools", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
-    { name = "sympy", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "setuptools", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "sympy", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
     { name = "triton", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "typing-extensions", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "typing-extensions", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/17/24/7b9b755e8c4dd2395c6a94bab6a4ed8aded1735ff2538bc63cbba8abeddd/torch-2.15.0-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:593e5fd0c204284890d1c3dff643be34e549e1d24523e13402510f960d4da438", size = 138558517, upload-time = "2026-10-28T15:16:35.918Z" },
@@ -2653,10 +2653,10 @@ version = "2.15.0+cpu"
 source = { registry = "https://download.pytorch.org/whl/cpu" }
 resolution-markers = [
     "python_full_version >= '3.13' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version >= '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -2704,16 +2704,16 @@ version = "0.29.2"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.13' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version >= '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
-    { name = "pillow", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "numpy", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "pillow", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/ec/ce97c46e5322b588b95be388f2c21878d014ca20838478e7aab59edd128a/torchvision-0.29.2-py3-none-macosx_14_0_arm64.whl", hash = "sha256:d412494ff011f24c884a3cffd33eba1cb45a0299d4e26c1e175113f9d3b3ebc7", size = 1823414, upload-time = "2026-10-28T15:21:31.892Z" },
@@ -2728,10 +2728,10 @@ version = "0.29.2+cpu"
 source = { registry = "https://download.pytorch.org/whl/cpu" }
 resolution-markers = [
     "python_full_version >= '3.13' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version >= '3.13' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version >= '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'darwin' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
@@ -2750,7 +2750,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -2888,7 +2888,7 @@ version = "0.27.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
-    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "rich" },
     { name = "shellingham" },
 ]
