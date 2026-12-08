@@ -422,3 +422,7 @@ One Compose file for the Threadripper (`deploy/production/`), with an
   manual trigger or a tag. Base images pinned by digest; Python and npm
   dependencies by the lock files' hashes. The frontend image is Next.js's
   standalone output on `node:22-slim`, as a non-root user, telemetry off.
+  The backend image runs as the unprivileged user `lancy`, UID 1000 by
+  default (`--build-arg UID=` for a host whose user differs), so what it
+  writes to the `data/` bind mount belongs to the host's user; the Hugging
+  Face cache is mounted read-only at its `HF_HOME`.

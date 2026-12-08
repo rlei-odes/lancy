@@ -104,7 +104,7 @@ services:
       EMBED_BASE_URL: http://vllm-embed:8000/v1
       TABLE_VLM_BASE_URL: http://vllm-ocr:8000/v1
     volumes:
-      - ${HF_CACHE:?}:/root/.cache/huggingface:ro
+      - ${HF_CACHE:?}:/home/lancy/.cache/huggingface:ro
       - ${CORPUS_DIR:?}:/corpus:ro
       # Ingest reports (data/ingest-<kb>.json)
       - ./data:/app/data

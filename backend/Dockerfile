@@ -29,4 +29,15 @@ ENV DOCLING_ARTIFACTS_PATH=/opt/docling-models \
 COPY src ./src
 RUN uv sync --frozen --no-dev --extra cuda
 
+# Runs unprivileged. UID 1000 is the hosts' first user, so what the
+# container writes to a bind mount (data/) belongs to them; another host
+# passes --build-arg UID=<its user's ID>. The Hugging Face cache (the
+# chunker's tokenizer) is mounted read-only at HF_HOME.
+ARG UID=1000
+RUN useradd --uid "${UID}" --create-home lancy \
+    && mkdir -p /app/data \
+    && chown lancy /app/data
+ENV HF_HOME=/home/lancy/.cache/huggingface
+USER lancy
+
 CMD ["uvicorn", "lancy.api:app", "--host", "0.0.0.0", "--port", "8090"]
