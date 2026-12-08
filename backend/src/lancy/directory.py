@@ -109,6 +109,11 @@ class Directory:
             out["timeout_s"] = "1 to 120 seconds"
         return out
 
+    def bind_name(self, username: str) -> str:
+        """The name a user binds as: the template with `{username}` replaced.
+        Not `str.format`, which fails on any other brace in the template."""
+        return self.bind_template.replace("{username}", username)
+
     def redirect_uri(self) -> str:
         """Where the OIDC provider sends users back to; registered there."""
         return f"{(self.public_url or '').rstrip('/')}/api/v1/auth/oidc/callback"
@@ -219,7 +224,7 @@ def identity(username: str, password: str, d: Directory) -> tuple[str, list[str]
         return None  # an empty password is an anonymous bind, which LDAP servers accept
     server = _server(d)
     try:
-        conn = _connection(server, d.bind_template.format(username=username), password, d)
+        conn = _connection(server, d.bind_name(username), password, d)
     except LDAPBindError:
         return None
     search = conn
@@ -343,7 +348,7 @@ def test_login(d: Directory, username: str, password: str) -> list[dict]:
     if not password:
         return t.fail("the test user's password is empty")
     server = _server(d)
-    bind_name = d.bind_template.format(username=username)
+    bind_name = d.bind_name(username)
     try:
         conn = _connection(server, bind_name, password, d)
     except LDAPBindError:

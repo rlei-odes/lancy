@@ -241,6 +241,12 @@ def test_directory_settings_are_checked_before_connecting():
         directory._server(d)
 
 
+def test_the_bind_name_replaces_only_the_user_name():
+    # Any other brace in the template stays as written (str.format raised KeyError).
+    d = directory.Directory(bind_template="cn={username},ou={team},dc=corp")
+    assert d.bind_name("anna") == "cn=anna,ou={team},dc=corp"
+
+
 # ── The KB filter inside the query ───────────────────────────────────────────
 
 
