@@ -10,8 +10,9 @@ dependencies = [
     "httpx==0.28.1",
     # JinaRanker speaks the Jina rerank format that vLLM's /v1/rerank serves.
     "jina-haystack==2.0.1",
-    # OpenDocument text (.odt) for Docling's ODT backend (its
-    # format-opendocument extra); pure Python.
+    # OpenDocument text, spreadsheets and presentations (.odt, .ods, .odp)
+    # for Docling's OpenDocument backends (its format-opendocument extra);
+    # pure Python.
     "odfdo==3.28.0",
     # Login against the company's AD over LDAPS (lancy.auth), as in Lancy
     # 0.x; pure Python.

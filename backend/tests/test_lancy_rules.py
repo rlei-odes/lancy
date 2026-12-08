@@ -299,11 +299,25 @@ def test_chunks_per_document_histogram_has_equal_bars_from_one_chunk():
     assert sum(d for _, d in bars) == 4
 
 
-def test_the_formats_beyond_pdf_office_and_email_are_read(monkeypatch, tmp_path):
-    """PPTX, ODT (Docling's ODT backend needs odfdo) and plain text, as a push
-    or a corpus may carry them (`parsing.SUFFIXES`)."""
+def _odf(path: Path, mime: str, body: str) -> None:
+    """A minimal OpenDocument file: mimetype and content."""
     import zipfile
 
+    ns = ('xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
+          ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"'
+          ' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"'
+          ' xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"'
+          ' xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2"')
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", mime)
+        z.writestr("content.xml", f'<?xml version="1.0" encoding="UTF-8"?><office:document-content {ns}>'
+                   f'<office:body>{body}</office:body></office:document-content>')
+
+
+def test_the_formats_beyond_pdf_office_and_email_are_read(monkeypatch, tmp_path):
+    """PPTX, the OpenDocument formats (Docling's backends need odfdo, not
+    LibreOffice) and plain text, as a push or a corpus may carry them
+    (`parsing.SUFFIXES`)."""
     from pptx import Presentation
 
     deck = Presentation()
@@ -311,26 +325,33 @@ def test_the_formats_beyond_pdf_office_and_email_are_read(monkeypatch, tmp_path)
     slide.shapes.title.text = "Klingenwechsel KS 350"
     slide.placeholders[1].text = "Drehmoment der Klemmschraube 25 Nm"
     deck.save(tmp_path / "schulung.pptx")
-    with zipfile.ZipFile(tmp_path / "pruefung.odt", "w") as z:
-        z.writestr("mimetype", "application/vnd.oasis.opendocument.text")
-        z.writestr("content.xml", '<?xml version="1.0" encoding="UTF-8"?><office:document-content'
-                   ' xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"'
-                   ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">'
-                   '<office:body><office:text><text:p>Die Klingenhärte beträgt 58 HRC.</text:p>'
-                   '</office:text></office:body></office:document-content>')
+    _odf(tmp_path / "pruefung.odt", "application/vnd.oasis.opendocument.text",
+         "<office:text><text:p>Die Klingenhärte beträgt 58 HRC.</text:p></office:text>")
+    cell = '<table:table-cell office:value-type="string"><text:p>{}</text:p></table:table-cell>'
+    _odf(tmp_path / "haerte.ods", "application/vnd.oasis.opendocument.spreadsheet",
+         '<office:spreadsheet><table:table table:name="Prüfung">'
+         + "".join("<table:table-row>" + cell.format(a) + cell.format(b) + "</table:table-row>"
+                   for a, b in (("Teil", "Härte"), ("Messer KM 200", "56 HRC")))
+         + "</table:table></office:spreadsheet>")
+    _odf(tmp_path / "wechsel.odp", "application/vnd.oasis.opendocument.presentation",
+         '<office:presentation><draw:page draw:name="Folie 1"><draw:frame svg:width="20cm" svg:height="3cm">'
+         "<draw:text-box><text:p>Schneidspalt 0,05 mm</text:p></draw:text-box></draw:frame></draw:page>"
+         "</office:presentation>")
     (tmp_path / "log.txt").write_text("Ölwechsel durchgeführt, 4,5 l synthetisches Öl.\n", encoding="utf-8")
 
     monkeypatch.setenv("PARSE_CACHE_DIR", str(tmp_path / "cache"))
     settings.cache_clear()
     try:
         texts = {}
-        for name in ("schulung.pptx", "pruefung.odt", "log.txt"):
+        for name in ("schulung.pptx", "pruefung.odt", "haerte.ods", "wechsel.odp", "log.txt"):
             assert Path(name).suffix in parsing.SUFFIXES
             texts[name] = " ".join(c.content for c in parsing.chunk(parsing.parse(tmp_path / name), "kb", name))
     finally:
         settings.cache_clear()
     assert "25 Nm" in texts["schulung.pptx"]
     assert "58 HRC" in texts["pruefung.odt"]
+    assert "| Messer KM 200 | 56 HRC |" in texts["haerte.ods"]  # read as a table
+    assert "0,05 mm" in texts["wechsel.odp"]
     assert "4,5 l" in texts["log.txt"]
 
 
