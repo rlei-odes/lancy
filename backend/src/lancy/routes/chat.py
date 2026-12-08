@@ -148,6 +148,11 @@ async def answer_in_conversation(
 _running: set[asyncio.Task] = set()
 
 
+def running_answers() -> list[asyncio.Task]:
+    """Streamed answers still being written, for the API's shutdown."""
+    return list(_running)
+
+
 def _no_transform(response: Response) -> None:
     """Proxies must pass the events on as they come: compressing middleware
     (Next.js's among them) holds a gzipped stream back until it ends. Set in a

@@ -11,7 +11,7 @@ from urllib.parse import unquote
 
 from haystack import Document, component
 from haystack_integrations.document_stores.opensearch import OpenSearchDocumentStore
-from opensearchpy import AsyncOpenSearch
+from opensearchpy import AsyncOpenSearch, RequestError
 
 from lancy.config import settings
 
@@ -133,11 +133,20 @@ def client() -> AsyncOpenSearch:
 
 
 async def ensure_mapping(os_client: AsyncOpenSearch) -> None:
-    """Add the fields added since the index was created (pushed documents, page boxes), if it exists already."""
+    """Create the index as the document store would on its first write (so
+    reads before any document find an empty index, not none), or add the
+    fields added since it was created (pushed documents, page boxes)."""
     index = settings().index
-    if await os_client.indices.exists(index=index):
-        properties = {f: MAPPINGS["properties"][f] for f in _ADDED_FIELDS}
-        await os_client.indices.put_mapping(index=index, body={"properties": properties})
+    if not await os_client.indices.exists(index=index):
+        try:
+            await os_client.indices.create(index=index, body={"mappings": MAPPINGS, "settings": SETTINGS})
+            return
+        except RequestError as exc:
+            # Another process (the API, the worker) created it meanwhile.
+            if exc.error != "resource_already_exists_exception":
+                raise
+    properties = {f: MAPPINGS["properties"][f] for f in _ADDED_FIELDS}
+    await os_client.indices.put_mapping(index=index, body={"properties": properties})
 
 
 async def ensure_search_pipelines(os_client: AsyncOpenSearch) -> None:

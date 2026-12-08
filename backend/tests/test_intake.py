@@ -176,3 +176,24 @@ def test_intake_endpoints(test_index, monkeypatch):
         assert logged[0]["detail"]["bytes"] == 3 and logged[0]["detail"]["duration_ms"] >= 0
         assert logged[1]["detail"]["error"] == "ValueError: no chunks"
     settings.cache_clear()
+
+
+def test_a_fresh_deployment_reads_an_empty_index(test_index):
+    """Before the first document: the startup creates the index (twice is
+    fine, as the API and the worker both do it), and the reads behind the
+    explorer and the statistics find nothing rather than fail."""
+    from lancy import stats
+
+    async def run():
+        os_client = search.client()
+        try:
+            await search.ensure_mapping(os_client)
+            await search.ensure_mapping(os_client)
+            assert (await search.browse(os_client, test_index, KB, None, None, 0, 10))["total"] == 0
+            assert (await search.find_documents(os_client, test_index, KB, "Spec"))["total"] == 0
+            await stats.index_overview(os_client, test_index)
+            await stats.kb_stats(os_client, test_index, KB)
+        finally:
+            await os_client.close()
+
+    asyncio.run(run())

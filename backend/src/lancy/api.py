@@ -23,13 +23,18 @@ async def lifespan(app: FastAPI):
     clients.llm = answer.generator()
     await db.init()
     await search.ensure_mapping(clients.os_client)
+    await search.ensure_search_pipelines(clients.os_client)
     retention_loop = asyncio.create_task(retention.loop())
     batch_loop = asyncio.create_task(batch.loop(clients.llm, clients.os_client))
     try:
         yield
     finally:
-        retention_loop.cancel()
-        batch_loop.cancel()
+        # Background work ends before the clients it uses close: the runners,
+        # and answers still being written for a client that went away.
+        tasks = [retention_loop, batch_loop, *chat.running_answers()]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await clients.os_client.close()
 
 

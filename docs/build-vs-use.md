@@ -150,7 +150,9 @@ leaves many glyphs undecoded on the private corpus: 1,733 U+FFFD against 31).
   carry `extra`); pinned by `tests/test_filters.py`.
 
 **Configure:** analyzers per language field, the hybrid search pipeline, index
-templates, aliases. Keyword search runs one `cross_fields` query over two
+templates, aliases. The API creates the index (with the body the document
+store would use on its first write) and the search pipelines as it starts, so
+a fresh deployment reads an empty index before its first document. Keyword search runs one `cross_fields` query over two
 fields, each indexed under every language analyzer: `content` (heading path and
 chunk text, as displayed) and `doc_title` (the file name, underscores as
 spaces) with its own boost. `cross_fields` scores each term by its best field,
