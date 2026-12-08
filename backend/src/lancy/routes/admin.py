@@ -287,7 +287,7 @@ async def admin_stats(days: int = Query(30, ge=1, le=365)) -> dict:
 
 @router.get("/api/v1/admin/events", dependencies=ADMIN)
 async def admin_events(
-    kind: Literal["login", "ingest"] | None = None, outcome: str | None = None, kb: str | None = None,
+    kind: Literal["login", "ingest", "retention"] | None = None, outcome: str | None = None, kb: str | None = None,
     days: int | None = Query(None, ge=1), limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0),
 ) -> dict:
     """The event log, newest first: logins and ingestion results (lancy.events),

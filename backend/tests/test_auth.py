@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from haystack import Document
 from ldap3.core.exceptions import LDAPBindError
 
-from lancy import api, auth, clients, directory, records, search
+from lancy import api, auth, clients, directory, events, records, search
 from lancy.answer import Answer
 from lancy.config import settings
 
@@ -415,6 +415,9 @@ def test_admins_read_the_event_log(limited):
     page = limited.get("/api/v1/admin/events?kind=login&outcome=failed", headers=admin).json()
     assert page["total"] == 1 and page["events"][0]["username"] == "anna"
     assert limited.get("/api/v1/admin/events?days=1&limit=2", headers=admin).json()["total"] == 3
+    # Every kind the event log records can be filtered on.
+    for kind in events.KINDS:
+        assert limited.get(f"/api/v1/admin/events?kind={kind}", headers=admin).status_code == 200
 
 
 def test_the_chunk_browser_shows_only_readable_kbs(client, setup, monkeypatch):
