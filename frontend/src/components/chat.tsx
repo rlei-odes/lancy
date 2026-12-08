@@ -54,6 +54,8 @@ export function Chat() {
 
     const [conversationId, setConversationId] = useState<string | null>(null);
     const idRef = useRef<string | null>(null);
+    // Incremented whenever the view leaves the current chat (opening another or starting a new one).
+    const viewRef = useRef(0);
     const [turns, setTurns] = useState<Turn[]>([]);
     const [loading, setLoading] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export function Chat() {
     );
 
     const show = useCallback((id: string | null) => {
+        viewRef.current += 1;
         idRef.current = id;
         setConversationId(id);
         setTurns([]);
@@ -146,27 +149,28 @@ export function Chat() {
         const id = nextId.current++;
         const kb = options.kb;
         const t0 = performance.now();
+        const view = viewRef.current;
         follow.current = true;
         setTurns((prev) => [...prev, { id, question, kb, startedAt: t0 }]);
         let conversation = idRef.current;
         try {
             if (!conversation) {
                 conversation = (await api.createConversation(kb, options.filters)).id;
+                if (viewRef.current !== view) return; // the user moved to another or a new chat meanwhile
                 idRef.current = conversation;
                 setConversationId(conversation);
                 window.history.replaceState(null, "", `/c/${conversation}`);
             }
-            const current = conversation;
-            const answer = await api.turn(current, question, options.agent, options.includeSuperseded, (e) => {
-                if (idRef.current !== current) return;
+            const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded, (e) => {
+                if (viewRef.current !== view) return;
                 setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, live: applyEvent(turn.live ?? emptyLive, e) } : turn)));
             });
-            if (idRef.current !== conversation) return; // the user has moved on
+            if (viewRef.current !== view) return; // the user has moved on
             const seconds = (performance.now() - t0) / 1000;
             setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, answer, live: undefined, seconds } : turn)));
             setPanel({ turn: id, focus: null });
         } catch (e) {
-            if (conversation && idRef.current !== conversation) return;
+            if (viewRef.current !== view) return;
             setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, error: answerError(e, t) } : turn)));
         }
         refreshList();
