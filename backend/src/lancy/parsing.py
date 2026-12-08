@@ -219,15 +219,22 @@ def _parse(path: Path) -> ParseResult:
 
     msg = message_from_bytes(path.read_bytes(), policy=policy.default)
     with tempfile.TemporaryDirectory() as tmp:
-        for attachment in msg.iter_attachments():
-            name = attachment.get_filename()
+        for i, attachment in enumerate(msg.iter_attachments()):
+            payload = attachment.get_content()
+            # A forwarded email often comes without a file name.
+            name = attachment.get_filename() or (f"message-{i + 1}.eml" if isinstance(payload, EmailMessage) else None)
             if not name:
                 raise ValueError(f"{path.name}: attachment without a filename")
             if Path(name).suffix.lower() in _IMAGE_SUFFIXES:
                 result.skipped.append(name)
                 continue
-            payload = attachment.get_content()
-            target = Path(tmp) / Path(name).name
+            # A folder per attachment: two attachments of one name do not meet,
+            # and a name such as ".." stays a file in it.
+            base = Path(name).name
+            target = Path(tmp) / str(i) / (base if base not in ("", ".", "..") else f"attachment-{i + 1}")
+            target.parent.mkdir()
+            if isinstance(payload, EmailMessage):
+                payload = payload.as_bytes()
             target.write_bytes(payload if isinstance(payload, bytes) else payload.encode())
             result.parts.append(Part(_convert(target, result), attachment=name, envelope=_envelope(msg, name)))
     return result

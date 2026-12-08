@@ -332,3 +332,28 @@ def test_the_formats_beyond_pdf_office_and_email_are_read(monkeypatch, tmp_path)
     assert "25 Nm" in texts["schulung.pptx"]
     assert "58 HRC" in texts["pruefung.odt"]
     assert "4,5 l" in texts["log.txt"]
+
+
+def test_email_attachments_of_one_name_and_a_forwarded_email_are_all_read(monkeypatch, tmp_path):
+    from email.message import EmailMessage
+
+    inner = EmailMessage()
+    inner["Subject"] = "Freigabe"
+    inner.set_content("Freigegeben durch M. Keller am 12.03.2026.")
+    msg = EmailMessage()
+    msg["Subject"] = "Notizen"
+    msg.set_content("Siehe Anhänge.")
+    msg.add_attachment("Drehmoment 25 Nm", subtype="markdown", filename="notes.md")
+    msg.add_attachment("Härte 58 HRC", subtype="markdown", filename="notes.md")
+    msg.add_attachment(inner)  # message/rfc822, no file name
+    (tmp_path / "mail.eml").write_bytes(msg.as_bytes())
+
+    monkeypatch.setenv("PARSE_CACHE_DIR", str(tmp_path / "cache"))
+    settings.cache_clear()
+    try:
+        result = parsing.parse(tmp_path / "mail.eml")
+    finally:
+        settings.cache_clear()
+    assert [p.attachment for p in result.parts[1:]] == ["notes.md", "notes.md", "message-3.eml"]
+    texts = [p.doc.export_to_markdown() for p in result.parts[1:]]
+    assert "25 Nm" in texts[0] and "58 HRC" in texts[1] and "M. Keller" in texts[2]

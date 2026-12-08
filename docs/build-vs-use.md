@@ -110,7 +110,9 @@ leaves many glyphs undecoded on the private corpus: 1,733 U+FFFD against 31).
   each through Docling as a child document with a parent pointer to the message.
   Every attachment chunk starts with one line naming the attachment and the
   message it came with, since a retrieved chunk is often seen without the
-  message chunk. Images are kept by name until captioning (P1).
+  message chunk. Images are kept by name until captioning (P1). A forwarded
+  email (`message/rfc822`, often without a file name) is converted as one
+  attachment, `message-<n>.eml`.
 
 ### OpenSearch: search engine
 
