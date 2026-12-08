@@ -51,10 +51,25 @@ async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embed
     _, chunks, _ = await index_file(path, kb, intake.doc_path(doc_id, revision, ver, version["filename"]), store,
                                     embedder, meta)
     await step("superseding")
-    resp = await api.post(f"/internal/jobs/{job['id']}/indexed", json={"chunks": len(chunks), "related": meta["related"]})
-    current = resp.raise_for_status().json()["current"]
+    current = await _report_indexed(api, job["id"], len(chunks), meta["related"])
     logger.info("%s %s/%s: %d chunks; current %s", doc_id, revision, ver, len(chunks),
                 f"{current['revision']}/{current['version']}" if current else "none")
+
+
+async def _report_indexed(api: httpx.AsyncClient, job_id: str, chunks: int, related: list[str]) -> dict | None:
+    """Tell the API a job's chunks are in the index, through an API restart."""
+    for attempt in range(1, REPORT_ATTEMPTS + 1):
+        try:
+            resp = (await api.post(f"/internal/jobs/{job_id}/indexed",
+                                   json={"chunks": chunks, "related": related})).raise_for_status()
+            return resp.json()["current"]
+        except httpx.HTTPError as exc:
+            if (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500) or attempt == REPORT_ATTEMPTS:
+                raise
+            logger.warning("job %s: reporting indexed failed (%s), attempt %d of %d",
+                           job_id, exc, attempt, REPORT_ATTEMPTS)
+            await asyncio.sleep(RETRY_S)
+    return None
 
 
 async def _report_failed(api: httpx.AsyncClient, job_id: str, error: str, cancelled: bool) -> None:

@@ -128,3 +128,34 @@ def test_the_worker_reports_a_failed_job_through_api_errors(monkeypatch):
 
     asyncio.run(run())
     assert calls == ["/api/v1/internal/jobs/j1/failed"] * 3
+
+
+def test_the_worker_reports_an_indexed_job_through_api_errors(monkeypatch):
+    monkeypatch.setattr(worker, "RETRY_S", 0)
+    answers = iter([503, 502, 200])
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(next(answers), json={"current": {"revision": "C", "version": "1"}})
+
+    async def run():
+        async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(handler)) as client:
+            return await worker._report_indexed(client, "j1", 4, [])
+
+    assert asyncio.run(run()) == {"revision": "C", "version": "1"}
+    assert calls == ["/api/v1/internal/jobs/j1/indexed"] * 3
+
+    calls.clear()
+
+    def conflict(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        return httpx.Response(409, json={"detail": "no running job with this ID"})
+
+    async def run_conflict():
+        async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(conflict)) as client:
+            await worker._report_indexed(client, "j1", 4, [])
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(run_conflict())
+    assert calls == ["/api/v1/internal/jobs/j1/indexed"]
