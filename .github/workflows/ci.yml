@@ -1,6 +1,6 @@
-# Lint, offline tests and the frontend build on every push to main and every
-# pull request. The service tests (OpenSearch, vLLM on the Spark) are skipped
-# here; run them with `pytest --service` against the Spark.
+# Lint, offline tests, the frontend's unit tests and build on every push to
+# main and every pull request. The service tests (OpenSearch, vLLM on the
+# Spark) are skipped here; run them with `pytest --service` against the Spark.
 name: CI
 
 on:
@@ -61,4 +61,5 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      - run: npm test
       - run: npm run build

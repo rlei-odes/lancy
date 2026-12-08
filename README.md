@@ -188,12 +188,13 @@ instance; `TABLE_VLM=false` falls back to TableFormer.
 ## Checks
 
 CI (`.github/workflows/ci.yml`) runs on every push to `main` and every pull
-request: `ruff check` and the offline tests for the backend, the typecheck and
-production build for the frontend. Locally:
+request: `ruff check` and the offline tests for the backend, the typecheck,
+unit tests (vitest, `src/lib/*.test.ts`) and production build for the
+frontend. Locally:
 
 ```
 cd backend && .venv/bin/ruff check src tests && .venv/bin/python -m pytest -q
-cd frontend && npm run typecheck && npm run build
+cd frontend && npm run typecheck && npm test && npm run build
 ```
 
 The service tests need OpenSearch (and some vLLM) on the Spark:
@@ -215,7 +216,7 @@ called `lancy-next`.
 | [docs/build-vs-use.md](docs/build-vs-use.md) | What each component provides, what Lancy builds, deployment |
 | [BACKLOG.md](BACKLOG.md) | Next steps, open decisions, items to verify |
 | [SECURITY.md](SECURITY.md) | Supported versions, how to report a vulnerability, how dependencies are kept safe |
-| `.github/workflows/ci.yml` | CI: backend lint and offline tests, frontend typecheck and build |
+| `.github/workflows/ci.yml` | CI: backend lint and offline tests, frontend typecheck, unit tests and build |
 | `.github/dependabot.yml` | Dependabot security updates for the backend (uv) and frontend (npm) dependencies |
 | `backend/` | Backend (Python, Haystack). In `src/lancy/`: `api.py` (the app and its lifespan), `routes/` (the HTTP routes by area: auth, search, viewer, chat, batch, intake, admin, directory), `deps.py` (who calls, and which KBs they reach), `answering.py` (the answer pipeline), and one module per capability (ingest, intake, search, answer, agent, analysis, batch, …) |
 | `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |
