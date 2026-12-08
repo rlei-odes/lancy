@@ -7,7 +7,7 @@ import { groupByPeriod } from "@/lib/conversations";
 import { formatWhen } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { UserMenu } from "@/components/user-menu";
+import { Sidebar, sidebarAction } from "@/components/app-frame";
 
 const menuItem = "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted";
 
@@ -167,19 +167,18 @@ export function ChatSidebar({
     );
 
     return (
-        <nav className="flex w-[264px] shrink-0 flex-col gap-3 border-r border-border bg-muted/40 p-3">
-            <div className="flex items-center gap-2 px-2 py-1">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">L</span>
-                <span className="font-semibold">{t("appName")}</span>
-            </div>
-            <button
-                type="button"
-                onClick={onNew}
-                className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm hover:bg-muted"
-            >
-                <SquarePen className="h-4 w-4" />
-                {t("chat.new")}
-            </button>
+        <Sidebar
+            title={t("appName")}
+            action={
+                <button type="button" onClick={onNew} className={sidebarAction}>
+                    <SquarePen className="h-4 w-4" />
+                    {t("chat.new")}
+                </button>
+            }
+            me={me}
+            onLogout={onLogout}
+            here="chat"
+        >
             {conversations.length > 0 && (
                 <label className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-muted-foreground focus-within:bg-card">
                     <Search className="h-4 w-4 shrink-0" />
@@ -212,7 +211,6 @@ export function ChatSidebar({
                     </div>
                 ))}
             </div>
-            <UserMenu me={me} onLogout={onLogout} here="chat" />
-        </nav>
+        </Sidebar>
     );
 }

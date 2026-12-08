@@ -7,6 +7,7 @@ import { api, Answer, ApiError, Conversation } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { AnswerView } from "@/components/answer-view";
+import { AppFrame } from "@/components/app-frame";
 import { ChatSidebar } from "@/components/chat-sidebar";
 import { Composer, Options } from "@/components/composer";
 import { DocumentsPanel } from "@/components/documents-panel";
@@ -200,18 +201,21 @@ export function Chat() {
     const title = list.find((c) => c.id === conversationId)?.title || turns[0]?.question || "";
 
     return (
-        <main className="flex h-dvh w-full overflow-hidden text-base">
-            <ChatSidebar
-                me={me}
-                conversations={list}
-                error={listError}
-                current={conversationId}
-                onNew={newChat}
-                onOpen={(id) => id !== idRef.current && router.push(`/c/${id}`)}
-                onRename={rename}
-                onDelete={remove}
-                onLogout={logout}
-            />
+        <AppFrame
+            sidebar={
+                <ChatSidebar
+                    me={me}
+                    conversations={list}
+                    error={listError}
+                    current={conversationId}
+                    onNew={newChat}
+                    onOpen={(id) => id !== idRef.current && router.push(`/c/${id}`)}
+                    onRename={rename}
+                    onDelete={remove}
+                    onLogout={logout}
+                />
+            }
+        >
 
             <section className="flex h-full min-w-0 flex-1 flex-col">
                 <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5">
@@ -293,6 +297,6 @@ export function Chat() {
                     focus={panel?.turn === panelTurn?.id ? panel?.focus ?? null : null}
                 />
             )}
-        </main>
+        </AppFrame>
     );
 }

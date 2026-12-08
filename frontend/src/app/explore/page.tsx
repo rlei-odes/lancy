@@ -1,7 +1,6 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { ArrowLeft, BarChart3, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
 import { api, Chunk, ChunkDocument, ChunkPage, Filters, Me, Passage } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -10,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { fileName, pages } from "@/lib/sources";
 import { Button, errorText, input, PageTitle } from "@/components/admin-ui";
 import { PassageMarkdown } from "@/components/markdown";
-import { UserMenu } from "@/components/user-menu";
+import { AppFrame, BackToChat, FrameContent, navItem, Sidebar } from "@/components/app-frame";
 import { Select } from "@/components/select";
 import { FilterBar, useFacets } from "@/components/filter-bar";
 import { KbStatsView } from "@/components/kb-stats";
@@ -375,40 +374,21 @@ export default function ExplorePage() {
     const hints = { probe: "explore.probeHint", chunks: "explore.chunksHint", stats: "explore.statsHint" } as const;
 
     return (
-        <main className="flex h-dvh w-full overflow-hidden text-base">
-            <nav className="flex w-[264px] shrink-0 flex-col gap-3 border-r border-border bg-muted/40 p-3">
-                <div className="flex items-center gap-2 px-2 py-1">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">L</span>
-                    <span className="font-semibold">{t("explore.title")}</span>
-                </div>
-                <Link
-                    href="/"
-                    className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm hover:bg-muted"
-                >
-                    <ArrowLeft className="h-4 w-4" />
-                    {t("admin.backToChat")}
-                </Link>
-                <div className="flex flex-1 flex-col gap-0.5">
-                    {tabs.map(({ id, key, icon: Icon }) => (
-                        <button
-                            key={id}
-                            type="button"
-                            onClick={() => setTab(id)}
-                            aria-current={tab === id ? "page" : undefined}
-                            className={cn(
-                                "flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-muted",
-                                tab === id && "bg-muted font-medium",
-                            )}
-                        >
-                            <Icon className="h-4 w-4 text-muted-foreground" />
-                            {t(key)}
-                        </button>
-                    ))}
-                </div>
-                <UserMenu me={me as Me} onLogout={logout} here="explore" />
-            </nav>
-            <section className="flex-1 overflow-y-auto px-6 py-8">
-                <div className="mx-auto flex max-w-[880px] flex-col gap-4">
+        <AppFrame
+            sidebar={
+                <Sidebar title={t("explore.title")} action={<BackToChat />} me={me as Me} onLogout={logout} here="explore">
+                    <div className="flex flex-1 flex-col gap-0.5">
+                        {tabs.map(({ id, key, icon: Icon }) => (
+                            <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined} className={navItem(tab === id)}>
+                                <Icon className="h-4 w-4 text-muted-foreground" />
+                                {t(key)}
+                            </button>
+                        ))}
+                    </div>
+                </Sidebar>
+            }
+        >
+            <FrameContent className="max-w-[880px] gap-4">
                     <PageTitle title={t(current.key)} hint={t(hints[tab])} />
                     {me.kbs.length === 0 ? (
                         <p className="text-muted-foreground">{t("chat.noKb")}</p>
@@ -431,8 +411,7 @@ export default function ExplorePage() {
                             {kb && tab === "stats" && <KbStatsView kb={kb} />}
                         </>
                     )}
-                </div>
-            </section>
-        </main>
+            </FrameContent>
+        </AppFrame>
     );
 }

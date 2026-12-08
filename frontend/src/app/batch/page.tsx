@@ -1,9 +1,8 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { api, BatchJob, Me } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
@@ -11,7 +10,7 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, input, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
-import { UserMenu } from "@/components/user-menu";
+import { AppFrame, BackToChat, FrameContent, navItem, Sidebar } from "@/components/app-frame";
 import { DocumentPicker } from "@/components/batch/document-picker";
 import { QuestionEditor, Row, emptyRow, toQuestion, rowValid } from "@/components/batch/question-editor";
 import { JobView, Progress, done, total } from "@/components/batch/job-view";
@@ -119,51 +118,37 @@ function Batch() {
 
     if (!me) return null;
     return (
-        <main className="flex h-dvh w-full overflow-hidden text-base">
-            <nav className="flex w-[264px] shrink-0 flex-col gap-3 border-r border-border bg-muted/40 p-3">
-                <div className="flex items-center gap-2 px-2 py-1">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">L</span>
-                    <span className="font-semibold">{t("batch.title")}</span>
-                </div>
-                <Link
-                    href="/"
-                    className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm hover:bg-muted"
-                >
-                    <ArrowLeft className="h-4 w-4" />
-                    {t("admin.backToChat")}
-                </Link>
-                <button
-                    type="button"
-                    onClick={() => open(null)}
-                    className={cn("flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-muted", !selected && "bg-muted font-medium")}
-                >
-                    <Plus className="h-4 w-4 text-muted-foreground" />
-                    {t("batch.new")}
-                </button>
-                <div className="px-2.5 pt-2 text-[12px] font-medium text-muted-foreground">{t("batch.jobs")}</div>
-                <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
-                    {jobsError && <p className="px-2.5 text-[13px] text-destructive">{jobsError}</p>}
-                    {jobs.length === 0 && !jobsError && <p className="px-2.5 text-[13px] text-muted-foreground">{t("batch.noJobs")}</p>}
-                    {jobs.map((j) => (
-                        <button
-                            key={j.id}
-                            type="button"
-                            onClick={() => open(j.id)}
-                            aria-current={selected === j.id ? "page" : undefined}
-                            className={cn("flex flex-col gap-1 rounded-lg px-2.5 py-2 text-left hover:bg-muted", selected === j.id && "bg-muted")}
-                        >
-                            <span className="truncate text-sm font-medium">{j.title || t("batch.untitled", { date: formatDate(j.created_at) })}</span>
-                            <Progress job={j} />
-                            <span className="text-[12px] text-muted-foreground">
-                                {t("batch.progress", { done: done(j), total: total(j) })} · {t(`batch.status.${j.status}` as Key)}
-                            </span>
-                        </button>
-                    ))}
-                </div>
-                <UserMenu me={me} onLogout={logout} here="batch" />
-            </nav>
-            <section className="flex-1 overflow-y-auto px-6 py-8">
-                <div className="mx-auto flex max-w-[1100px] flex-col gap-4">
+        <AppFrame
+            sidebar={
+                <Sidebar title={t("batch.title")} action={<BackToChat />} me={me} onLogout={logout} here="batch">
+                    <button type="button" onClick={() => open(null)} className={navItem(!selected)}>
+                        <Plus className="h-4 w-4 text-muted-foreground" />
+                        {t("batch.new")}
+                    </button>
+                    <div className="px-2.5 pt-2 text-[12px] font-medium text-muted-foreground">{t("batch.jobs")}</div>
+                    <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+                        {jobsError && <p className="px-2.5 text-[13px] text-destructive">{jobsError}</p>}
+                        {jobs.length === 0 && !jobsError && <p className="px-2.5 text-[13px] text-muted-foreground">{t("batch.noJobs")}</p>}
+                        {jobs.map((j) => (
+                            <button
+                                key={j.id}
+                                type="button"
+                                onClick={() => open(j.id)}
+                                aria-current={selected === j.id ? "page" : undefined}
+                                className={cn("flex flex-col gap-1 rounded-lg px-2.5 py-2 text-left hover:bg-muted", selected === j.id && "bg-muted")}
+                            >
+                                <span className="truncate text-sm font-medium">{j.title || t("batch.untitled", { date: formatDate(j.created_at) })}</span>
+                                <Progress job={j} />
+                                <span className="text-[12px] text-muted-foreground">
+                                    {t("batch.progress", { done: done(j), total: total(j) })} · {t(`batch.status.${j.status}` as Key)}
+                                </span>
+                            </button>
+                        ))}
+                    </div>
+                </Sidebar>
+            }
+        >
+            <FrameContent className="max-w-[1100px] gap-4">
                     {selected ? (
                         <JobView
                             key={selected}
@@ -183,9 +168,8 @@ function Batch() {
                             }}
                         />
                     )}
-                </div>
-            </section>
-        </main>
+            </FrameContent>
+        </AppFrame>
     );
 }
 
