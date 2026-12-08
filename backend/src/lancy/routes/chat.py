@@ -118,7 +118,10 @@ async def rename_conversation(
     conversation_id: str, request: RenameRequest, user: auth.User = Depends(current_user)
 ) -> dict:
     await _conversation(conversation_id, user)
-    await asyncio.to_thread(conversations.rename, conversation_id, " ".join(request.title.split()))
+    title = " ".join(request.title.split())
+    if not title:
+        raise HTTPException(status_code=422, detail="the title is empty")
+    await asyncio.to_thread(conversations.rename, conversation_id, title)
     return {"renamed": conversation_id}
 
 

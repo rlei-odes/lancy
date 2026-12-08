@@ -47,7 +47,7 @@ def usage(days: int) -> dict:
             users.add(user_id)
         agent += agent_run is not None
         in_conversations += conversation_id is not None
-        first = json.loads(steps)[0] if steps else {}
+        first = (json.loads(steps) or [{}])[0] if steps else {}
         follow_ups += first.get("by") == "conversation"
         u, t = json.loads(usage_json), json.loads(timings_json)
         prompt_tokens += u.get("prompt_tokens", 0)

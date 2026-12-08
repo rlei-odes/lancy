@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from haystack import Document, component
 from haystack.dataclasses import ChatMessage, StreamingChunk, ToolCall
 
-from lancy import answer, answering, api, auth, clients, search
+from lancy import answer, answering, api, auth, clients, db, search, usage
 
 PASSWORD = "correct horse battery"
 
@@ -191,6 +191,10 @@ def test_rename_delete_and_empty_conversations(users, llm):
     assert client.patch(f"/api/v1/conversations/{cid}", json={"title": "  Zahnriemen\n KS 350 "},
                         headers=anna).status_code == 200
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["title"] == "Zahnriemen KS 350"
+    assert client.patch(f"/api/v1/conversations/{cid}", json={"title": " \n "}, headers=anna).status_code == 422
+    # Usage reads an answer whose steps are an empty list.
+    db.run(lambda con: con.execute("UPDATE answer_record SET steps = '[]' WHERE id = ?", (answer_id,)))
+    assert usage.usage(30)
     # A later turn does not rename it.
     client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und dann?"}, headers=anna)
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["title"] == "Zahnriemen KS 350"
