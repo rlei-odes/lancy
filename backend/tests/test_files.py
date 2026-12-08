@@ -82,6 +82,20 @@ def test_a_push_is_stored_whole_and_capped_in_size(admin, monkeypatch, tmp_path)
     assert r.status_code == 413
 
 
+def test_a_failed_push_write_leaves_no_part_file(admin, monkeypatch, tmp_path):
+    import io
+
+    def fail_copy(src, dst, length=0):
+        dst.write(b"partial")
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(intake.shutil, "copyfileobj", fail_copy)
+    with pytest.raises(OSError, match="no space left"):
+        intake.push("a", "SPEC-2", "A", "1", "Spec.pdf", io.BytesIO(b"%PDF data"), {}, False)
+    assert not list((tmp_path / "intake" / "a" / "SPEC-2").rglob("*.part"))
+    assert not list((tmp_path / "intake" / "a" / "SPEC-2").rglob("Spec.pdf"))
+
+
 def test_jobs_left_running_by_a_stopped_worker_are_failed(admin, monkeypatch):
     client, headers = admin
     monkeypatch.setenv("WORKER_TOKEN", "worker-secret")

@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     # the API writes them, the ingest worker reads them.
     intake_dir: Path = Path("data/intake")
     # The largest file a push may carry; a larger one is refused (413).
+    # Set the same limit on the TLS proxy in front (e.g. client_max_body_size)
+    # so oversized uploads are cut off before FastAPI spools them to disk.
     max_upload_mb: int = 200
     # Where the corpus ingest read its files (`--corpus-root`): the citation
     # viewer serves a corpus document's original from here, by its `doc`

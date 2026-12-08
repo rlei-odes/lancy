@@ -177,9 +177,13 @@ def push(
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_name(path.name + ".part")
         source.seek(0)
-        with part.open("wb") as out:
-            shutil.copyfileobj(source, out, _BLOCK)
-        part.replace(path)
+        try:
+            with part.open("wb") as out:
+                shutil.copyfileobj(source, out, _BLOCK)
+            part.replace(path)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
         pushed = now()
         con.execute(
             """INSERT INTO document_version (kb, doc_id, revision, version, filename, content_hash, metadata,
