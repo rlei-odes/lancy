@@ -42,6 +42,8 @@ _SCHEMA = [
         filters TEXT                       -- JSON: the metadata filter searched under (lancy.filters); NULL: none
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
+    # Usage and retention select by age alone, across KBs.
+    "CREATE INDEX IF NOT EXISTS answer_record_created ON answer_record (created_at)",
     # A user's conversation: one KB, its turns are the answer records that
     # name it. Deleting one hides it; its answer records stay (audit trail).
     """CREATE TABLE IF NOT EXISTS conversation (
@@ -161,6 +163,8 @@ _SCHEMA = [
     "CREATE INDEX IF NOT EXISTS event_log_kind ON event_log (kind, created_at)",
     "CREATE INDEX IF NOT EXISTS event_log_login_user ON event_log (username, kind, outcome, created_at)",
     "CREATE INDEX IF NOT EXISTS event_log_login_address ON event_log (address, kind, outcome, created_at)",
+    # The log unfiltered by kind, and retention, select by age alone.
+    "CREATE INDEX IF NOT EXISTS event_log_created ON event_log (created_at)",
     # Logins under way at an OIDC provider (lancy.oidc), ten minutes each; a
     # test login keeps the settings it tries and its result.
     """CREATE TABLE IF NOT EXISTS oidc_login (

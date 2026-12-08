@@ -316,3 +316,15 @@ def test_vllm_ranker_raises_on_http_error_and_sets_timeout(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(ranker.run_async(query="q", documents=[Document(content="a", meta={"doc_title": "t"})]))
     assert seen["timeout"] == 60
+
+
+def test_app_db_selects_by_age_through_an_index(app_db):
+    """Usage and retention filter answer records and the event log by
+    `created_at` alone; Turso's planner searches the index instead of
+    reading every row (and its JSON payloads)."""
+    from lancy import db
+
+    for table in ("answer_record", "event_log"):
+        plan = db.run(lambda con, t=table: con.execute(
+            f"EXPLAIN QUERY PLAN SELECT COUNT(*) FROM {t} WHERE created_at < ?", ("x",)).fetchall())
+        assert f"INDEX {table}_created" in plan[0][3], plan
