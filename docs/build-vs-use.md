@@ -172,7 +172,7 @@ security (see Permissions).
 ### vLLM: model serving
 
 **Use:**
-- OpenAI-compatible chat for Gemma, with tool calling for the agent loop.
+- OpenAI-compatible chat for the LLM (Qwen4-35B-A3B), with tool calling for the agent loop.
 - Structured outputs with a JSON schema per request. The citation field becomes
   an enum of the handles issued for that answer, so an invalid citation cannot
   be generated.

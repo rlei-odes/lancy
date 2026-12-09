@@ -32,7 +32,7 @@ Try them before code depends on them, and update the entry with the result.
 
 ## Target environment only
 
-- Dev: DGX Spark (ARM64), Gemma on vLLM, backend in the remaining memory.
+- Dev: DGX Spark (ARM64), Qwen4-35B-A3B on vLLM, backend in the remaining memory.
 - Production: the Spark serves only the LLM. Backend, OpenSearch and all
   retrieval models run on a Threadripper (x86-64, 64 GB RAM, 20 GB GPU).
 - No options for small hardware, no alternative backends. Scaling up is

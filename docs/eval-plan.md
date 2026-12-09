@@ -1013,5 +1013,57 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   "insufficient_evidence"; and `dms-119` in 2 of 3. Kept: more questions
   right, and the two lost ones state what is true. Runs:
   `runs/answers-dms2-srcbase-r*.json`, `-srcmeta-r*`.
-- Next: the `dms` ranking gap, the PDF backend on `wb-local`, answer
-  correctness labels, and the open items in [BACKLOG.md](../BACKLOG.md).
+- The LLM: Qwen4-35B-A3B (NVFP4 on vLLM, thinking on, `ANSWER_MAX_TOKENS`
+  16384) against Gemma 4 26B, with everything else equal: `dms2-all`, the
+  agent off, prompt `e4be37c1a94d` (metadata in sources), three runs each,
+  the Gemma runs being the `srcmeta` runs above:
+
+  | LLM | Correct | Abstain | Answered | Cited R | Quote | Cit. doc | Generate (median) |
+  |---|---|---|---|---|---|---|---|
+  | Gemma 4 26B | 0.93–0.95 | 0.80–0.87 | 0.98–0.99 | 0.87–0.90 | 0.91–0.93 | 0.91–0.92 | 5.3–9.0 s |
+  | Qwen4-35B-A3B | 0.99 | 0.80–1.00 | 0.99 | 0.96–0.97 | 0.99 | 0.76–0.77 | 26.2–26.8 s |
+
+  By type, Qwen4 against Gemma:
+
+  | Type | Metric | Gemma | Qwen4 |
+  |---|---|---|---|
+  | `multi_hop` | Correct / Cited R / Quote | 0.73–0.80 / 0.77–0.80 / 0.88–0.95 | 0.87 / 0.88 / 1.00 |
+  | `table` | Quote | 0.76–0.80 | 1.00 |
+  | `cross_lingual` | Correct | 0.87 | 1.00 |
+  | `single_hop` | Correct | 0.90–0.97 | 1.00 |
+  | `conflict` | Cited R | 0.77–0.82 | 0.95–1.00 |
+  | `metadata` | Cited R | 0.64–0.86 | 1.00 |
+  | `unanswerable` | Cited R | 0.25 | 0.88 |
+
+  Qwen4 quotes table rows as they stand (Gemma joined cells from different
+  columns into one quote), and on must-abstain questions with evidence it
+  abstains and cites what the documents do say, which Gemma did not. Two runs
+  abstain on every must-abstain question; the third answers three of them
+  (`dms-046` and the false-premise `dms-147` and `dms-148`, which Gemma
+  answers too), so its floor equals Gemma's. Cit. doc is lower on every type
+  (0.63–0.82 against 0.77–0.98): Qwen4 writes about six claims per answer
+  against two, the extra ones citing related documents of the same case (the
+  service report beside the 8D report, the complaint email beside the
+  complaint register). Its quotes are found in 99 % of citations, so these
+  citations are grounded; Cit. doc counts only documents labelled as
+  evidence. Missed in all six runs: `dms-021` and `dms-023` (key facts),
+  `dms-043` (abstention). The cost is time: about 26.5 s per answer against
+  5–9 s, from thinking and the longer answers.
+
+  Batch analysis on `golden/batch.yaml`, three runs each:
+
+  | LLM | Correct | Null right | Missed | Quote | Per document (median) |
+  |---|---|---|---|---|---|
+  | Gemma 4 26B (`analysis-3`) | 0.96–0.97 | 1.00 | 0.04–0.05 | 1.00 | 15.8–17.7 s |
+  | Qwen4-35B-A3B | 1.00 | 1.00 | 0.00 | 1.00 | 8.6–8.8 s |
+
+  Qwen4 answers the dangerous-goods question right on every sheet in every
+  run, where Gemma answers null on three or four of them.
+
+  Decided: Qwen4-35B-A3B is the LLM, its quality worth the longer answers.
+  The agent loop is not measured with it yet: Qwen4 may return several tool
+  calls in one turn, where the loop was built and measured on Gemma's one.
+  Runs: `runs/answers-dms2-qwen4-r*.json`, `runs/batch-qwen4-r*.json`.
+- Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
+  `wb-local`, answer correctness labels, and the open items in
+  [BACKLOG.md](../BACKLOG.md).

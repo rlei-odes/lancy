@@ -20,8 +20,8 @@ cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images 
 
 `POST /api/v1/answer` answers a question from a KB (`{"question": …, "kb": …}`):
 claims, each cited by source handle and verbatim quote, a status (answered,
-partial, insufficient evidence) and the passages shown to the LLM (Gemma on the
-Spark, `LLM_BASE_URL`). With `"include_superseded": true` superseded and
+partial, insufficient evidence) and the passages shown to the LLM (Qwen4-35B-A3B
+on the Spark, `LLM_BASE_URL`). With `"include_superseded": true` superseded and
 invalid versions of pushed documents are searched too, marked as such in the
 prompt and on every citation. With `"agent": true` the LLM may search again
 for parts of the question the first passages do not cover (up to

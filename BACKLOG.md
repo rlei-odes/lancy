@@ -597,8 +597,9 @@ one KB per question, fixed for a conversation.
       labels; `run_batch.py`, `score_batch.py`; eval-plan). First change
       measured with it: yes or no wherever the document settles the
       question (`analysis-3`), Correct 0.93–0.94 → 0.96–0.97.
-- [ ] Dangerous goods asked of a sheet with a UN number and a transport
-      class: still null on 3–4 of 5 sheets under `analysis-3`.
+- [x] Dangerous goods asked of a sheet with a UN number and a transport
+      class: null on 3–4 of 5 sheets under `analysis-3` with Gemma; right on
+      every sheet in every run with Qwen4-35B-A3B (docs/eval-plan.md).
 - [x] Batch jobs in data retention: a fourth rule removes jobs with their
       results by their last activity (finished, or created when never
       finished); a running job and the saved question sets stay.
@@ -632,6 +633,12 @@ refused) or calls `done` with each part of the question and its source; the
 answer is written over the whole evidence pool. Steps, exit reason, tool calls,
 tokens and the part check are in the response and the answer record. Measured
 in [docs/eval-plan.md](docs/eval-plan.md).
+
+- [ ] The agent loop with Qwen4-35B-A3B, the LLM since 2026-12-10: built and
+      measured on Gemma, which made one tool call per turn; Qwen4 may make
+      several. Check that the loop handles them (each search counted against
+      `AGENT_SEARCHES`, `done` alongside a search), then score `--agent` on
+      `dms2-all` against the plain answer, three runs each.
 
 - [x] Default: off (2026-11-05). On the domain reranker instruction the
       agent scores the same as the plain answer (Correct 0.79), `multi_hop`

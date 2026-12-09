@@ -151,9 +151,9 @@ class Settings(BaseSettings):
     login_max_failures_per_address: int = 20
     login_window_minutes: float = 15
 
-    # The LLM on an OpenAI-compatible endpoint (Gemma on vLLM, on the Spark).
+    # The LLM on an OpenAI-compatible endpoint (Qwen4-35B-A3B on vLLM, on the Spark).
     llm_base_url: str = "http://spark:8000/v1"
-    llm_model: str = "gemma-4-26b"
+    llm_model: str = "qwen4-35b-a3b"
     # The endpoint's key (vLLM's --api-key), sent as a Bearer token; none when
     # the endpoint checks none.
     llm_api_key: SecretStr | None = None
