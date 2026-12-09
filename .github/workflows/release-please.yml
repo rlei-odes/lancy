@@ -1,0 +1,26 @@
+name: Release Please
+
+# On every push to main: keeps one release PR open that sets the next version from the
+# Conventional Commits since the last release (fix → patch, feat → minor; before 1.0.0 a
+# breaking change is a minor too) and adds their `feat`, `fix` and `perf` messages to
+# CHANGELOG.md. Merging it writes the version into version.txt, backend/pyproject.toml,
+# backend/uv.lock and the frontend's package files, tags it and publishes the GitHub release.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the tag, the release and CHANGELOG.md
+      pull-requests: write # the release PR
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

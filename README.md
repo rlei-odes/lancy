@@ -221,6 +221,17 @@ are still typed by hand in `frontend/src/lib/api.ts`.
 The service tests need OpenSearch (and some vLLM) on the Spark:
 `pytest --service`. CI skips them.
 
+## Releases
+
+Versions come from the commit messages (Conventional Commits, see
+`CLAUDE.md`). On every push to `main`, release-please
+(`.github/workflows/release-please.yml`, `release-please-config.json`) keeps
+one release PR open: a `fix` since the last release makes a patch, a `feat` a
+minor version (before 1.0.0, a breaking change too), and the `feat`, `fix` and
+`perf` messages go into `CHANGELOG.md`. Merging the PR writes the version into
+`version.txt`, `backend/pyproject.toml`, `backend/uv.lock` and the frontend's
+package files, tags it (`v0.8.0`) and publishes the GitHub release.
+
 ## Name
 
 The product stays **Lancy**. This code base becomes the `lancy` repository and
