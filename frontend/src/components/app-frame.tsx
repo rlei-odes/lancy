@@ -18,6 +18,11 @@ export function AppFrame({ sidebar, children }: { sidebar: ReactNode; children: 
     );
 }
 
+/** Lancy's logo (public/logo.png, the app icon cropped to its rounded square). */
+export function Logo({ className }: { className: string }) {
+    return <img src="/logo.png" alt="" className={cn("shrink-0 rounded-lg", className)} />;
+}
+
 /** The sidebar: logo and title, the screen's top action, its own navigation (`children`), the account menu. */
 export function Sidebar({
     title,
@@ -35,9 +40,9 @@ export function Sidebar({
     children: ReactNode;
 }) {
     return (
-        <nav className="flex w-[264px] shrink-0 flex-col gap-3 border-r border-border bg-muted/40 p-3">
+        <nav className="flex w-[284px] shrink-0 flex-col gap-3 border-r border-border bg-muted/40 p-3">
             <div className="flex items-center gap-2 px-2 py-1">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">L</span>
+                <Logo className="h-7 w-7" />
                 <span className="font-semibold">{title}</span>
             </div>
             {action}
@@ -49,6 +54,10 @@ export function Sidebar({
 
 /** The top action's look: a raised button under the title. */
 export const sidebarAction = "flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm hover:bg-muted";
+
+/** The chat's "New chat": raised, lifting on hover with its icon tilting, pressed in on click (as in Lancy 0.x). */
+export const newChatAction =
+    "group/new flex h-11 items-center gap-2.5 rounded-lg border border-border bg-card px-3 text-sm font-medium shadow-sm transition-[background-color,border-color,box-shadow,transform] duration-150 hover:border-primary/40 hover:bg-primary/5 hover:shadow-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.98] active:shadow-sm motion-reduce:transition-none motion-reduce:active:scale-100";
 
 /** The top action of the screens beside the chat. */
 export function BackToChat() {

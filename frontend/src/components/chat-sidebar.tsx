@@ -7,7 +7,7 @@ import { groupByPeriod } from "@/lib/conversations";
 import { formatWhen } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { Sidebar, sidebarAction } from "@/components/app-frame";
+import { Sidebar, newChatAction } from "@/components/app-frame";
 
 const menuItem = "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted";
 
@@ -170,8 +170,8 @@ export function ChatSidebar({
         <Sidebar
             title={t("appName")}
             action={
-                <button type="button" onClick={onNew} className={sidebarAction}>
-                    <SquarePen className="h-4 w-4" />
+                <button type="button" onClick={onNew} className={newChatAction}>
+                    <SquarePen className="h-[18px] w-[18px] text-primary transition-transform duration-200 group-hover/new:-rotate-12 motion-reduce:transition-none motion-reduce:group-hover/new:rotate-0" />
                     {t("chat.new")}
                 </button>
             }

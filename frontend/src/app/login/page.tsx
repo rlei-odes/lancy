@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { Logo } from "@/components/app-frame";
 
 export default function LoginPage() {
     const { t, lang, setLang } = useI18n();
@@ -45,8 +46,8 @@ export default function LoginPage() {
     return (
         <main className="flex min-h-dvh items-center justify-center px-4">
             <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4 rounded-xl border border-border bg-card p-8 shadow-sm">
-                <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary font-semibold text-primary-foreground">L</span>
+                <div className="flex items-center gap-2.5">
+                    <Logo className="h-10 w-10" />
                     <h1 className="flex-1 text-lg font-semibold">{t("login.title")}</h1>
                     <button type="button" onClick={() => setLang(lang === "en" ? "de" : "en")} className="text-sm text-muted-foreground hover:text-foreground">
                         {t("menu.language")}
