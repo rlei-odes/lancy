@@ -38,6 +38,38 @@ queries run at the same time, so no model is unloaded while another works.
 Model names and endpoints are settings: a larger GPU or another host needs no
 other files.
 
+## Less GPU memory than a layout needs
+
+Where neither layout fits (a 24 GB card for a single host, a 16 GB card),
+memory can be traded for quality or speed. The steps below are ordered from
+no quality change to the most; each saving is per model, and the totals
+start from the single host's ~31.5 GiB.
+
+| Step | Change | Saves | What it costs |
+|---|---|---|---|
+| 1. KV caches to their minimum | `EMBED_KV_BYTES=1200M` (one request of 8192 tokens needs 1.12 GiB), `RERANK_KV_BYTES=750M` (4096 tokens: ~0.56 GiB) | ~2 GiB | nothing in quality; fewer requests in flight at once, so ingest batches and simultaneous searches queue sooner |
+| 2. Reranker in FP8 | add `--quantization=fp8` to the reranker's `command` | ~3.7 GiB (weights 7.6 → ~3.9 GiB) | not measured; the reranker can be swapped back at any time, nothing to re-index |
+| 3. Embedder in FP8 | add `--quantization=fp8` to the embedder's `command` | ~3.7 GiB | not measured; the index must be embedded with the same precision it is queried with, so this means a full re-embed (push the documents again into a new index) |
+| 4. Table reader off | `TABLE_VLM=false`, no `table-reader` service | ~7 GiB | tables are read by Docling's TableFormer instead: equal on clean tables, weaker on hard ones (measured: 6–7 of 9 golden quotes on the hardest private table PDFs against 8 of 9) |
+| 5. Docling on the CPU | remove the worker's GPU reservation (`deploy:`) | ~3 GB | ingest several times slower (layout detection on the CPU); search unaffected |
+| 6. Smaller models | Qwen3-Embedding-0.6B or Qwen3-Reranker-0.6B (bf16, ~1.1 GiB weights) | ~6.5 GiB each | not measured, and expected to be clearly weaker; the 0.6B embedder has 1024 dimensions (`EMBED_DIM`), so a new index |
+
+Examples, from the single host's ~31.5 GiB:
+
+| GPU | Steps | Needs |
+|---|---|---|
+| 32 GB | 1, 2 | ~26 GiB |
+| 24 GB | 1, 2, 3 | ~22 GiB (tight; with 4 instead of 3: ~19 GiB) |
+| 16 GB | 1, 2, 3, 4 | ~15 GiB (tight; with 5 as well: ~12 GiB) |
+
+FP8 runs natively on Ada, Hopper and Blackwell GPUs; on Ampere vLLM keeps
+the weights in FP8 and computes in 16 bits, which saves the same memory.
+
+Any of steps 2, 3 and 6 is a retrieval change: score it on the golden sets
+before relying on it, as every such change in Lancy is
+([eval-plan.md](../eval-plan.md); `eval/score.py` with the runs before and
+after). Step 4 is measured.
+
 ## Layout of the app host
 
 ```
