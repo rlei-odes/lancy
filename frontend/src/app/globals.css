@@ -141,6 +141,14 @@ h2:not(.markdown *),
    which touch-capable laptops with a mouse report as absent. */
 @custom-variant hover (&:hover);
 
+/* Scrolls without showing a scrollbar: the sidebars' lists. */
+@utility scrollbar-hide {
+    &::-webkit-scrollbar {
+        display: none;
+    }
+    scrollbar-width: none;
+}
+
 body {
     background: var(--color-background);
     color: var(--color-foreground);

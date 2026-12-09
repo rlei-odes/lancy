@@ -168,7 +168,7 @@ function Batch() {
                         {t("batch.new")}
                     </button>
                     <div className="px-2.5 pt-2 text-[12px] font-medium text-muted-foreground">{t("batch.jobs")}</div>
-                    <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
+                    <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
                         {jobsError && <p className="px-2.5 text-[13px] text-destructive">{jobsError}</p>}
                         {jobs.length === 0 && !jobsError && <p className="px-2.5 text-[13px] text-muted-foreground">{t("batch.noJobs")}</p>}
                         {jobs.map((j) => (

@@ -192,7 +192,7 @@ export function ChatSidebar({
                     />
                 </label>
             )}
-            <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto">
+            <div className="scrollbar-hide flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto">
                 {error && <p className="px-2.5 text-[13px] text-destructive">{t("chat.listError", { detail: error })}</p>}
                 {groups.map((group) => (
                     <div key={group.label} className="flex flex-col gap-0.5">
