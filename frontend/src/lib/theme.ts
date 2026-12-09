@@ -2,41 +2,58 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-/** The colour theme: the system's, or the user's choice, kept in this browser. */
-export type Theme = "system" | "light" | "dark";
+/** The colour theme: the system's, or the user's choice, kept in this browser.
+ *  "cyber" (lancy.tech's colours) is reached by a long press on Dark. */
+export type Theme = "system" | "light" | "dark" | "cyber";
+/** The cyber theme's body text: monospaced as on lancy.tech, or the usual sans. */
+export type CyberFont = "mono" | "sans";
 
-const STORAGE_KEY = "lancy.theme";
+const THEME_KEY = "lancy.theme";
+const FONT_KEY = "lancy.cyberFont";
 
-/** Applies the saved choice before the page is painted (inlined in the root layout), so a reload does not flash the other theme. */
-export const THEME_SCRIPT = `try{var t=localStorage.getItem("${STORAGE_KEY}");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}`;
+/** Applies the saved choices before the page is painted (inlined in the root layout), so a reload does not flash the other theme. */
+export const THEME_SCRIPT = `try{var d=document.documentElement,t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="dark"||t==="cyber")d.dataset.theme=t;if(localStorage.getItem("${FONT_KEY}")==="sans")d.dataset.cyberFont="sans"}catch(e){}`;
 
-function apply(theme: Theme) {
-    if (theme === "system") delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
-}
-
-export function useTheme(): [Theme, (theme: Theme) => void] {
-    const [theme, setThemeState] = useState<Theme>("system");
+/** A choice kept in localStorage and mirrored as a data attribute on <html>;
+ *  the default is neither stored nor set. */
+function useStoredChoice<T extends string>(key: string, attribute: "theme" | "cyberFont", values: readonly T[], fallback: T): [T, (value: T) => void] {
+    const [value, setValueState] = useState<T>(fallback);
 
     useEffect(() => {
         try {
-            const saved = window.localStorage.getItem(STORAGE_KEY);
-            if (saved === "light" || saved === "dark") setThemeState(saved);
+            const saved = window.localStorage.getItem(key) as T | null;
+            if (saved !== null && values.includes(saved)) setValueState(saved);
         } catch {
-            // Storage blocked: the system's theme stands.
+            // Storage blocked: the default stands.
         }
-    }, []);
+    }, [key, values]);
 
-    const setTheme = useCallback((next: Theme) => {
-        setThemeState(next);
-        apply(next);
-        try {
-            if (next === "system") window.localStorage.removeItem(STORAGE_KEY);
-            else window.localStorage.setItem(STORAGE_KEY, next);
-        } catch {
-            // Storage blocked: the choice holds for this page only.
-        }
-    }, []);
+    const setValue = useCallback(
+        (next: T) => {
+            setValueState(next);
+            const data = document.documentElement.dataset;
+            if (next === fallback) delete data[attribute];
+            else data[attribute] = next;
+            try {
+                if (next === fallback) window.localStorage.removeItem(key);
+                else window.localStorage.setItem(key, next);
+            } catch {
+                // Storage blocked: the choice holds for this page only.
+            }
+        },
+        [key, attribute, fallback],
+    );
 
-    return [theme, setTheme];
+    return [value, setValue];
+}
+
+const THEMES = ["system", "light", "dark", "cyber"] as const;
+const FONTS = ["mono", "sans"] as const;
+
+export function useTheme(): [Theme, (theme: Theme) => void] {
+    return useStoredChoice<Theme>(THEME_KEY, "theme", THEMES, "system");
+}
+
+export function useCyberFont(): [CyberFont, (font: CyberFont) => void] {
+    return useStoredChoice<CyberFont>(FONT_KEY, "cyberFont", FONTS, "mono");
 }

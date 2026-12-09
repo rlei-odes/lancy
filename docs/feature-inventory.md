@@ -171,7 +171,7 @@ timings are in [eval-plan.md](eval-plan.md) and [BACKLOG.md](../BACKLOG.md)
 | Generation stats | duration, tokens/s, model | Carry, from the answer record. In place: seconds and tokens per second (the answer's own output over its generation time) under each answer, medians in the statistics | Carry | P0 |
 | Feedback | backlog (thumbs) | Thumbs, citation clicks and "no answer" events in the answer record; failed answers exported to the development environment for annotation and promotion into the golden set | New | P1 |
 | i18n | DE / EN / FR / IT | Carry. The German UI uses Swiss spelling (ss). Dates and times in the Swiss format (31.12.2026, 14:05) in every UI language, also where they are typed; one setting in the frontend (`lib/dates.ts`) | Carry | P0 |
-| Colour theme | light and dark | Light and dark, following the system or chosen in the user menu (kept in the browser, applied before the first paint). In place | Carry | P0 |
+| Colour theme | light and dark | Light and dark, following the system or chosen in the user menu (kept in the browser, applied before the first paint). A hidden cyber theme in lancy.tech's colours (a long press on Dark): violet on obsidian, contrast kept at 4.5:1 or more, Orbitron titles, body text in JetBrains Mono or the usual sans (switch in the menu), a neon glow and lancy.tech's drifting grid (still under reduced motion). The fonts are bundled at build time (`next/font`), so the browser never asks Google. In place | Carry | P0 |
 | Branding | partial | Carry the existing scope | Carry | P2 |
 
 ## Platform, security, operations

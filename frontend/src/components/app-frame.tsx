@@ -20,7 +20,7 @@ export function AppFrame({ sidebar, children }: { sidebar: ReactNode; children: 
 
 /** Lancy's logo (public/logo.png, the app icon cropped to its rounded square). */
 export function Logo({ className }: { className: string }) {
-    return <img src="/logo.png" alt="" className={cn("shrink-0 rounded-lg", className)} />;
+    return <img src="/logo.png" alt="" className={cn("logo shrink-0 rounded-lg", className)} />;
 }
 
 /** The sidebar: logo and title, the screen's top action, its own navigation (`children`), the account menu. */
@@ -43,7 +43,7 @@ export function Sidebar({
         <nav className="flex w-[284px] shrink-0 flex-col gap-3 border-r border-border bg-muted/40 p-3">
             <div className="flex items-center gap-2 px-2 py-1">
                 <Logo className="h-7 w-7" />
-                <span className="font-semibold">{title}</span>
+                <span className="font-heading font-semibold">{title}</span>
             </div>
             {action}
             {children}

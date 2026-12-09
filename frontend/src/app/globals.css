@@ -19,6 +19,8 @@
 
     --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    /* Page and sidebar titles; its own font only in the cyber theme. */
+    --font-heading: var(--font-sans);
 }
 
 /* Dark: by the system setting unless the user chose light, or chosen
@@ -59,6 +61,80 @@
 
 :root[data-theme="light"] {
     color-scheme: light;
+}
+
+/* Cyber: lancy.tech's colours (live/style.css), dark only, reached by a long
+   press on Dark (components/user-menu.tsx). Its violet #bf00ff and slate
+   #807090 fall just under 4.5:1 against the background as text, so primary
+   and secondary text are lighter (5.0 and 6.0 or more on every surface); the
+   original violet stays in the glow. Headings in Orbitron; body text in
+   JetBrains Mono, or the usual sans (data-cyber-font="sans"). */
+:root[data-theme="cyber"] {
+    --color-background: #0a0510;
+    --color-foreground: #e6d8f0;
+    --color-card: #140a1e;
+    --color-primary: #c84dff;
+    --color-primary-foreground: #0a0510;
+    --color-muted: #1f1230;
+    --color-muted-foreground: #a090b0;
+    --color-border: #3a2350;
+    --color-destructive: #ff5f6d;
+    --color-warning: #ffbd2e;
+    --color-warning-background: #3a2a08;
+    --color-mark: #5a1670;
+    --cyber-glow: rgb(191 0 255 / 0.45);
+    --font-heading: var(--font-orbitron), var(--font-sans);
+    --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --font-sans: var(--font-mono);
+    color-scheme: dark;
+}
+:root[data-theme="cyber"][data-cyber-font="sans"] {
+    --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+:root[data-theme="cyber"] ::selection {
+    background: rgb(191 0 255 / 0.35);
+}
+/* Neon: primary buttons and bars, the focused control, the logo. */
+:root[data-theme="cyber"] .bg-primary {
+    box-shadow: 0 0 12px var(--cyber-glow);
+}
+:root[data-theme="cyber"] :is(button, a, input, textarea, select):focus-visible {
+    outline: 1px solid var(--color-primary);
+    box-shadow: 0 0 0 3px var(--cyber-glow);
+}
+:root[data-theme="cyber"] .logo {
+    box-shadow: 0 0 14px var(--cyber-glow);
+}
+/* lancy.tech's grid, drifting one cell every 20 s behind the page (moved as
+   a layer, so the page is not repainted); still without motion. */
+:root[data-theme="cyber"] body::before {
+    content: "";
+    position: fixed;
+    inset: -50px;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+        linear-gradient(rgb(191 0 255 / 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgb(191 0 255 / 0.05) 1px, transparent 1px);
+    background-size: 50px 50px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    :root[data-theme="cyber"] body::before {
+        animation: grid-drift 20s linear infinite;
+    }
+}
+@keyframes grid-drift {
+    to {
+        transform: translate(50px, 50px);
+    }
+}
+
+/* Titles in the heading font (the theme's own only in cyber); not headings
+   inside document text. */
+h1:not(.markdown *),
+h2:not(.markdown *),
+.font-heading {
+    font-family: var(--font-heading);
 }
 
 /* Plain :hover, as in Tailwind 3: v4 wraps hover in @media (hover: hover),
