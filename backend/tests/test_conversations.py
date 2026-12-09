@@ -272,6 +272,18 @@ def test_a_failed_streamed_turn_ends_with_an_error_event(users, llm, monkeypatch
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 0
 
 
+def test_a_streamed_turn_at_the_token_limit_says_so(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+
+    async def truncated(*args, **kwargs):
+        raise answer.TokenLimitReached("answer generation reached the token limit (2048)")
+
+    monkeypatch.setattr(answering, "retrieve", truncated)
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"}, headers=anna))
+    assert events[-1] == ("error", {"detail": "the answer reached the token limit, ANSWER_MAX_TOKENS"})
+
+
 def test_llm_debug_keeps_the_raw_exchange_only_while_on(users, llm):
     from lancy import debug, records
 

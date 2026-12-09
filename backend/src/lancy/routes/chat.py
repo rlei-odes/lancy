@@ -10,6 +10,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
 from lancy import answering, auth, conversations, filters, kbs, records
+from lancy.answer import TokenLimitReached
 from lancy.deps import caller, current_user, kb_filter, readable_kb
 from lancy.filters import Filters
 
@@ -189,6 +190,9 @@ async def stream_in_conversation(
                                          conversation_id, earlier, emit, filters.load(c["filters"]))
             await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
             await emit("answer", result.model_dump())
+        except TokenLimitReached:
+            logger.exception("answer in a conversation failed")
+            await emit("error", {"detail": "the answer reached the token limit, ANSWER_MAX_TOKENS"})
         except Exception as exc:
             logger.exception("answer in a conversation failed")
             await emit("error", {"detail": f"the answer failed ({type(exc).__name__})"})

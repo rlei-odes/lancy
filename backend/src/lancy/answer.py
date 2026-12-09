@@ -187,6 +187,11 @@ def _source_block(h: str, doc: Document) -> str:
     return f'<source id="{h}" document="{title}"{meta}{pages}{status}>\n{text}\n</source>'
 
 
+class TokenLimitReached(RuntimeError):
+    """The LLM reached ANSWER_MAX_TOKENS before the answer was complete
+    (a thinking model's reasoning counts against the limit too)."""
+
+
 @dataclass
 class Turn:
     """An earlier turn of a conversation, as the next one sees it."""
@@ -404,6 +409,8 @@ async def answer(
             messages=messages, streaming_callback=on_chunk,
             generation_kwargs={"response_format": response_format, "stream_options": {"include_usage": True}},
         ))["replies"][0]
+    if reply.meta.get("finish_reason") == "length":
+        raise TokenLimitReached(f"answer generation reached the token limit ({settings.answer_max_tokens})")
     if reply.meta.get("finish_reason") != "stop":
         raise RuntimeError(f"answer generation ended with {reply.meta.get('finish_reason')!r}, not a complete answer")
     data = json.loads(reply.text)
