@@ -391,3 +391,19 @@ def test_the_index_body_follows_the_current_settings(monkeypatch):
         assert search.index_settings()["similarity"]["lancy_bm25"]["b"] == 0.5
     finally:
         settings.cache_clear()
+
+
+def test_an_answer_cut_off_at_the_token_limit_says_so():
+    import asyncio
+
+    from haystack import Document
+    from haystack.dataclasses import ChatMessage
+
+    from lancy import answer
+
+    class Truncated:
+        async def run_async(self, messages, generation_kwargs):
+            return {"replies": [ChatMessage.from_assistant('{"status": "answ', meta={"finish_reason": "length"})]}
+
+    with pytest.raises(answer.TokenLimitReached, match=r"token limit \(\d+\)"):
+        asyncio.run(answer.answer(Truncated(), "Welches Intervall?", [Document(content="x 250 h", meta={"doc_title": "Spec"})]))

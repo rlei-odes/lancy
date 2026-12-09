@@ -410,7 +410,7 @@ async def answer(
             generation_kwargs={"response_format": response_format, "stream_options": {"include_usage": True}},
         ))["replies"][0]
     if reply.meta.get("finish_reason") == "length":
-        raise TokenLimitReached(f"answer generation reached the token limit ({settings.answer_max_tokens})")
+        raise TokenLimitReached(f"answer generation reached the token limit ({settings().answer_max_tokens})")
     if reply.meta.get("finish_reason") != "stop":
         raise RuntimeError(f"answer generation ended with {reply.meta.get('finish_reason')!r}, not a complete answer")
     data = json.loads(reply.text)
