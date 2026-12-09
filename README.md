@@ -172,7 +172,13 @@ a KB, each read in full, as a job on the server; each answer comes with the
 quote that supports it. `POST /api/v1/kbs/{kb}/analyze` processes one full
 document; `/api/v1/batch/jobs` and `/api/v1/batch/question-sets` hold jobs
 and saved questions (token scope `batch`). A document longer than the
-model's context is read in parts (at most `ANALYSIS_MAX_PARTS`, 8).
+model's context is read in parts (at most `ANALYSIS_MAX_PARTS`, 8). In direct
+mode a job carries one instruction instead (`"instruction"` in place of
+`"questions"`, such as "rewrite this regulation for the new tool"): each
+whole document gets the model's reply as Markdown, shown per document with a
+copy button and downloaded as a zip of Markdown files (`export?format=zip`).
+A document is never read in parts here: one whose reply would not fit next to
+it in the context is skipped as too long.
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
 KB.

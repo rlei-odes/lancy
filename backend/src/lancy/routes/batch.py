@@ -7,7 +7,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from lancy import analysis, auth, batch, clients, kbs
 from lancy.deps import caller, readable_kb
@@ -39,10 +39,22 @@ async def analyze_document(kb: str, request: AnalyzeRequest, user: auth.User = D
     return AnalyzeResponse(doc=request.doc, status=a.status, answers=a.answers, tokens=a.tokens, parts=a.parts, ms=a.ms)
 
 
-class BatchJobRequest(BaseModel):
+class QuestionsOrInstruction(BaseModel):
+    """Typed questions, or one instruction (direct mode): exactly one of them."""
+    questions: list[analysis.Question] = Field(default_factory=list, max_length=analysis.MAX_QUESTIONS)
+    instruction: str | None = Field(default=None, max_length=analysis.MAX_INSTRUCTION)
+
+    @model_validator(mode="after")
+    def _one(self) -> "QuestionsOrInstruction":
+        self.instruction = (self.instruction or "").strip() or None
+        if bool(self.questions) == bool(self.instruction):
+            raise ValueError("give either questions or an instruction")
+        return self
+
+
+class BatchJobRequest(QuestionsOrInstruction):
     kb: str
     title: str = Field(default="", max_length=200)
-    questions: list[analysis.Question] = Field(min_length=1, max_length=analysis.MAX_QUESTIONS)
     docs: list[str] = Field(min_length=1, max_length=batch.MAX_DOCUMENTS)
 
 
@@ -58,9 +70,11 @@ async def batch_jobs(user: auth.User = Depends(caller("batch"))) -> list[dict]:
 
 @router.post("/api/v1/batch/jobs", status_code=201)
 async def batch_create(request: BatchJobRequest, user: auth.User = Depends(caller("batch"))) -> dict:
-    """Start a job: the questions put to each document, one after another, on the server."""
+    """Start a job: the questions (or, in direct mode, the instruction) put to
+    each document, one after another, on the server."""
     await readable_kb(request.kb, user)
-    job = await asyncio.to_thread(batch.create, user.id, request.kb, request.title.strip(), request.questions, request.docs)
+    job = await asyncio.to_thread(batch.create, user.id, request.kb, request.title.strip(), request.questions,
+                                  request.docs, request.instruction)
     batch.wake()
     return job
 
@@ -104,34 +118,37 @@ async def batch_delete(job_id: str, user: auth.User = Depends(caller("batch"))) 
 
 
 @router.get("/api/v1/batch/jobs/{job_id}/export")
-async def batch_export(job_id: str, format: Literal["csv", "json"] = "csv",
+async def batch_export(job_id: str, format: Literal["csv", "json", "zip"] = "csv",
                        user: auth.User = Depends(caller("batch"))) -> Response:
-    """The results as CSV (a row per document, answer and quote per question) or JSON."""
+    """The results as CSV (a row per document, answer and quote per question),
+    JSON, or for a direct job a zip of one Markdown file per document."""
     job = await _batch_job(job_id, user)
     name = f"batch-{job_id[:8]}.{format}"
     headers = {"Content-Disposition": f'attachment; filename="{name}"'}
+    if format == "zip":
+        if job["instruction"] is None:
+            raise HTTPException(status_code=422, detail="a zip export is for direct jobs")
+        return Response(await asyncio.to_thread(batch.export_zip, job), media_type="application/zip", headers=headers)
     if format == "json":
-        body = json.dumps({k: job[k] for k in ("kb", "title", "questions", "status", "created_at", "items")}, ensure_ascii=False, indent=1)
-        return Response(body, media_type="application/json", headers=headers)
+        keys = ("kb", "title", "questions", "instruction", "status", "created_at", "items")
+        return Response(json.dumps({k: job[k] for k in keys}, ensure_ascii=False, indent=1), media_type="application/json",
+                        headers=headers)
     return PlainTextResponse(batch.export_csv(job), media_type="text/csv; charset=utf-8", headers=headers)
-
-
-class QuestionSetRequest(BaseModel):
-    questions: list[analysis.Question] = Field(min_length=1, max_length=analysis.MAX_QUESTIONS)
 
 
 @router.get("/api/v1/batch/question-sets")
 async def batch_question_sets(user: auth.User = Depends(caller("batch"))) -> list[dict]:
-    """The caller's saved question sets."""
+    """The caller's saved question sets (direct mode: an instruction)."""
     return await asyncio.to_thread(batch.question_sets, user.id)
 
 
 @router.put("/api/v1/batch/question-sets/{name}")
-async def batch_save_question_set(name: str, request: QuestionSetRequest, user: auth.User = Depends(caller("batch"))) -> dict:
+async def batch_save_question_set(name: str, request: QuestionsOrInstruction,
+                                  user: auth.User = Depends(caller("batch"))) -> dict:
     name = name.strip()
     if not name or len(name) > 100:
         raise HTTPException(status_code=422, detail="a question set needs a name of at most 100 characters")
-    await asyncio.to_thread(batch.save_question_set, user.id, name, request.questions)
+    await asyncio.to_thread(batch.save_question_set, user.id, name, request.questions, request.instruction)
     return {"name": name}
 
 

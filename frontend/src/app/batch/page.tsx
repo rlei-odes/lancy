@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
-import { api, BatchJob, Me } from "@/lib/api";
+import { api, BatchAsk, BatchJob, Me, QuestionSet } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -12,24 +12,40 @@ import { Button, Card, errorText, input, PageTitle } from "@/components/admin-ui
 import { Select } from "@/components/select";
 import { AppFrame, BackToChat, FrameContent, navItem, Sidebar } from "@/components/app-frame";
 import { DocumentPicker } from "@/components/batch/document-picker";
-import { QuestionEditor, Row, emptyRow, toQuestion, rowValid } from "@/components/batch/question-editor";
+import { QuestionEditor, Row, SetPicker, emptyRow, toQuestion, toRow, rowValid } from "@/components/batch/question-editor";
 import { JobView, Progress, done, total } from "@/components/batch/job-view";
 
 function NewJob({ kbs, onStarted }: { kbs: Me["kbs"]; onStarted: (job: BatchJob) => void }) {
     const { t } = useI18n();
     const [kb, setKb] = useState(kbs[0]?.name ?? "");
     const [docs, setDocs] = useState<Set<string>>(new Set());
+    const [direct, setDirect] = useState(false);
     const [rows, setRows] = useState<Row[]>([emptyRow()]);
+    const [instruction, setInstruction] = useState("");
     const [title, setTitle] = useState("");
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const valid = !!kb && docs.size > 0 && rows.every(rowValid);
+    // What the job asks, or null while it is not complete.
+    const ask: BatchAsk | null = direct
+        ? instruction.trim()
+            ? { questions: [], instruction: instruction.trim() }
+            : null
+        : rows.every(rowValid)
+          ? { questions: rows.map(toQuestion) }
+          : null;
+    const valid = !!kb && docs.size > 0 && ask !== null;
+    const load = (set: QuestionSet) => {
+        setDirect(!!set.instruction);
+        if (set.instruction) setInstruction(set.instruction);
+        else setRows(set.questions.map(toRow));
+    };
     const start = async () => {
+        if (!ask) return;
         setBusy(true);
         setError(null);
         try {
-            onStarted(await api.startBatch({ kb, title: title.trim(), questions: rows.map(toQuestion), docs: [...docs] }));
+            onStarted(await api.startBatch({ kb, title: title.trim(), docs: [...docs], ...ask }));
         } catch (e) {
             setError(errorText(e));
         }
@@ -54,11 +70,35 @@ function NewJob({ kbs, onStarted }: { kbs: Me["kbs"]; onStarted: (job: BatchJob)
                 {kb && <DocumentPicker key={kb} kb={kb} selected={docs} onChange={setDocs} />}
             </Card>
             <Card>
-                <div>
-                    <h2 className="font-semibold">{t("batch.questions")}</h2>
-                    <p className="mt-1 text-[13px] text-muted-foreground">{t("batch.questionsHint")}</p>
+                <div className="flex gap-1 text-sm" role="tablist">
+                    {([false, true] as const).map((d) => (
+                        <button
+                            key={String(d)}
+                            type="button"
+                            role="tab"
+                            aria-selected={direct === d}
+                            onClick={() => setDirect(d)}
+                            className={cn("rounded-lg px-2.5 py-1", direct === d ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}
+                        >
+                            {t(d ? "batch.direct" : "batch.questions")}
+                        </button>
+                    ))}
                 </div>
-                <QuestionEditor rows={rows} onChange={setRows} />
+                <p className="text-[13px] text-muted-foreground">{t(direct ? "batch.directHint" : "batch.questionsHint")}</p>
+                <SetPicker ask={ask} onLoad={load} />
+                {direct ? (
+                    <textarea
+                        rows={6}
+                        value={instruction}
+                        onChange={(e) => setInstruction(e.target.value)}
+                        maxLength={4000}
+                        placeholder={t("batch.instructionPlaceholder")}
+                        aria-label={t("batch.instruction")}
+                        className={cn(input, "h-auto py-2")}
+                    />
+                ) : (
+                    <QuestionEditor rows={rows} onChange={setRows} />
+                )}
             </Card>
             <Card>
                 <label className="flex flex-col gap-1 text-sm">
@@ -75,7 +115,9 @@ function NewJob({ kbs, onStarted }: { kbs: Me["kbs"]; onStarted: (job: BatchJob)
                     <Button onClick={start} disabled={!valid || busy}>
                         {t("batch.start")}
                     </Button>
-                    <span className="text-sm text-muted-foreground">{t("batch.size", { docs: docs.size, questions: rows.length })}</span>
+                    <span className="text-sm text-muted-foreground">
+                        {direct ? t("batch.sizeDirect", { docs: docs.size }) : t("batch.size", { docs: docs.size, questions: rows.length })}
+                    </span>
                     {error && <span className="text-sm text-destructive">{error}</span>}
                 </div>
             </Card>

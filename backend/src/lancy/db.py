@@ -205,7 +205,7 @@ _SCHEMA = [
         position INTEGER NOT NULL,
         doc TEXT NOT NULL,
         status TEXT NOT NULL,              -- pending, ok, too_long, not_found, error
-        answers TEXT,                      -- JSON: per question {answer, quote, quote_found}
+        answers TEXT,                      -- JSON: per question {answer, quote, quote_found}; direct mode: [{answer: markdown}]
         tokens INTEGER,                    -- the document's prompt in the model's tokens
         parts INTEGER,                     -- read in this many parts
         ms INTEGER,
@@ -240,6 +240,9 @@ _ADDED_COLUMNS = [
     ("kb", "filters", "TEXT"),  # NULL: no filters
     ("conversation", "filters", "TEXT"),  # NULL: no filter
     ("answer_record", "filters", "TEXT"),  # NULL: no filter
+    ("batch_job", "instruction", "TEXT"),  # direct mode: the instruction (questions empty); NULL: the questions
+    ("batch_job", "current_started_at", "TEXT"),  # when the document under way was started
+    ("batch_question_set", "instruction", "TEXT"),  # as on batch_job
 ]
 
 # Indexes on added columns, created once the columns exist.

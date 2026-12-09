@@ -49,6 +49,15 @@ function rehypeQuoteMarks() {
     };
 }
 
+/** A whole Markdown text, such as a direct batch job's reply. */
+export function DocumentMarkdown({ text }: { text: string }) {
+    return (
+        <div className="markdown">
+            <Markdown remarkPlugins={[remarkGfm]}>{text}</Markdown>
+        </div>
+    );
+}
+
 /** A passage as Markdown (tables, lists, emphasis), its cited quotes highlighted. */
 export function PassageMarkdown({ text, quotes }: { text: string; quotes: string[] }) {
     const source = marked(text.replace(/[]/g, ""), quotes)

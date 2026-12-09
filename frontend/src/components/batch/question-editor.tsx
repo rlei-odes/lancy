@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Trash, X } from "lucide-react";
-import { api, BatchQuestion, QuestionSet, QuestionType } from "@/lib/api";
+import { api, BatchAsk, BatchQuestion, QuestionSet, QuestionType } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Button, errorText, input } from "@/components/admin-ui";
@@ -26,8 +26,9 @@ const choicesOf = (raw: string) => [
 export const toQuestion = (r: Row): BatchQuestion => ({ question: r.question.trim(), type: r.type, choices: r.type === "choice" ? choicesOf(r.choices) : [] });
 export const rowValid = (r: Row) => r.question.trim().length > 0 && (r.type !== "choice" || choicesOf(r.choices).length >= 2);
 
-/** The questions: rows of text and answer type; saved and loaded as named sets. */
-export function QuestionEditor({ rows, onChange }: { rows: Row[]; onChange: (rows: Row[]) => void }) {
+/** Saved sets: load one (a direct set switches to direct mode), delete it, or
+ *  save what is asked now under a name. `ask` is null while it is not valid. */
+export function SetPicker({ ask, onLoad }: { ask: BatchAsk | null; onLoad: (set: QuestionSet) => void }) {
     const { t } = useI18n();
     const [sets, setSets] = useState<QuestionSet[]>([]);
     const [setName, setSetName] = useState("");
@@ -46,12 +47,10 @@ export function QuestionEditor({ rows, onChange }: { rows: Row[]; onChange: (row
         loadSets();
     }, [loadSets]);
 
-    const set = (i: number, change: Partial<Row>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...change } : r)));
-    const valid = rows.length > 0 && rows.every(rowValid);
-
     const save = async () => {
+        if (!ask) return;
         try {
-            await api.saveQuestionSet(setName.trim(), rows.map(toQuestion));
+            await api.saveQuestionSet(setName.trim(), ask);
             setLoaded(setName.trim());
             setSetName("");
             await loadSets();
@@ -70,34 +69,59 @@ export function QuestionEditor({ rows, onChange }: { rows: Row[]; onChange: (row
     };
 
     return (
-        <div className="flex flex-col gap-3">
-            {sets.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <Select
-                        className="w-64"
-                        value={loaded}
-                        label={t("batch.loadSet")}
-                        onChange={(name) => {
-                            const s = sets.find((x) => x.name === name);
-                            if (!s) return;
-                            setLoaded(name);
-                            onChange(s.questions.map(toRow));
-                        }}
-                        options={[{ value: "", label: t("batch.loadSet") }, ...sets.map((s) => ({ value: s.name, label: s.name }))]}
-                    />
-                    {loaded && (
-                        <button
-                            type="button"
-                            aria-label={t("batch.deleteSet", { name: loaded })}
-                            title={t("batch.deleteSet", { name: loaded })}
-                            onClick={() => remove(loaded)}
-                            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive"
-                        >
-                            <Trash className="h-4 w-4" />
-                        </button>
-                    )}
+        <div className="flex flex-col gap-1">
+            <div className="flex flex-wrap items-center gap-2">
+                {sets.length > 0 && (
+                    <>
+                        <Select
+                            className="w-64"
+                            value={loaded}
+                            label={t("batch.loadSet")}
+                            onChange={(name) => {
+                                const s = sets.find((x) => x.name === name);
+                                if (!s) return;
+                                setLoaded(name);
+                                onLoad(s);
+                            }}
+                            options={[
+                                { value: "", label: t("batch.loadSet") },
+                                ...sets.map((s) => ({ value: s.name, label: s.instruction ? t("batch.directSet", { name: s.name }) : s.name })),
+                            ]}
+                        />
+                        {loaded && (
+                            <button
+                                type="button"
+                                aria-label={t("batch.deleteSet", { name: loaded })}
+                                title={t("batch.deleteSet", { name: loaded })}
+                                onClick={() => remove(loaded)}
+                                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-destructive"
+                            >
+                                <Trash className="h-4 w-4" />
+                            </button>
+                        )}
+                    </>
+                )}
+                <div className="ml-auto flex items-center gap-2">
+                    <div className="w-48">
+                        <input className={input} value={setName} onChange={(e) => setSetName(e.target.value)} placeholder={t("batch.setName")} />
+                    </div>
+                    <Button variant="secondary" disabled={!ask || !setName.trim()} onClick={save}>
+                        {t("batch.saveSet")}
+                    </Button>
                 </div>
-            )}
+            </div>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+        </div>
+    );
+}
+
+/** The questions: rows of text and answer type. */
+export function QuestionEditor({ rows, onChange }: { rows: Row[]; onChange: (rows: Row[]) => void }) {
+    const { t } = useI18n();
+    const set = (i: number, change: Partial<Row>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...change } : r)));
+
+    return (
+        <div className="flex flex-col gap-3">
             {rows.map((r, i) => {
                 const fewChoices = r.type === "choice" && r.choices.trim() !== "" && choicesOf(r.choices).length < 2;
                 return (
@@ -145,21 +169,12 @@ export function QuestionEditor({ rows, onChange }: { rows: Row[]; onChange: (row
                     </div>
                 );
             })}
-            <div className="flex flex-wrap items-center gap-2">
+            <div>
                 <Button variant="secondary" onClick={() => onChange([...rows, emptyRow()])} className="flex items-center gap-1.5">
                     <Plus className="h-4 w-4" />
                     {t("batch.addQuestion")}
                 </Button>
-                <div className="ml-auto flex items-center gap-2">
-                    <div className="w-48">
-                        <input className={input} value={setName} onChange={(e) => setSetName(e.target.value)} placeholder={t("batch.setName")} />
-                    </div>
-                    <Button variant="secondary" disabled={!valid || !setName.trim()} onClick={save}>
-                        {t("batch.saveSet")}
-                    </Button>
-                </div>
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
     );
 }

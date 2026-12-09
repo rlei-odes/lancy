@@ -589,6 +589,21 @@ one KB per question, fixed for a conversation.
 - [x] Select a batch's documents by pasted lines (DMS numbers, paths or
       file names; `POST /api/v1/kbs/{kb}/documents/match`), the lines not
       found left in the box; or by the KB's filters.
+- [x] Direct mode (`analysis.direct`, `"instruction"` on a job or set): one
+      instruction put to each whole document, the reply kept as Markdown,
+      copied per document or downloaded as a zip; skipped as too long when
+      the reply would not fit beside the document. Checked once on an 8D
+      report of `dms2-all` with Qwen4 35B-A3B (48 s, structure kept).
+- [x] Save a set from a job's result view (its questions or instruction).
+- [x] Room for a thinking model's reasoning: `REASONING_TOKENS` (16384) on
+      top of each batch reply, `ANSWER_MAX_TOKENS` 16384 by default; two
+      questions under Qwen4 had hit the old 800-token reply limit.
+- [x] Batch progress: the document under way pulses in the bar and its row,
+      with the chat's loader and its seconds counted from the server's start.
+- [ ] Direct mode on the real use case: about 25 regulations rewritten for a
+      changed process; check the rewrites keep all unchanged content, and how
+      the chunk text (each chunk led by its heading path, heading levels
+      lost) serves as the source of a rewrite.
 
 ## Agent loop
 

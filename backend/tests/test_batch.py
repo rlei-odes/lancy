@@ -6,6 +6,8 @@ import asyncio
 import csv
 import io
 import json
+import zipfile
+from unittest.mock import ANY
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,6 +40,7 @@ def _run_until_idle(monkeypatch, results: dict):
         return r
 
     monkeypatch.setattr(analysis, "analyze", fake)
+    monkeypatch.setattr(analysis, "direct", fake)
 
     async def main():
         task = asyncio.create_task(batch.loop(None, None))
@@ -91,7 +94,8 @@ def test_a_job_stopped_while_a_document_is_read_has_none_under_way_after(app_db,
     seen = {}
 
     async def reading(llm, os_client, kb, doc, questions):
-        seen["current"] = (await asyncio.to_thread(batch.get, "u1", job["id"]))["current"]
+        seen["current"] = (await asyncio.to_thread(batch.get, "u1", job["id"]))
+        seen["current"] = (seen["current"]["current"], seen["current"]["current_ms"])
         await asyncio.to_thread(batch.stop, "u1", job["id"])
         return Analysis("ok", [{"answer": "x", "quote": "", "quote_found": False}], tokens=1, parts=1, ms=1)
 
@@ -107,8 +111,8 @@ def test_a_job_stopped_while_a_document_is_read_has_none_under_way_after(app_db,
 
     asyncio.run(main())
     after = batch.get("u1", job["id"])
-    assert seen["current"] == "a.pdf"
-    assert (after["status"], after["current"], after["counts"]) == ("stopped", None, {"ok": 1, "pending": 1})
+    assert seen["current"][0] == "a.pdf" and 0 <= seen["current"][1] < 5000
+    assert (after["status"], after["current"], after["current_ms"], after["counts"]) == ("stopped", None, None, {"ok": 1, "pending": 1})
 
 
 def test_a_stopped_job_is_not_run(app_db, monkeypatch):
@@ -145,6 +149,18 @@ def test_batch_routes_follow_kb_access_and_ownership(app_db):
     assert client.put("/api/v1/batch/question-sets/8D checks", json={"questions": body["questions"]}, headers=script).status_code == 200
     assert client.get("/api/v1/batch/question-sets", headers=script).json()[0]["name"] == "8D checks"
     assert client.delete("/api/v1/batch/question-sets/8D checks", headers=script).status_code == 204
+
+    # Questions or an instruction (direct mode), never both or neither.
+    direct = {"kb": "a", "instruction": "  Rewrite it.  ", "docs": ["a.pdf"]}
+    for wrong in ({**direct, "questions": body["questions"]}, {**direct, "instruction": " "}):
+        assert client.post("/api/v1/batch/jobs", json=wrong, headers=script).status_code == 422
+    job = client.post("/api/v1/batch/jobs", json=direct, headers=script).json()
+    assert (job["instruction"], job["questions"]) == ("Rewrite it.", [])
+    assert client.get(f"/api/v1/batch/jobs/{job['id']}/export?format=zip", headers=script).status_code == 200
+    assert client.get(f"/api/v1/batch/jobs/{created.json()['id']}/export?format=zip", headers=script).status_code == 422
+    assert client.put("/api/v1/batch/question-sets/Rewrite", json={"instruction": "Rewrite it."}, headers=script).status_code == 200
+    assert client.get("/api/v1/batch/question-sets", headers=script).json() == [
+        {"name": "Rewrite", "questions": [], "instruction": "Rewrite it.", "updated_at": ANY}]
 
 
 def test_a_batch_job_is_hidden_once_its_kb_is_no_longer_readable(app_db):
@@ -184,7 +200,7 @@ def test_a_long_document_is_read_in_parts_and_the_answers_combined(monkeypatch):
 
     async def count(messages):
         # About one token per word; the model takes 400 tokens, so the document needs parts.
-        return sum(len(m["content"].split()) for m in messages), 400 + analysis._REPLY_BASE + analysis._REPLY_PER_QUESTION
+        return sum(len(m["content"].split()) for m in messages), 400 + analysis._REPLY_BASE + analysis._REPLY_PER_QUESTION + analysis.REASONING_TOKENS
 
     class Llm:
         async def run_async(self, messages, generation_kwargs):
@@ -206,3 +222,59 @@ def test_a_long_document_is_read_in_parts_and_the_answers_combined(monkeypatch):
 
     monkeypatch.setattr(analysis.settings(), "analysis_max_parts", 1)
     assert asyncio.run(analysis.analyze(Llm(), None, "a", "d.pdf", [Question(question="Welche Maschine?")])).status == "too_long"
+
+
+def test_a_direct_job_keeps_each_reply_and_zips_them_as_markdown(app_db, monkeypatch):
+    job = batch.create("u1", "a", "", [], ["x/Vorschrift A.docx", "y/Vorschrift A.pdf", "Lang.pdf"], "Rewrite it.")
+
+    def reply(md: str) -> Analysis:
+        return Analysis("ok", [{"answer": md}], tokens=900, parts=1, ms=5)
+
+    _run_until_idle(monkeypatch, {"x/Vorschrift A.docx": reply("# A\n\nNeu."), "y/Vorschrift A.pdf": reply("# A2"),
+                                  "Lang.pdf": Analysis("too_long", tokens=200_000)})
+    job = batch.get("u1", job["id"])
+    assert job["counts"] == {"ok": 2, "too_long": 1} and job["items"][0]["answers"] == [{"answer": "# A\n\nNeu."}]
+    with zipfile.ZipFile(io.BytesIO(batch.export_zip(job))) as z:
+        assert sorted(z.namelist()) == ["Vorschrift A-2.md", "Vorschrift A.md"]
+        assert z.read("Vorschrift A.md").decode() == "# A\n\nNeu.\n"
+
+
+def test_direct_mode_reads_the_whole_document_and_keeps_the_markdown(monkeypatch):
+    from haystack.dataclasses import ChatMessage
+
+    calls = []
+
+    async def document_text(os_client, index, kb, doc):
+        return ["Vorschrift 12\nDie Anforderungen werden in der Word-Vorlage erfasst."]
+
+    context = {"tokens": 30_000}
+
+    async def count(messages):
+        return sum(len(m["content"].split()) for m in messages), context["tokens"]
+
+    class Llm:
+        finish = "stop"
+
+        async def run_async(self, messages, streaming_callback, generation_kwargs):
+            calls.append((messages[-1].text, generation_kwargs["max_tokens"]))
+            return {"replies": [ChatMessage.from_assistant("```markdown\n# Vorschrift 12\n\nIn Form Boost erfasst.\n```",
+                                                           meta={"finish_reason": self.finish, "usage": {"prompt_tokens": 10}})]}
+
+    monkeypatch.setattr(analysis, "document_text", document_text)
+    monkeypatch.setattr(analysis, "_count", count)
+    monkeypatch.setattr(analysis.debug, "enabled", lambda: False)
+    instruction = "Use Form Boost instead of the Word template."
+    a = asyncio.run(analysis.direct(Llm(), None, "a", "v12.docx", instruction))
+    assert a.status == "ok" and a.answers == [{"answer": "# Vorschrift 12\n\nIn Form Boost erfasst."}]
+    user, max_tokens = calls[0]
+    assert "Word-Vorlage" in user and user.endswith("Instruction:\nUse Form Boost instead of the Word template.")
+    assert max_tokens == 30_000 - a.tokens  # all the room the context leaves
+
+    # Not read in parts: too little room for a reply as long as the document.
+    context["tokens"] = a.tokens * 2 + analysis.REASONING_TOKENS - 1
+    assert asyncio.run(analysis.direct(Llm(), None, "a", "v12.docx", instruction)).status == "too_long" and len(calls) == 1
+    context["tokens"] = 30_000
+    llm = Llm()
+    llm.finish = "length"
+    with pytest.raises(RuntimeError, match="'length'"):
+        asyncio.run(analysis.direct(llm, None, "a", "v12.docx", instruction))

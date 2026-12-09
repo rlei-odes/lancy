@@ -743,7 +743,8 @@ export interface paths {
         put?: never;
         /**
          * Batch Create
-         * @description Start a job: the questions put to each document, one after another, on the server.
+         * @description Start a job: the questions (or, in direct mode, the instruction) put to
+         *     each document, one after another, on the server.
          */
         post: operations["batch_create_api_v1_batch_jobs_post"];
         delete?: never;
@@ -782,7 +783,8 @@ export interface paths {
         };
         /**
          * Batch Export
-         * @description The results as CSV (a row per document, answer and quote per question) or JSON.
+         * @description The results as CSV (a row per document, answer and quote per question),
+         *     JSON, or for a direct job a zip of one Markdown file per document.
          */
         get: operations["batch_export_api_v1_batch_jobs__job_id__export_get"];
         put?: never;
@@ -842,7 +844,7 @@ export interface paths {
         };
         /**
          * Batch Question Sets
-         * @description The caller's saved question sets.
+         * @description The caller's saved question sets (direct mode: an instruction).
          */
         get: operations["batch_question_sets_api_v1_batch_question_sets_get"];
         put?: never;
@@ -1576,10 +1578,12 @@ export interface components {
         BatchJobRequest: {
             /** Docs */
             docs: string[];
+            /** Instruction */
+            instruction?: string | null;
             /** Kb */
             kb: string;
             /** Questions */
-            questions: components["schemas"]["Question"][];
+            questions?: components["schemas"]["Question"][];
             /**
              * Title
              * @default
@@ -2184,10 +2188,15 @@ export interface components {
              */
             type: "text" | "boolean" | "number" | "choice";
         };
-        /** QuestionSetRequest */
-        QuestionSetRequest: {
+        /**
+         * QuestionsOrInstruction
+         * @description Typed questions, or one instruction (direct mode): exactly one of them.
+         */
+        QuestionsOrInstruction: {
+            /** Instruction */
+            instruction?: string | null;
             /** Questions */
-            questions: components["schemas"]["Question"][];
+            questions?: components["schemas"]["Question"][];
         };
         /** RenameRequest */
         RenameRequest: {
@@ -3732,7 +3741,7 @@ export interface operations {
     batch_export_api_v1_batch_jobs__job_id__export_get: {
         parameters: {
             query?: {
-                format?: "csv" | "json";
+                format?: "csv" | "json" | "zip";
             };
             header?: never;
             path: {
@@ -3861,7 +3870,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["QuestionSetRequest"];
+                "application/json": components["schemas"]["QuestionsOrInstruction"];
             };
         };
         responses: {

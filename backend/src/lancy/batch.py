@@ -9,6 +9,11 @@ first, one document at a time: the LLM serves the chat too, and a batch must
 not take all of it. Stopping a job lets the document under way finish;
 continuing it reads the documents still missing and those that failed.
 
+A job either puts its typed questions to each document (`analysis.analyze`)
+or, in direct mode, one instruction (`analysis.direct`), each document's
+Markdown reply its one answer; the replies download as a zip of Markdown
+files.
+
 Jobs and question sets belong to whoever created them: a user, or an API
 token (`token:<id>`).
 """
@@ -19,7 +24,9 @@ import io
 import json
 import logging
 import uuid
+import zipfile
 from datetime import UTC, datetime
+from pathlib import PurePosixPath
 
 from haystack.components.generators.chat import OpenAIChatGenerator
 from opensearchpy import AsyncOpenSearch
@@ -33,7 +40,8 @@ logger = logging.getLogger("lancy.batch")
 MAX_DOCUMENTS = 5000
 DONE = ("ok", "too_long", "not_found")  # an item with one of these is not read again
 
-_JOB = ["id", "owner", "kb", "title", "questions", "status", "created_at", "finished_at", "current"]
+_JOB = ["id", "owner", "kb", "title", "questions", "instruction", "status", "created_at", "finished_at", "current",
+        "current_started_at"]
 _ITEM = ["position", "doc", "status", "answers", "tokens", "parts", "ms", "error", "finished_at"]
 
 # Set when a job is started or continued, so the idle runner looks at once.
@@ -55,6 +63,11 @@ def _now() -> str:
 def _job(row) -> dict:
     j = dict(zip(_JOB, row))
     j["questions"] = json.loads(j["questions"])
+    # How long the document under way has been read, by the server's clock, so
+    # a client counts on from it without depending on its own.
+    started = j.pop("current_started_at")
+    j["current_ms"] = (round((datetime.now(UTC) - datetime.fromisoformat(started)).total_seconds() * 1000)
+                       if started and j["current"] else None)
     return j
 
 
@@ -64,15 +77,19 @@ def _item(row) -> dict:
     return i
 
 
-def create(owner: str, kb: str, title: str, questions: list[Question], docs: list[str]) -> dict:
-    """A new running job; `wake` the runner after. Blocking."""
+def create(owner: str, kb: str, title: str, questions: list[Question], docs: list[str],
+           instruction: str | None = None) -> dict:
+    """A new running job, with questions or (direct mode) an instruction;
+    `wake` the runner after. Blocking."""
     job_id = uuid.uuid4().hex
     docs = list(dict.fromkeys(d for d in docs if d))
 
     def tx(con):
         con.execute(
-            "INSERT INTO batch_job (id, owner, kb, title, questions, status, created_at) VALUES (?, ?, ?, ?, ?, 'running', ?)",
-            (job_id, owner, kb, title, json.dumps([q.model_dump() for q in questions], ensure_ascii=False), _now()))
+            "INSERT INTO batch_job (id, owner, kb, title, questions, instruction, status, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, 'running', ?)",
+            (job_id, owner, kb, title, json.dumps([q.model_dump() for q in questions], ensure_ascii=False), instruction,
+             _now()))
         for i, d in enumerate(docs):
             con.execute("INSERT INTO batch_item (job_id, position, doc, status) VALUES (?, ?, ?, 'pending')", (job_id, i, d))
 
@@ -150,16 +167,18 @@ def _next() -> tuple[dict, dict] | None:
                             (_now(), job["id"]))
                 continue
             item = _item(item)
-            con.execute("UPDATE batch_job SET current = ? WHERE id = ?", (item["doc"], job["id"]))
+            con.execute("UPDATE batch_job SET current = ?, current_started_at = ? WHERE id = ?",
+                        (item["doc"], _now(), job["id"]))
             return job, item
         return None
     return db.run(tx)
 
 
-def _record(job_id: str, position: int, status: str, a: analysis.Analysis | None, error: str | None) -> None:
+def _record(job_id: str, position: int, status: str, a: analysis.Analysis | None, error: str | None,
+            prompt_version: str = analysis.PROMPT_VERSION) -> None:
     row = (status, json.dumps(a.answers, ensure_ascii=False) if a and a.answers else None,
            a.tokens if a else None, a.parts if a else None, a.ms if a else None, error,
-           json.dumps({"model": settings().llm_model, "prompt_version": analysis.PROMPT_VERSION, "usage": a.usage,
+           json.dumps({"model": settings().llm_model, "prompt_version": prompt_version, "usage": a.usage,
                        **({"llm_io": a.llm_io} if a and a.llm_io else {})}, ensure_ascii=False) if a else None,
            _now(), job_id, position)
     def tx(con):
@@ -189,10 +208,15 @@ async def loop(llm: OpenAIChatGenerator, os_client: AsyncOpenSearch) -> None:
                 pass
             continue
         job, item = nxt
-        questions = [Question(**q) for q in job["questions"]]
         try:
-            a = await analysis.analyze(llm, os_client, job["kb"], item["doc"], questions)
-            await asyncio.to_thread(_record, job["id"], item["position"], a.status, a, None)
+            if job["instruction"] is not None:
+                a = await analysis.direct(llm, os_client, job["kb"], item["doc"], job["instruction"])
+                version = analysis.DIRECT_PROMPT_VERSION
+            else:
+                questions = [Question(**q) for q in job["questions"]]
+                a = await analysis.analyze(llm, os_client, job["kb"], item["doc"], questions)
+                version = analysis.PROMPT_VERSION
+            await asyncio.to_thread(_record, job["id"], item["position"], a.status, a, None, version)
         except Exception as exc:
             # The document fails, the job goes on; the message is kept for the person who runs it.
             logger.exception("batch job %s: %s failed", job["id"], item["doc"])
@@ -232,19 +256,38 @@ def export_csv(job: dict) -> str:
     return out.getvalue()
 
 
+def export_zip(job: dict) -> bytes:
+    """A direct job's replies: one Markdown file per answered document, named
+    after it (its position added where two documents share a name)."""
+    out = io.BytesIO()
+    used: set[str] = set()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for i in job["items"]:
+            if i["status"] != "ok" or not i["answers"]:
+                continue
+            name = PurePosixPath(i["doc"].replace("\\", "/")).stem or "document"
+            if f"{name}.md" in used:
+                name = f"{name}-{i['position'] + 1}"
+            used.add(f"{name}.md")
+            z.writestr(f"{name}.md", i["answers"][0]["answer"] + "\n")
+    return out.getvalue()
+
+
 def question_sets(owner: str) -> list[dict]:
     """Blocking."""
     rows = db.run(lambda con: con.execute(
-        "SELECT name, questions, updated_at FROM batch_question_set WHERE owner = ? ORDER BY name", (owner,)).fetchall())
-    return [{"name": n, "questions": json.loads(q), "updated_at": u} for n, q, u in rows]
+        "SELECT name, questions, instruction, updated_at FROM batch_question_set WHERE owner = ? ORDER BY name",
+        (owner,)).fetchall())
+    return [{"name": n, "questions": json.loads(q), "instruction": i, "updated_at": u} for n, q, i, u in rows]
 
 
-def save_question_set(owner: str, name: str, questions: list[Question]) -> None:
-    """Blocking."""
+def save_question_set(owner: str, name: str, questions: list[Question], instruction: str | None = None) -> None:
+    """Questions, or (direct mode) an instruction. Blocking."""
     db.run(lambda con: con.execute(
-        "INSERT INTO batch_question_set (owner, name, questions, updated_at) VALUES (?, ?, ?, ?) "
-        "ON CONFLICT (owner, name) DO UPDATE SET questions = excluded.questions, updated_at = excluded.updated_at",
-        (owner, name, json.dumps([q.model_dump() for q in questions], ensure_ascii=False), _now())))
+        "INSERT INTO batch_question_set (owner, name, questions, instruction, updated_at) VALUES (?, ?, ?, ?, ?) "
+        "ON CONFLICT (owner, name) DO UPDATE SET questions = excluded.questions, instruction = excluded.instruction,"
+        " updated_at = excluded.updated_at",
+        (owner, name, json.dumps([q.model_dump() for q in questions], ensure_ascii=False), instruction, _now())))
 
 
 def delete_question_set(owner: str, name: str) -> bool:

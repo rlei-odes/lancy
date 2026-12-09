@@ -270,6 +270,18 @@
       "title": "Docs",
       "type": "array"
      },
+     "instruction": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Instruction"
+     },
      "kb": {
       "title": "Kb",
       "type": "string"
@@ -279,7 +291,6 @@
        "$ref": "#/components/schemas/Question"
       },
       "maxItems": 30,
-      "minItems": 1,
       "title": "Questions",
       "type": "array"
      },
@@ -292,7 +303,6 @@
     },
     "required": [
      "kb",
-     "questions",
      "docs"
     ],
     "title": "BatchJobRequest",
@@ -1785,22 +1795,31 @@
     "title": "Question",
     "type": "object"
    },
-   "QuestionSetRequest": {
+   "QuestionsOrInstruction": {
+    "description": "Typed questions, or one instruction (direct mode): exactly one of them.",
     "properties": {
+     "instruction": {
+      "anyOf": [
+       {
+        "maxLength": 4000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Instruction"
+     },
      "questions": {
       "items": {
        "$ref": "#/components/schemas/Question"
       },
       "maxItems": 30,
-      "minItems": 1,
       "title": "Questions",
       "type": "array"
      }
     },
-    "required": [
-     "questions"
-    ],
-    "title": "QuestionSetRequest",
+    "title": "QuestionsOrInstruction",
     "type": "object"
    },
    "RenameRequest": {
@@ -3907,7 +3926,7 @@
     "summary": "Batch Jobs"
    },
    "post": {
-    "description": "Start a job: the questions put to each document, one after another, on the server.",
+    "description": "Start a job: the questions (or, in direct mode, the instruction) put to\neach document, one after another, on the server.",
     "operationId": "batch_create_api_v1_batch_jobs_post",
     "requestBody": {
      "content": {
@@ -4020,7 +4039,7 @@
   },
   "/api/v1/batch/jobs/{job_id}/export": {
    "get": {
-    "description": "The results as CSV (a row per document, answer and quote per question) or JSON.",
+    "description": "The results as CSV (a row per document, answer and quote per question),\nJSON, or for a direct job a zip of one Markdown file per document.",
     "operationId": "batch_export_api_v1_batch_jobs__job_id__export_get",
     "parameters": [
      {
@@ -4040,7 +4059,8 @@
        "default": "csv",
        "enum": [
         "csv",
-        "json"
+        "json",
+        "zip"
        ],
        "title": "Format",
        "type": "string"
@@ -4156,7 +4176,7 @@
   },
   "/api/v1/batch/question-sets": {
    "get": {
-    "description": "The caller's saved question sets.",
+    "description": "The caller's saved question sets (direct mode: an instruction).",
     "operationId": "batch_question_sets_api_v1_batch_question_sets_get",
     "responses": {
      "200": {
@@ -4226,7 +4246,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/QuestionSetRequest"
+        "$ref": "#/components/schemas/QuestionsOrInstruction"
        }
       }
      },

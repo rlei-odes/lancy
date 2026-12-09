@@ -157,7 +157,8 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 300
     # Reranked passages the answer is written from.
     answer_passages: int = 10
-    answer_max_tokens: int = 2048
+    # A thinking model's reasoning counts against it.
+    answer_max_tokens: int = 16384
     # Batch analysis (lancy.analysis): a document longer than the model's
     # context is read in parts; one needing more than this many is skipped.
     analysis_max_parts: int = 8

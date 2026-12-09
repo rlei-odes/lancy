@@ -84,12 +84,14 @@ export type DocumentPositions = {
 export type QuestionType = "text" | "boolean" | "number" | "choice";
 export type BatchQuestion = { question: string; type: QuestionType; choices: string[] };
 export type BatchAnswer = { answer: string | number | boolean | null; quote: string; quote_found: boolean };
+/** A direct job's answer: the model's reply to the instruction, as Markdown. */
+export type DirectAnswer = { answer: string };
 export type BatchItemStatus = "pending" | "ok" | "too_long" | "not_found" | "error";
 export type BatchItem = {
     position: number;
     doc: string;
     status: BatchItemStatus;
-    answers: BatchAnswer[] | null;
+    answers: BatchAnswer[] | DirectAnswer[] | null;
     tokens: number | null;
     parts: number | null;
     ms: number | null;
@@ -101,14 +103,18 @@ export type BatchJob = {
     kb: string;
     title: string;
     questions: BatchQuestion[];
+    instruction: string | null; // direct mode (questions empty)
     status: "running" | "stopped" | "done";
     created_at: string;
     finished_at: string | null;
     current: string | null;
+    current_ms: number | null; // how long the current document has been read, at the time of the response
     counts: Partial<Record<BatchItemStatus, number>>;
     items?: BatchItem[];
 };
-export type QuestionSet = { name: string; questions: BatchQuestion[]; updated_at: string };
+export type QuestionSet = { name: string; questions: BatchQuestion[]; instruction: string | null; updated_at: string };
+/** What a job or a set asks: typed questions, or one instruction (direct mode). */
+export type BatchAsk = { questions: BatchQuestion[]; instruction?: string };
 
 /** A KB's chunk statistics (lancy.stats): histograms as [lower bound, count]. */
 export type KbStats = Schemas["KbStats"];
@@ -434,14 +440,14 @@ export const api = {
     kbStats: (kb: string) => request<KbStats>(`${kbPath(kb)}/stats`),
     batchJobs: () => request<BatchJob[]>("/batch/jobs"),
     batchJob: (id: string) => request<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}`),
-    startBatch: (job: { kb: string; title: string; questions: BatchQuestion[]; docs: string[] }) => post<BatchJob>("/batch/jobs", job),
+    startBatch: (job: BatchAsk & { kb: string; title: string; docs: string[] }) => post<BatchJob>("/batch/jobs", job),
     stopBatch: (id: string) => post<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}/stop`, {}),
     resumeBatch: (id: string) => post<BatchJob>(`/batch/jobs/${encodeURIComponent(id)}/resume`, {}),
     deleteBatch: (id: string) => request<void>(`/batch/jobs/${encodeURIComponent(id)}`, { method: "DELETE" }),
-    batchExportUrl: (id: string, format: "csv" | "json") => `/api/v1/batch/jobs/${encodeURIComponent(id)}/export?format=${format}`,
+    batchExportUrl: (id: string, format: "csv" | "json" | "zip") => `/api/v1/batch/jobs/${encodeURIComponent(id)}/export?format=${format}`,
     questionSets: () => request<QuestionSet[]>("/batch/question-sets"),
-    saveQuestionSet: (name: string, questions: BatchQuestion[]) =>
-        request<{ name: string }>(`/batch/question-sets/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ questions }) }),
+    saveQuestionSet: (name: string, ask: BatchAsk) =>
+        request<{ name: string }>(`/batch/question-sets/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify(ask) }),
     deleteQuestionSet: (name: string) => request<void>(`/batch/question-sets/${encodeURIComponent(name)}`, { method: "DELETE" }),
     chunks: (kb: string, f: { doc?: string; text?: string; offset: number; limit: number }, filters?: Filters) => {
         const q = new URLSearchParams(filterParam(filters));
