@@ -154,6 +154,9 @@ class Settings(BaseSettings):
     # The LLM on an OpenAI-compatible endpoint (Gemma on vLLM, on the Spark).
     llm_base_url: str = "http://spark:8000/v1"
     llm_model: str = "gemma-4-26b"
+    # The endpoint's key (vLLM's --api-key), sent as a Bearer token; none when
+    # the endpoint checks none.
+    llm_api_key: SecretStr | None = None
     llm_timeout_s: float = 300
     # Reranked passages the answer is written from.
     answer_passages: int = 10

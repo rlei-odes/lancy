@@ -172,7 +172,9 @@ async def _count(messages: list[dict]) -> tuple[int, int]:
     """The prompt's length and the model's context length, from vLLM."""
     s = settings()
     url = s.llm_base_url.rstrip("/").removesuffix("/v1") + "/tokenize"
-    r = (await clients.http.post(url, json={"model": s.llm_model, "messages": messages})).raise_for_status().json()
+    headers = {"Authorization": f"Bearer {s.llm_api_key.get_secret_value()}"} if s.llm_api_key else {}
+    r = (await clients.http.post(url, json={"model": s.llm_model, "messages": messages},
+                                 headers=headers)).raise_for_status().json()
     return r["count"], r["max_model_len"]
 
 

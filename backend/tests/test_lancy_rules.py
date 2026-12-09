@@ -407,3 +407,36 @@ def test_an_answer_cut_off_at_the_token_limit_says_so():
 
     with pytest.raises(answer.TokenLimitReached, match=r"token limit \(\d+\)"):
         asyncio.run(answer.answer(Truncated(), "Welches Intervall?", [Document(content="x 250 h", meta={"doc_title": "Spec"})]))
+
+
+def test_the_llm_key_reaches_the_chat_client_and_the_tokenizer(monkeypatch):
+    import asyncio
+
+    from pydantic import SecretStr
+
+    from lancy import analysis, answer, clients
+    from lancy.config import settings
+
+    seen = {}
+
+    class Response:
+        def raise_for_status(self):
+            return self
+
+        def json(self):
+            return {"count": 3, "max_model_len": 10}
+
+    class Http:
+        async def post(self, url, json, headers):
+            seen["headers"] = headers
+            return Response()
+
+    monkeypatch.setattr(clients, "http", Http())
+    assert answer.generator().api_key.resolve_value() == "unused"  # an endpoint without a key
+    asyncio.run(analysis._count([{"role": "user", "content": "x"}]))
+    assert seen["headers"] == {}
+
+    monkeypatch.setattr(settings(), "llm_api_key", SecretStr("k-123"))
+    assert answer.generator().api_key.resolve_value() == "k-123"
+    assert asyncio.run(analysis._count([{"role": "user", "content": "x"}])) == (3, 10)
+    assert seen["headers"] == {"Authorization": "Bearer k-123"}

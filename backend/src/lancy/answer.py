@@ -352,8 +352,8 @@ class ClaimStream:
 def generator() -> OpenAIChatGenerator:
     s = settings()
     return OpenAIChatGenerator(
-        # vLLM serves without a key; the OpenAI client still requires one.
-        api_key=Secret.from_token("unused"),
+        # The OpenAI client requires a key even where the endpoint checks none.
+        api_key=Secret.from_token(s.llm_api_key.get_secret_value() if s.llm_api_key else "unused"),
         api_base_url=s.llm_base_url,
         model=s.llm_model,
         timeout=s.llm_timeout_s,
