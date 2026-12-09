@@ -19,8 +19,8 @@ models on other hosts, without separate code paths.
 
 | | Dev | Production |
 |---|---|---|
-| LLM host | DGX Spark (GB10, ARM64, 128 GB unified memory); Gemma on vLLM uses 77 GB | DGX Spark, LLM only: Gemma on vLLM |
-| Retrieval host | the same Spark, in the remaining ~50 GB; Lancy 0.x and the new backend run one at a time | Threadripper, x86-64, 64 GB RAM, 20 GB GPU (RTX 4000 Ada): backend, OpenSearch, all retrieval models |
+| LLM host | DGX Spark (GB10, ARM64, 128 GB unified memory); Gemma on vLLM uses 77 GB | DGX Spark: the LLM on vLLM, plus the reranker and the table reader (see the production budget) |
+| Retrieval host | the same Spark, in the remaining ~50 GB; Lancy 0.x and the new backend run one at a time | Threadripper, x86-64, 64 GB RAM, 20 GB GPU (RTX 4000 Ada): backend, OpenSearch, embedder, Docling |
 | Retrieval models | the production models, plus the 8B variants as a quality ceiling for the eval | Qwen3-Embedding-4B and Qwen3-Reranker-4B by default |
 | Corpus | eval corpora | tens of thousands of documents, about 0.5–2.5 million chunks |
 
@@ -56,8 +56,10 @@ The GPU does not fit this plan: the table above, in bf16, needs ~21–22 GB of
 the 20 GB, ~26 GB with the table reader, and ingest and queries run at the
 same time, so no model can be unloaded while another works. The GPU is an Ada
 generation card, so FP8 weights are possible (the 4B embedder and reranker
-about 4 GB less each); one vLLM instance can also run on the Spark next to
-Gemma. The budget is reworked before production; see BACKLOG.md. The
+about 4 GB less each), but not measured yet. The deployment therefore keeps
+the embedder (bf16) and Docling on the Threadripper (~13.7 GB) and runs the
+reranker (bf16) and the table reader on the Spark next to the LLM, which has
+the room in production (`deploy/`, [deployment/](deployment/README.md)). The
 RAM fits with vectors stored as fp16, which is measured on the golden sets
 before it is adopted. The 8B embedder runs only in the eval, to show how much
 quality the 4B gives up; deployments with more GPU memory can serve it. The

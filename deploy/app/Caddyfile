@@ -1,0 +1,29 @@
+# TLS in front of Lancy. The API is proxied directly, so pushes of large files
+# and streamed answers never pass through the Next.js server; everything else
+# goes to the frontend. Both share one origin, so the session cookie stays
+# first-party.
+#
+# The certificate: an intranet name gets the company's certificate (certs/
+# lancy.crt and lancy.key, chain included). For a name with public DNS, drop
+# the tls line and Caddy obtains one from Let's Encrypt; for a trial,
+# `tls internal` issues one from Caddy's own CA.
+
+{$LANCY_HOST} {
+	tls /certs/lancy.crt /certs/lancy.key
+
+	handle /api/* {
+		# MAX_UPLOAD_MB plus room for the form around the file.
+		request_body {
+			max_size 210MB
+		}
+		# Streamed answers (server-sent events) are passed on as they arrive.
+		reverse_proxy api:8090 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy frontend:3000
+	}
+}

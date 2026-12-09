@@ -253,6 +253,7 @@ called `lancy-next`.
 | `backend/` | Backend (Python, Haystack). In `src/lancy/`: `api.py` (the app and its lifespan), `routes/` (the HTTP routes by area: auth, search, viewer, chat, batch, intake, admin, directory), `deps.py` (who calls, and which KBs they reach), `answering.py` (the answer pipeline), and one module per capability (ingest, intake, search, answer, agent, analysis, batch, …) |
 | `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |
 | `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder, reranker and table reader, Langfuse); `.env.example` documents the memory settings |
+| `deploy/llm/`, `deploy/app/` | Docker Compose for production: the LLM host (the LLM, kept on its newest build by `update-llm.sh`; optionally the reranker and table reader) and the app host (Caddy, frontend, API, worker, OpenSearch, the retrieval models); guide in `docs/deployment/` |
 | `eval/golden/` | Golden question sets |
 | `eval/corpus/` | Corpora that may be shared (synthetic, or reuse-permitted), with manifests |
 | `eval/corpus_src/dms/` | Sources of the synthetic DMS corpus: `facts.yaml` plus one file per document |

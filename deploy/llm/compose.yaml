@@ -1,0 +1,121 @@
+# Lancy's LLM host (DGX Spark): the LLM on vLLM. With the profile
+# `retrieval` (COMPOSE_PROFILES in .env) also the reranker and the table
+# reader, for an app host whose GPU cannot hold them (docs/deployment).
+#
+#   cp .env.example .env    # then edit
+#   docker compose up -d
+#
+# The LLM image follows a moving tag (LLM_IMAGE): update-llm.sh pulls its
+# newest build and the model's newest snapshot, checks the result and goes
+# back to what ran before if a check fails. Pin a build by setting LLM_IMAGE
+# to a digest. The reranker and the table reader stay on the build their
+# scores were measured with.
+#
+# Memory: the GB10's GPU memory is the host's unified memory (121.7 GiB), so
+# every vLLM instance gets an explicit share. vLLM refuses to start unless its
+# share is free, and the LLM measures its memory at startup: the reranker and
+# the table reader therefore start after the LLM is up.
+
+name: lancy-llm
+
+x-vllm-env: &vllm-env
+  HF_HUB_OFFLINE: "1" # weights only from the local cache: no download at startup
+  VLLM_NO_USAGE_STATS: "1"
+  DO_NOT_TRACK: "1"
+
+x-vllm: &vllm
+  # Back after a reboot; stopped by hand, stays stopped.
+  restart: unless-stopped
+  ipc: host
+  volumes:
+    - ${HF_CACHE:?}:/root/.cache/huggingface
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - capabilities: [gpu]
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fs -H \"Authorization: Bearer $${VLLM_API_KEY}\" http://localhost:8000/v1/models"]
+    interval: 15s
+    timeout: 5s
+    retries: 80
+    start_period: 120s
+
+services:
+  llm:
+    <<: *vllm
+    image: ${LLM_IMAGE:-vllm/vllm-openai:qwen4}
+    environment:
+      <<: *vllm-env
+      VLLM_USE_RUST_FRONTEND: "1"
+      # Requests must carry it as a Bearer token; empty: no key checked. The
+      # reranker and the table reader check none (the backend sends them no
+      # key): the firewall guards their ports.
+      VLLM_API_KEY: ${LLM_API_KEY:-}
+    ports:
+      - 8000:8000
+    # Qwen4-35B-A3B in NVFP4 (docs/deployment/llm-host.md explains each flag).
+    # Another model needs its own flags: parsers, speculative decoding and
+    # engram are specific to this one.
+    command:
+      - ${LLM_MODEL_REPO:-RadixArk/Qwen4-35B-A3B-NVFP4}
+      - --served-model-name=${LLM_SERVED_NAME:-qwen4-35b-a3b}
+      - --trust-remote-code
+      - --enable-prefix-caching
+      - --disable-flashinfer-autotune
+      - --gpu-memory-utilization=${LLM_GPU_UTIL:-0.62}
+      - --max-model-len=262144
+      - --max-num-seqs=8
+      - --kv-cache-dtype=fp8
+      - '--engram-config={"disk_offload":true}'
+      - --enable-auto-tool-choice
+      - --tool-call-parser=qwen4
+      - --reasoning-parser=qwen4
+      - '--structured-outputs-config={"backend":"xgrammar","disable_any_whitespace":true}'
+      - '--speculative-config={"method":"mtp","num_speculative_tokens":1,"index_share_for_mtp_iteration":true}'
+
+  reranker:
+    <<: *vllm
+    profiles: [retrieval]
+    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    environment: *vllm-env
+    depends_on:
+      llm: { condition: service_healthy }
+    ports:
+      - 8002:8000
+    volumes:
+      - ${HF_CACHE:?}:/root/.cache/huggingface
+      - ../spark/qwen3_reranker.jinja:/templates/qwen3_reranker.jinja:ro
+    command:
+      - Qwen/Qwen3-Reranker-4B
+      - --served-model-name=qwen3-reranker-4b
+      - --runner=pooling
+      - --convert=classify
+      # The checkpoint is a causal LM; vLLM turns its "yes"/"no" logits into
+      # a sequence-classification head.
+      - '--hf-overrides={"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
+      - --chat-template=/templates/qwen3_reranker.jinja
+      - --max-model-len=4096
+      - --gpu-memory-utilization=${RERANK_GPU_UTIL:-0.09}
+      - --kv-cache-memory-bytes=${RERANK_KV_BYTES:-2G}
+
+  # Reads the tables of every PDF at ingest (TABLE_VLM on the app host).
+  table-reader:
+    <<: *vllm
+    profiles: [retrieval]
+    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    environment: *vllm-env
+    depends_on:
+      llm: { condition: service_healthy }
+    ports:
+      - 8003:8000
+    command:
+      - PaddlePaddle/PaddleOCR-VL
+      - --served-model-name=paddleocr-vl
+      - --trust-remote-code
+      # Every request is a different image: nothing to share between them.
+      - --no-enable-prefix-caching
+      - --mm-processor-cache-gb=0
+      - --max-model-len=16384
+      - --gpu-memory-utilization=${TABLE_READER_GPU_UTIL:-0.06}
+      - --kv-cache-memory-bytes=${TABLE_READER_KV_BYTES:-1G}

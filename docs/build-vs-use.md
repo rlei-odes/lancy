@@ -392,37 +392,48 @@ The price is operating more services than Lancy 0.x: OpenSearch and three vLLM
 instances in production, Langfuse in development. The Docker Compose setup and
 the target environment (a dedicated GPU host) carry that.
 
-### Production layout (planned, not built)
+### Production layout
 
-One Compose file for the Threadripper (`deploy/production/`), with an
-`.env.example` for endpoints, memory settings and secrets:
+Two Compose projects, one per host, each with an `.env.example`; the guide is
+[docs/deployment/](deployment/README.md):
 
-- **Shared files:** API and worker run on the same host, so the intake
-  folder (`INTAKE_DIR`) and the parse cache (`PARSE_CACHE_DIR`) are named
-  volumes mounted into both: the worker reads pushed files and writes the
-  parse cache, the API serves originals and the parsed view from them. The
-  app database is a volume of the API alone (Turso locks the file per
-  process); its backup is a copy of that volume.
-- **Networks:** only the proxy publishes a port. OpenSearch and the vLLM
-  instances sit on the internal network, OpenSearch with a 12 GB heap and
-  memory locked; the LLM is reached on the Spark by URL (`LLM_BASE_URL`).
-- **GPU (20 GB, about 15.5 GB free):** the bf16 plan does not fit (see the
-  production budget in [feature-inventory.md](feature-inventory.md)).
-  Proposed: embedder and reranker in FP8 on the Threadripper (about 5 GB
-  each with their KV cache) and Docling's models in the worker (about
-  3 GB); the table reader, needed only while ingesting, on the Spark next
-  to Gemma (`TABLE_VLM_BASE_URL`). FP8 is measured on the golden sets first,
-  and its query embeddings against the bf16-embedded index; if they part,
-  the index is re-embedded with the FP8 model. The alternative is bf16 with
-  the reranker on the Spark, at the cost of a network hop on every rerank.
-- **Images:** backend and frontend for `linux/amd64` and `linux/arm64`,
-  built on native runners (GitHub Actions, `ubuntu-24.04` and
-  `ubuntu-24.04-arm`; emulating amd64 on the Spark takes hours with CUDA
-  torch in the image) and pushed to GHCR as multi-arch manifests, on a
-  manual trigger or a tag. Base images pinned by digest; Python and npm
-  dependencies by the lock files' hashes. The frontend image is Next.js's
-  standalone output on `node:22-slim`, as a non-root user, telemetry off.
-  The backend image runs as the unprivileged user `lancy`, UID 1000 by
-  default (`--build-arg UID=` for a host whose user differs), so what it
-  writes to the `data/` bind mount belongs to the host's user; the Hugging
-  Face cache is mounted read-only at its `HF_HOME`.
+- **LLM host** (`deploy/llm/`, the DGX Spark): the LLM on vLLM, and with the
+  profile `retrieval` the reranker and the table reader. The LLM follows a moving image tag; `update-llm.sh`
+  pulls its newest build and the model's newest snapshot, runs the three
+  checks Lancy relies on (structured output, forced tool call, thinking
+  outside the answer text) and restores the previous image and snapshot when
+  one fails. The reranker and the table reader stay on the build their scores
+  were measured with.
+- **App host** (`deploy/app/`, x86-64 or ARM64 with one GPU): Caddy,
+  frontend, API, worker, OpenSearch, embedder, and with the profile
+  `local-models` the reranker and the table reader. Only Caddy publishes ports; it
+  sends `/api/*` to the API directly (large pushes and streamed answers do
+  not pass through Node) and the rest to the frontend, under one origin.
+- **GPU placement, two layouts** chosen by `COMPOSE_PROFILES` and the
+  models' URLs: the retrieval models in bf16 need ~31–32 GiB (embedder and
+  reranker ~10.5 GiB each, table reader ~7 GiB, Docling ~3 GB). A single
+  app host with 40–48 GB runs them all. On a 20 GB GPU (an RTX 4000 Ada
+  with about 15 GB free) the embedder and Docling stay on the app host and
+  the reranker and the table reader run on the LLM host, which has the room
+  next to the LLM (0.62, 0.09, 0.06 of 121.7 GiB); a rerank then costs one
+  LAN round trip. Every model keeps the precision the golden sets measured.
+  FP8 embedder and reranker on the 20 GB card would keep the LLM host to the
+  LLM, but are not measured yet.
+- **Shared files:** API and worker mount the same `data/` (app database,
+  intake folder, parse cache); only the API opens the database (Turso locks
+  the file per process). Backups are a copy of `data/` with the API stopped,
+  and of the OpenSearch volume.
+- **Model endpoints:** the LLM checks an API key when one is set
+  (`LLM_API_KEY` on both hosts; vLLM reads it from `VLLM_API_KEY`). The
+  embedder, reranker and table reader check none: on the app host they sit
+  on the internal network, on the LLM host the firewall guards their ports.
+- **Images:** the backend (`backend/Dockerfile`) and frontend
+  (`frontend/Dockerfile`: Next.js's standalone output on `node:22-slim`, as
+  the unprivileged user `node`, telemetry off) are built on the app host from
+  a release tag. The backend runs as the unprivileged user `lancy`, UID 1000
+  by default (`--build-arg UID=`), so what it writes to `data/` belongs to the
+  host's user; the Hugging Face cache is mounted read-only. Not built yet:
+  images published by CI to GHCR for `linux/amd64` and `linux/arm64` (native
+  runners; emulating amd64 on the Spark takes hours with CUDA torch), which
+  would turn the build step into `docker compose pull`.
+

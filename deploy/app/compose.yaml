@@ -1,0 +1,209 @@
+# Lancy's app host (x86-64 or ARM64, one NVIDIA GPU): the web front, the
+# API, the ingest worker, OpenSearch and the embedder. The LLM runs elsewhere
+# (LLM_BASE_URL). The reranker and the table reader run here with the profile
+# `local-models` (a GPU of 40 GB or more), or on the LLM host (a 20 GB GPU);
+# COMPOSE_PROFILES and the URLs in .env choose (docs/deployment).
+#
+#   cp .env.example .env    # then edit
+#   docker compose build
+#   docker compose up -d
+#
+# Only Caddy publishes ports (80, 443). Everything else is on the project's
+# internal network. data/ holds the app database (opened by the API alone:
+# Turso locks the file per process), the pushed files (intake) and the parse
+# cache, which API and worker share.
+
+name: lancy
+
+x-vllm-env: &vllm-env
+  HF_HUB_OFFLINE: "1"
+  VLLM_NO_USAGE_STATS: "1"
+  DO_NOT_TRACK: "1"
+
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - capabilities: [gpu]
+
+x-vllm-health: &vllm-health
+  test: ["CMD", "curl", "-fs", "http://localhost:8000/v1/models"]
+  interval: 15s
+  timeout: 5s
+  retries: 60
+  start_period: 120s
+
+x-backend: &backend
+  build:
+    context: ../../backend
+    args:
+      UID: ${LANCY_UID:-1000}
+  image: lancy-backend:${LANCY_VERSION:-local}
+  restart: unless-stopped
+  env_file: .env
+  volumes:
+    - ./data:/app/data
+    - ./certs:/app/certs:ro
+    - ${HF_CACHE:?}:/home/lancy/.cache/huggingface:ro
+
+x-backend-env: &backend-env
+  # Services on this host, by their names on the internal network.
+  OPENSEARCH_URL: http://opensearch:9200
+  EMBED_BASE_URL: http://embedder:8000/v1
+  API_URL: http://api:8090
+  APP_DB_PATH: /app/data/lancy.db
+  INTAKE_DIR: /app/data/intake
+  PARSE_CACHE_DIR: /app/data/parsed
+  # Uvicorn takes the client address from X-Forwarded-For: the API is
+  # reachable only through Caddy on the internal network.
+  FORWARDED_ALLOW_IPS: "*"
+  DO_NOT_TRACK: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+
+services:
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    depends_on: [api, frontend]
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    environment:
+      LANCY_HOST: ${LANCY_HOST:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  frontend:
+    build: ../../frontend
+    image: lancy-frontend:${LANCY_VERSION:-local}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  api:
+    <<: *backend
+    environment: *backend-env
+    depends_on:
+      opensearch: { condition: service_healthy }
+      embedder: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/healthz', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # Parses and indexes pushed documents; Docling's layout model on the GPU.
+  worker:
+    <<: *backend
+    command: ["python", "-m", "lancy.worker"]
+    environment: *backend-env
+    depends_on:
+      api: { condition: service_healthy }
+    deploy: *gpu
+
+  opensearch:
+    image: opensearchproject/opensearch:3.9.0
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms${OPENSEARCH_HEAP:-12g} -Xmx${OPENSEARCH_HEAP:-12g}
+      # No TLS, no auth: OpenSearch publishes no port, only the API and the
+      # worker reach it on the internal network.
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    # Heap, plus the k-NN vectors' native memory and Lucene's file cache.
+    mem_limit: ${OPENSEARCH_MEM_LIMIT:-32g}
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  # Qwen3-Embedding-4B in bf16, as measured on the golden sets: the index is
+  # embedded with it, so a change of model or precision means a re-embed.
+  embedder:
+    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    restart: unless-stopped
+    ipc: host
+    environment: *vllm-env
+    volumes:
+      - ${HF_CACHE:?}:/root/.cache/huggingface
+    command:
+      - Qwen/Qwen3-Embedding-4B
+      - --served-model-name=qwen3-embedding-4b
+      - --runner=pooling
+      - --convert=embed
+      - --max-model-len=8192
+      - --gpu-memory-utilization=${EMBED_GPU_UTIL:-0.55}
+      - --kv-cache-memory-bytes=${EMBED_KV_BYTES:-2G}
+    deploy: *gpu
+    healthcheck: *vllm-health
+
+  # With the profile `local-models`: the reranker and the table reader on this
+  # host's GPU. Without it they run on the LLM host (RERANK_URL,
+  # TABLE_VLM_BASE_URL). They start after the embedder, as vLLM checks at
+  # startup that its share of the GPU is free.
+  reranker:
+    profiles: [local-models]
+    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    restart: unless-stopped
+    ipc: host
+    environment: *vllm-env
+    depends_on:
+      embedder: { condition: service_healthy }
+    volumes:
+      - ${HF_CACHE:?}:/root/.cache/huggingface
+      - ../spark/qwen3_reranker.jinja:/templates/qwen3_reranker.jinja:ro
+    command:
+      - Qwen/Qwen3-Reranker-4B
+      - --served-model-name=qwen3-reranker-4b
+      - --runner=pooling
+      - --convert=classify
+      - '--hf-overrides={"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
+      - --chat-template=/templates/qwen3_reranker.jinja
+      - --max-model-len=4096
+      - --gpu-memory-utilization=${RERANK_GPU_UTIL:-0.23}
+      - --kv-cache-memory-bytes=${RERANK_KV_BYTES:-2G}
+    deploy: *gpu
+    healthcheck: *vllm-health
+
+  table-reader:
+    profiles: [local-models]
+    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    restart: unless-stopped
+    ipc: host
+    environment: *vllm-env
+    depends_on:
+      reranker: { condition: service_healthy }
+    volumes:
+      - ${HF_CACHE:?}:/root/.cache/huggingface
+    command:
+      - PaddlePaddle/PaddleOCR-VL
+      - --served-model-name=paddleocr-vl
+      - --trust-remote-code
+      - --no-enable-prefix-caching
+      - --mm-processor-cache-gb=0
+      - --max-model-len=16384
+      - --gpu-memory-utilization=${TABLE_READER_GPU_UTIL:-0.16}
+      - --kv-cache-memory-bytes=${TABLE_READER_KV_BYTES:-1G}
+    deploy: *gpu
+    healthcheck: *vllm-health
+
+volumes:
+  opensearch_data:
+  caddy_data:
+  caddy_config:

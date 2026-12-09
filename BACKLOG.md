@@ -15,16 +15,34 @@ The GPU is an NVIDIA RTX 4000 Ada (20 GB, Ada Lovelace, so FP8 is supported);
 about 4.6 GB of it were in use by other processes when it was checked.
 
 - [x] Check the GPU model: RTX 4000 Ada, 20 GB, FP8-capable.
-- [ ] Rework the production budget: the bf16 plan (~21–22 GB, ~26 GB with
-      the table reader) does not fit in 20 GB. Proposed (build-vs-use,
-      "Production layout"): embedder and reranker in FP8 on the
-      Threadripper, the table reader on the Spark next to Gemma; FP8
-      measured on the golden sets first. Deferred until the Threadripper is
-      available; development continues on the current setup.
-- [ ] Production Compose file, CI image builds to GHCR, Caddy in front,
-      intake folder and parse cache as volumes shared by API and worker:
-      planned in build-vs-use ("Production layout"), built when the
-      Threadripper is available to try it on.
+- [x] Rework the production budget: the bf16 plan does not fit in 20 GB.
+      Decided layout (build-vs-use, "Production layout"): embedder in bf16
+      and Docling on the Threadripper; reranker (bf16) and table reader on
+      the Spark next to the LLM, which has the room in production.
+- [ ] FP8 embedder and reranker on the Threadripper, as the alternative that
+      keeps the Spark to the LLM and the table reader: measure on the golden
+      sets first.
+- [x] Production Compose files (`deploy/llm/`, `deploy/app/`), frontend
+      image, Caddy in front, `data/` shared by API and worker, deployment
+      guide (`docs/deployment/`). Validated with `docker compose config`; the
+      frontend image built and served on the Spark. Not yet run on the
+      Threadripper.
+- [x] Two layouts in the same Compose files (`COMPOSE_PROFILES`): a single
+      app host with 40–48 GB runs all retrieval models; a 20 GB GPU runs
+      the embedder and Docling, the reranker and the table reader on the
+      LLM host. Neutral entry point `docs/deployment/README.md`.
+- [ ] First deployment on the Threadripper (20 GB layout): GPU memory as
+      planned (embedder ~10.7 GiB + Docling ~3 GB next to the ~4.6 GB other
+      processes use), the reranker and the table reader reached on the Spark.
+- [ ] CI image builds to GHCR (`linux/amd64`, `linux/arm64` on native
+      runners), so the app host pulls instead of building.
+- [x] API key for the LLM (`LLM_API_KEY`, sent to the chat endpoint and to
+      `/tokenize`; on the LLM host vLLM reads it from `VLLM_API_KEY`).
+      Still to verify on the Spark: that the Rust frontend of the qwen4
+      build honours it (`update-llm.sh` checks for a 401 without the key).
+- [ ] API keys for the reranker and the table reader, if they run on a host
+      outside the app host's network (20 GB layout): today the firewall
+      guards their ports.
 
 ### DMS intake API
 

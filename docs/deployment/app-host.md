@@ -1,0 +1,282 @@
+# App host
+
+The app host runs Lancy itself
+([`deploy/app/compose.yaml`](../../deploy/app/compose.yaml)):
+
+| Service | Image | Role | GPU |
+|---|---|---|---|
+| `caddy` | `caddy:2.11.9` | TLS, the only published ports (80, 443); `/api/*` to the API, the rest to the frontend | |
+| `frontend` | built from `frontend/Dockerfile` | Next.js server: login, chat, Explorer, batch, administration | |
+| `api` | built from `backend/Dockerfile` | the HTTP API; the only process on the app database | |
+| `worker` | the same image, `python -m lancy.worker` | parses and indexes pushed documents (Docling) | ~3 GB |
+| `opensearch` | `opensearchproject/opensearch:3.9.0` | the search index | |
+| `embedder` | vLLM, pinned digest | Qwen3-Embedding-4B (bf16): queries and ingest | ~10.7 GiB |
+| `reranker` | vLLM, pinned digest | Qwen3-Reranker-4B (bf16), profile `local-models` | ~10.5 GiB |
+| `table-reader` | vLLM, pinned digest | PaddleOCR-VL, profile `local-models` | ~7 GiB |
+
+Which of the models run here depends on the layout: all of them on a GPU of
+40 GB or more ([single host](layout-single-host.md)), the embedder only on a
+20 GB GPU, with the reranker and the table reader on the LLM host
+([20 GB GPU](layout-20gb-gpu.md)). The LLM runs elsewhere
+([LLM host](llm-host.md)). This guide is the same for both layouts; the
+layout pages give the settings that differ.
+
+## Prerequisites
+
+- **Linux**, x86-64 or ARM64, 64 GB RAM, about 200 GB of disk for images, the
+  index and pushed files (2.5 million chunks: ~30 GB of vectors and text in
+  OpenSearch, plus the originals).
+- **NVIDIA GPU** as the layout needs (40–48 GB for a single host, 20 GB with
+  the split) and driver **580 or newer**: the vLLM build is compiled for
+  CUDA 13. Check what is free:
+
+  ```bash
+  nvidia-smi --query-gpu=name,memory.total,memory.used,driver_version --format=csv
+  ```
+
+- **Docker Engine with Compose v2** and the **NVIDIA Container Toolkit**:
+
+  ```bash
+  # Docker: https://docs.docker.com/engine/install/ (the distribution's packages)
+  # NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
+  sudo nvidia-ctk runtime configure --runtime=docker
+  sudo systemctl restart docker
+  docker run --rm --gpus all ubuntu nvidia-smi      # lists the GPU
+  ```
+
+- **OpenSearch's memory maps** (once, survives reboots):
+
+  ```bash
+  echo 'vm.max_map_count=262144' | sudo tee /etc/sysctl.d/99-opensearch.conf
+  sudo sysctl --system
+  ```
+
+- **Network:** the app host reaches the LLM host on port 8000 (with the
+  20 GB layout also 8002 and 8003);
+  users and the DMS reach the app host on 443 (and 80, which Caddy redirects).
+  The build needs internet access; running does not.
+- **A DNS name** for Lancy (`lancy.corp.example`) and a TLS certificate for it.
+
+## Install
+
+All commands as a user in the `docker` group; the paths assume the clone in
+`/srv/lancy`.
+
+### 1. Files
+
+```bash
+sudo mkdir -p /srv/lancy && sudo chown "$USER" /srv/lancy
+git clone https://github.com/rlei-odes/lancy-next.git /srv/lancy/lancy
+cd /srv/lancy/lancy
+git checkout v0.8.0            # a release tag
+cd deploy/app
+cp .env.example .env
+mkdir -p data certs /srv/lancy/hf-cache
+sudo chown 1000:1000 data      # the backend runs as UID 1000 (LANCY_UID)
+```
+
+`data/` holds the app database, the pushed files and the parse cache. If the
+host's user that should own it has another UID, set `LANCY_UID` in `.env`
+(the image is built for it) and `chown` to that UID.
+
+### 2. Certificate
+
+<a id="certificate"></a>Put the certificate for `LANCY_HOST`, its chain
+included, and its key into `certs/`:
+
+```
+deploy/app/certs/lancy.crt     # certificate, then the intermediate certificates
+deploy/app/certs/lancy.key
+deploy/app/certs/ldap-ca.pem   # CA of the domain controllers' certificates (LDAPS)
+```
+
+[`Caddyfile`](../../deploy/app/Caddyfile) uses `lancy.crt` and `lancy.key`.
+For a name with public DNS, remove the `tls` line and Caddy obtains a
+certificate from Let's Encrypt; for a trial, `tls internal` issues one from
+Caddy's own CA (browsers warn until that CA is trusted). `certs/` is not part
+of the repository.
+
+### 3. Weights
+
+The models and the backend's chunker start offline from the Hugging Face
+cache (`HF_CACHE`). Fill it once: the embedder always, the reranker and the
+table reader for a single host.
+
+```bash
+for repo in Qwen/Qwen3-Embedding-4B Qwen/Qwen3-Reranker-4B PaddlePaddle/PaddleOCR-VL; do   # 20 GB layout: the first only
+  docker run --rm -e HF_HUB_DISABLE_TELEMETRY=1 -v /srv/lancy/hf-cache:/root/.cache/huggingface \
+    --entrypoint python3 \
+    vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776 \
+    -c "from huggingface_hub import snapshot_download; snapshot_download('$repo')"
+done
+```
+
+### 4. Settings
+
+Edit `.env` ([`deploy/app/.env.example`](../../deploy/app/.env.example)).
+Compose reads it and passes it to the API and the worker; every setting of
+[`backend/src/lancy/config.py`](../../backend/src/lancy/config.py) can be set
+there. `compose.yaml` fixes the ones that name this host's own services
+(OpenSearch, embedder, API, data paths).
+
+| Variable | Example | Meaning |
+|---|---|---|
+| `LANCY_HOST` | `lancy.corp.example` | the name users open; the certificate's name |
+| `PUBLIC_URL` | `https://lancy.corp.example` | where an OpenID Connect login returns to |
+| `HF_CACHE` | `/srv/lancy/hf-cache` | Hugging Face cache (step 3) |
+| `LANCY_UID` | `1000` | owner of `data/`; the backend image runs as this UID |
+| `OPENSEARCH_HEAP`, `OPENSEARCH_MEM_LIMIT` | `12g`, `32g` | OpenSearch's heap, and its container's limit (heap, k-NN vectors, file cache) |
+| `COMPOSE_PROFILES` | `local-models` or empty | the layout: reranker and table reader here, or on the LLM host |
+| `EMBED_GPU_UTIL`, `RERANK_GPU_UTIL`, `TABLE_READER_GPU_UTIL` | per layout | each model's share of the whole GPU, which must be free when it starts |
+| `EMBED_KV_BYTES` | `2G` | the embedder's KV cache |
+| `RERANK_URL`, `TABLE_VLM_BASE_URL` | per layout | `http://reranker:8000/v1/rerank` and `http://table-reader:8000/v1` here, or the LLM host's ports 8002 and 8003 |
+| `LLM_BASE_URL`, `LLM_MODEL` | `http://spark.corp.example:8000/v1`, `qwen4-35b-a3b` | the LLM and its served name |
+| `LLM_API_KEY` | the LLM host's `LLM_API_KEY` | sent as Bearer token to the LLM; empty when it checks none |
+| `WORKER_TOKEN` | `openssl rand -hex 32` | shared by API and worker; without it the worker is refused |
+| `LOGIN_METHOD` | `ldap` or `oidc` | how users log in (the administration can change it later) |
+| `ADMIN_GROUP` | `CN=Lancy-Admins,OU=Groups,DC=corp,DC=example` | members are admins |
+| `LDAP_URL`, `LDAP_CA_FILE`, `LDAP_BIND_TEMPLATE`, `LDAP_BASE_DN`, `LDAP_USER_ATTRIBUTE`, `LDAP_DISPLAY_NAME_ATTRIBUTE` | see `.env.example` | LDAPS against Active Directory; a CA file that does not exist stops the API at start |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ADMIN_GROUP`, `OIDC_CA_FILE` | see `.env.example` | OpenID Connect (Keycloak, Entra ID); redirect URI `{PUBLIC_URL}/api/v1/auth/oidc/callback` |
+| `LOCAL_LOGIN` | `false` | local accounts; only for setting up |
+| `MAX_UPLOAD_MB` | `200` | the largest pushed file; Caddy allows 210 MB on `/api` |
+
+Settings with defaults that fit this layout and need no entry: the index name,
+chunk size, PDF backend (pypdfium2), the table reader on (`TABLE_VLM=true`),
+`ANSWER_MAX_TOKENS=16384` (room for the LLM's thinking), `LLM_TIMEOUT_S=300`,
+`COOKIE_SECURE=true`.
+
+### 5. Build
+
+```bash
+docker compose build           # 15–30 minutes the first time
+```
+
+The backend image holds the CUDA build of PyTorch and Docling's models (about
+10 GB); the frontend image is about 300 MB. Both are tagged
+`lancy-backend:local` and `lancy-frontend:local` (`LANCY_VERSION` sets the
+tag).
+
+### 6. First admin
+
+With `LOGIN_METHOD=ldap` (or `oidc`) and `ADMIN_GROUP` set, the members of
+that group are admins from their first login: no local account is needed.
+
+To set up through the browser first (the login settings at `/setup`, before
+the directory is configured), create a local admin while the API is not
+running (Turso locks the database per process):
+
+```bash
+docker compose run --rm -e LOCAL_LOGIN=true api python -m lancy.auth add-user admin --admin
+# asks for the password
+```
+
+and set `LOCAL_LOGIN=true` until the directory login works; then back to
+`false` and `docker compose up -d`.
+
+### 7. Start
+
+```bash
+docker compose up -d
+docker compose ps              # all healthy after 2–5 minutes (the models load one after another)
+```
+
+Order: OpenSearch and the embedder (then the reranker and the table reader,
+with `local-models`), then the API (it creates the index and
+its search pipelines on first start), then the worker and the frontend, then
+Caddy. Then:
+
+```bash
+curl -sI https://lancy.corp.example/login | head -1          # the frontend through Caddy: 200
+docker compose exec api python -c "import urllib.request as u; print(u.urlopen('http://localhost:8090/healthz').read())"   # {"status":"ok"}
+docker compose logs api | grep -i -E 'error|startup complete'
+docker compose exec api python -c "import urllib.request as u; print(u.urlopen('$(grep ^LLM_BASE_URL .env | cut -d= -f2)/models').read()[:200])"
+```
+
+The API's `/healthz` is not under `/api`, so Caddy does not publish it; the
+last line checks that the API reaches the LLM host. Open
+`https://lancy.corp.example`, log in as an admin, and in the administration:
+
+1. **Knowledge bases**: create one per document area and grant it the
+   directory groups whose members may read it.
+2. **API tokens**: one for the DMS (or its middleware) with the scope
+   `documents:write` (and `documents:read` to reconcile), limited to its KBs.
+3. **Filters** per KB: the metadata fields offered as filters and those a
+   push must carry.
+
+## Pushing documents
+
+The DMS pushes each document version with its metadata to
+`PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`
+(PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EML, MD, TXT), with the API token as
+Bearer token. The worker indexes it; the job's state is at
+`GET /api/v1/kbs/{kb}/documents`. A starting point for a connector:
+
+```bash
+uv run examples/push_document.py --help
+```
+
+## Upgrades
+
+```bash
+cd /srv/lancy/lancy
+git fetch --tags
+git checkout v0.9.0            # the next release
+cd deploy/app
+docker compose build
+docker compose up -d           # recreates what changed
+```
+
+The app database's schema is migrated by the API at start (new columns are
+added; nothing is removed). The release notes name anything beyond that, such
+as a new setting or documents to index again; a change of the embedder means a
+full re-embed.
+
+The LLM host is upgraded with the same checkout in `deploy/llm` when a release
+changes its Compose file; the LLM itself follows its image
+([LLM host: updates](llm-host.md#updates)).
+
+## Backups
+
+<a id="backups"></a>
+
+```bash
+cd /srv/lancy/lancy/deploy/app
+
+# App database, pushed files, configuration: a consistent copy with the API stopped
+docker compose stop api worker
+tar czf /backup/lancy-$(date +%F).tgz data/lancy.db data/intake .env certs
+docker compose start api worker
+
+# Search index: the volume, with OpenSearch stopped
+docker compose stop api worker opensearch
+docker run --rm -v lancy_opensearch_data:/v:ro -v /backup:/b alpine \
+  tar czf /b/lancy-opensearch-$(date +%F).tgz -C /v .
+docker compose up -d
+```
+
+Restore: stop everything, unpack the archives into `data/` and into the
+emptied volume, `docker compose up -d`. The parse cache (`data/parsed`) is
+rebuilt as documents are indexed again and is left out of the backup.
+
+## Operations
+
+```bash
+docker compose ps                        # state and health
+docker compose logs -f worker            # ingest
+docker compose logs -f api               # requests
+nvidia-smi                               # GPU memory per process; the worker's ~3 GB only while parsing
+docker compose restart api
+docker compose down                      # stop and remove the containers (data and volumes stay)
+```
+
+| Symptom | Cause |
+|---|---|
+| A model exits, `less than desired GPU memory utilization` | its share of the GPU is not free: other processes on it, or the shares add up to more than the card |
+| Answers fail with HTTP 401 | `LLM_API_KEY` differs from the LLM host's |
+| `api` does not start, log names a CA file | `LDAP_CA_FILE` or `OIDC_CA_FILE` points to a file that is not in `certs/` |
+| Answers fail with a connection error | the LLM host is down, reloading (`update-llm.sh`), or its firewall does not admit this host |
+| Searches fail, ingest works | the reranker is unreachable (`RERANK_URL`) |
+| PDFs end in `error` at the table step | the table reader is unreachable (`TABLE_VLM_BASE_URL`) |
+| A push answers 413 | larger than `MAX_UPLOAD_MB`, or Caddy's `max_size` |
+| Worker logs CUDA out of memory | the GPU is full: something besides the embedder and the worker uses it |
+| OpenSearch exits, `max virtual memory areas vm.max_map_count` | the sysctl from the prerequisites is missing |
