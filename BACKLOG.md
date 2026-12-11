@@ -543,12 +543,13 @@ one KB per question, fixed for a conversation.
       `-148`) since the metadata in the sources: a prompt sentence keeping
       them "insufficient_evidence", measured, if the status matters.
 - [ ] The deployment's own company name in the prompt (`dms-098`).
-- [ ] An answer whose reply ended with `finish_reason` "stop" but was not
+- [x] An answer whose reply ended with `finish_reason` "stop" but was not
       valid JSON (an unterminated string at character 2,403; `dms-090`,
       once in about 900 answers on 2026-11-07, under vLLM's structured
-      output with the JSON schema). The API answers 500, the answer is not
-      recorded. Reproduce with the raw exchange (LLM debug keeps it only
-      for recorded answers: log the reply on this failure), then decide
+      output with the JSON schema): now `InvalidReply`, recorded as a failed
+      answer with the reply and its prompt in `llm_io`, LLM debug on or off;
+      no retry, since a streamed answer's claims are already on screen.
+- [ ] When it recurs: reproduce from the recorded exchange, then decide
       between a vLLM/xgrammar issue and a retry.
 - [ ] Abstention by reranker score: a threshold only once it is calibrated on
       the golden sets' must-abstain questions.
@@ -567,14 +568,13 @@ one KB per question, fixed for a conversation.
 - [x] Streaming the answer to the UI (see Frontend).
 - [ ] One private must-abstain question is answered from a filled-in exercise
       sheet: check the label or the table's header before tuning for it.
-- [ ] A failed turn disappears when the conversation is reloaded: the
-      conversation is rebuilt from answer records
-      (`GET /api/v1/conversations/{id}`), and a turn whose answer fails (a
-      model endpoint down, `APIConnectionError`) writes none; the stream only
-      sends "error". Proposed: record it with status `failed` (question, KB,
-      error class, no claims), shown with its error and a retry; follow-up
-      context, KB statistics, the eval and batch skip `failed` records;
-      retention treats them like answers.
+- [x] Failed turns are recorded (`lancy.answering`, `lancy.records`): an
+      answer that fails (a model endpoint down, the token limit, a reply
+      that is not JSON) writes a record with status `failed`, the
+      exception's class in `error` (not its message), the question, KB,
+      conversation and filter, no claims or sources. The chat shows it with
+      its error and a Retry button, also after a reload; follow-ups skip it;
+      the statistics count it; retention treats it like an answer.
 
 ## Batch analysis
 

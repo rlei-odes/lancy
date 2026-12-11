@@ -192,6 +192,17 @@ class TokenLimitReached(RuntimeError):
     (a thinking model's reasoning counts against the limit too)."""
 
 
+class InvalidReply(RuntimeError):
+    """The LLM finished ("stop") with a reply that is not valid JSON, despite
+    the schema. Carries the reply and the prompt, so the failed answer's
+    record keeps the raw exchange to reproduce it."""
+
+    def __init__(self, message: str, reply: str, prompt: list[ChatMessage]) -> None:
+        super().__init__(message)
+        self.reply = reply
+        self.prompt = prompt
+
+
 @dataclass
 class Turn:
     """An earlier turn of a conversation, as the next one sees it."""
@@ -413,7 +424,11 @@ async def answer(
         raise TokenLimitReached(f"answer generation reached the token limit ({settings().answer_max_tokens})")
     if reply.meta.get("finish_reason") != "stop":
         raise RuntimeError(f"answer generation ended with {reply.meta.get('finish_reason')!r}, not a complete answer")
-    data = json.loads(reply.text)
+    try:
+        data = json.loads(reply.text)
+    except json.JSONDecodeError as exc:
+        raise InvalidReply(f"the answer is not valid JSON ({exc.msg} at character {exc.pos} of {len(reply.text)})",
+                           reply.text, messages) from exc
     claims = [
         Claim(
             text=clean_text(c["text"]),

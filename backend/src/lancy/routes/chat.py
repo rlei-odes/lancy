@@ -141,10 +141,12 @@ async def answer_in_conversation(
     earlier turns and starts from the previous turn's passages."""
     c = await _conversation(conversation_id, user)
     earlier = await records.for_conversation(conversation_id)
-    result = await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
-                                 conversation_id, earlier, metadata=filters.load(c["filters"]))
-    await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
-    return result
+    try:
+        return await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
+                                   conversation_id, earlier, metadata=filters.load(c["filters"]))
+    finally:
+        # A failed turn is recorded as well, and counts as one.
+        await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
 
 
 # Answers still running after their client left; kept so they finish and are
@@ -175,8 +177,9 @@ async def stream_in_conversation(
     "parts" (the agent's check), "sources" (the passages the answer is
     written from, by handle), "claim" (each claim as generated: layout, text,
     citations without the quote check), then "answer" (the whole response,
-    as the JSON route returns it) or "error" (detail). The answer runs to the
-    end and is recorded even if the client leaves. The conversation is
+    as the JSON route returns it) or "error" (detail; the turn is recorded
+    as failed). The answer runs to the end and is recorded even if the
+    client leaves. The conversation is
     checked by a dependency, so a refusal comes before the stream starts."""
     earlier = await records.for_conversation(conversation_id)
     queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
@@ -186,9 +189,13 @@ async def stream_in_conversation(
 
     async def run() -> None:
         try:
-            result = await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
-                                         conversation_id, earlier, emit, filters.load(c["filters"]))
-            await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
+            try:
+                result = await answering.run(user, c["kb"], request.question, request.agent,
+                                             request.include_superseded, conversation_id, earlier, emit,
+                                             filters.load(c["filters"]))
+            finally:
+                # A failed turn is recorded as well, and counts as one.
+                await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
             await emit("answer", result.model_dump())
         except TokenLimitReached:
             logger.exception("answer in a conversation failed")

@@ -959,8 +959,9 @@ export interface paths {
          *     "parts" (the agent's check), "sources" (the passages the answer is
          *     written from, by handle), "claim" (each claim as generated: layout, text,
          *     citations without the quote check), then "answer" (the whole response,
-         *     as the JSON route returns it) or "error" (detail). The answer runs to the
-         *     end and is recorded even if the client leaves. The conversation is
+         *     as the JSON route returns it) or "error" (detail; the turn is recorded
+         *     as failed). The answer runs to the end and is recorded even if the
+         *     client leaves. The conversation is
          *     checked by a dependency, so a refusal comes before the stream starts.
          */
         post: operations["stream_in_conversation_api_v1_conversations__conversation_id__answer_stream_post"];
@@ -1538,6 +1539,8 @@ export interface components {
             claims: components["schemas"]["ClaimOut"][];
             /** Created At */
             created_at?: string | null;
+            /** Error */
+            error?: string | null;
             /** Language */
             language: string;
             /** Missing */
@@ -1554,7 +1557,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "answered" | "partial" | "insufficient_evidence";
+            status: "answered" | "partial" | "insufficient_evidence" | "failed";
             /** Steps */
             steps: components["schemas"]["StepOut"][];
             /** Timings Ms */

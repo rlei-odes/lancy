@@ -25,7 +25,7 @@ _SCHEMA = [
         kb TEXT NOT NULL,
         question TEXT NOT NULL,
         language TEXT NOT NULL,            -- ISO 639-1 code of the question
-        status TEXT NOT NULL,
+        status TEXT NOT NULL,              -- answered, partial, insufficient_evidence, failed
         claims TEXT NOT NULL,              -- JSON: [{text, layout, citations: [{source, quote, quote_found}]}]; layout absent on records from before
         missing TEXT NOT NULL,
         sources TEXT NOT NULL,             -- JSON: [{handle, chunk_id, doc, attachment, page_start, page_end, doc_id, revision, version, superseded, invalid, score, cited, text}]
@@ -38,8 +38,9 @@ _SCHEMA = [
         agent TEXT,                        -- JSON: {exit_reason, llm_steps, tool_calls, token_usage, parts}; NULL without the agent
         conversation_id TEXT,              -- conversation.id; NULL for answers outside a conversation
         include_superseded INTEGER,        -- superseded and invalid versions searched; NULL on records from before
-        llm_io TEXT,                       -- JSON: {agent, answer} raw LLM exchange; only while LLM debug is on
-        filters TEXT                       -- JSON: the metadata filter searched under (lancy.filters); NULL: none
+        llm_io TEXT,                       -- JSON: {agent, answer, reply} raw LLM exchange; while LLM debug is on, and on a failed answer whose reply was not valid JSON
+        filters TEXT,                      -- JSON: the metadata filter searched under (lancy.filters); NULL: none
+        error TEXT                         -- status "failed": the exception's class; NULL otherwise
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # Usage and retention select by age alone, across KBs.
@@ -240,6 +241,7 @@ _ADDED_COLUMNS = [
     ("kb", "filters", "TEXT"),  # NULL: no filters
     ("conversation", "filters", "TEXT"),  # NULL: no filter
     ("answer_record", "filters", "TEXT"),  # NULL: no filter
+    ("answer_record", "error", "TEXT"),  # status "failed" only
     ("batch_job", "instruction", "TEXT"),  # direct mode: the instruction (questions empty); NULL: the questions
     ("batch_job", "current_started_at", "TEXT"),  # when the document under way was started
     ("batch_question_set", "instruction", "TEXT"),  # as on batch_job

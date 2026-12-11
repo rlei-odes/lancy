@@ -47,7 +47,8 @@ export type AgentRun = {
 export type Answer = {
     answer_id: string;
     question: string;
-    status: "answered" | "partial" | "insufficient_evidence";
+    /** "failed": a stored turn that did not complete; `error` names why. */
+    status: "answered" | "partial" | "insufficient_evidence" | "failed";
     language: string;
     claims: Claim[];
     missing: string;
@@ -59,6 +60,7 @@ export type Answer = {
     timings_ms: Record<string, number>;
     usage: Record<string, number>;
     created_at: string | null;
+    error?: string | null;
 };
 
 /** An answer as the chat shows it, with its KB and conversation: what the citation viewer opens. */

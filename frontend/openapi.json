@@ -155,6 +155,17 @@
       ],
       "title": "Created At"
      },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
      "language": {
       "title": "Language",
       "type": "string"
@@ -186,7 +197,8 @@
       "enum": [
        "answered",
        "partial",
-       "insufficient_evidence"
+       "insufficient_evidence",
+       "failed"
       ],
       "title": "Status",
       "type": "string"
@@ -4511,7 +4523,7 @@
   },
   "/api/v1/conversations/{conversation_id}/answer/stream": {
    "post": {
-    "description": "The next turn, as server-sent events while it is answered: \"search\"\n(a search starts: query, by), \"step\" (it returned: as in `steps`),\n\"parts\" (the agent's check), \"sources\" (the passages the answer is\nwritten from, by handle), \"claim\" (each claim as generated: layout, text,\ncitations without the quote check), then \"answer\" (the whole response,\nas the JSON route returns it) or \"error\" (detail). The answer runs to the\nend and is recorded even if the client leaves. The conversation is\nchecked by a dependency, so a refusal comes before the stream starts.",
+    "description": "The next turn, as server-sent events while it is answered: \"search\"\n(a search starts: query, by), \"step\" (it returned: as in `steps`),\n\"parts\" (the agent's check), \"sources\" (the passages the answer is\nwritten from, by handle), \"claim\" (each claim as generated: layout, text,\ncitations without the quote check), then \"answer\" (the whole response,\nas the JSON route returns it) or \"error\" (detail; the turn is recorded\nas failed). The answer runs to the end and is recorded even if the\nclient leaves. The conversation is\nchecked by a dependency, so a refusal comes before the stream starts.",
     "operationId": "stream_in_conversation_api_v1_conversations__conversation_id__answer_stream_post",
     "parameters": [
      {

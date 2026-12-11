@@ -267,9 +267,61 @@ def test_a_failed_streamed_turn_ends_with_an_error_event(users, llm, monkeypatch
         raise RuntimeError("secret detail")
 
     monkeypatch.setattr(answering, "retrieve", broken)
-    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"}, headers=anna))
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Warum riss er?"},
+                                 headers=anna))
     assert events[-1] == ("error", {"detail": "the answer failed (RuntimeError)"})
-    assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 0
+    # The turn stays, recorded as failed, with the exception's class and not its message.
+    stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()
+    assert stored["turns"] == 1 and stored["title"] == "Warum riss er?"
+    failed = stored["answers"][0]
+    assert (failed["status"], failed["error"], failed["claims"], failed["sources"]) == ("failed", "RuntimeError", [], [])
+    assert "secret detail" not in json.dumps(client.get(f"/api/v1/answers/{failed['answer_id']}", headers=anna).json())
+    assert [c["id"] for c in client.get("/api/v1/conversations", headers=anna).json()] == [cid]
+    assert usage.usage(30)["answers"]["status"] == {"failed": 1}
+
+
+def test_a_follow_up_skips_a_failed_turn(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    llm.cite = "S2"
+    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"}, headers=anna)
+    run_async = llm.run_async
+
+    async def down(*args, **kwargs):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(llm, "run_async", down)
+    r = TestClient(api.app, raise_server_exceptions=False).post(
+        f"/api/v1/conversations/{cid}/answer", json={"question": "Und dann?"}, headers=anna)
+    assert r.status_code == 500
+    monkeypatch.setattr(llm, "run_async", run_async)
+    llm.by_ids.asked.clear()
+    third = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und wer?"}, headers=anna).json()
+    # The follow-up starts from the first turn's passages; the failed one is not context.
+    assert third["steps"][0]["by"] == "conversation" and llm.by_ids.asked == [["a", "b"]]
+    assert "Und dann?" not in llm.calls[-1][-1].text
+    stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()
+    assert [a["status"] for a in stored["answers"]] == ["answered", "failed", "answered"]
+
+
+def test_a_reply_that_is_not_json_is_recorded_with_the_reply(users, llm, monkeypatch):
+    client, admin, anna, _, _ = users
+    run_async = llm.run_async
+
+    async def cut(messages, tools=None, **kwargs):
+        result = await run_async(messages, tools, **kwargs)
+        return {"replies": [ChatMessage.from_assistant(result["replies"][0].text[:30], meta={"finish_reason": "stop"})]}
+
+    monkeypatch.setattr(llm, "run_async", cut)
+    r = TestClient(api.app, raise_server_exceptions=False).post(
+        "/api/v1/answer", json={"question": "Warum riss der Zahnriemen?", "kb": "a"}, headers=anna)
+    assert r.status_code == 500
+    record = db.run(lambda con: con.execute("SELECT id FROM answer_record").fetchone())
+    stored = client.get(f"/api/v1/answers/{record[0]}", headers=admin).json()
+    # Kept while LLM debug is off: the reply and the prompt it answered.
+    assert stored["status"] == "failed" and stored["error"] == "InvalidReply"
+    assert stored["llm_io"]["reply"] == '{"status": "answered", "claims'
+    assert [m["role"] for m in stored["llm_io"]["answer"]] == ["system", "user"]
 
 
 def test_a_streamed_turn_at_the_token_limit_says_so(users, llm, monkeypatch):

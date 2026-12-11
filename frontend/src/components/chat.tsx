@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { PanelRight } from "lucide-react";
+import { PanelRight, RotateCcw } from "lucide-react";
 import { api, Answer, ApiError, Conversation } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -113,15 +113,20 @@ export function Chat() {
             .then((c) => {
                 if (idRef.current !== c.id) return;
                 setOptions((o) => ({ ...o, kb: c.kb, filters: c.filters }));
-                const loaded = c.answers.map((answer) => ({
-                    id: nextId.current++,
-                    question: answer.question,
-                    kb: c.kb,
-                    answer,
-                    seconds: answer.timings_ms.total !== undefined ? answer.timings_ms.total / 1000 : undefined,
-                }));
+                const loaded: Turn[] = c.answers.map((answer) =>
+                    answer.status === "failed"
+                        ? { id: nextId.current++, question: answer.question, kb: c.kb, error: t("error.failed", { detail: answer.error ?? "" }) }
+                        : {
+                              id: nextId.current++,
+                              question: answer.question,
+                              kb: c.kb,
+                              answer,
+                              seconds: answer.timings_ms.total !== undefined ? answer.timings_ms.total / 1000 : undefined,
+                          },
+                );
                 setTurns(loaded);
-                if (loaded.length) setPanel({ turn: loaded[loaded.length - 1].id, focus: null });
+                const last = [...loaded].reverse().find((turn) => turn.answer);
+                if (last) setPanel({ turn: last.id, focus: null });
             })
             .catch((e) => {
                 if (idRef.current !== routeId) return;
@@ -266,9 +271,18 @@ export function Chat() {
                                                 onOpen={(handle) => open(turn.id, handle ?? null)}
                                             />
                                         ) : turn.error ? (
-                                            <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                                                {turn.error}
-                                            </p>
+                                            <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                                                <p className="min-w-0 flex-1">{turn.error}</p>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => ask(turn.question)}
+                                                    disabled={busy}
+                                                    className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 font-medium hover:bg-destructive/10 disabled:opacity-50"
+                                                >
+                                                    <RotateCcw className="h-3.5 w-3.5" />
+                                                    {t("chat.retry")}
+                                                </button>
+                                            </div>
                                         ) : (
                                             <LiveAnswer live={turn.live ?? emptyLive} startedAt={turn.startedAt} />
                                         )}

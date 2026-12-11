@@ -5,14 +5,17 @@ and as stored, which the chat routes and the answer records share."""
 
 import asyncio
 import dataclasses
+import logging
 import time
 from typing import Literal
 
 from haystack import Document
 from pydantic import BaseModel
 
-from lancy import agent, answer, auth, clients, debug, filters, kbs, records, retrieval_settings, search
+from lancy import agent, answer, auth, clients, debug, filters, kbs, language, records, retrieval_settings, search
 from lancy.config import settings
+
+logger = logging.getLogger("lancy.answering")
 
 
 class Passage(BaseModel):
@@ -136,7 +139,8 @@ class AnswerResponse(BaseModel):
     # ID of the answer record (`GET /api/v1/answers/{id}`).
     answer_id: str
     question: str
-    status: Literal["answered", "partial", "insufficient_evidence"]
+    # "failed" only on a stored turn: the answer did not complete (see `error`).
+    status: Literal["answered", "partial", "insufficient_evidence", "failed"]
     # ISO 639-1 code of the question; the claims are written in it.
     language: str
     claims: list[ClaimOut]
@@ -158,6 +162,8 @@ class AnswerResponse(BaseModel):
     timings_ms: dict[str, float]
     usage: dict[str, int]
     created_at: str | None = None
+    # A failed turn: the class of the exception that ended it.
+    error: str | None = None
 
 
 # A follow-up sees this many earlier turns of its conversation.
@@ -184,16 +190,60 @@ async def run(
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
-    returned. `earlier` holds a conversation's previous turns' records. With
-    `emit`, progress is reported as it happens: each search ("search",
-    "step"), the agent's check ("parts"), the passages the answer is written
-    from ("sources") and each claim as generated ("claim")."""
+    returned. `earlier` holds a conversation's previous turns' records; failed
+    ones are skipped. With `emit`, progress is reported as it happens: each
+    search ("search", "step"), the agent's check ("parts"), the passages the
+    answer is written from ("sources") and each claim as generated ("claim").
+    An answer that fails is recorded with status "failed" before the
+    exception propagates."""
+    earlier = [r for r in earlier or [] if r["status"] != "failed"]
+    t_start = time.perf_counter()
+    try:
+        return await _answer(user, kb, question, use_agent, include_superseded, conversation_id, earlier, emit,
+                             metadata, t_start)
+    except Exception as exc:
+        await _record_failure(user, kb, question, include_superseded, conversation_id, earlier, metadata, exc,
+                              t_start)
+        raise
+
+
+async def _record_failure(
+    user: auth.User, kb: str, question: str, include_superseded: bool, conversation_id: str | None,
+    earlier: list[dict], metadata: filters.Filters | None, exc: Exception, t_start: float,
+) -> None:
+    """The record of a failed answer: question, KB, conversation, filter and
+    the exception's class, no claims or sources; a reply that was not valid
+    JSON with its prompt. A record that cannot be written is logged; the
+    answer's own exception propagates either way."""
+    lang = language.detect(question)
+    if earlier and not language.named(lang):
+        lang = earlier[-1]["language"]
+    llm_io = None
+    if isinstance(exc, answer.InvalidReply):
+        llm_io = {"agent": None, "answer": debug.messages(exc.prompt), "reply": exc.reply}
+    try:
+        answer_id = await records.write(
+            user.id, kb, question, answer.Answer("failed", [], "", {}, lang), settings().llm_model,
+            answer.PROMPT_VERSION, {"total": round((time.perf_counter() - t_start) * 1000, 1)}, {}, [], None,
+            conversation_id, include_superseded, llm_io, filters.dump(metadata) if metadata else None,
+            type(exc).__name__,
+        )
+    except Exception:
+        logger.exception("the record of a failed answer could not be written")
+        return
+    logger.warning("answer %s failed (%s), recorded", answer_id, type(exc).__name__)
+
+
+async def _answer(
+    user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
+    conversation_id: str | None, earlier: list[dict], emit: agent.Emit | None,
+    metadata: filters.Filters | None, t_start: float,
+) -> AnswerResponse:
     report = emit or agent._no_emit
     keep_io = await asyncio.to_thread(debug.enabled)
     agent_messages: list[dict] | None = None
     s = settings()
     tuning = await asyncio.to_thread(retrieval_settings.current)
-    t_start = time.perf_counter()
     timings: dict[str, float] = {}
     conversation = None
     if earlier:
@@ -314,4 +364,5 @@ def from_record(r: dict) -> AnswerResponse:
         timings_ms=r["timings_ms"],
         usage=r["usage"],
         created_at=r["created_at"],
+        error=r.get("error"),
     )
