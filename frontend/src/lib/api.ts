@@ -253,6 +253,18 @@ export type UsageStats = {
     index: { bytes: number; kbs: { kb: string; chunks: number; documents: number }[] };
 };
 
+/** What the ingest quality checks found in a document (lancy.quality): counts, a few samples per check, the warnings. */
+export type QualityChecks = Record<string, number> & { samples: Record<string, string[]>; warnings: QualityWarning[] };
+export type QualityWarning =
+    | "uncovered"
+    | "cells_missing"
+    | "single_char_items"
+    | "glyphs_in_numbers"
+    | "damaged_chars"
+    | "empty_chunks"
+    | "oversized_chunks"
+    | "dense_chunks";
+
 /** A pushed document version (lancy.intake.list_versions). */
 export type DocVersion = {
     kb: string;
@@ -268,6 +280,8 @@ export type DocVersion = {
     pushed_at: string;
     indexed_at: string | null;
     deleted_at: string | null;
+    /** The ingest quality checks (lancy.quality); null for versions indexed before them, or not indexed. */
+    checks: QualityChecks | null;
     related: string[];
     doc: string;
 };

@@ -74,6 +74,7 @@ _SCHEMA = [
         pushed_at TEXT NOT NULL,
         indexed_at TEXT,
         deleted_at TEXT,
+        checks TEXT,                       -- JSON: the ingest quality checks (lancy.quality); NULL before indexed
         PRIMARY KEY (kb, doc_id, revision, version)
     )""",
     # Related documents, as the DMS names them (by document ID).
@@ -245,6 +246,7 @@ _ADDED_COLUMNS = [
     ("batch_job", "instruction", "TEXT"),  # direct mode: the instruction (questions empty); NULL: the questions
     ("batch_job", "current_started_at", "TEXT"),  # when the document under way was started
     ("batch_question_set", "instruction", "TEXT"),  # as on batch_job
+    ("document_version", "checks", "TEXT"),  # NULL: indexed before the checks
 ]
 
 # Indexes on added columns, created once the columns exist.

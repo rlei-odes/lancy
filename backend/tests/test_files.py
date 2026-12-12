@@ -127,6 +127,30 @@ def test_jobs_left_running_by_a_stopped_worker_are_failed(admin, monkeypatch):
     assert again["job_id"] not in (None, job)
 
 
+
+def test_an_indexed_job_keeps_its_quality_checks(admin, monkeypatch):
+    client, headers = admin
+    monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
+    settings.cache_clear()
+
+    async def refresh(os_client, kb, doc_id):
+        return None
+
+    monkeypatch.setattr(intake, "refresh", refresh)
+    w = {"Authorization": "Bearer worker-secret"}
+    url = "/api/v1/kbs/a/documents/SPEC-1/revisions/C/versions/1"
+    job = client.put(url, files={"file": ("Spec.pdf", b"%PDF one", "application/pdf")}, headers=headers).json()["job_id"]
+    client.post("/api/v1/internal/jobs/claim", headers=w)
+    checks = {"cells_missing": 2, "samples": {"cells_missing": ["15.04.2026"]}, "warnings": ["cells_missing"]}
+    r = client.post(f"/api/v1/internal/jobs/{job}/indexed", headers=w, json={"chunks": 3, "related": [], "checks": checks})
+    assert r.status_code == 200
+    [version] = client.get("/api/v1/kbs/a/documents", headers=headers).json()
+    assert version["checks"] == checks
+    # The event names the warnings, never the samples (document text).
+    [event] = [e for e in client.get("/api/v1/admin/events", params={"kind": "ingest"}, headers=headers).json()["events"]
+               if e["outcome"] == "indexed"]
+    assert event["detail"]["warnings"] == ["cells_missing"] and "samples" not in event["detail"]
+
 def test_the_worker_reports_a_failed_job_through_api_errors(monkeypatch):
     monkeypatch.setattr(worker, "RETRY_S", 0)
     answers = iter([503, 502, 200])
@@ -155,7 +179,7 @@ def test_the_worker_reports_an_indexed_job_through_api_errors(monkeypatch):
 
     async def run():
         async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(handler)) as client:
-            return await worker._report_indexed(client, "j1", 4, [])
+            return await worker._report_indexed(client, "j1", 4, [], {"warnings": []})
 
     assert asyncio.run(run()) == {"revision": "C", "version": "1"}
     assert calls == ["/api/v1/internal/jobs/j1/indexed"] * 3
@@ -168,7 +192,7 @@ def test_the_worker_reports_an_indexed_job_through_api_errors(monkeypatch):
 
     async def run_conflict():
         async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(conflict)) as client:
-            await worker._report_indexed(client, "j1", 4, [])
+            await worker._report_indexed(client, "j1", 4, [], {"warnings": []})
 
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(run_conflict())

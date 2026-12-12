@@ -936,13 +936,21 @@ forwards `/api` to the backend. Checked in headless Chromium.
       tokens, 47 of 320 chunks short; DMS: median 111, max 1022 (tables at the
       limit); none over the reranker budget. Structure, not `max_tokens`, sets
       most chunk sizes.
-- [ ] Ingest quality checks per document, results stored in the intake record
-      so that problems are visible instead of silently lost:
-  - text coverage: the chunks contain all text the parser produced
-  - table cells counted against the source
-  - garbled text detected: one character per line (rotated slides), unusual
-    glyphs inside numbers (the `160ô000` case)
-  - empty or oversized chunks flagged
+- [x] Ingest quality checks per document (`lancy.quality`): text in no
+      chunk, table cells missing from their table's chunks, single-character
+      lines, unusual characters inside numbers, damaged characters (U+FFFD,
+      private-use glyphs inside words), empty, oversized and dense chunks.
+      Stored on the pushed version (`checks`, with a few samples per check),
+      shown as warnings in the admin document list, named in the ingest
+      event (warnings only, no text), written to the corpus ingest report;
+      `python -m lancy.quality <corpus> --out …` runs them from the parse
+      cache. Thresholds set on the private set (eval-plan): 16 of 539
+      documents warned.
+- [ ] Headings dropped from every chunk: 1,316 in the private set (a heading
+      followed directly by another of its level, such as a document title
+      before "2 Safety"; the chunker keeps one heading per level). Counted by
+      the quality checks, not warned about; part of the heading-level issue
+      (see Batch analysis, direct mode).
 - [ ] Parser upgrade check: script that chunks a fixed sample before and after
       an upgrade and diffs chunk counts, sizes and content hashes.
 - [x] Per-file limit for PDF conversion: Docling's `document_timeout`
@@ -954,8 +962,9 @@ forwards `/api` to the backend. Checked in headless Chromium.
       DMS). Switched off; on SDS reranked R@10 0.88 → 1.00, DMS unchanged.
       The UI escapes when it renders.
 - [ ] Oversized chunks: a chunk of 4,663 characters at the 512-token limit in
-      the private corpus; check what it contains (code, a table, repeated
-      characters) as part of the ingest quality checks.
+      the private corpus; at 1,024 tokens none is over the limit, and one
+      private document has a chunk of more than 8 characters per token (the
+      quality checks' `dense_chunks`): look at what it holds.
 
 ## Regression tests for component quirks
 

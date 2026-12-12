@@ -48,20 +48,22 @@ async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embed
     await step("indexing")
     # A version pushed again replaces its earlier chunks.
     await intake.delete_chunks(os_client, kb, doc_id, revision, ver)
-    _, chunks, _ = await index_file(path, kb, intake.doc_path(doc_id, revision, ver, version["filename"]), store,
-                                    embedder, meta)
+    _, chunks, _, checks = await index_file(path, kb, intake.doc_path(doc_id, revision, ver, version["filename"]),
+                                            store, embedder, meta)
     await step("superseding")
-    current = await _report_indexed(api, job["id"], len(chunks), meta["related"])
+    current = await _report_indexed(api, job["id"], len(chunks), meta["related"], checks)
     logger.info("%s %s/%s: %d chunks; current %s", doc_id, revision, ver, len(chunks),
                 f"{current['revision']}/{current['version']}" if current else "none")
 
 
-async def _report_indexed(api: httpx.AsyncClient, job_id: str, chunks: int, related: list[str]) -> dict | None:
-    """Tell the API a job's chunks are in the index, through an API restart."""
+async def _report_indexed(api: httpx.AsyncClient, job_id: str, chunks: int, related: list[str],
+                          checks: dict) -> dict | None:
+    """Tell the API a job's chunks are in the index, with the quality checks,
+    through an API restart."""
     for attempt in range(1, REPORT_ATTEMPTS + 1):
         try:
             resp = (await api.post(f"/internal/jobs/{job_id}/indexed",
-                                   json={"chunks": chunks, "related": related})).raise_for_status()
+                                   json={"chunks": chunks, "related": related, "checks": checks})).raise_for_status()
             return resp.json()["current"]
         except httpx.HTTPError as exc:
             if (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500) or attempt == REPORT_ATTEMPTS:

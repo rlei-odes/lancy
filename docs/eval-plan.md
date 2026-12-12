@@ -299,6 +299,30 @@ indexes it as `wb-local` (509 files), and the new stack ingests the same folder.
 `--corpus-root` and `--golden` as paths, so nothing private ever needs to be
 inside the repo, not even gitignored.
 
+**Ingest quality checks** (`lancy.quality`, run from the parse cache with
+`python -m lancy.quality /corpus --out data/quality-wb-all.json` on the Spark;
+the report with its samples stays there). The thresholds are set on this set;
+the synthetic corpora (SDS, DMS) warn on nothing. Over 539 documents of the
+private set (34 more not in the parse cache), with pypdfium2 and the table
+reader:
+
+| Check | Documents warned | Found |
+|---|---|---|
+| Table cells missing from their table's chunks | 5 | 8 of 69,405 cells |
+| Damaged characters (U+FFFD, private-use glyphs inside words) | 3 | 31 + 19 |
+| Empty chunks (only a heading) | 6 | 10 of 30,954 chunks |
+| Single-character lines | 1 | 722 lines |
+| Dense chunks (more than 8 characters per token) | 1 | 1 |
+| Text in no chunk, characters inside numbers, oversized chunks | 0 | 0 |
+
+What the thresholds leave out, and why: page-header and footer tables (317)
+are not chunked by design; DOCX tables nested in a group (578) are chunked as
+part of the group, so their cells are looked for in the whole document;
+long cells split over chunks or serialized in another order (77) are checked
+word by word; private-use glyphs at the start of a line or standing alone
+(705 of 736) are symbol-font bullets. 1,316 headings are in no chunk (one
+heading per level), counted but not warned about.
+
 ## Comparing with Lancy 0.x
 
 Both systems ingest the same corpus and are scored by the same harness against

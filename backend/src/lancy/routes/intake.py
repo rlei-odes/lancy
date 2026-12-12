@@ -259,6 +259,8 @@ async def _running_job(job_id: str) -> dict:
 class IndexedRequest(BaseModel):
     chunks: int
     related: list[str]
+    # The ingest quality checks (lancy.quality).
+    checks: dict | None = None
 
 
 @router.post("/api/v1/internal/jobs/{job_id}/indexed", dependencies=_internal)
@@ -266,8 +268,10 @@ async def job_indexed(job_id: str, request: IndexedRequest) -> dict:
     """The worker has written the version's chunks: decide the current version,
     delete the other versions if the push asked for it, finish the job."""
     job = await _running_job(job_id)
-    current = await intake.complete_job(clients.os_client, job, request.chunks, request.related)
-    await asyncio.to_thread(lambda: _log_ingest(job, "indexed", chunks=request.chunks, **_job_detail(job)))
+    current = await intake.complete_job(clients.os_client, job, request.chunks, request.related, request.checks)
+    warnings = (request.checks or {}).get("warnings") or None
+    await asyncio.to_thread(lambda: _log_ingest(job, "indexed", chunks=request.chunks, warnings=warnings,
+                                                **_job_detail(job)))
     return {"current": {"revision": current["revision"], "version": current["version"]} if current else None}
 
 

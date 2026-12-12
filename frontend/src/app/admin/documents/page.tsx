@@ -2,7 +2,7 @@
 
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
 import { RefreshCw, Upload } from "lucide-react";
-import { AdminKb, api, DocVersion, Facet, Filters, IntakeJob } from "@/lib/api";
+import { AdminKb, api, DocVersion, Facet, Filters, IntakeJob, QualityChecks, QualityWarning } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -13,6 +13,50 @@ import { DateInput } from "@/components/date-input";
 import { LoadingState } from "@/components/loading-state";
 import { useLatest } from "@/lib/latest";
 import { fileName } from "@/lib/sources";
+
+/** The count each warning names. */
+const WARNING_COUNT: Record<QualityWarning, (c: QualityChecks) => number> = {
+    uncovered: (c) => c.uncovered_chars,
+    cells_missing: (c) => c.cells_missing,
+    single_char_items: (c) => c.single_char_items,
+    glyphs_in_numbers: (c) => c.glyphs_in_numbers,
+    damaged_chars: (c) => c.replacement_chars + c.private_use_in_words,
+    empty_chunks: (c) => c.empty_chunks,
+    oversized_chunks: (c) => c.oversized_chunks,
+    dense_chunks: (c) => c.dense_chunks,
+};
+
+/** A version's quality warnings: their number, and on click what each found with a few samples. */
+function Warnings({ checks }: { checks: QualityChecks }) {
+    const { t } = useI18n();
+    const [open, setOpen] = useState(false);
+    if (!checks.warnings.length) return null;
+    return (
+        <div className="mt-1">
+            <button
+                type="button"
+                onClick={() => setOpen((o) => !o)}
+                className="rounded bg-warning-background px-1.5 py-0.5 text-[12px] font-medium text-warning"
+            >
+                {t("documents.warnings", { count: checks.warnings.length })}
+            </button>
+            {open && (
+                <ul className="mt-1.5 flex flex-col gap-1.5 text-[12px]">
+                    {checks.warnings.map((w) => (
+                        <li key={w}>
+                            <div>{t(`documents.warning.${w}` as Key, { count: WARNING_COUNT[w](checks) })}</div>
+                            {(checks.samples[w] ?? []).map((s, i) => (
+                                <div key={i} className="break-all font-mono text-muted-foreground">
+                                    {s}
+                                </div>
+                            ))}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}
 
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
 type Row = { version: DocVersion | null; doc: string; chunks: number | null; state: State };
@@ -343,6 +387,7 @@ export default function DocumentsPage() {
                                             <div className="break-all font-medium">{v?.filename ?? fileName(r.doc)}</div>
                                             <div className="break-all font-mono text-[12px] text-muted-foreground">{v ? v.doc_id : r.doc}</div>
                                             {v?.error && <div className="mt-1 break-words text-[12px] text-destructive">{v.error}</div>}
+                                            {v?.checks && v.status !== "deleted" && <Warnings checks={v.checks} />}
                                         </td>
                                         <td className="whitespace-nowrap px-3 py-2 text-[13px]">{v ? `${v.revision} / ${v.version}` : "—"}</td>
                                         <td className="px-3 py-2">

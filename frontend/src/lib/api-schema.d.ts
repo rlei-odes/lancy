@@ -2047,6 +2047,10 @@ export interface components {
         };
         /** IndexedRequest */
         IndexedRequest: {
+            /** Checks */
+            checks?: {
+                [key: string]: unknown;
+            } | null;
             /** Chunks */
             chunks: number;
             /** Related */

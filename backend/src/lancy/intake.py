@@ -287,7 +287,7 @@ def finish_job(job_id: str, state: str, error: str | None = None) -> None:
 
 _VERSION_COLUMNS = [
     "kb", "doc_id", "revision", "version", "filename", "content_hash", "metadata", "status", "current", "chunks",
-    "error", "pushed_at", "indexed_at", "deleted_at",
+    "error", "pushed_at", "indexed_at", "deleted_at", "checks",
 ]
 
 
@@ -295,6 +295,7 @@ def _version(row) -> dict:
     v = dict(zip(_VERSION_COLUMNS, row))
     v["metadata"] = json.loads(v["metadata"])
     v["current"] = bool(v["current"])
+    v["checks"] = json.loads(v["checks"]) if v["checks"] else None
     return v
 
 
@@ -337,12 +338,15 @@ def related_to(kb: str, doc_id: str) -> list[str]:
     return sorted(r[0] for r in rows)
 
 
-def mark_indexed(kb: str, doc_id: str, revision: str, version: str, chunks: int, related: list[str]) -> None:
+def mark_indexed(kb: str, doc_id: str, revision: str, version: str, chunks: int, related: list[str],
+                 checks: dict | None = None) -> None:
+    """`checks`: the ingest quality checks (lancy.quality)."""
     def tx(con):
         con.execute(
-            "UPDATE document_version SET status = 'indexed', chunks = ?, error = NULL, indexed_at = ?"
+            "UPDATE document_version SET status = 'indexed', chunks = ?, error = NULL, indexed_at = ?, checks = ?"
             " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
-            (chunks, now(), kb, doc_id, revision, version))
+            (chunks, now(), json.dumps(checks, ensure_ascii=False) if checks else None, kb, doc_id, revision,
+             version))
         # The latest push names the document's links.
         con.execute("DELETE FROM document_link WHERE kb = ? AND doc_id = ?", (kb, doc_id))
         for r in related:
@@ -428,12 +432,13 @@ async def delete_chunks(
     return _checked("delete chunks", response)["deleted"]
 
 
-async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, related: list[str]) -> dict | None:
-    """The worker has indexed a job's version: record it, decide the current
-    version, delete the document's other versions if the push asked for it,
-    finish the job. Returns the current version."""
+async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, related: list[str],
+                       checks: dict | None = None) -> dict | None:
+    """The worker has indexed a job's version: record it with its quality
+    checks, decide the current version, delete the document's other versions
+    if the push asked for it, finish the job. Returns the current version."""
     kb, doc_id, revision, version = job["kb"], job["doc_id"], job["revision"], job["version"]
-    await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related)
+    await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related, checks)
     current = await refresh(os_client, kb, doc_id)
     if job["delete_previous"]:
         for other in await asyncio.to_thread(list_versions, kb, doc_id):

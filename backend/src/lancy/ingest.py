@@ -15,12 +15,14 @@ import json
 import logging
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 from haystack import Document
 from haystack.document_stores.types import DuplicatePolicy
 
-from lancy import metadata, parsing, search
+from lancy import metadata, parsing, quality, search
+from lancy.config import settings
 from lancy.embedding import document_embedder
 from lancy.parsing import SUFFIXES
 
@@ -30,17 +32,19 @@ logger = logging.getLogger("lancy.ingest")
 
 async def index_file(
     path: Path, kb: str, doc: str, store, embedder, meta: dict | None = None
-) -> tuple[parsing.ParseResult, list[Document], dict[str, int]]:
-    """Parse, clean, chunk, embed and write one file; returns the parse, the
-    chunks and the character clean-up counts."""
+) -> tuple[parsing.ParseResult, list[Document], dict[str, int], dict]:
+    """Parse, clean, chunk, check, embed and write one file; returns the
+    parse, the chunks, the character clean-up counts and the quality checks
+    (lancy.quality)."""
     parsed = await asyncio.to_thread(parsing.parse, path)
     chars = parsing.clean(parsed)
     chunks = await asyncio.to_thread(parsing.chunk, parsed, kb, doc, meta)
     if not chunks:
         raise ValueError("no chunks")
+    checks = await asyncio.to_thread(quality.check, parsed, chunks, chars, settings().chunk_max_tokens)
     embedded = (await embedder.run_async(documents=chunks))["documents"]
     await store.write_documents_async(embedded, policy=DuplicatePolicy.OVERWRITE)
-    return parsed, chunks, chars
+    return parsed, chunks, chars, checks
 
 
 async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_path: Path | None = None) -> int:
@@ -61,7 +65,7 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_
             doc = path.relative_to(corpus_root).as_posix()
             t0 = time.monotonic()
             try:
-                parsed, chunks, chars = await index_file(path, kb, doc, store, embedder, manifest.get(doc))
+                parsed, chunks, chars, checks = await index_file(path, kb, doc, store, embedder, manifest.get(doc))
             except Exception as exc:
                 logger.exception("%s failed", doc)
                 failures[doc] = f"{type(exc).__name__}: {exc}"
@@ -78,6 +82,7 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_
                 # Character clean-up: changed or removed, and kept but counted
                 # (private-use glyphs, U+FFFD) as signs of damaged text.
                 "chars": chars,
+                "checks": checks,
             }
             if parsed.table_seconds:
                 report[doc]["table_vlm_seconds"] = parsed.table_seconds
@@ -98,6 +103,8 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_
         logger.info(
             "characters: %s; %d files affected", chars_total or "clean", sum(1 for r in report.values() if r["chars"])
         )
+        warned = Counter(w for r in report.values() for w in r["checks"]["warnings"])
+        logger.info("quality checks: %s", dict(warned.most_common()) or "no warnings")
         if table_s :=[s for r in report.values() for s in r.get("table_vlm_seconds", [])]:
             logger.info(
                 "VLM tables: %d read, per table median %.1fs, max %.1fs; %.0fs added to the ingest; "

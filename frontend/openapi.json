@@ -1253,6 +1253,18 @@
    },
    "IndexedRequest": {
     "properties": {
+     "checks": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checks"
+     },
      "chunks": {
       "title": "Chunks",
       "type": "integer"
