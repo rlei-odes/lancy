@@ -44,6 +44,7 @@ from opensearchpy import AsyncOpenSearch
 
 from lancy import db
 from lancy.config import settings
+from lancy.parsing import profile_id as parsing_profile_id
 
 _BLOCK = 1 << 20
 
@@ -217,6 +218,13 @@ def push(
         retitled = row is not None and _title(json.loads(row[2])) != _title(metadata)
         if same_file and row[1] in ("indexed", "invalid") and not retitled:
             return Pushed(None, changed)
+        if same_file and row[1] in ("indexed", "invalid"):
+            # A new title: the version stays searchable as it is and is
+            # indexed again from its stored file under the new name.
+            con.execute("UPDATE document_version SET metadata = ?, updated_at = ?"
+                        " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+                        (json.dumps(metadata, ensure_ascii=False), now(), *key))
+            return Pushed(_queue_reindex(con, key), True)
         if same_file and row[1] == "pending":
             # The same file is waiting already: its job, not a second one.
             waiting = con.execute(
@@ -267,6 +275,41 @@ def push(
     return db.run(tx)
 
 
+def _queue_reindex(con, key: tuple) -> str:
+    """A re-index job for the version (kb, doc_id, revision, version), or
+    the one already queued for it; the worker reads the version's file and
+    metadata when it takes the job."""
+    queued = con.execute(
+        "SELECT id FROM intake_job WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ? AND state = 'queued'",
+        key).fetchone()
+    if queued is not None:
+        return queued[0]
+    job_id = uuid.uuid4().hex
+    con.execute(
+        "INSERT INTO intake_job (id, kb, doc_id, revision, version, delete_previous, state, created_at, reason)"
+        " VALUES (?, ?, ?, ?, ?, 0, 'queued', ?, 'reindex')", (job_id, *key, now()))
+    return job_id
+
+
+def queue_reindex(kb: str, current_profile_id: str, everything: bool) -> int:
+    """Queue the KB's versions to be indexed again from their stored files:
+    those indexed (or invalid) under another ingest profile than
+    `current_profile_id`, and those that failed; with `everything`, every
+    version that is not deleted or waiting already. Returns how many were
+    queued. Blocking."""
+    def tx(con) -> int:
+        rows = con.execute(
+            "SELECT doc_id, revision, version, status, profile_id FROM document_version"
+            " WHERE kb = ? AND status IN ('indexed', 'invalid', 'failed')", (kb,)).fetchall()
+        n = 0
+        for doc_id, revision, version, status, pid in rows:
+            if everything or status == "failed" or pid != current_profile_id:
+                _queue_reindex(con, (kb, doc_id, revision, version))
+                n += 1
+        return n
+    return db.run(tx)
+
+
 def _store_metadata(con, kb: str, doc_id: str, revision: str, version: str, metadata: dict) -> None:
     """The version's metadata, and the document's links from it (the latest
     push names them)."""
@@ -311,7 +354,7 @@ async def update_metadata(
 
 _JOB_COLUMNS = [
     "id", "kb", "doc_id", "revision", "version", "delete_previous", "state", "cancel_requested", "step", "error",
-    "created_at", "started_at", "finished_at", "metadata_stale",
+    "created_at", "started_at", "finished_at", "metadata_stale", "reason",
 ]
 
 
@@ -350,11 +393,14 @@ def cancel_job(job_id: str) -> dict | None:
 
 
 def claim_job() -> dict | None:
-    """Take the oldest queued job and mark it running (worker). One worker
-    takes jobs, so a document is never indexed by two jobs at once."""
+    """Take the next queued job and mark it running (worker): the oldest
+    push, else the oldest re-index, so re-indexing a KB never holds up what
+    the DMS pushes. One worker takes jobs, so a document is never indexed by
+    two jobs at once."""
     def tx(con):
         row = con.execute(
-            f"SELECT {', '.join(_JOB_COLUMNS)} FROM intake_job WHERE state = 'queued' ORDER BY created_at LIMIT 1"
+            f"SELECT {', '.join(_JOB_COLUMNS)} FROM intake_job WHERE state = 'queued'"
+            " ORDER BY reason = 'reindex', created_at LIMIT 1"
         ).fetchone()
         if row is None:
             return None
@@ -390,7 +436,7 @@ def finish_job(job_id: str, state: str, error: str | None = None) -> None:
 
 _VERSION_COLUMNS = [
     "kb", "doc_id", "revision", "version", "filename", "content_hash", "metadata", "status", "current", "chunks",
-    "error", "pushed_at", "indexed_at", "deleted_at", "checks", "updated_at",
+    "error", "pushed_at", "indexed_at", "deleted_at", "checks", "updated_at", "profile", "profile_id",
 ]
 
 
@@ -399,6 +445,7 @@ def _version(row) -> dict:
     v["metadata"] = json.loads(v["metadata"])
     v["current"] = bool(v["current"])
     v["checks"] = json.loads(v["checks"]) if v["checks"] else None
+    v["profile"] = json.loads(v["profile"]) if v["profile"] else None
     return v
 
 
@@ -486,10 +533,14 @@ def page(versions: list[dict], sort: str, cursor: str | None, limit: int | None)
 
 
 def queued_ahead(job: dict) -> int:
-    """Jobs queued before a queued one (one worker takes them in order). Blocking."""
+    """Jobs the worker takes before a queued one (pushes first, then
+    re-indexes, each oldest first). Blocking."""
+    if job["reason"] == "reindex":
+        where, args = "reason != 'reindex' OR created_at < ?", (job["created_at"],)
+    else:
+        where, args = "reason != 'reindex' AND created_at < ?", (job["created_at"],)
     return db.run(lambda con: con.execute(
-        "SELECT count(*) FROM intake_job WHERE state = 'queued' AND created_at < ?", (job["created_at"],)
-    ).fetchone()[0])
+        f"SELECT count(*) FROM intake_job WHERE state = 'queued' AND ({where})", args).fetchone()[0])
 
 
 def related_to(kb: str, doc_id: str) -> list[str]:
@@ -502,14 +553,18 @@ def related_to(kb: str, doc_id: str) -> list[str]:
 
 
 def mark_indexed(kb: str, doc_id: str, revision: str, version: str, chunks: int, related: list[str],
-                 checks: dict | None = None) -> None:
-    """`checks`: the ingest quality checks (lancy.quality)."""
+                 checks: dict | None = None, profile: dict | None = None) -> None:
+    """`checks`: the ingest quality checks (lancy.quality); `profile`: the
+    ingest profile it was indexed under (lancy.parsing.profile). A version
+    set invalid stays invalid when it is indexed again."""
     def tx(con):
         con.execute(
-            "UPDATE document_version SET status = 'indexed', chunks = ?, error = NULL, indexed_at = ?, checks = ?,"
+            "UPDATE document_version SET status = CASE WHEN status = 'invalid' THEN 'invalid' ELSE 'indexed' END,"
+            " chunks = ?, error = NULL, indexed_at = ?, checks = ?, profile = ?, profile_id = ?,"
             " updated_at = indexed_at WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
-            (chunks, now(), json.dumps(checks, ensure_ascii=False) if checks else None, kb, doc_id, revision,
-             version))
+            (chunks, now(), json.dumps(checks, ensure_ascii=False) if checks else None,
+             json.dumps(profile) if profile else None, parsing_profile_id(profile) if profile else None,
+             kb, doc_id, revision, version))
         # The latest push names the document's links.
         con.execute("DELETE FROM document_link WHERE kb = ? AND doc_id = ?", (kb, doc_id))
         for r in related:
@@ -597,18 +652,24 @@ async def delete_chunks(
 
 
 async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, related: list[str],
-                       checks: dict | None = None) -> dict | None:
+                       checks: dict | None = None, profile: dict | None = None) -> dict | None:
     """The worker has indexed a job's version: record it with its quality
     checks, set metadata pushed while it ran, decide the current version,
     delete the document's other versions if the push asked for it, finish the
     job. Returns the current version."""
     kb, doc_id, revision, version = job["kb"], job["doc_id"], job["revision"], job["version"]
+    v = await asyncio.to_thread(get_version, kb, doc_id, revision, version)
+    if v is None or v["status"] == "deleted":
+        # Deleted while the job ran: what it wrote goes too.
+        await delete_chunks(os_client, kb, doc_id, revision, version)
+        await asyncio.to_thread(finish_job, job["id"], "cancelled")
+        return await refresh(os_client, kb, doc_id)
     if (await asyncio.to_thread(get_job, job["id"]))["metadata_stale"]:
         # The worker wrote the metadata it claimed the job with; the version holds newer.
         metadata = (await asyncio.to_thread(get_version, kb, doc_id, revision, version))["metadata"]
         await _set_chunk_metadata(os_client, kb, doc_id, revision, version, metadata)
         related = split_metadata(metadata)[2]
-    await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related, checks)
+    await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related, checks, profile)
     current = await refresh(os_client, kb, doc_id)
     if job["delete_previous"]:
         for other in await asyncio.to_thread(list_versions, kb, doc_id):
@@ -619,9 +680,30 @@ async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, relat
 
 
 async def fail_job(os_client: AsyncOpenSearch, job: dict, error: str, cancelled: bool) -> None:
-    """A job did not finish: no chunks of its version stay, the version
-    records the error, the current version is decided without it."""
+    """A job did not finish. A push: no chunks of its version stay, the
+    version records the error, the current version is decided without it.
+
+    A re-index that wrote nothing (it failed before writing, or was
+    cancelled, which takes effect between steps only) leaves the version as
+    it was and records the error. One that wrote and did not finish (its
+    chunks carry its ID) may have left both the old and the new chunks: like
+    a push, it leaves none, and the version is failed (re-indexed again from
+    its stored file)."""
     kb, doc_id, revision, version = job["kb"], job["doc_id"], job["revision"], job["version"]
+    if job.get("reason") == "reindex":
+        written = 0 if cancelled else (await os_client.count(
+            index=settings().index, params={"ignore_unavailable": "true"},
+            body={"query": {"bool": {"filter": [*_version_query(kb, doc_id, revision, version)["bool"]["filter"],
+                                                {"term": {"ingest_job": job["id"]}}]}}}))["count"]
+        if not written:
+            message = "re-index cancelled" if cancelled else f"re-index failed: {error}"
+            await db.run_async(lambda con: con.execute(
+                "UPDATE document_version SET error = ?, updated_at = ?"
+                " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+                (message, now(), kb, doc_id, revision, version)))
+            await asyncio.to_thread(finish_job, job["id"], "cancelled" if cancelled else "failed",
+                                    None if cancelled else error)
+            return
     await delete_chunks(os_client, kb, doc_id, revision, version)
     await asyncio.to_thread(mark_failed, kb, doc_id, revision, version, "cancelled" if cancelled else error)
     await refresh(os_client, kb, doc_id)
@@ -646,6 +728,9 @@ async def delete(
         t = now()
         con.execute(f"UPDATE document_version SET status = 'deleted', current = 0, deleted_at = ?, updated_at = ?"
                     f" WHERE {where}", (t, t, *args))
+        # Nothing indexes a deleted version again.
+        con.execute(f"UPDATE intake_job SET state = 'cancelled', finished_at = ? WHERE state = 'queued' AND"
+                    f" {where.replace(" AND status != 'deleted'", '')}", (t, *args))
         return n
     n = await db.run_async(tx)
     await refresh(os_client, kb, doc_id)

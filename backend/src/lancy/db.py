@@ -76,6 +76,8 @@ _SCHEMA = [
         deleted_at TEXT,
         checks TEXT,                       -- JSON: the ingest quality checks (lancy.quality); NULL before indexed
         updated_at TEXT,                   -- the last change of any kind: push, status, current, metadata
+        profile TEXT,                      -- JSON: the ingest profile it was indexed under (lancy.parsing.profile)
+        profile_id TEXT,                   -- its short ID; another than the current one: stale
         PRIMARY KEY (kb, doc_id, revision, version)
     )""",
     # Related documents, as the DMS names them (by document ID).
@@ -96,6 +98,7 @@ _SCHEMA = [
         state TEXT NOT NULL,               -- queued, running, done, failed, cancelled
         cancel_requested INTEGER NOT NULL DEFAULT 0,
         metadata_stale INTEGER NOT NULL DEFAULT 0, -- new metadata pushed while running: set on the chunks at the end
+        reason TEXT NOT NULL DEFAULT 'push', -- push (a file pushed), reindex (the stored file indexed again)
         step TEXT,                         -- parsing, indexing, superseding, while running
         error TEXT,
         created_at TEXT NOT NULL,
@@ -251,6 +254,9 @@ _ADDED_COLUMNS = [
     ("document_version", "checks", "TEXT"),  # NULL: indexed before the checks
     ("intake_job", "metadata_stale", "INTEGER NOT NULL DEFAULT 0"),
     ("document_version", "updated_at", "TEXT"),  # filled from the latest date by _LATE_INDEXES
+    ("document_version", "profile", "TEXT"),  # NULL: indexed before profiles, stale
+    ("document_version", "profile_id", "TEXT"),
+    ("intake_job", "reason", "TEXT NOT NULL DEFAULT 'push'"),
 ]
 
 # Indexes on added columns, created once the columns exist, and added

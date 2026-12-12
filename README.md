@@ -53,7 +53,11 @@ WORKER_TOKEN=… API_URL=http://localhost:8090 .venv/bin/python -m lancy.worker
 The worker reads pushed files from the intake folder (`INTAKE_DIR`), so it runs
 on the API's host or shares that folder. It waits out API restarts; as it
 starts, a job its previous run left running is marked failed ("interrupted"),
-so the version can be pushed again.
+so the version can be pushed again. Pushed files are kept, so a KB's versions
+can be indexed again without the DMS (`POST /api/v1/kbs/{kb}/reindex`, or
+Admin › Documents): those indexed with an earlier parser, chunker or embedder
+(stale) and the failed ones, or all; each keeps its passages until its job
+replaces them.
 [examples/push_document.py](examples/push_document.py) pushes one file with
 its metadata and waits until it is indexed: a starting point for a DMS
 connector (`uv run examples/push_document.py --help`). The intake API, what

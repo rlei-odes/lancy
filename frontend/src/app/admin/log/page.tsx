@@ -14,7 +14,7 @@ const PAGE_SIZE = 50;
 /** Every kind the backend logs (a new one fails the typecheck until it is listed here). */
 const OUTCOMES: Record<LogKind, string[]> = {
     login: ["success", "failed", "blocked", "error"],
-    ingest: ["indexed", "metadata_updated", "failed", "cancelled", "invalid", "valid", "deleted"],
+    ingest: ["indexed", "metadata_updated", "reindex_queued", "failed", "cancelled", "invalid", "valid", "deleted"],
     retention: ["success", "error"],
     admin: ["kb_deleted", "password_set"],
 };

@@ -180,7 +180,7 @@ def test_the_worker_reports_an_indexed_job_through_api_errors(monkeypatch):
 
     async def run():
         async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(handler)) as client:
-            return await worker._report_indexed(client, "j1", 4, [], {"warnings": []})
+            return await worker._report_indexed(client, "j1", 4, [], {"warnings": []}, {})
 
     assert asyncio.run(run()) == {"revision": "C", "version": "1"}
     assert calls == ["/api/v1/internal/jobs/j1/indexed"] * 3
@@ -193,7 +193,7 @@ def test_the_worker_reports_an_indexed_job_through_api_errors(monkeypatch):
 
     async def run_conflict():
         async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(conflict)) as client:
-            await worker._report_indexed(client, "j1", 4, [], {"warnings": []})
+            await worker._report_indexed(client, "j1", 4, [], {"warnings": []}, {})
 
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(run_conflict())
@@ -261,10 +261,15 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     assert push({"title": "Reinigung", "status": "obsolete", "document_type": "SOP"}).json() == \
         {"job_id": None, "unchanged": True, "metadata_updated": False}
     assert len(index.updates) == 2
-    # A new title names the document in its passages' embeddings: indexed again.
+    # A new title names the document in its passages' embeddings: indexed again from the stored
+    # file, while the version stays searchable as it is.
     r = push({"title": "Reinigung Mischer KM 200", "status": "obsolete"})
     assert r.status_code == 202 and r.json()["metadata_updated"] is True and r.json()["job_id"]
-    assert version()["status"] == "pending" and len(index.updates) == 2
+    job = client.get(f"/api/v1/jobs/{r.json()['job_id']}", headers=headers).json()
+    assert job["reason"] == "reindex" and job["state"] == "queued"
+    v = version()
+    assert v["status"] == "indexed"
+    assert v["metadata"]["title"] == "Reinigung Mischer KM 200" and len(index.updates) == 2
     logged = [e["outcome"] for e in client.get("/api/v1/admin/events", params={"kind": "ingest"},
                                                  headers=headers).json()["events"]]
     assert logged.count("metadata_updated") == 1
@@ -386,3 +391,87 @@ def test_a_dms_link_takes_the_schemes_the_deployment_allows(admin, monkeypatch):
         assert push(bad) == 422, bad
     assert push("https://dms.corp.example/d/L-1") == 202
     assert push("kdms://doc/L-1") == 202
+
+
+def test_reindex_queues_stale_and_failed_versions_after_pushes(admin, monkeypatch):
+    from lancy import parsing
+
+    client, headers = admin
+    current = parsing.profile_id(parsing.profile())
+    for doc_id, status, pid in [("R-1", "indexed", current), ("R-2", "indexed", "old-profile"),
+                                ("R-3", "invalid", None), ("R-4", "failed", None), ("R-5", "deleted", None)]:
+        _version_row(doc_id, "A", status, status == "indexed", "2026-12-01T08:00:00.000+00:00")
+        intake.db.run(lambda con, d=doc_id, p=pid: con.execute(
+            "UPDATE document_version SET profile_id = ? WHERE doc_id = ?", (p, d)))
+
+    stale = client.get("/api/v1/kbs/a/documents", params={"stale": "true"}, headers=headers).json()
+    assert [v["doc_id"] for v in stale] == ["R-2", "R-3"]
+
+    assert client.post("/api/v1/kbs/a/reindex", json={}, headers=headers).json() == {"queued": 3}  # R-2, R-3, R-4
+    # Queued already: not twice.
+    assert client.post("/api/v1/kbs/a/reindex", json={}, headers=headers).json() == {"queued": 3}
+    jobs = intake.db.run(lambda con: con.execute(
+        "SELECT doc_id FROM intake_job WHERE reason = 'reindex' AND state = 'queued' ORDER BY doc_id").fetchall())
+    assert [j[0] for j in jobs] == ["R-2", "R-3", "R-4"]
+    assert client.post("/api/v1/kbs/a/reindex", json={"everything": True}, headers=headers).json() == {"queued": 4}
+
+    # A push queued after them is taken first, and says so.
+    push = client.put("/api/v1/kbs/a/documents/P-1/revisions/A/versions/1", headers=headers,
+                      files={"file": ("p.pdf", b"%PDF p", "application/pdf")}).json()["job_id"]
+    assert client.get(f"/api/v1/jobs/{push}", headers=headers).json()["queued_ahead"] == 0
+    first_reindex = client.get("/api/v1/kbs/a/documents", params={"doc_id": "R-1"}, headers=headers).json()
+    assert first_reindex[0]["status"] == "indexed"
+    claimed = intake.claim_job()
+    assert claimed["id"] == push
+
+    # Deleting a version cancels its queued re-index.
+    async def gone(*args, **kwargs):
+        return {"deleted": 0}
+
+    class Index:
+        delete_by_query = staticmethod(gone)
+
+    monkeypatch.setattr(clients, "os_client", Index())
+
+    async def refresh(os_client, kb, doc_id):
+        return None
+
+    monkeypatch.setattr(intake, "refresh", refresh)
+    client.delete("/api/v1/kbs/a/documents/R-2", headers=headers)
+    states = dict(intake.db.run(lambda con: con.execute(
+        "SELECT doc_id, state FROM intake_job WHERE reason = 'reindex'").fetchall()))
+    assert states["R-2"] == "cancelled" and states["R-3"] == "queued"
+    logged = [e["outcome"] for e in client.get("/api/v1/admin/events", params={"kind": "ingest"},
+                                                 headers=headers).json()["events"]]
+    assert logged.count("reindex_queued") == 3
+
+
+class _CountingIndex:
+    """A failed re-index's chunks: how many it wrote, and what is deleted."""
+
+    def __init__(self, written: int):
+        self.written, self.deleted = written, []
+
+    async def count(self, index, body, params):
+        return {"count": self.written}
+
+    async def delete_by_query(self, index, body, params):
+        self.deleted.append(body["query"])
+        return {"deleted": 1}
+
+
+def test_a_failed_reindex_never_leaves_two_chunk_sets(admin, monkeypatch):
+    async def refresh(os_client, kb, doc_id):
+        return None
+
+    monkeypatch.setattr(intake, "refresh", refresh)
+    for written, status, deleted in ((0, "indexed", 0), (3, "failed", 1)):
+        _version_row(f"F-{written}", "A", "indexed", True, "2026-12-01T08:00:00.000+00:00")
+        job = {"id": f"j{written}", "kb": "a", "doc_id": f"F-{written}", "revision": "A", "version": "1",
+               "reason": "reindex"}
+        index = _CountingIndex(written)
+        asyncio.run(intake.fail_job(index, job, "embedder down", cancelled=False))
+        [v] = intake.list_versions("a", f"F-{written}")
+        # Nothing written: the version keeps its chunks and status. Written: none of its chunks stay.
+        assert (v["status"], len(index.deleted)) == (status, deleted)
+        assert "embedder down" in v["error"]

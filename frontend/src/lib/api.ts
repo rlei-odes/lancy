@@ -284,6 +284,8 @@ export type DocVersion = {
     deleted_at: string | null;
     /** The last change of any kind (push, status, current, metadata). */
     updated_at: string | null;
+    /** Indexed under another ingest profile than the current one (an earlier parser, chunker or embedder). */
+    stale?: boolean;
     /** The ingest quality checks (lancy.quality); null for versions indexed before them, or not indexed. */
     checks: QualityChecks | null;
     related: string[];
@@ -531,6 +533,8 @@ export const api = {
     },
     job: (id: string) => request<IntakeJob>(`/jobs/${encodeURIComponent(id)}`),
     setVersionInvalid: (v: DocVersion, invalid: boolean) => request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
+    /** Index a KB's stale and failed versions again from their stored files; `everything`: all of them. */
+    reindex: (kb: string, everything: boolean) => post<{ queued: number }>(`${kbPath(kb)}/reindex`, { everything }),
     deleteVersion: (v: DocVersion) => request<{ deleted_versions: number }>(versionPath(v), { method: "DELETE" }),
     events: (f: LogFilter) => {
         const q = new URLSearchParams();

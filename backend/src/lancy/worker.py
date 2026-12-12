@@ -6,9 +6,13 @@ The API is the only process on the app database (Turso locks the file per
 process), so the worker never opens it: it claims jobs and reports their end
 through the API's internal endpoints (`API_URL`, `WORKER_TOKEN`), reads the
 pushed file from the intake folder, and writes the chunks to OpenSearch. One
-job at a time, so a document is never indexed by two jobs at once. Chunks are
-written superseded; the API decides the current version when the worker
-reports the job indexed. As it starts, the worker has the API fail any job
+job at a time, so a document is never indexed by two jobs at once. A job
+pushes a version, or re-indexes one from its stored file; either way the
+version's chunks are replaced, not added to (`ingest.index_file`). Chunks are
+written with the version's flags as they stand (a new version superseded,
+the current one current, so re-indexing it never hides it); the API decides
+the current version when the worker reports the job indexed, with the ingest
+profile it was indexed under. As it starts, the worker has the API fail any job
 still marked running: the previous worker stopped during it. A cancel requested while a job runs takes effect at
 its next step; a cancelled or failed job leaves no chunks of its version (the
 API removes them).
@@ -19,7 +23,7 @@ import logging
 
 import httpx
 
-from lancy import intake, search
+from lancy import intake, parsing, search
 from lancy.config import settings
 from lancy.embedding import document_embedder
 from lancy.ingest import index_file
@@ -45,25 +49,27 @@ async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embed
 
     path = intake.file_path(kb, doc_id, revision, ver, version["filename"])
     meta = intake.chunk_meta(doc_id, revision, ver, version["metadata"])
+    # The job's ID on its chunks: what a failed re-index wrote can be told apart (intake.fail_job).
+    meta |= {"superseded": not version["current"], "invalid": version["status"] == "invalid",
+             "ingest_job": job["id"]}
     await step("indexing")
-    # A version pushed again replaces its earlier chunks.
-    await intake.delete_chunks(os_client, kb, doc_id, revision, ver)
     _, chunks, _, checks = await index_file(path, kb, intake.doc_path(doc_id, revision, ver, version["filename"]),
-                                            store, embedder, meta)
+                                            store, embedder, os_client, meta)
     await step("superseding")
-    current = await _report_indexed(api, job["id"], len(chunks), meta["related"], checks)
+    current = await _report_indexed(api, job["id"], len(chunks), meta["related"], checks, parsing.profile())
     logger.info("%s %s/%s: %d chunks; current %s", doc_id, revision, ver, len(chunks),
                 f"{current['revision']}/{current['version']}" if current else "none")
 
 
 async def _report_indexed(api: httpx.AsyncClient, job_id: str, chunks: int, related: list[str],
-                          checks: dict) -> dict | None:
-    """Tell the API a job's chunks are in the index, with the quality checks,
-    through an API restart."""
+                          checks: dict, profile: dict) -> dict | None:
+    """Tell the API a job's chunks are in the index, with the quality checks
+    and the ingest profile, through an API restart."""
     for attempt in range(1, REPORT_ATTEMPTS + 1):
         try:
             resp = (await api.post(f"/internal/jobs/{job_id}/indexed",
-                                   json={"chunks": chunks, "related": related, "checks": checks})).raise_for_status()
+                                   json={"chunks": chunks, "related": related, "checks": checks,
+                                         "profile": profile})).raise_for_status()
             return resp.json()["current"]
         except httpx.HTTPError as exc:
             if (isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500) or attempt == REPORT_ATTEMPTS:

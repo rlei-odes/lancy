@@ -31,11 +31,18 @@ logger = logging.getLogger("lancy.ingest")
 
 
 async def index_file(
-    path: Path, kb: str, doc: str, store, embedder, meta: dict | None = None
+    path: Path, kb: str, doc: str, store, embedder, os_client, meta: dict | None = None
 ) -> tuple[parsing.ParseResult, list[Document], dict[str, int], dict]:
     """Parse, clean, chunk, check, embed and write one file; returns the
     parse, the chunks, the character clean-up counts and the quality checks
-    (lancy.quality)."""
+    (lancy.quality).
+
+    The document's chunks are replaced, never added to: the new ones are
+    written first (chunk IDs are derived from KB, document, position and
+    text, so an unchanged chunk overwrites itself), then those of the old
+    ones that are not among them are removed. The document never drops out
+    of search, and never holds two chunkings at once. Should the write fail,
+    only what it added is removed."""
     parsed = await asyncio.to_thread(parsing.parse, path)
     chars = parsing.clean(parsed)
     chunks = await asyncio.to_thread(parsing.chunk, parsed, kb, doc, meta)
@@ -43,7 +50,15 @@ async def index_file(
         raise ValueError("no chunks")
     checks = await asyncio.to_thread(quality.check, parsed, chunks, chars, settings().chunk_max_tokens)
     embedded = (await embedder.run_async(documents=chunks))["documents"]
-    await store.write_documents_async(embedded, policy=DuplicatePolicy.OVERWRITE)
+    index = settings().index
+    before = await search.chunk_ids(os_client, index, kb, doc)
+    new = {c.id for c in chunks}
+    try:
+        await store.write_documents_async(embedded, policy=DuplicatePolicy.OVERWRITE)
+    except BaseException:
+        await search.delete_ids(os_client, index, kb, new - before)
+        raise
+    await search.delete_ids(os_client, index, kb, before - new)
     return parsed, chunks, chars, checks
 
 
@@ -65,7 +80,8 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_
             doc = path.relative_to(corpus_root).as_posix()
             t0 = time.monotonic()
             try:
-                parsed, chunks, chars, checks = await index_file(path, kb, doc, store, embedder, manifest.get(doc))
+                parsed, chunks, chars, checks = await index_file(path, kb, doc, store, embedder, os_client,
+                                                                 manifest.get(doc))
             except Exception as exc:
                 logger.exception("%s failed", doc)
                 failures[doc] = f"{type(exc).__name__}: {exc}"

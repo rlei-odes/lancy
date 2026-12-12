@@ -11,7 +11,8 @@ from urllib.parse import unquote
 
 from haystack import Document, component
 from haystack_integrations.document_stores.opensearch import OpenSearchDocumentStore
-from opensearchpy import AsyncOpenSearch, RequestError
+from opensearchpy import AsyncOpenSearch, NotFoundError, RequestError
+from opensearchpy.helpers import async_scan
 
 from lancy.config import settings
 
@@ -329,6 +330,28 @@ async def positions(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -
              "tokens": h["_source"].get("tokens"),
              "boxes": h["_source"].get("boxes") or [], "refs": h["_source"].get("refs") or []}
             for h in response["hits"]["hits"]]
+
+
+async def chunk_ids(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> set[str]:
+    """The IDs of a document's chunks; none before the index exists."""
+    query = {"query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}}, "_source": False}
+    try:
+        return {hit["_id"] async for hit in async_scan(os_client, index=index, query=query)}
+    except NotFoundError:
+        return set()
+
+
+async def delete_ids(os_client: AsyncOpenSearch, index: str, kb: str, ids: set[str]) -> int:
+    """Remove these chunks of a KB; returns how many went."""
+    if not ids:
+        return 0
+    response = await os_client.delete_by_query(
+        index=index, body={"query": {"bool": {"filter": [{"term": {"kb": kb}}, {"ids": {"values": sorted(ids)}}]}}},
+        params={"refresh": "true"},
+    )
+    if response.get("failures"):
+        raise RuntimeError(f"deleting chunks: {len(response['failures'])} failed")
+    return response["deleted"]
 
 
 async def has_document(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> bool:

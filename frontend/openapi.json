@@ -1280,6 +1280,18 @@
       "title": "Chunks",
       "type": "integer"
      },
+     "profile": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     },
      "related": {
       "items": {
        "type": "string"
@@ -1885,6 +1897,17 @@
      }
     },
     "title": "QuestionsOrInstruction",
+    "type": "object"
+   },
+   "ReindexRequest": {
+    "properties": {
+     "everything": {
+      "default": false,
+      "title": "Everything",
+      "type": "boolean"
+     }
+    },
+    "title": "ReindexRequest",
     "type": "object"
    },
    "RenameRequest": {
@@ -5410,7 +5433,7 @@
   },
   "/api/v1/kbs/{kb}/documents": {
    "get": {
-    "description": "The pushed versions of the KB's documents, tombstones included, with\nstatus, current flag, content hash, dates (`updated_at`: the last change\nof any kind), metadata as pushed, links and quality checks: what the\npushing side reconciles against and polls. Narrowed by document, status,\ncurrent, a change after `since`, or a metadata filter (only indexed\nversions that match it); paged with `limit` and `cursor`.",
+    "description": "The pushed versions of the KB's documents, tombstones included, with\nstatus, current flag, content hash, dates (`updated_at`: the last change\nof any kind), metadata as pushed, links and quality checks: what the\npushing side reconciles against and polls. `stale`: an indexed (or\ninvalid) version indexed under another ingest profile than the current\none (an earlier parser, chunker or embedder; `POST /kbs/{kb}/reindex`).\nNarrowed by document, status, current, stale, a change after `since`, or\na metadata filter (only indexed versions that match it); paged with\n`limit` and `cursor`.",
     "operationId": "kb_documents_api_v1_kbs__kb__documents_get",
     "parameters": [
      {
@@ -5472,6 +5495,24 @@
        ],
        "description": "true: only each document's current version; false: all others",
        "title": "Current"
+      }
+     },
+     {
+      "description": "true: only versions indexed under another ingest profile than the current one; false: only those under the current one",
+      "in": "query",
+      "name": "stale",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "true: only versions indexed under another ingest profile than the current one; false: only those under the current one",
+       "title": "Stale"
       }
      },
      {
@@ -6275,6 +6316,58 @@
      }
     },
     "summary": "Kb Positions"
+   }
+  },
+  "/api/v1/kbs/{kb}/reindex": {
+   "post": {
+    "description": "Index the KB's pushed versions again from their stored files and\nmetadata: those indexed under another ingest profile (after a parser,\nchunker or embedder change) and those that failed, or with `everything`\nall of them. One job per version, in the queue after what is waiting\nalready; a version stays searchable as it was until its job replaces its\nchunks. Returns how many were queued.",
+    "operationId": "reindex_api_v1_kbs__kb__reindex_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReindexRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Reindex Api V1 Kbs  Kb  Reindex Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Reindex"
    }
   },
   "/api/v1/kbs/{kb}/stats": {

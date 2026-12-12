@@ -13,7 +13,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 
-from lancy import auth, clients, events, intake, kbs, search, stats, tokens
+from lancy import auth, clients, events, intake, kbs, parsing, search, stats, tokens
 from lancy.config import settings
 from lancy.deps import intake_caller, intake_kb, query_filter
 from lancy.filters import clauses, missing
@@ -128,6 +128,8 @@ async def kb_documents(
     doc_id: str | None = None,
     status: str | None = Query(None, description="comma-separated: pending, indexed, failed, invalid, deleted"),
     current: bool | None = Query(None, description="true: only each document's current version; false: all others"),
+    stale: bool | None = Query(None, description="true: only versions indexed under another ingest profile than "
+                                                 "the current one; false: only those under the current one"),
     since: str | None = Query(None, description="ISO 8601: only versions changed after it"),
     sort: Literal["doc_id", "updated"] = Query("doc_id", description="doc_id: by document, revision, version; "
                                                                      "updated: oldest change first"),
@@ -140,9 +142,12 @@ async def kb_documents(
     """The pushed versions of the KB's documents, tombstones included, with
     status, current flag, content hash, dates (`updated_at`: the last change
     of any kind), metadata as pushed, links and quality checks: what the
-    pushing side reconciles against and polls. Narrowed by document, status,
-    current, a change after `since`, or a metadata filter (only indexed
-    versions that match it); paged with `limit` and `cursor`."""
+    pushing side reconciles against and polls. `stale`: an indexed (or
+    invalid) version indexed under another ingest profile than the current
+    one (an earlier parser, chunker or embedder; `POST /kbs/{kb}/reindex`).
+    Narrowed by document, status, current, stale, a change after `since`, or
+    a metadata filter (only indexed versions that match it); paged with
+    `limit` and `cursor`."""
     await intake_kb(user, kb)
     statuses = [s.strip() for s in status.split(",") if s.strip()] if status else None
     if statuses and (unknown := set(statuses) - set(intake.STATUSES)):
@@ -152,6 +157,11 @@ async def kb_documents(
     if metadata:
         docs = await search.matching_docs(clients.os_client, settings().index, kb, clauses(metadata))
         versions = [v for v in versions if v["doc"] in docs]
+    current_profile = parsing.profile_id(parsing.profile())
+    for v in versions:
+        v["stale"] = v["status"] in ("indexed", "invalid") and v["profile_id"] != current_profile
+    if stale is not None:
+        versions = [v for v in versions if v["stale"] == stale]
     try:
         shown, following = intake.page(versions, sort, cursor, limit)
     except ValueError as exc:
@@ -159,6 +169,30 @@ async def kb_documents(
     if following:
         response.headers["X-Next-Cursor"] = following
     return shown
+
+
+class ReindexRequest(BaseModel):
+    # false: the stale and failed versions; true: every version that is not
+    # deleted (a full re-index).
+    everything: bool = False
+
+
+@router.post("/api/v1/kbs/{kb}/reindex", status_code=202)
+async def reindex(kb: str, request: ReindexRequest, user: auth.User = Depends(intake_caller("documents:write"))) -> dict:
+    """Index the KB's pushed versions again from their stored files and
+    metadata: those indexed under another ingest profile (after a parser,
+    chunker or embedder change) and those that failed, or with `everything`
+    all of them. One job per version, in the queue after what is waiting
+    already; a version stays searchable as it was until its job replaces its
+    chunks. Returns how many were queued."""
+    await intake_kb(user, kb)
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    queued = await asyncio.to_thread(intake.queue_reindex, kb, parsing.profile_id(parsing.profile()), request.everything)
+    await asyncio.to_thread(lambda: events.record("ingest", "reindex_queued", user_id=user.id,
+                                                  username=user.username, kb=kb,
+                                                  detail={"versions": queued, "everything": request.everything}))
+    return {"queued": queued}
 
 
 @router.get("/api/v1/kbs/{kb}/indexed")
@@ -327,6 +361,8 @@ class IndexedRequest(BaseModel):
     related: list[str]
     # The ingest quality checks (lancy.quality).
     checks: dict | None = None
+    # The ingest profile the worker indexed under (lancy.parsing.profile).
+    profile: dict | None = None
 
 
 @router.post("/api/v1/internal/jobs/{job_id}/indexed", dependencies=_internal)
@@ -334,10 +370,11 @@ async def job_indexed(job_id: str, request: IndexedRequest) -> dict:
     """The worker has written the version's chunks: decide the current version,
     delete the other versions if the push asked for it, finish the job."""
     job = await _running_job(job_id)
-    current = await intake.complete_job(clients.os_client, job, request.chunks, request.related, request.checks)
+    current = await intake.complete_job(clients.os_client, job, request.chunks, request.related, request.checks,
+                                        request.profile)
     warnings = (request.checks or {}).get("warnings") or None
     await asyncio.to_thread(lambda: _log_ingest(job, "indexed", chunks=request.chunks, warnings=warnings,
-                                                **_job_detail(job)))
+                                                reindex=job["reason"] == "reindex" or None, **_job_detail(job)))
     return {"current": {"revision": current["revision"], "version": current["version"]} if current else None}
 
 

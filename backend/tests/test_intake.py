@@ -245,3 +245,57 @@ def test_the_indexed_list_pages_past_any_number_of_documents(test_index, monkeyp
             await store.close_async()
 
     asyncio.run(run())
+
+
+def test_a_document_indexed_again_holds_one_set_of_chunks(test_index, tmp_path):
+    """index_file replaces a document's chunks: changed text leaves no old
+    chunk behind, unchanged text overwrites itself, and a write that fails
+    takes back only what it added."""
+    from haystack import component
+
+    from lancy.ingest import index_file
+
+    @component
+    class Embedder:
+        @component.output_types(documents=list[Document])
+        def run(self, documents: list[Document]):
+            raise NotImplementedError
+
+        @component.output_types(documents=list[Document])
+        async def run_async(self, documents: list[Document]):
+            return {"documents": [Document(id=d.id, content=d.content, meta=d.meta,
+                                           embedding=[1.0] * settings().embed_dim) for d in documents]}
+
+    path = tmp_path / "pa.md"
+
+    async def run():
+        store = search.document_store()
+        os_client = search.client()
+        try:
+            await search.ensure_mapping(os_client)
+            path.write_text("# Zweck\n\nSichtprüfung.\n\n# Grenzwerte\n\nKratzer bis 0,5 mm.\n", encoding="utf-8")
+            _, first, _, _ = await index_file(path, KB, "pa.md", store, Embedder(), os_client)
+            path.write_text("# Zweck\n\nSichtprüfung.\n\n# Grenzwerte\n\nKratzer bis 0,3 mm.\n", encoding="utf-8")
+            _, second, _, _ = await index_file(path, KB, "pa.md", store, Embedder(), os_client)
+            await os_client.indices.refresh(index=settings().index)
+            held = await search.chunk_ids(os_client, settings().index, KB, "pa.md")
+            assert held == {c.id for c in second} and len(held) == len(first)
+            assert {c.id for c in first} & held  # the unchanged section kept its chunk
+
+            # A write that fails: the new chunks go, the old ones stay.
+            path.write_text("# Zweck\n\nNeu.\n", encoding="utf-8")
+
+            class Failing:
+                async def write_documents_async(self, documents, policy):
+                    await store.write_documents_async(documents[:1], policy=policy)
+                    raise RuntimeError("bulk write cut off")
+
+            with pytest.raises(RuntimeError):
+                await index_file(path, KB, "pa.md", Failing(), Embedder(), os_client)
+            await os_client.indices.refresh(index=settings().index)
+            assert await search.chunk_ids(os_client, settings().index, KB, "pa.md") == held
+        finally:
+            await os_client.close()
+            await store.close_async()
+
+    asyncio.run(run())

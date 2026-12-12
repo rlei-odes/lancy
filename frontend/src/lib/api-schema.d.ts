@@ -1269,9 +1269,12 @@ export interface paths {
          * @description The pushed versions of the KB's documents, tombstones included, with
          *     status, current flag, content hash, dates (`updated_at`: the last change
          *     of any kind), metadata as pushed, links and quality checks: what the
-         *     pushing side reconciles against and polls. Narrowed by document, status,
-         *     current, a change after `since`, or a metadata filter (only indexed
-         *     versions that match it); paged with `limit` and `cursor`.
+         *     pushing side reconciles against and polls. `stale`: an indexed (or
+         *     invalid) version indexed under another ingest profile than the current
+         *     one (an earlier parser, chunker or embedder; `POST /kbs/{kb}/reindex`).
+         *     Narrowed by document, status, current, stale, a change after `since`, or
+         *     a metadata filter (only indexed versions that match it); paged with
+         *     `limit` and `cursor`.
          */
         get: operations["kb_documents_api_v1_kbs__kb__documents_get"];
         put?: never;
@@ -1485,6 +1488,31 @@ export interface paths {
         get: operations["kb_positions_api_v1_kbs__kb__positions_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kbs/{kb}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reindex
+         * @description Index the KB's pushed versions again from their stored files and
+         *     metadata: those indexed under another ingest profile (after a parser,
+         *     chunker or embedder change) and those that failed, or with `everything`
+         *     all of them. One job per version, in the queue after what is waiting
+         *     already; a version stays searchable as it was until its job replaces its
+         *     chunks. Returns how many were queued.
+         */
+        post: operations["reindex_api_v1_kbs__kb__reindex_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2061,6 +2089,10 @@ export interface components {
             } | null;
             /** Chunks */
             chunks: number;
+            /** Profile */
+            profile?: {
+                [key: string]: unknown;
+            } | null;
             /** Related */
             related: string[];
         };
@@ -2277,6 +2309,14 @@ export interface components {
             instruction?: string | null;
             /** Questions */
             questions?: components["schemas"]["Question"][];
+        };
+        /** ReindexRequest */
+        ReindexRequest: {
+            /**
+             * Everything
+             * @default false
+             */
+            everything: boolean;
         };
         /** RenameRequest */
         RenameRequest: {
@@ -4716,6 +4756,8 @@ export interface operations {
                 status?: string | null;
                 /** @description true: only each document's current version; false: all others */
                 current?: boolean | null;
+                /** @description true: only versions indexed under another ingest profile than the current one; false: only those under the current one */
+                stale?: boolean | null;
                 /** @description ISO 8601: only versions changed after it */
                 since?: string | null;
                 /** @description doc_id: by document, revision, version; updated: oldest change first */
@@ -5134,6 +5176,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentPositions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reindex_api_v1_kbs__kb__reindex_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReindexRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */

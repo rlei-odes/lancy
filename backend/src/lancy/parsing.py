@@ -299,6 +299,35 @@ def boxes(chunk, doc: DoclingDocument) -> list[dict]:
     return out
 
 
+# Raised whenever Lancy's own chunking changes what it writes for the same
+# parse (the chunk text, the document's name, the fields): part of the ingest
+# profile, so the versions indexed before count as stale.
+CHUNK_FORMAT = 2
+
+
+def profile() -> dict:
+    """What an indexed document's chunks and embeddings depend on: the
+    parser and chunker versions, the parse and chunk settings, the embedder.
+    A version indexed under another profile is stale (`profile_id`)."""
+    s = settings()
+    return {
+        "docling": version("docling"),
+        "docling_core": version("docling-core"),
+        "chunk_format": CHUNK_FORMAT,
+        "chunk_max_tokens": s.chunk_max_tokens,
+        "tokenizer": s.tokenizer,
+        "pdf_backend": s.pdf_backend,
+        "table_reader": f"{s.table_vlm_model}:{tables.READER_VERSION}" if s.table_vlm else None,
+        "embed_model": s.embed_model,
+        "embed_doc_title": s.embed_doc_title,
+    }
+
+
+def profile_id(p: dict) -> str:
+    """A short, stable ID of a profile, for comparing."""
+    return hashlib.sha256(json.dumps(p, sort_keys=True).encode()).hexdigest()[:12]
+
+
 def doc_title(doc: str, title: str | None = None) -> str:
     """The document's name for keyword search (a field of its own, boosted),
     the embedding, the reranker and the LLM: the title the DMS pushed (or a

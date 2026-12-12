@@ -110,12 +110,6 @@ history.
       Measured instead of preset: 512, 1024 and 2048 tokens on `dms` and
       `sds` (eval-plan); 1024, counted with the embedder's tokenizer, is the
       default.
-- [ ] **Chunk quality filter** (0.3.3): chunks with fewer than 50 non-markup
-      characters were merged forward into the next chunk as a heading prefix; a
-      trailing one was dropped; after captioning, chunks below the threshold
-      were dropped. Content disappeared silently and headings attached to the
-      wrong chunk. In 1.0: structure-aware chunks carry their heading path, and
-      the ingest quality checks flag short chunks instead of dropping them.
 - [x] **Character clean-up after Docling** (0.x: `6f38040` stripped NUL bytes,
       which Docling emitted for unmappable glyphs in chapter titles, from
       content, title and metadata; `82b6699` normalised PDF and email text to
@@ -133,24 +127,19 @@ history.
       but not from keyword search). A wrong but valid character (wb-018:
       `‘` read as `Ô`) is not caught this way; see the PDF backend comparison
       under parsing.
-- [ ] **Newline reflow and table flattening** (`_normalize_newlines`, 0.3.10): wrapped
-      lines were joined, and an earlier version flattened every table to one
-      line; the UI still rebuilds flattened tables at display time. In 1.0:
-      paragraphs and tables come from Docling's structure; nothing reflows text.
-- [ ] **Table padding** (0.5.0 compacted it at prompt time only; the index kept
-      the padding, up to 66 % of a chunk). In 1.0 tables are compact at ingest
-      (serializer provider in `parsing.py`); keep it that way.
-- [ ] **Image captioning thresholds** (0.2.34): images under 100,000 px² skipped
-      (calibrated on Lancy's documents: a 68k px² logo out, a 145k px² diagram
-      in), identical images captioned once, low-value captions filtered. In 1.0:
-      re-calibrate on the DMS corpus (defect photos in 8D reports) if captioning
-      is adopted.
-- [ ] **Deduplication by file hash skips re-chunking** (noted with the Docling 2.132
-      upgrade in 0.4.0): after a parser or
-      chunker change, unchanged files kept their old chunks until a full reset,
-      so a KB mixed two chunking versions. In 1.0: the index records parser,
-      chunker and settings versions; a change triggers re-chunking, and the
-      index is swapped blue/green.
+- [x] **Deduplication by file hash skips re-chunking** (noted with the Docling 2.132
+      upgrade in 0.4.0): after a parser or chunker change, unchanged files kept
+      their old chunks until a full reset, so a KB mixed two chunking
+      versions. In 1.0: each version records its ingest profile
+      (`parsing.profile`), versions under an earlier one show as stale, and a
+      re-index queues them from their stored files (docs/intake-api.md); a
+      document's chunks are replaced, never added to. Corpus KBs: the corpus
+      ingest re-indexes every file, with the same replacement.
+- [ ] A change of the embedding model: a re-index would mix vectors of two
+      models in one index meanwhile. Index versioning (feature inventory, P1):
+      a second index, filled, then swapped in (an OpenSearch alias).
+- [ ] Re-embed only the chunks that changed on a re-index (their IDs are
+      content-derived, so an unchanged chunk is known before embedding).
 - [x] **Query instruction prefix for the embedder** (0.3.9 auto-enabled the
       Qwen3-Embedding and nomic prefixes): asymmetric embedders need an
       instruction on the query side only. Check that 1.0 sends Qwen3-Embedding's
@@ -159,10 +148,6 @@ history.
       Measured (eval-plan): equal once reranked; without the reranker ahead
       on the private set (R@1 0.52 → 0.61), within a question on DMS and SDS.
       Sent on queries only (`EMBED_QUERY_PREFIX`); kept.
-- [ ] **Neighbour and full-document expansion** (`ContextWindowRetriever`,
-      expand-context, reading in passes). In 1.0: `SentenceWindowRetriever`,
-      `AutoMergingRetriever` and the `read_document` tool; the part-key issue
-      above applies.
 
 ## KBs and permissions
 
@@ -230,6 +215,15 @@ one KB per question, fixed for a conversation.
 
 ## Retrieval
 
+- [ ] Neighbour and full-document expansion (P0 in the feature inventory,
+      not built): a passage that answers only with its neighbours, or a
+      question about a whole document, gets the surrounding chunks or the
+      document. Candidates: Haystack's `SentenceWindowRetriever` (neighbours
+      by `doc` + `part` and `chunk_index`; works on our index), an `expand`
+      tool for the agent (the parent section, which needs parent pointers on
+      the chunks) and `read_document` (the whole document, in passes when
+      longer than the context, as batch analysis reads it). Measured on the
+      golden sets' `multi_hop` questions.
 - [ ] Contextual chunk blurbs (P1; Anthropic's "Contextual Retrieval"): at
       ingest, the LLM writes 50–100 words per chunk on where it sits ("this
       passage is from the root-cause section of 8D report 2026-014 on the
@@ -700,7 +694,10 @@ forwards `/api` to the backend. Checked in headless Chromium.
         ingest, and the ingest report and intake records list every skipped
         file with its reason, so the pushing side sees what was not taken.
   - [ ] Images as documents (PNG, JPG): Lancy 0.x captioned them; in 1.0 with
-        image captioning (P1).
+        image captioning (P1). When captioning is built: Lancy 0.x skipped images
+        under 100,000 px² (a 68k px² logo out, a 145k px² diagram in),
+        captioned identical images once and filtered low-value captions;
+        calibrate those again on the DMS corpus's defect photos.
 - [ ] Docling standard pipeline for every format: PDF with text layer, DOCX,
       XLSX, EML. It provides the structure (sections, tables, lists) and per
       element the page and bounding box the citation viewer needs.

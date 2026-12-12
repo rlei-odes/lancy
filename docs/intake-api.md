@@ -47,6 +47,7 @@ state.
 | `GET /kbs/{kb}/documents/{doc_id}/related` | read | Documents linked to this one, either direction |
 | `GET /kbs/{kb}/filters` | any | The KB's filter fields, each with `required` (a push must carry it) |
 | `GET /kbs/{kb}/indexed` | read | Documents as the search index holds them, with chunk counts; paged (below) |
+| `POST /kbs/{kb}/reindex` | write | Index the KB's versions again from their stored files (below) |
 
 ## Pushing a version
 
@@ -100,8 +101,9 @@ Fixed fields, stored on every chunk and shown with sources:
   removed. A change of metadata alone (a new DMS status, a corrected link)
   is a push of the same file with the new metadata; the file is not indexed
   again. A changed `title` is the exception: the name is part of each
-  passage's embedding, so the version is indexed again (quickly, from the
-  parse cache; the response carries a `job_id` and `metadata_updated: true`).
+  passage's embedding, so the version is indexed again from its stored file
+  (a re-index job; the response carries its `job_id` and
+  `metadata_updated: true`). It stays searchable as it was meanwhile.
 
 ### The document's name
 
@@ -139,12 +141,47 @@ brackets, since DMS file names often carry the document number:
 ## Jobs
 
 `GET /jobs/{job_id}`: `state` is `queued` (with `queued_ahead`, the jobs
-before it in the queue, across all KBs), `running` (with `step`:
+the worker takes before it, across all KBs), `running` (with `step`:
 `indexing`, then `superseding`), `done`, `failed` (with `error`) or
-`cancelled`. One worker indexes one version at a time, in push order: an
-Office file takes seconds, a large scanned PDF minutes. A job the worker was
-running when it stopped is failed with `error` "interrupted: …"; push the
-version again.
+`cancelled`. `reason` is `push` (a file pushed) or `reindex` (a stored file
+indexed again). One worker indexes one version at a time: pushes first,
+oldest first, then re-indexes, so re-indexing a KB never holds up what the
+DMS pushes. An Office file takes seconds, a large scanned PDF minutes. A
+push the worker was running when it stopped is failed with `error`
+"interrupted: …"; push the version again.
+
+## Re-indexing
+
+`POST /kbs/{kb}/reindex` with `{"everything": false}` queues a re-index job
+for each version that is **stale** (indexed under another ingest profile:
+an earlier Docling, other chunk settings, another embedder; the version's
+`stale` field) or **failed**; `{"everything": true}` for every version that
+is not deleted (a full re-index). Lancy reads each version's stored file and
+metadata, so the DMS sends nothing again. Returns `{"queued": n}`; a version
+queued already counts once.
+
+During a re-index each version stays searchable as it was. Its job writes
+the new passages, then removes those of the old ones that are not among
+them, so the version never drops out of search and never holds two sets.
+A re-index job does not change a version's `status` (it stays `indexed`, or
+`invalid`), so `?status=pending` does not show it; follow the jobs, or
+`?stale=true` until it is empty. A re-index that fails before writing leaves
+the version as it was, with the reason in `error`; one that fails after
+writing leaves no passages of the version and sets it `failed` (re-index
+again to retry from the stored file).
+
+After a Docling upgrade: `python -m lancy.parser_check` shows beforehand
+which documents will chunk differently; after it, every version is stale
+and `reindex` brings them to the new profile.
+
+## Duplicates
+
+- The same file pushed again for the same version: nothing is indexed
+  (`unchanged`); with other metadata, only the metadata changes.
+- A version indexed again (a new file, a new title, a re-index) has its
+  passages replaced, never added to.
+- A version's passages exist once in the index, whatever was pushed how
+  often.
 
 ## The version record
 
@@ -163,6 +200,8 @@ version again.
 | `pushed_at`, `indexed_at`, `deleted_at` | UTC, ISO 8601 |
 | `updated_at` | The last change of any kind: pushed, indexed, failed, cancelled, set invalid or valid, deleted, metadata replaced, became current or stopped being current |
 | `checks` | The ingest quality checks: counts, a few samples, `warnings` (text in no passage, table cells missing, garbled characters, odd passage sizes); null before indexed |
+| `profile`, `profile_id` | The ingest profile it was indexed under (Docling and docling-core versions, chunk settings, tokenizer, PDF backend, table reader, embedder) and its short ID |
+| `stale` | Indexed (or invalid) under another profile than the current one: re-index it |
 | `related` | Linked document IDs |
 | `doc` | The path its passages carry in the index |
 
@@ -175,6 +214,7 @@ version again.
 | `doc_id` | The versions of one document |
 | `status` | Comma-separated: `pending`, `indexed`, `failed`, `invalid`, `deleted` |
 | `current` | `true`: only each document's current version; `false`: all others |
+| `stale` | `true`: only versions indexed under an earlier ingest profile; `false`: only current ones |
 | `since` | ISO 8601 time (without a zone: UTC): only versions whose `updated_at` is later |
 | `sort` | `doc_id` (default): by document, then revision and version in natural order; `updated`: oldest change first |
 | `limit` | At most this many (1 to 1000); without it, all |
@@ -226,6 +266,9 @@ its metadata and follows its job.
 
 - The DMS `status` field is information for readers and filters; it does not
   withdraw a version. To withdraw one, set it `invalid`.
-- One worker, in push order: a first load of thousands of documents runs for
-  hours; later syncs push only what changed.
+- One worker: a first load of thousands of documents runs for hours; later
+  syncs push only what changed.
+- A change of the embedding model needs more than a re-index: during it the
+  index would hold vectors of two models, which do not compare. It needs a
+  second index, swapped in when complete (not built).
 - No callbacks: the pushing side polls (see Listing and polling).

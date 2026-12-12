@@ -58,6 +58,54 @@ function Warnings({ checks }: { checks: QualityChecks }) {
     );
 }
 
+/** Index the KB's pushed versions again from their stored files: the outdated and failed ones, or all after a
+ *  confirmation. The versions stay searchable until each job replaces their passages. */
+function ReindexCard({ kb, outdated, failed, onDone }: { kb: string; outdated: number; failed: number; onDone: () => void }) {
+    const { t } = useI18n();
+    const [confirmAll, setConfirmAll] = useState(false);
+    const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+    const run = async (everything: boolean) => {
+        try {
+            const r = await api.reindex(kb, everything);
+            setNotice({ ok: true, text: t("documents.reindexQueued", { count: r.queued }) });
+            setConfirmAll(false);
+            onDone();
+        } catch (e) {
+            setNotice({ ok: false, text: errorText(e) });
+        }
+    };
+
+    return (
+        <Card>
+            <div>
+                <span className="text-sm font-medium">{t("documents.reindex")}</span>
+                <p className="mt-1 text-[12px] text-muted-foreground">{t("documents.reindexHint", { outdated, failed })}</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+                <Button onClick={() => run(false)} disabled={outdated + failed === 0}>
+                    {t("documents.reindex")}
+                </Button>
+                {confirmAll ? (
+                    <>
+                        <Button variant="danger" onClick={() => run(true)}>
+                            {t("documents.reindexAllConfirm")}
+                        </Button>
+                        <Button variant="secondary" onClick={() => setConfirmAll(false)}>
+                            {t("chat.cancel")}
+                        </Button>
+                    </>
+                ) : (
+                    <Button variant="secondary" onClick={() => setConfirmAll(true)}>
+                        {t("documents.reindexAll")}
+                    </Button>
+                )}
+                <Notice notice={notice} />
+            </div>
+        </Card>
+    );
+}
+
 /** A row of the list: a pushed version, or a document the corpus ingest loaded (no intake record). */
 type Row = { version: DocVersion | null; doc: string; chunks: number | null; state: State };
 type State = "current" | "superseded" | "invalid" | "failed" | "pending" | "deleted" | "corpus";
@@ -339,6 +387,9 @@ export default function DocumentsPage() {
                 )}
             </div>
             {kb && <UploadCard key={kb} kb={kb} facets={facets} onDone={load} />}
+            {kb && rows && rows.some((r) => r.version) && (
+                <ReindexCard key={`reindex-${kb}`} kb={kb} outdated={rows.filter((r) => r.version?.stale).length} failed={failed} onDone={load} />
+            )}
             <FilterBar facets={facets} value={filters} onChange={setFilters} />
             <div className="flex flex-wrap items-center gap-2">
                 <div className="w-72">
@@ -394,6 +445,14 @@ export default function DocumentsPage() {
                                             <span className={cn("rounded px-1.5 py-0.5 font-mono text-[12px] font-medium", TONE[r.state])}>
                                                 {t(`documents.state.${r.state}` as Key)}
                                             </span>
+                                            {v?.stale && (
+                                                <span
+                                                    title={t("documents.outdatedHint")}
+                                                    className="ml-1.5 rounded bg-warning-background px-1.5 py-0.5 text-[12px] font-medium text-warning"
+                                                >
+                                                    {t("documents.outdated")}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="px-3 py-2 text-right text-[13px]">{r.chunks ?? "—"}</td>
                                         <td className="whitespace-nowrap px-3 py-2 text-[13px] text-muted-foreground">
