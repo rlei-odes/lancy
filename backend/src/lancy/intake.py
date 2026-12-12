@@ -13,9 +13,11 @@ invalid; Lancy keeps no other DMS state. Chunks of every other version carry
 leaves both out unless asked for them.
 
 Pushing the same file again with other metadata changes the metadata only:
-set on the version's chunks without parsing (the embeddings do not include
-it), stored with the version; a version still queued takes it when the
-worker claims it, one being indexed at the end of its job.
+set on the version's chunks without parsing, stored with the version; a
+version still queued takes it when the worker claims it, one being indexed
+at the end of its job. A changed `title` is the exception: it names the
+document in each chunk's embedding (`parsing.doc_title`), so the version is
+indexed again (from the parse cache).
 
 Deleting removes the chunks from search and keeps the row as a tombstone for
 the audit trail. A push can ask for the document's other versions to be
@@ -116,11 +118,32 @@ def original(kb: str, doc: str) -> Path | None:
     return None
 
 
+# Schemes that run code in the reader's browser: never a link, whatever
+# EXTERNAL_URL_SCHEMES lists.
+SCRIPT_SCHEMES = {"javascript", "data", "vbscript"}
+_URL = re.compile(r"([a-z][a-z0-9+.-]*):\S+", re.IGNORECASE)
+
+
+def check_external_url(url) -> None:
+    """A link into the DMS, shown to every reader of the document: a scheme
+    of EXTERNAL_URL_SCHEMES, no whitespace or control characters (browsers
+    drop them inside a scheme, so "java\\tscript:" would pass a plain
+    prefix check). Raises ValueError."""
+    allowed = {s.strip().lower() for s in settings().external_url_schemes.split(",") if s.strip()} - SCRIPT_SCHEMES
+    m = _URL.fullmatch(url) if isinstance(url, str) else None
+    if m is None or any(ord(c) < 32 or ord(c) == 127 for c in url) or m.group(1).lower() not in allowed:
+        raise ValueError(f"external_url must be a URL with one of the schemes {', '.join(sorted(allowed))}"
+                         " (EXTERNAL_URL_SCHEMES)")
+
+
 def split_metadata(metadata: dict) -> tuple[dict, dict, list[str]]:
     """The fixed fields, `extra` (everything else) and the related document IDs."""
     related = metadata.get("related") or []
     if not isinstance(related, list) or not all(isinstance(r, str) for r in related):
         raise ValueError("related must be a list of DMS document IDs")
+    url = metadata.get("external_url")
+    if url is not None:
+        check_external_url(url)
     fixed = {k: metadata[k] for k in FIXED_FIELDS if metadata.get(k) is not None}
     extra = {k: v for k, v in metadata.items() if k not in FIXED_FIELDS and k != "related"}
     return fixed, extra, related
@@ -153,6 +176,10 @@ def _sha256(source: BinaryIO) -> str:
     return digest.hexdigest()
 
 
+def _title(metadata: dict) -> str:
+    return " ".join(str(metadata.get("title") or "").split())
+
+
 @dataclass
 class Pushed:
     """What a push did: `job_id` of the job queued, or of the one already
@@ -173,7 +200,8 @@ def push(
     the caller to set; a waiting version takes the new metadata at once,
     and a running job is marked to set it on its chunks at the end. The file
     is read in blocks, never whole, and appears under its name only once
-    complete. Blocking."""
+    complete. A changed title queues the version again (see the module's
+    docstring). Blocking."""
     split_metadata(metadata)  # rejects malformed metadata before anything is stored
     content_hash = _sha256(source)
     key = (kb, doc_id, revision, version)
@@ -184,17 +212,20 @@ def push(
             " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
             key,
         ).fetchone()
+        same_file = row is not None and row[0] == content_hash
         changed = row is not None and json.loads(row[2]) != metadata
-        if row is not None and row[0] == content_hash and row[1] in ("indexed", "invalid"):
+        retitled = row is not None and _title(json.loads(row[2])) != _title(metadata)
+        if same_file and row[1] in ("indexed", "invalid") and not retitled:
             return Pushed(None, changed)
-        if row is not None and row[0] == content_hash and row[1] == "pending":
+        if same_file and row[1] == "pending":
             # The same file is waiting already: its job, not a second one.
             waiting = con.execute(
                 "SELECT id, state FROM intake_job WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?"
                 " AND state IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
                 key,
             ).fetchone()
-            if waiting is not None:
+            # A running job indexes under the title it was claimed with: a new title queues another.
+            if waiting is not None and not (waiting[1] == "running" and retitled):
                 if changed:
                     con.execute("UPDATE document_version SET metadata = ?, updated_at = ?"
                                 " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
@@ -231,7 +262,7 @@ def push(
                VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)""",
             (job_id, kb, doc_id, revision, version, int(delete_previous), pushed),
         )
-        return Pushed(job_id)
+        return Pushed(job_id, same_file and changed)
 
     return db.run(tx)
 

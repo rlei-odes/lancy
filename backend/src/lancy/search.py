@@ -43,9 +43,10 @@ def index_settings() -> dict[str, Any]:
 
 
 # Keyword search reads two fields: `content` (the chunk with its heading path,
-# as shown and cited) with the lowered BM25 `b`, and `doc_title` (the file
-# name as words) with its own boost, so a question naming a product finds its
-# sheet even where the section never says the name.
+# as shown and cited) with the lowered BM25 `b`, and `doc_title` (the DMS title
+# with the file name, or the file name; `parsing.doc_title`) with its own boost,
+# so a question naming a product finds its sheet even where the section never
+# says the name.
 def mappings() -> dict[str, Any]:
     """The index mappings, built when asked for, from the current settings."""
     return {

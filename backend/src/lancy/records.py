@@ -47,6 +47,7 @@ def _row(
             "version": d.meta.get("version"),
             "superseded": bool(d.meta.get("superseded")),
             "invalid": bool(d.meta.get("invalid")),
+            "external_url": d.meta.get("external_url"),
             "score": d.score,
             "cited": h in cited,
             "text": d.content,

@@ -386,6 +386,17 @@
       ],
       "title": "Doc Id"
      },
+     "external_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "External Url"
+     },
      "headings": {
       "items": {
        "type": "string"
@@ -1610,6 +1621,17 @@
       ],
       "title": "Doc Id"
      },
+     "external_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "External Url"
+     },
      "headings": {
       "items": {
        "type": "string"
@@ -2131,6 +2153,17 @@
        }
       ],
       "title": "Doc Id"
+     },
+     "external_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "External Url"
      },
      "handle": {
       "title": "Handle",

@@ -196,7 +196,7 @@ def test_a_long_document_is_read_in_parts_and_the_answers_combined(monkeypatch):
     calls = []
 
     async def document_text(os_client, index, kb, doc):
-        return chunks
+        return chunks, "Prüfbericht KM 200 (pruefbericht)"
 
     async def count(messages):
         # About one token per word; the model takes 400 tokens, so the document needs parts.
@@ -217,6 +217,8 @@ def test_a_long_document_is_read_in_parts_and_the_answers_combined(monkeypatch):
     a = asyncio.run(analysis.analyze(Llm(), None, "a", "d.pdf", [Question(question="Welche Maschine?")]))
     assert a.status == "ok" and a.parts > 1 and len(calls) == a.parts + 1
     assert all("This is part" in c for c in calls[:-1]) and "Answers by part" in calls[-1]
+    # The document is named by its title (the DMS title, else the file name), not its storage path.
+    assert '<document name="Prüfbericht KM 200 (pruefbericht)">' in calls[0]
     assert a.answers == [{"answer": "KM 200", "quote": "Maschine: KM 200, Seriennummer 42.", "quote_found": True}]
     assert a.usage == {"prompt_tokens": 10 * len(calls)}
 
@@ -245,7 +247,7 @@ def test_direct_mode_reads_the_whole_document_and_keeps_the_markdown(monkeypatch
     calls = []
 
     async def document_text(os_client, index, kb, doc):
-        return ["Vorschrift 12\nDie Anforderungen werden in der Word-Vorlage erfasst."]
+        return ["Vorschrift 12\nDie Anforderungen werden in der Word-Vorlage erfasst."], "Vorschrift 12 (v12)"
 
     context = {"tokens": 30_000}
 

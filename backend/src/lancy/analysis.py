@@ -123,18 +123,20 @@ def _questions_block(questions: list[Question]) -> str:
     return "\n".join(lines)
 
 
-async def document_text(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> list[str]:
+async def document_text(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> tuple[list[str], str]:
     """The document's chunks in reading order (an email's attachments after
     its body), superseded and invalid versions included: the caller names the
-    document."""
+    document; and its name for the prompt (`doc_title`: the DMS title, else
+    the file name)."""
     body = {
         "size": 10_000,
-        "_source": ["content"],
+        "_source": ["content", "doc_title"],
         "query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}},
         "sort": [{"part": "asc"}, {"chunk_index": "asc"}],
     }
     response = await os_client.search(index=index, body=body)
-    return [h["_source"]["content"] for h in response["hits"]["hits"]]
+    hits = response["hits"]["hits"]
+    return [h["_source"]["content"] for h in hits], (hits[0]["_source"].get("doc_title") if hits else None) or doc
 
 
 PART_NOTE = """
@@ -238,14 +240,14 @@ async def analyze(
     """Read the whole document, in parts when it is longer than the model's
     context (at most `ANALYSIS_MAX_PARTS`), and answer the questions."""
     t0 = time.monotonic()
-    chunks = await document_text(os_client, settings().index, kb, doc)
+    chunks, name = await document_text(os_client, settings().index, kb, doc)
     if not chunks:
         return Analysis("not_found")
     max_tokens = _REPLY_BASE + _REPLY_PER_QUESTION * len(questions) + REASONING_TOKENS
-    user = _user(doc, chunks, questions)
+    user = _user(name, chunks, questions)
     count, context = await _count([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}])
     limit = context - max_tokens
-    parts = [chunks] if count <= limit else await _split(doc, chunks, questions, count, len(user), limit)
+    parts = [chunks] if count <= limit else await _split(name, chunks, questions, count, len(user), limit)
     if len(parts) > settings().analysis_max_parts:
         return Analysis("too_long", tokens=count, limit=limit, parts=len(parts), ms=round((time.monotonic() - t0) * 1000))
 
@@ -259,7 +261,7 @@ async def analyze(
 
     found = []
     for i, part in enumerate(parts, start=1):
-        data, u, io = await _ask(llm, SYSTEM_PROMPT, _user(doc, part, questions, (i, len(parts)) if len(parts) > 1 else None),
+        data, u, io = await _ask(llm, SYSTEM_PROMPT, _user(name, part, questions, (i, len(parts)) if len(parts) > 1 else None),
                                  questions, max_tokens)
         found.append(data)
         add(u)
@@ -308,10 +310,10 @@ async def direct(llm: OpenAIChatGenerator, os_client: AsyncOpenSearch, kb: str, 
     """Carry out the instruction on the whole document; the reply, as
     Markdown, is the one answer (`[{"answer": markdown}]`)."""
     t0 = time.monotonic()
-    chunks = await document_text(os_client, settings().index, kb, doc)
+    chunks, name = await document_text(os_client, settings().index, kb, doc)
     if not chunks:
         return Analysis("not_found")
-    messages = [ChatMessage.from_system(DIRECT_PROMPT), ChatMessage.from_user(_direct_user(doc, chunks, instruction))]
+    messages = [ChatMessage.from_system(DIRECT_PROMPT), ChatMessage.from_user(_direct_user(name, chunks, instruction))]
     count, context = await _count([{"role": "system", "content": messages[0].text},
                                    {"role": "user", "content": messages[1].text}])
     room = context - count

@@ -114,6 +114,7 @@ export const en = {
     "viewer.cited": "Cited in this answer",
     "viewer.alsoRead": "Also read for this answer",
     "viewer.question": "Question",
+    "docs.openInDms": "Open in DMS",
     "viewer.download": "Download",
     "viewer.document": "Document",
     "viewer.loading": "Loading the document…",

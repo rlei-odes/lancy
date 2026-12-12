@@ -54,7 +54,7 @@ state.
 
 | Field | Content |
 |---|---|
-| `file` | The file, with its file name (the extension decides the format) |
+| `file` | The file, with its file name in `filename=` (the extension decides the format; UTF-8 is fine). A part that names its file only in the RFC 5987 form `filename*=` (as some .NET clients do) is refused with 422 |
 | `metadata` | JSON object, see below; default `{}` |
 | `delete_previous` | `true` deletes the document's other versions once this one is indexed; default `false` |
 
@@ -85,21 +85,37 @@ Fixed fields, stored on every chunk and shown with sources:
 
 | Field | Content |
 |---|---|
-| `title` | Document title |
+| `title` | The document's name (see below) |
 | `document_class` | The level above the document type |
 | `document_type` | The type (SOP, 8D, specification, …) |
 | `status` | The DMS's own status, as pushed (informational: what Lancy treats as current is decided as below) |
 | `author` | |
 | `document_created_at`, `document_released_at` | `YYYY-MM-DD` |
 | `language` | The document's language as the DMS knows it (Lancy also detects it) |
-| `external_url` | Deep link into the DMS |
+| `external_url` | Link to the document in the DMS, readers get an "Open in DMS" link beside each source. Its scheme must be one the deployment allows (`EXTERNAL_URL_SCHEMES`, default `http,https`; add the DMS's own URL handler, e.g. `http,https,mydms`), else 422; `javascript:`, `data:` and `vbscript:` never. An http(s) link opens in a new tab, any other in place, for its registered handler |
 
 - `related`: list of DMS document IDs this one links to (replaced by each
   push of the document).
 - Each push replaces the version's metadata as a whole: a field left out is
-  removed. A change of metadata alone (a new DMS status, a corrected title)
+  removed. A change of metadata alone (a new DMS status, a corrected link)
   is a push of the same file with the new metadata; the file is not indexed
-  again.
+  again. A changed `title` is the exception: the name is part of each
+  passage's embedding, so the version is indexed again (quickly, from the
+  parse cache; the response carries a `job_id` and `metadata_updated: true`).
+
+### The document's name
+
+The `title` names the document; without one, the file name does
+(underscores read as spaces). With a title, the file name follows it in
+brackets, since DMS file names often carry the document number:
+`Reinigung Mischer KM 200 (SOP-0042 Reinigung)`. The name is used
+
+- in keyword search, as a field of its own with extra weight, so a question
+  naming the document finds it even where its passages never say the name;
+- in each passage's embedding and by the reranker, so passages of different
+  documents with the same section text stay apart;
+- by the LLM: every passage an answer is written from, and every document a
+  batch analysis reads, is labelled with it.
 - Any other key goes into `extra`, stored as pushed (nested objects allowed),
   and can be offered as a filter by the KB's admin.
 - A KB can require fields (its filters marked required; `GET /kbs/{kb}/filters`

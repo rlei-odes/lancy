@@ -1679,6 +1679,8 @@ export interface components {
             doc: string;
             /** Doc Id */
             doc_id?: string | null;
+            /** External Url */
+            external_url?: string | null;
             /** Headings */
             headings: string[];
             /** Id */
@@ -2188,6 +2190,8 @@ export interface components {
             doc: string;
             /** Doc Id */
             doc_id?: string | null;
+            /** External Url */
+            external_url?: string | null;
             /** Headings */
             headings: string[];
             /** Id */
@@ -2368,6 +2372,8 @@ export interface components {
             doc: string;
             /** Doc Id */
             doc_id?: string | null;
+            /** External Url */
+            external_url?: string | null;
             /** Handle */
             handle: string;
             /** Headings */

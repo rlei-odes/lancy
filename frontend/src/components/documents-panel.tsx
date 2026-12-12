@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Maximize2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Maximize2 } from "lucide-react";
 import { Answer, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { citations, documents, fileName, pages } from "@/lib/sources";
+import { citations, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
 import { PassageMarkdown } from "@/components/markdown";
 
 /** Shown whole up to this length; longer passages start clamped. */
@@ -145,6 +145,17 @@ export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus
                                         </span>
                                     </span>
                                 </button>
+                                {dmsUrl(first) && (
+                                    <a
+                                        href={dmsUrl(first)!}
+                                        {...dmsLinkTarget(dmsUrl(first)!)}
+                                        title={t("docs.openInDms")}
+                                        aria-label={t("docs.openInDms")}
+                                        className="my-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-primary"
+                                    >
+                                        <ExternalLink className="h-4 w-4" />
+                                    </a>
+                                )}
                                 <Link
                                     href={viewerHref(answer.answer_id, d.doc)}
                                     title={t("viewer.open")}

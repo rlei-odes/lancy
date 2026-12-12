@@ -67,61 +67,6 @@ Built and described in [docs/intake-api.md](docs/intake-api.md). Open:
       search filter can come from the app database instead (a `must_not` on
       the `doc` paths of hidden versions, kept per KB in the API process).
 
-## P0 spike: verify before code depends on it
-
-From [docs/build-vs-use.md](docs/build-vs-use.md):
-
-- [x] Docling parses EML attachments recursively; otherwise port Lancy 0.x's
-      email handling. **No** (Docling 2.145): its email backend converts headers
-      and body; attachments appear at most as name labels (`list_attachments`),
-      their content is never parsed. Lancy 0.x's attachment handling is ported:
-      attachments split off with Python's `email` module, each converted by
-      Docling as a child document with a parent pointer to the message.
-- [x] Current Docling on the ISO 27001 Annex A table: cells complete or still
-      truncated (Lancy 0.x measured truncation with Docling 2.112). **Still
-      truncated** with Docling 2.145 (standard pipeline, no OCR, 15 Annex A
-      pages in 39 s on CPU). Of the three private golden quotes on the
-      document, the two long control texts are not in the output: their
-      longest contiguous match is about a third of the quote, and all
-      fragments together cover only 45 % and 67 %, so text is lost, not just
-      split. Docling also logs 18 PDF cells dropped from one table grid. On
-      top of that, HybridChunker's default table serialization separates 20
-      reference cells that are contiguous in the Markdown export, 8 of them
-      cells Docling split across rows. A serializer cannot restore lost text:
-      this document goes into the parser comparison (Docling VLM pipeline
-      first). Measurement scripts and outputs are in the private folder.
-- [x] `AutoMergingRetriever` and `SentenceWindowRetriever`: which package in
-      Haystack 3.x, and do they work with `OpenSearchDocumentStore`. Both are in
-      `haystack-ai` core (`haystack.components.retrievers`) and only use the
-      store's filter API. `SentenceWindowRetriever` works on our index with
-      `source_id_meta_field` and `split_id_meta_field="chunk_index"`.
-      `AutoMergingRetriever` needs parent documents with `__parent_id`,
-      `__children_ids` and `__level`, which Haystack's own splitter produces
-      from plain text; with Docling, Lancy writes the parent sections itself
-      from the heading structure.
-- [x] Chunk metadata for neighbour expansion: `chunk_index` restarts per email
-      attachment, so grouping by `doc` alone mixes message and attachment
-      chunks, and grouping by `doc` + `attachment` skips message chunks (their
-      `attachment` is null). Every chunk now has `part` (the attachment name,
-      "" for the message); group by `doc` + `part`.
-- [ ] `LLMMetadataExtractor` for contextual blurbs: can it carry the document as
-      a shared prefix for vLLM prefix caching; otherwise a small custom component
-- [x] A Haystack ranker that speaks vLLM's `/v1/rerank` (Cohere or Jina ranker
-      with a custom base URL); otherwise a small client component. `JinaRanker`
-      (`jina-haystack`, httpx only) with `base_url` set to the full endpoint;
-      vLLM returns the `results`, `model` and `usage` fields it reads. Async
-      supported. The Cohere ranker would pull in the Cohere SDK.
-- [x] vLLM serving Qwen3-Reranker in sequence-classification form on the Spark
-      (ARM64): `hf-overrides` plus the reranker chat template shipped in the
-      vLLM image; `/v1/rerank` scores a German query against German and English
-      passages correctly
-- [ ] The same on the Threadripper GPU
-- [ ] OpenSearch semantic highlighter on German text
-- [ ] OpenSearch RRF vs score normalization on our golden sets. DMS measured
-      (see [docs/eval-plan.md](docs/eval-plan.md)): before reranking min-max
-      leads on R@5 (0.73 vs 0.59), after reranking they are equal (R@10 0.88).
-      RRF stays the default; SDS and the private set still to measure.
-
 ## Lancy 0.x heuristics: check before adopting
 
 Lancy 0.x accumulated retrieval and chunking heuristics, each added to fix one
@@ -336,6 +281,18 @@ one KB per question, fixed for a conversation.
 
 ## Retrieval
 
+- [ ] Contextual chunk blurbs (P1; Anthropic's "Contextual Retrieval"): at
+      ingest, the LLM writes 50–100 words per chunk on where it sits ("this
+      passage is from the root-cause section of 8D report 2026-014 on the
+      KS 350 slicer, about the belt tension …"), put before the chunk for
+      keyword search and the embedding. Helps chunks that say little alone:
+      table fragments, "see above", bare lists. Cost: one LLM call per chunk
+      at ingest (about 31,000 for the private set); vLLM's prefix caching
+      computes the shared document prefix once per document. Candidate:
+      Haystack's `LLMMetadataExtractor` (runs a prompt per document and
+      stores the reply as metadata); check that it can send the whole
+      document as a shared prefix, otherwise a small component of our own.
+      Measured on the golden sets before it is kept.
 - [ ] German decompounding: OpenSearch's `hyphenation_decompounder` needs a
       hyphenation grammar and a word list that it does not ship. The first runs
       use the built-in `german` analyzer (stemming, ß/ss folding); decompounding

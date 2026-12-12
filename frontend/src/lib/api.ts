@@ -31,6 +31,8 @@ export type Source = {
     version: string | null;
     superseded: boolean;
     invalid: boolean;
+    /** The document in the DMS, when the push named one. */
+    external_url?: string | null;
 };
 
 /** One search of the answer; in a follow-up, first the previous turn's passages ("conversation", no query). */

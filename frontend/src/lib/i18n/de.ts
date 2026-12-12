@@ -118,6 +118,7 @@ export const de: Record<Key, string> = {
     "viewer.cited": "In dieser Antwort zitiert",
     "viewer.alsoRead": "Für diese Antwort ebenfalls gelesen",
     "viewer.question": "Frage",
+    "docs.openInDms": "Im DMS öffnen",
     "viewer.download": "Herunterladen",
     "viewer.document": "Dokument",
     "viewer.loading": "Dokument wird geladen…",

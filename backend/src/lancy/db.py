@@ -28,7 +28,7 @@ _SCHEMA = [
         status TEXT NOT NULL,              -- answered, partial, insufficient_evidence, failed
         claims TEXT NOT NULL,              -- JSON: [{text, layout, citations: [{source, quote, quote_found}]}]; layout absent on records from before
         missing TEXT NOT NULL,
-        sources TEXT NOT NULL,             -- JSON: [{handle, chunk_id, doc, attachment, page_start, page_end, doc_id, revision, version, superseded, invalid, score, cited, text}]
+        sources TEXT NOT NULL,             -- JSON: [{handle, chunk_id, doc, attachment, page_start, page_end, doc_id, revision, version, superseded, invalid, external_url, score, cited, text}]
         model TEXT NOT NULL,
         prompt_version TEXT NOT NULL,
         timings_ms TEXT NOT NULL,          -- JSON: embed, search, rerank, generate

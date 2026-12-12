@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Answer } from "@/lib/api";
-import { documents, fileName, marked, pages } from "@/lib/sources";
+import { dmsLinkTarget, dmsUrl, documents, fileName, marked, pages } from "@/lib/sources";
 
 describe("fileName", () => {
     it("decodes a pushed document's URL-encoded file name", () => {
@@ -40,5 +40,22 @@ describe("marked", () => {
             { text: "KS 350", quote: true },
             { text: " gerissen", quote: false },
         ]);
+    });
+});
+
+describe("dmsUrl", () => {
+    it("links http(s) and a DMS's own scheme, never script", () => {
+        expect(dmsUrl({ external_url: "https://dms.corp/doc/4711" })).toBe("https://dms.corp/doc/4711");
+        expect(dmsUrl({ external_url: "kdms://doc/4711" })).toBe("kdms://doc/4711");
+        for (const bad of ["javascript:alert(1)", "JavaScript:alert(1)", "java\tscript:alert(1)", "data:text/html,x", "https://a b"]) {
+            expect(dmsUrl({ external_url: bad })).toBeNull();
+        }
+        expect(dmsUrl({ external_url: null })).toBeNull();
+        expect(dmsUrl({})).toBeNull();
+    });
+
+    it("opens http(s) in a new tab, a custom scheme in place", () => {
+        expect(dmsLinkTarget("https://dms/x")).toEqual({ target: "_blank", rel: "noopener noreferrer" });
+        expect(dmsLinkTarget("kdms://doc/1")).toEqual({});
     });
 });

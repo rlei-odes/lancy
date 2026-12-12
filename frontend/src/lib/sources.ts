@@ -25,6 +25,20 @@ export function citations(answer: Answer): Map<string, string[]> {
 export type DocumentGroup = { doc: string; passages: Source[]; cited: number };
 
 /** The answer's passages by document, in the order their first passage was shown. */
+/** A passage's link into the DMS, if it has one: http(s) or the DMS's own scheme (the intake checks it against
+ *  EXTERNAL_URL_SCHEMES); never one that runs script, nor one with whitespace or control characters. */
+export function dmsUrl(s: { external_url?: string | null }): string | null {
+    const url = s.external_url;
+    const scheme = url && /^([a-z][a-z0-9+.-]*):[^\s\x00-\x1f\x7f]+$/i.exec(url)?.[1].toLowerCase();
+    return scheme && !["javascript", "data", "vbscript"].includes(scheme) ? url : null;
+}
+
+/** Link attributes for a DMS link: http(s) in a new tab; a custom scheme in place, so the browser hands it to the
+ *  registered handler without leaving an empty tab. */
+export function dmsLinkTarget(url: string): { target?: string; rel?: string } {
+    return /^https?:/i.test(url) ? { target: "_blank", rel: "noopener noreferrer" } : {};
+}
+
 export function documents(answer: Answer): DocumentGroup[] {
     const cited = citations(answer);
     const groups = new Map<string, DocumentGroup>();

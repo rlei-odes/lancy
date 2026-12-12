@@ -156,8 +156,9 @@ templates, aliases. The API creates the index (with the body the document
 store would use on its first write) and the search pipelines as it starts, so
 a fresh deployment reads an empty index before its first document. Keyword search runs one `cross_fields` query over two
 fields, each indexed under every language analyzer: `content` (heading path and
-chunk text, as displayed) and `doc_title` (the file name, underscores as
-spaces) with its own boost. `cross_fields` scores each term by its best field,
+chunk text, as displayed) and `doc_title` (the document's name: the DMS
+title or a corpus manifest's, with the file name after it; else the file name,
+underscores as spaces) with its own boost. `cross_fields` scores each term by its best field,
 so a product name in both the text and the title counts once; summing the
 fields would rank chunks that merely name the product above the one that
 answers. BM25 `b = 0.6` on `content`, because chunk lengths vary from a line to

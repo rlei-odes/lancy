@@ -299,10 +299,18 @@ def boxes(chunk, doc: DoclingDocument) -> list[dict]:
     return out
 
 
-def doc_title(doc: str) -> str:
-    """The file name as words: underscores split the parts of DMS file names,
-    and keyword search should match each of them."""
-    return Path(doc).stem.replace("_", " ")
+def doc_title(doc: str, title: str | None = None) -> str:
+    """The document's name for keyword search (a field of its own, boosted),
+    the embedding, the reranker and the LLM: the title the DMS pushed (or a
+    corpus manifest names) when there is one, with the file name after it,
+    since DMS file names often carry the document number; else the file
+    name. The file name as words: underscores split the parts of DMS file
+    names, and keyword search should match each of them."""
+    name = Path(doc).stem.replace("_", " ")
+    title = " ".join(str(title or "").split())
+    if not title:
+        return name
+    return title if title.casefold() == name.casefold() else f"{title} ({name})"
 
 
 def part_language(texts) -> str | None:
@@ -315,9 +323,10 @@ def part_language(texts) -> str | None:
 def chunk(result: ParseResult, kb: str, doc: str, meta: dict | None = None) -> list[Document]:
     """Chunk every part; `doc` is the corpus-relative path of the source file,
     or the intake path of a pushed one. `meta` goes on every chunk (the DMS
-    fields of a pushed document). Blocking."""
+    fields of a pushed document, a corpus manifest's); its `title` names the
+    document (`doc_title`). Blocking."""
     chunker = _chunker()
-    title = doc_title(doc)
+    title = doc_title(doc, (meta or {}).get("title"))
     documents = []
     for part in result.parts:
         chunks = list(chunker.chunk(part.doc))

@@ -248,18 +248,23 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     assert version()["related"] == ["SOP-6"]
 
     # Indexed: set on the chunks at once, without a job; the fields left out are removed.
-    r = push({"status": "obsolete", "document_type": "SOP"})
+    r = push({"title": "Reinigung", "status": "obsolete", "document_type": "SOP"})
     assert r.status_code == 200
     assert r.json() == {"job_id": None, "unchanged": True, "metadata_updated": True}
     query, fields = index.updates[-1]
     assert {"term": {"doc_id": "SOP-7"}} in query["bool"]["filter"]
-    assert fields == {"status": "obsolete", "document_type": "SOP", "related": [], "extra": {}}
+    assert fields == {"title": "Reinigung", "status": "obsolete", "document_type": "SOP", "related": [], "extra": {}}
     v = version()
-    assert v["metadata"] == {"status": "obsolete", "document_type": "SOP"} and v["related"] == []
+    assert v["metadata"] == {"title": "Reinigung", "status": "obsolete", "document_type": "SOP"}
+    assert v["related"] == []
     # The same file and metadata again: nothing.
-    assert push({"status": "obsolete", "document_type": "SOP"}).json() == \
+    assert push({"title": "Reinigung", "status": "obsolete", "document_type": "SOP"}).json() == \
         {"job_id": None, "unchanged": True, "metadata_updated": False}
     assert len(index.updates) == 2
+    # A new title names the document in its passages' embeddings: indexed again.
+    r = push({"title": "Reinigung Mischer KM 200", "status": "obsolete"})
+    assert r.status_code == 202 and r.json()["metadata_updated"] is True and r.json()["job_id"]
+    assert version()["status"] == "pending" and len(index.updates) == 2
     logged = [e["outcome"] for e in client.get("/api/v1/admin/events", params={"kind": "ingest"},
                                                  headers=headers).json()["events"]]
     assert logged.count("metadata_updated") == 1
@@ -343,3 +348,41 @@ def test_a_queued_job_says_how_many_are_before_it(admin):
     assert [client.get(f"/api/v1/jobs/{j}", headers=headers).json()["queued_ahead"] for j in jobs] == [0, 1, 2]
     v = client.get("/api/v1/kbs/a/documents", params={"doc_id": "Q-0"}, headers=headers).json()[0]
     assert v["updated_at"] == v["pushed_at"]
+
+
+
+def test_a_new_title_while_indexing_queues_the_version_again(admin, monkeypatch):
+    client, headers = admin
+    monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
+    settings.cache_clear()
+    url = "/api/v1/kbs/a/documents/SOP-9/revisions/A/versions/1"
+
+    def push(title: str):
+        return client.put(url, files={"file": ("SOP.pdf", b"%PDF nine", "application/pdf")},
+                          data={"metadata": json.dumps({"title": title})}, headers=headers).json()
+
+    first = push("Reinigung")["job_id"]
+    client.post("/api/v1/internal/jobs/claim", headers={"Authorization": "Bearer worker-secret"})
+    # Running: the worker writes the old title; the new one needs a job of its own.
+    second = push("Reinigung Mischer")
+    assert second["job_id"] not in (None, first) and second["metadata_updated"] is True
+    # Queued: the waiting job takes a newer title still, no third job.
+    assert push("Reinigung Mischer KM 200")["job_id"] == second["job_id"]
+
+
+def test_a_dms_link_takes_the_schemes_the_deployment_allows(admin, monkeypatch):
+    client, headers = admin
+    monkeypatch.setenv("EXTERNAL_URL_SCHEMES", "http, https, kdms, javascript")
+    settings.cache_clear()
+
+    def push(url: str) -> int:
+        return client.put("/api/v1/kbs/a/documents/L-1/revisions/A/versions/1", headers=headers,
+                          files={"file": ("l.pdf", b"%PDF l", "application/pdf")},
+                          data={"metadata": json.dumps({"external_url": url})}).status_code
+
+    # A script scheme never, also when listed; nor one the deployment did not list.
+    for bad in ("javascript:alert(document.cookie)", "java\tscript:alert(1)", "data:text/html,x", "ftp://x/y",
+                "https://a b"):
+        assert push(bad) == 422, bad
+    assert push("https://dms.corp.example/d/L-1") == 202
+    assert push("kdms://doc/L-1") == 202

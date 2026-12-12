@@ -76,6 +76,9 @@ def test_doc_path_is_unique_per_version_and_ends_in_the_file_name():
     b = intake.doc_path("SPEC-1", "C", "2", "Spec_RevC.pdf")
     assert a != b and a.endswith("Spec_RevC.pdf")
     assert parsing.doc_title(a) == "Spec RevC"
+    # The DMS title names the document, the file name after it; a title like the file name once.
+    assert parsing.doc_title(a, "Spezifikation  Klingen\n") == "Spezifikation Klingen (Spec RevC)"
+    assert parsing.doc_title(a, "spec revc") == "spec revc" and parsing.doc_title(a, "") == "Spec RevC"
     assert "/" not in intake.doc_path("A/B", "C", "1", "x.pdf").split("/")[0]
 
 
@@ -377,6 +380,20 @@ def test_markdown_keeps_its_structure_and_text_files_in_latin_1_are_read(monkeyp
     assert "| Kratzer | < 0.5 mm |" in text and "Gehäuse > 2 mm" in text and "&gt;" not in text
     assert ["Prüfanweisung PA-12", "Grenzwerte"] in [c.meta["headings"] for c in md]
     assert "Prüfprotokoll Linie 4" in txt[0].content and "Grösse: 12 mm" in txt[0].content
+
+
+def test_a_dms_title_names_the_documents_chunks(monkeypatch, tmp_path):
+    (tmp_path / "4711.md").write_text("# Zweck\n\nSichtprüfung aller Gehäuse.\n", encoding="utf-8")
+    monkeypatch.setenv("PARSE_CACHE_DIR", str(tmp_path / "cache"))
+    settings.cache_clear()
+    try:
+        parsed = parsing.parse(tmp_path / "4711.md")
+        titled = parsing.chunk(parsed, "kb", "QM-4711/A/1/4711.md", {"title": "Prüfanweisung Gehäuse"})
+        untitled = parsing.chunk(parsed, "kb", "QM-4711/A/1/4711.md")
+    finally:
+        settings.cache_clear()
+    assert {c.meta["doc_title"] for c in titled} == {"Prüfanweisung Gehäuse (4711)"}
+    assert {c.meta["doc_title"] for c in untitled} == {"4711"}
 
 def test_email_attachments_of_one_name_and_a_forwarded_email_are_all_read(monkeypatch, tmp_path):
     from email.message import EmailMessage

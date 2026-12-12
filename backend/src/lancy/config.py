@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     # Set the same limit on the TLS proxy in front (e.g. client_max_body_size)
     # so oversized uploads are cut off before FastAPI spools them to disk.
     max_upload_mb: int = 200
+    # URL schemes a pushed `external_url` (the link into the DMS) may use,
+    # comma-separated: add the DMS's own handler (`http,https,mydms`).
+    # javascript, data and vbscript are refused whatever is listed.
+    external_url_schemes: str = "http,https"
     # Where the corpus ingest read its files (`--corpus-root`): the citation
     # viewer serves a corpus document's original from here, by its `doc`
     # path. None: corpus originals are not served (pushed ones always are).

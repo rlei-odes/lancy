@@ -172,6 +172,14 @@ no passage of the question's evidence documents. Results per question type.
 | `public` | public regulatory and standards documents | manifest + fetch script only; files downloaded, never committed |
 | `private` | real documents (`~/Documents/UF/Weiterbildung`) | **never**; golden set and manifest live outside the repo |
 
+**Document names.** A corpus KB ingested with its manifest names each
+document by the manifest's title with the file name after it, as a DMS push
+does (`parsing.doc_title`); KBs ingested earlier (among them `dms2-all` and
+`sds-all` on the Spark) carry the file name alone. The name feeds keyword
+search, the embeddings and the reranker, so runs are compared on KBs ingested
+the same way. Titles over file names were not measured: a document's title is
+taken to name it better than its file name.
+
 ### Synthetic DMS corpus
 
 A corpus written for the eval. It stands in for a regulated manufacturer's DMS

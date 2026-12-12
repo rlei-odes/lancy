@@ -3,12 +3,12 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, ExternalLink } from "lucide-react";
 import { AnswerView, api, ApiError, DocumentPositions, ParsedPart, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
-import { citations, documents, fileName, pages } from "@/lib/sources";
+import { citations, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
 import { errorText } from "@/components/admin-ui";
 import { InlineMarkdown, PassageMarkdown } from "@/components/markdown";
 import { ParsedRegion, ParsedView } from "@/components/parsed-view";
@@ -279,6 +279,16 @@ function Viewer() {
                             </button>
                         ))}
                     </div>
+                )}
+                {group && dmsUrl(group.passages[0]) && (
+                    <a
+                        href={dmsUrl(group.passages[0])!}
+                        {...dmsLinkTarget(dmsUrl(group.passages[0])!)}
+                        className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+                    >
+                        <ExternalLink className="h-4 w-4" />
+                        {t("docs.openInDms")}
+                    </a>
                 )}
                 {positions?.original && (
                     <a

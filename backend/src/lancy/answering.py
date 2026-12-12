@@ -34,6 +34,8 @@ class Passage(BaseModel):
     version: str | None = None
     superseded: bool = False
     invalid: bool = False
+    # The document in the DMS, when the push named one (metadata `external_url`).
+    external_url: str | None = None
 
 
 class RetrieveResponse(BaseModel):
@@ -98,6 +100,7 @@ def passage(d: Document) -> Passage:
         version=d.meta.get("version"),
         superseded=bool(d.meta.get("superseded")),
         invalid=bool(d.meta.get("invalid")),
+        external_url=d.meta.get("external_url"),
     )
 
 
@@ -408,7 +411,8 @@ def from_record(r: dict) -> AnswerResponse:
             Source(handle=x["handle"], id=x["chunk_id"], doc=x["doc"], attachment=x["attachment"],
                    page_start=x["page_start"], page_end=x["page_end"], headings=x.get("headings") or [],
                    score=x["score"], text=x["text"], doc_id=x["doc_id"], revision=x["revision"],
-                   version=x["version"], superseded=x["superseded"], invalid=x["invalid"])
+                   version=x["version"], superseded=x["superseded"], invalid=x["invalid"],
+                   external_url=x.get("external_url"))
             for x in r["sources"]
         ],
         steps=[StepOut(**st) for st in r["steps"] or []],
