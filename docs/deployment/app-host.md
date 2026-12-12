@@ -209,7 +209,8 @@ The DMS pushes each document version with its metadata to
 `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`
 (PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EML, MD, TXT), with the API token as
 Bearer token. The worker indexes it; the job's state is at
-`GET /api/v1/kbs/{kb}/documents`. A starting point for a connector:
+`GET /api/v1/kbs/{kb}/documents`. The API in full, with a sync job's steps:
+[../intake-api.md](../intake-api.md). A starting point for a connector:
 
 ```bash
 uv run examples/push_document.py --help

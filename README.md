@@ -56,7 +56,9 @@ starts, a job its previous run left running is marked failed ("interrupted"),
 so the version can be pushed again.
 [examples/push_document.py](examples/push_document.py) pushes one file with
 its metadata and waits until it is indexed: a starting point for a DMS
-connector (`uv run examples/push_document.py --help`).
+connector (`uv run examples/push_document.py --help`). The intake API, what
+it does with versions and how a sync job uses it:
+[docs/intake-api.md](docs/intake-api.md).
 
 Metadata filters: an admin chooses per KB which metadata fields it offers as
 filters (`PUT /api/v1/admin/kbs/{kb}/filters`; candidates with their document

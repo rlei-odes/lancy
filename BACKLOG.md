@@ -4,96 +4,6 @@ Open work and open decisions for the 1.0 line. Feature scope and phases are in
 [docs/feature-inventory.md](docs/feature-inventory.md); this file tracks what to
 do next and what is still undecided.
 
-## Manual tests
-
-Checks in the running app for features covered so far only by the offline
-tests. First rebuild the backend and frontend images on the Spark and restart
-API, worker and frontend: every check below needs the new code.
-
-**Failed turns** (answer records with status `failed`)
-- [ ] Stop the LLM (`docker stop qwen4`) and ask in a chat: the turn shows
-      the error and a Retry button; the chat appears in the sidebar under
-      its question.
-- [ ] Reload the page: the failed turn is still there, with its error.
-- [ ] Start the LLM again, press Retry: a new turn answers; the failed one
-      stays above it.
-- [ ] Ask a follow-up: it starts from the last answered turn, not the
-      failed one (the documents panel shows that turn's passages).
-- [ ] Admin › Statistics: the "Failed" tile counts the turn.
-
-**Reply that is not valid JSON** (cannot be forced)
-- [ ] When the API logs "answer … failed (InvalidReply), recorded": open
-      `GET /api/v1/answers/{id}` as admin; `llm_io.reply` holds the reply
-      and `llm_io.answer` its prompt, with LLM debug off.
-
-**Stop a running answer**
-- [ ] Ask a question with several claims; while claims appear, press the
-      Stop button (square, in place of Send): the answer keeps the claims
-      written so far and says "Stopped"; citations and the documents panel
-      work.
-- [ ] Reload: the stopped turn reads the same.
-- [ ] On the Spark, as you press Stop: vLLM's log shows the request
-      aborted, and generation stops at once (`curl -s
-      localhost:8000/metrics | grep num_requests_running` back to 0).
-- [ ] Stop while it is still searching (agent on): the turn is stopped with
-      no claims.
-- [ ] Ask in the same chat from a second browser tab while an answer runs:
-      refused ("an answer is still being written").
-- [ ] A follow-up after a stopped turn is answered as a first question.
-- [ ] Restart the API while an answer is written: the turn is recorded as
-      stopped.
-- [ ] Admin › Statistics: the "Stopped" tile counts it.
-
-**Password reset** (local accounts)
-- [ ] Admin › Accounts: "Password" on a local account, not on a directory
-      account; Save stays off under 12 characters.
-- [ ] Reset the password of an account logged in in another browser: that
-      session ends; the new password logs in, the old one does not.
-- [ ] Admin › Log, kind Administration: "password reset" with the admin
-      and the account.
-
-**KB deletion**
-- [ ] Create a test KB with a group, upload a document in Admin ›
-      Documents, ask a question in a chat on it, run a batch analysis.
-- [ ] Open the KB in Admin › Knowledge bases, Delete: the button stays off
-      until the KB's name is typed.
-- [ ] Delete while a document of it is being ingested: refused with the
-      reason.
-- [ ] Delete: the message names chunks, document versions and batch
-      analyses removed; the KB is gone from the chat's picker; the chat on
-      it is gone from the sidebar.
-- [ ] As admin, `GET /api/v1/answers/{id}` of that chat's answer still
-      answers (audit trail).
-- [ ] The KB's chunks are gone (`curl -s localhost:9200/lancy-chunks-v2/_count
-      -H 'Content-Type: application/json' -d '{"query":{"term":{"kb":"<kb>"}}}'`
-      on the Spark: 0) and its intake folder (`data/intake/<kb>`) too.
-- [ ] Admin › Log, kind Administration: "KB deleted" with the counts.
-- [ ] Remove the experiment KBs (`wb-cc`, `wb-tv`, `*-tw`, `*-tv`, …):
-      register each as a KB first (Admin › Knowledge bases, + New), then
-      delete it.
-
-**Markdown and text files**
-- [ ] Upload a `.md` with headings and a table and a `.txt` saved in
-      Windows-1252 (umlauts) in Admin › Documents: both index.
-- [ ] Explorer › Chunks: the Markdown chunks show their heading path and
-      the table as a table; the text file's umlauts are right.
-- [ ] Opening the original of either downloads it, never renders it.
-
-**Ingest quality checks**
-- [ ] Push a document the private report flags (`spark/data/quality-wb-all.json`,
-      `"warnings"` not empty): Admin › Documents shows "N warnings" on its
-      version; a click lists each check with samples.
-- [ ] Admin › Log, kind Ingestion: the "indexed" entry names the warnings.
-- [ ] A corpus ingest (`python -m lancy.ingest …`) ends with a "quality
-      checks:" line and writes `checks` per document into its report.
-
-**Parser upgrade check** (with the Docling upgrade)
-- [ ] Before upgrading, on the Spark: `python -m lancy.parser_check snapshot
-      /corpus --out data/parser-before.json` in the ingest container (the
-      private set; DMS and SDS locally); after the upgrade the same with
-      `parser-after.json`, then `diff`. Changed documents are read before
-      the golden sets are run.
-
 ## Open decisions
 
 ### Threadripper GPU type
@@ -136,11 +46,18 @@ about 4.6 GB of it were in use by other processes when it was checked.
 
 ### DMS intake API
 
-Decided (2026-11-03) and built (`lancy.intake`, `lancy.worker`, endpoints in
-`lancy.routes.intake`), tested against the DMS corpus: two revisions, current and
-superseded in search, invalid and valid again, delete earlier versions on
-push, delete with tombstones, links, a filter on an `extra` key. Open:
+Built and described in [docs/intake-api.md](docs/intake-api.md). Open:
 
+- [ ] Metadata without a new file: a push of the same file with other
+      metadata returns `unchanged` and keeps the first metadata, so a changed
+      title or DMS status does not reach Lancy. Proposed: on the same content
+      hash, store the new metadata and set it on the version's chunks
+      without parsing (as `lancy.metadata` does for corpus KBs); a waiting
+      job takes the new metadata.
+- [ ] Document IDs, revisions and versions with a "/" are refused (404,
+      also as `%2F`): the pushing side maps them. If the real DMS has such
+      IDs, take them in a form field or encode them in a way the router
+      leaves alone.
 - [ ] `update_by_query` failed once on `lancy-chunks-v2` (`failed to parse
       field [embedding] of type [knn_vector]`; k-NN derived source is on,
       OpenSearch 3's default): a KB rename over whole KBs (up to 31,000
@@ -148,48 +65,11 @@ push, delete with tombstones, links, a filter on an `extra` key. Open:
       chunks. Not reproduced: flushed, merged, and reopened indexes, chunks
       updated before and after a flush, whole KBs copied and updated, and
       single live chunks all update, and `_reindex` works. The flag updates
-      and deletes of `lancy.intake` now raise on any failed document instead
-      of counting it (`intake._checked`), and `tests/test_intake.py` runs
-      the intake flow on flushed chunks. If it recurs: the same delete and
+      and deletes of `lancy.intake` raise on any failed document instead
+      of counting it (`intake._checked`). If it recurs: the same delete and
       rename on a copy of the index. Should flags on chunks have to go, the
       search filter can come from the app database instead (a `must_not` on
       the `doc` paths of hidden versions, kept per KB in the API process).
-- [x] API tokens (`lancy.tokens`, `/api/v1/admin/tokens`, the admin's API
-      tokens page): all KBs (present and future) or those listed, and
-      endpoint scopes (documents write and read, search, answer, stats,
-      chunks, batch; an OpenAI-compatible endpoint planned). A token is a
-      principal of its own: it reads only its KBs, never a conversation or an
-      admin route. The service tokens from before became API tokens of their
-      KB with the document scopes.
-- [x] Turso locks the app database per process (a second process is refused
-      while the first holds a connection). Decided and built: the API is the
-      only process on the database; the worker claims jobs and reports their
-      end over internal endpoints (`/api/v1/internal/jobs/…`, `WORKER_TOKEN`),
-      and reads pushed files from the intake folder. Tested with a second API
-      instance: two revisions, a corrupt file (failed, no chunks), a cancel
-      while queued, delete earlier versions on push, wrong token refused.
-- [ ] The worker reads pushed files from the API's intake folder: on another
-      host (the ingest container on the Spark in dev) that folder has to be
-      shared, or the worker fetches the file over an internal endpoint.
-- [ ] Document IDs with a "/" do not fit the URL path; assumed absent.
-- [x] Answers mark superseded sources: on request (`include_superseded`),
-      such a source carries its revision and status in the prompt, a note on
-      how to treat it is added only then, and its citations are marked in the
-      response. Conflict questions: Correct 0.82 → 0.91 (eval-plan).
-- [x] Default (decided 2026-11-05): superseded and invalid versions are
-      left out of retrieval and answers; only `include_superseded` brings
-      them in, marked. The UI offers the option and shows the marks.
-- [x] Tests for the intake flow in the backend's test suite
-      (`tests/test_intake.py`, service): two revisions, invalid and valid
-      again, delete earlier versions on push, delete, each on flushed chunks;
-      the endpoints with a service token and the worker token (same content
-      again, cancel while queued, a failed job, an indexed one). The failed
-      job before the index exists found that `delete_chunks` raised on the
-      missing index, leaving the job running; a missing index now means
-      nothing to delete.
-- [ ] Measure fp16 vectors against fp32 on the golden sets; fp16 is the planned
-      default
-- [ ] Measure 2560 vs shorter Matryoshka dimensions, in case RAM gets tight
 
 ## P0 spike: verify before code depends on it
 

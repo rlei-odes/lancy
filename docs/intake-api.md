@@ -1,0 +1,179 @@
+# DMS intake API
+
+How a DMS, or a sync job beside it, puts documents into Lancy and keeps them
+current. Lancy never reads from the DMS: the pushing side sends each document
+version with its metadata, and reconciles against what Lancy reports back.
+The exact request and response schemas are in the OpenAPI schema,
+[frontend/openapi.json](../frontend/openapi.json) (generated from the routes).
+
+## Access
+
+- Base URL: `https://<lancy host>/api/v1` (the TLS proxy forwards `/api/*`
+  to the API).
+- An **API token**, issued by an admin under Administration › API tokens,
+  sent as `Authorization: Bearer lcy_…`. Give it the KBs it pushes to and the
+  scopes `documents:write` (push, set invalid or valid, delete, cancel) and
+  `documents:read` (list versions, jobs, related documents, indexed
+  documents).
+- A KB outside the token's KBs answers 404, as one that does not exist; an
+  endpoint outside its scopes answers 403. The KB must exist (an admin
+  creates it).
+
+## Identity of a version
+
+A version is named by three DMS values, each one URL path segment:
+`doc_id` (the DMS document number), `revision`, `version` (within the
+revision). Together they are unique and stable; Lancy keeps no other DMS
+state.
+
+- URL-encode each segment (`QM 0042` → `QM%200042`).
+- A segment may not be empty, `.`, `..`, contain a control character, or
+  contain `/` (refused with 404, also encoded as `%2F`). Map such IDs before
+  pushing, the same way on every run.
+- Revision and version labels are ordered naturally: `10` after `9`, `C`
+  after `B`, `1.10` after `1.9`.
+
+## Endpoints
+
+| Method and path | Scope | What it does |
+|---|---|---|
+| `PUT /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | Push one version (file and metadata); queues an ingest job |
+| `GET /jobs/{job_id}` | read | The job's state |
+| `POST /jobs/{job_id}/cancel` | write | Cancel a queued job at once, a running one at its next step |
+| `GET /kbs/{kb}/documents[?doc_id=…]` | read | Every pushed version of the KB (or of one document), tombstones included |
+| `PATCH /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | `{"invalid": true}` withdraws an indexed version; `false` restores it |
+| `DELETE /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | Delete one version |
+| `DELETE /kbs/{kb}/documents/{doc_id}` | write | Delete every version of a document |
+| `GET /kbs/{kb}/documents/{doc_id}/related` | read | Documents linked to this one, either direction |
+| `GET /kbs/{kb}/filters` | any | The KB's filter fields, each with `required` (a push must carry it) |
+| `GET /kbs/{kb}/indexed` | read | Documents as the search index holds them, with chunk counts |
+
+## Pushing a version
+
+`PUT …/versions/{version}` as `multipart/form-data`:
+
+| Field | Content |
+|---|---|
+| `file` | The file, with its file name (the extension decides the format) |
+| `metadata` | JSON object, see below; default `{}` |
+| `delete_previous` | `true` deletes the document's other versions once this one is indexed; default `false` |
+
+Formats: PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EML (with its attachments,
+recursively), MD, TXT. Any other extension is refused with 415; legacy
+`.doc`, `.xls`, `.ppt`, RTF, HTML and `.msg` are not read. Up to 200 MB a file
+(`MAX_UPLOAD_MB` on the API; 413 above).
+
+Responses:
+
+| Status | Body | Meaning |
+|---|---|---|
+| 202 | `{"job_id": "…", "unchanged": false}` | Stored and queued |
+| 200 | `{"job_id": null, "unchanged": true}` | This version holds this file already (indexed or invalid): nothing to do |
+| 202 | `{"job_id": "<the waiting job>", …}` | The same file is queued or being indexed already: its job, no second one |
+| 404 | | No such KB, or not one of the token's |
+| 413 / 415 | | File too large / format not read |
+| 422 | `detail` | Bad IDs, metadata not a JSON object, `related` not a list of strings, or a required field missing (`missing required metadata: …`) |
+
+"The same file" is decided by the SHA-256 of its bytes. A different file under
+the same `doc_id`/`revision`/`version` replaces the version's content (indexed
+again). A version deleted earlier can be pushed again.
+
+### Metadata
+
+Fixed fields, stored on every chunk and shown with sources:
+
+| Field | Content |
+|---|---|
+| `title` | Document title |
+| `document_class` | The level above the document type |
+| `document_type` | The type (SOP, 8D, specification, …) |
+| `status` | The DMS's own status, as pushed (informational: what Lancy treats as current is decided as below) |
+| `author` | |
+| `document_created_at`, `document_released_at` | `YYYY-MM-DD` |
+| `language` | The document's language as the DMS knows it (Lancy also detects it) |
+| `external_url` | Deep link into the DMS |
+
+- `related`: list of DMS document IDs this one links to (replaced by each
+  push of the document).
+- Any other key goes into `extra`, stored as pushed (nested objects allowed),
+  and can be offered as a filter by the KB's admin.
+- A KB can require fields (its filters marked required; `GET /kbs/{kb}/filters`
+  lists them). A push without one is refused with 422.
+
+## What Lancy treats as current
+
+- The current version of a document is the highest revision, and within it
+  the highest version, among those indexed and not invalid.
+- Every other version is **superseded**: kept, left out of search and answers
+  unless a user asks for superseded versions, then marked as such.
+- A version **set invalid** (`PATCH … {"invalid": true}`) is kept but never
+  current; the next highest valid version becomes current. Use it for a
+  withdrawn document; `false` restores it.
+- **Deleting** removes the version's passages from search and keeps its record
+  as a tombstone (`status: "deleted"`) for the audit trail. Use it for what
+  must not be found any more.
+- `delete_previous` on a push deletes the document's other versions after the
+  new one is indexed (a DMS that keeps only the current version).
+
+## Jobs
+
+`GET /jobs/{job_id}`: `state` is `queued`, `running` (with `step`:
+`indexing`, then `superseding`), `done`, `failed` (with `error`) or
+`cancelled`. One worker indexes one version at a time, in push order: an
+Office file takes seconds, a large scanned PDF minutes. A job the worker was
+running when it stopped is failed with `error` "interrupted: …"; push the
+version again.
+
+## The version record
+
+`GET /kbs/{kb}/documents` returns a list of versions, sorted by `doc_id`,
+revision, version. Each has:
+
+| Field | Content |
+|---|---|
+| `kb`, `doc_id`, `revision`, `version` | Identity |
+| `filename` | As pushed |
+| `content_hash` | SHA-256 (hex) of the file: compare with the DMS file to decide whether to push |
+| `metadata` | As pushed |
+| `status` | `pending` (queued or indexing), `indexed`, `failed`, `invalid`, `deleted` |
+| `current` | `true` for the document's current version |
+| `chunks` | Passages indexed; null before indexed |
+| `error` | Why it failed (`cancelled` for a cancelled job) |
+| `pushed_at`, `indexed_at`, `deleted_at` | UTC, ISO 8601 |
+| `checks` | The ingest quality checks: counts, a few samples, `warnings` (text in no passage, table cells missing, garbled characters, odd passage sizes); null before indexed |
+| `related` | Linked document IDs |
+| `doc` | The path its passages carry in the index |
+
+The list is not paged: it holds every version of the KB.
+
+## A sync job against it
+
+1. `GET /kbs/{kb}/filters` once: the fields every push must carry.
+2. `GET /kbs/{kb}/documents`: Lancy's state, by (`doc_id`, `revision`,
+   `version`).
+3. For each version in the DMS that should be searchable: push when Lancy
+   has no record of it, its `status` is `failed` or `deleted`, or its
+   `content_hash` differs from the file's SHA-256. Skip it when `indexed` or
+   `pending` with the same hash.
+4. For each version withdrawn in the DMS: `PATCH … {"invalid": true}`; for
+   each that must disappear: `DELETE`.
+5. Do not wait on each job: push all, then read `GET /kbs/{kb}/documents`
+   again (or each `GET /jobs/{id}`) until nothing is `pending`; report the
+   `failed` ones with their `error` and the `checks.warnings`.
+
+A push is idempotent: the same file again returns `unchanged` (or the waiting
+job), so a sync can run again after any interruption.
+
+[examples/push_document.py](../examples/push_document.py) pushes one file with
+its metadata and follows its job.
+
+## Limits
+
+- **Metadata changes need a new file.** A push of the same file with other
+  metadata returns `unchanged` (or the waiting job) and keeps the metadata
+  stored first; a changed title or DMS status does not reach Lancy until the
+  file changes. To withdraw a document use `invalid`, not the `status` field.
+- `doc_id`, `revision` and `version` cannot contain `/`.
+- One worker, in push order: a first load of thousands of documents runs for
+  hours; later syncs push only what changed.
+- No callbacks: the pushing side polls.
