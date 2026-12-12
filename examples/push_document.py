@@ -21,7 +21,7 @@ fields a KB offers as filters can be required by its admin: a push without
 them is refused with 422 naming the missing ones (`--fields` lists them).
 
 The DMS document ID, revision and version identify the version: pushing the
-same file again changes nothing, a new revision supersedes the earlier ones
+same file again changes nothing (with other metadata, only the metadata), a new revision supersedes the earlier ones
 (they stay searchable on request), `--delete-previous` deletes them once this
 one is indexed.
 """
@@ -91,7 +91,8 @@ def main() -> None:
             raise SystemExit(f"refused: {response.json()['detail']}")
         result = response.raise_for_status().json()
         if result["unchanged"]:
-            print("this file is already the version's content: nothing to do")
+            print("metadata updated; the file is the version's already" if result["metadata_updated"]
+                  else "this file and metadata are the version's already: nothing to do")
             return
         job_id = result["job_id"]
         print(f"queued: job {job_id}")

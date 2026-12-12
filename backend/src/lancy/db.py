@@ -94,6 +94,7 @@ _SCHEMA = [
         delete_previous INTEGER NOT NULL,  -- delete the document's other versions once indexed
         state TEXT NOT NULL,               -- queued, running, done, failed, cancelled
         cancel_requested INTEGER NOT NULL DEFAULT 0,
+        metadata_stale INTEGER NOT NULL DEFAULT 0, -- new metadata pushed while running: set on the chunks at the end
         step TEXT,                         -- parsing, indexing, superseding, while running
         error TEXT,
         created_at TEXT NOT NULL,
@@ -247,6 +248,7 @@ _ADDED_COLUMNS = [
     ("batch_job", "current_started_at", "TEXT"),  # when the document under way was started
     ("batch_question_set", "instruction", "TEXT"),  # as on batch_job
     ("document_version", "checks", "TEXT"),  # NULL: indexed before the checks
+    ("intake_job", "metadata_stale", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 # Indexes on added columns, created once the columns exist.

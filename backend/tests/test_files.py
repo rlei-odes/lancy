@@ -3,6 +3,7 @@ how the citation viewer serves an original (only a PDF inline); intake jobs
 the ingest worker left behind, and its retries while the API is away."""
 
 import asyncio
+import json
 
 import httpx
 import pytest
@@ -197,3 +198,88 @@ def test_the_worker_reports_an_indexed_job_through_api_errors(monkeypatch):
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(run_conflict())
     assert calls == ["/api/v1/internal/jobs/j1/indexed"]
+
+
+class _UpdatingIndex:
+    """Records the metadata updates on chunks."""
+
+    def __init__(self):
+        self.updates = []
+
+    async def update_by_query(self, index, body, params):
+        self.updates.append((body["query"], body["script"]["params"]["fields"]))
+        return {"updated": 4}
+
+
+def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkeypatch):
+    client, headers = admin
+    monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
+    settings.cache_clear()
+    index = _UpdatingIndex()
+    monkeypatch.setattr(clients, "os_client", index)
+
+    async def refresh(os_client, kb, doc_id):
+        return None
+
+    monkeypatch.setattr(intake, "refresh", refresh)
+    w = {"Authorization": "Bearer worker-secret"}
+    url = "/api/v1/kbs/a/documents/SOP-7/revisions/C/versions/1"
+
+    def push(metadata: dict):
+        return client.put(url, files={"file": ("SOP.pdf", b"%PDF sop", "application/pdf")},
+                          data={"metadata": json.dumps(metadata)}, headers=headers)
+
+    def version():
+        [v] = client.get("/api/v1/kbs/a/documents", params={"doc_id": "SOP-7"}, headers=headers).json()
+        return v
+
+    # Queued: the version takes the new metadata, the same job stays.
+    job = push({"title": "Reinigung", "status": "draft"}).json()["job_id"]
+    r = push({"title": "Reinigung", "status": "review"}).json()
+    assert r == {"job_id": job, "unchanged": False, "metadata_updated": True}
+    assert version()["metadata"]["status"] == "review" and index.updates == []
+
+    # Running: stored, and set on the chunks when the job ends.
+    claimed = client.post("/api/v1/internal/jobs/claim", headers=w).json()
+    assert claimed["version"]["metadata"]["status"] == "review"
+    push({"title": "Reinigung", "status": "released", "related": ["SOP-6"]})
+    client.post(f"/api/v1/internal/jobs/{job}/indexed", headers=w, json={"chunks": 4, "related": []})
+    assert index.updates[-1][1]["status"] == "released"
+    assert version()["related"] == ["SOP-6"]
+
+    # Indexed: set on the chunks at once, without a job; the fields left out are removed.
+    r = push({"status": "obsolete", "document_type": "SOP"})
+    assert r.status_code == 200
+    assert r.json() == {"job_id": None, "unchanged": True, "metadata_updated": True}
+    query, fields = index.updates[-1]
+    assert {"term": {"doc_id": "SOP-7"}} in query["bool"]["filter"]
+    assert fields == {"status": "obsolete", "document_type": "SOP", "related": [], "extra": {}}
+    v = version()
+    assert v["metadata"] == {"status": "obsolete", "document_type": "SOP"} and v["related"] == []
+    # The same file and metadata again: nothing.
+    assert push({"status": "obsolete", "document_type": "SOP"}).json() == \
+        {"job_id": None, "unchanged": True, "metadata_updated": False}
+    assert len(index.updates) == 2
+    logged = [e["outcome"] for e in client.get("/api/v1/admin/events", params={"kind": "ingest"},
+                                                 headers=headers).json()["events"]]
+    assert logged.count("metadata_updated") == 1
+
+
+def test_a_failed_metadata_update_keeps_the_old_metadata(admin, monkeypatch):
+    client, headers = admin
+    intake.db.run(lambda con: con.execute(
+        "INSERT INTO document_version (kb, doc_id, revision, version, filename, content_hash, metadata, status,"
+        " pushed_at) VALUES ('a', 'SOP-8', 'A', '1', 'SOP.pdf', ?, '{\"status\": \"draft\"}', 'indexed', 'now')",
+        (intake.hashlib.sha256(b"%PDF eight").hexdigest(),)))
+
+    class Failing:
+        async def update_by_query(self, index, body, params):
+            return {"failures": [{"cause": {"type": "x", "reason": "y"}}]}
+
+    monkeypatch.setattr(clients, "os_client", Failing())
+    r = TestClient(api.app, raise_server_exceptions=False).put(
+        "/api/v1/kbs/a/documents/SOP-8/revisions/A/versions/1", headers=headers,
+        files={"file": ("SOP.pdf", b"%PDF eight", "application/pdf")}, data={"metadata": '{"status": "released"}'})
+    assert r.status_code == 500
+    [v] = client.get("/api/v1/kbs/a/documents", params={"doc_id": "SOP-8"}, headers=headers).json()
+    assert v["metadata"] == {"status": "draft"}

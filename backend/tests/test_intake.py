@@ -25,10 +25,10 @@ async def _index(store, os_client, revision: str, version: str, delete_previous:
     version's metadata, then the job reported indexed. Returns the current
     version."""
     filename = f"Spec_Rev{revision}.pdf"
-    job_id = await asyncio.to_thread(
+    job_id = (await asyncio.to_thread(
         intake.push, KB, DOC, revision, version, filename, io.BytesIO(f"{revision}/{version}".encode()),
         {"title": "Spec"}, delete_previous,
-    )
+    )).job_id
     job = await asyncio.to_thread(intake.claim_job)
     assert job["id"] == job_id
     meta = {"kb": KB, "doc": intake.doc_path(DOC, revision, version, filename),
@@ -88,6 +88,19 @@ def test_intake_flow_on_flushed_chunks(test_index):
             await asyncio.to_thread(intake.set_invalid, KB, DOC, "C", "1", False)
             await intake.refresh(os_client, KB, DOC)
             assert await _found(os_client) == {"C/1": (False, False)}
+
+            # New metadata for C/1 without a new file: set on its chunks, the
+            # fixed fields left out removed, the version flags kept.
+            n = await intake.update_metadata(os_client, KB, DOC, "C", "1",
+                                             {"status": "released", "plant": {"site": "W1"}, "related": ["SPEC-0"]})
+            assert n == 2
+            hits = (await os_client.search(index=settings().index, body={
+                "query": intake._version_query(KB, DOC, "C", "1")}))["hits"]["hits"]
+            sources = [h["_source"] for h in hits]
+            assert all(x["status"] == "released" and "title" not in x and x["extra"] == {"plant": {"site": "W1"}}
+                       and x["related"] == ["SPEC-0"] and x["superseded"] is False for x in sources)
+            assert await _found(os_client) == {"C/1": (False, False)}
+            assert intake.related_to(KB, DOC) == ["SPEC-0"]
 
             # C/2 deletes the earlier versions once indexed: their chunks are
             # gone, their rows stay as tombstones.

@@ -67,9 +67,10 @@ Responses:
 
 | Status | Body | Meaning |
 |---|---|---|
-| 202 | `{"job_id": "…", "unchanged": false}` | Stored and queued |
-| 200 | `{"job_id": null, "unchanged": true}` | This version holds this file already (indexed or invalid): nothing to do |
-| 202 | `{"job_id": "<the waiting job>", …}` | The same file is queued or being indexed already: its job, no second one |
+| 202 | `{"job_id": "…", "unchanged": false, "metadata_updated": false}` | Stored and queued |
+| 200 | `{"job_id": null, "unchanged": true, "metadata_updated": false}` | This version holds this file and this metadata already: nothing to do |
+| 200 | `{"job_id": null, "unchanged": true, "metadata_updated": true}` | Same file, other metadata: the metadata replaced the version's, on its passages at once, without indexing again |
+| 202 | `{"job_id": "<the waiting job>", "unchanged": false, …}` | The same file is queued or being indexed already: its job, no second one; `metadata_updated` when the metadata differed (the job's passages get the new metadata) |
 | 404 | | No such KB, or not one of the token's |
 | 413 / 415 | | File too large / format not read |
 | 422 | `detail` | Bad IDs, metadata not a JSON object, `related` not a list of strings, or a required field missing (`missing required metadata: …`) |
@@ -95,6 +96,10 @@ Fixed fields, stored on every chunk and shown with sources:
 
 - `related`: list of DMS document IDs this one links to (replaced by each
   push of the document).
+- Each push replaces the version's metadata as a whole: a field left out is
+  removed. A change of metadata alone (a new DMS status, a corrected title)
+  is a push of the same file with the new metadata; the file is not indexed
+  again.
 - Any other key goes into `extra`, stored as pushed (nested objects allowed),
   and can be offered as a filter by the KB's admin.
 - A KB can require fields (its filters marked required; `GET /kbs/{kb}/filters`
@@ -152,9 +157,10 @@ The list is not paged: it holds every version of the KB.
 2. `GET /kbs/{kb}/documents`: Lancy's state, by (`doc_id`, `revision`,
    `version`).
 3. For each version in the DMS that should be searchable: push when Lancy
-   has no record of it, its `status` is `failed` or `deleted`, or its
-   `content_hash` differs from the file's SHA-256. Skip it when `indexed` or
-   `pending` with the same hash.
+   has no record of it, its `status` is `failed` or `deleted`, its
+   `content_hash` differs from the file's SHA-256, or its `metadata` differs
+   from what the DMS has now (a metadata-only push indexes nothing again).
+   Skip it otherwise.
 4. For each version withdrawn in the DMS: `PATCH … {"invalid": true}`; for
    each that must disappear: `DELETE`.
 5. Do not wait on each job: push all, then read `GET /kbs/{kb}/documents`
@@ -169,11 +175,8 @@ its metadata and follows its job.
 
 ## Limits
 
-- **Metadata changes need a new file.** A push of the same file with other
-  metadata returns `unchanged` (or the waiting job) and keeps the metadata
-  stored first; a changed title or DMS status does not reach Lancy until the
-  file changes. To withdraw a document use `invalid`, not the `status` field.
-- `doc_id`, `revision` and `version` cannot contain `/`.
+- The DMS `status` field is information for readers and filters; it does not
+  withdraw a version. To withdraw one, set it `invalid`.
 - One worker, in push order: a first load of thousands of documents runs for
   hours; later syncs push only what changed.
 - No callbacks: the pushing side polls.

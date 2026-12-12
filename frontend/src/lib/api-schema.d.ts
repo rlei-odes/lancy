@@ -1354,8 +1354,10 @@ export interface paths {
          * @description Push one document version (the PDF, or an email with its attachments;
          *     lancy.parsing.SUFFIXES lists the formats accepted).
          *     Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
-         *     The KB's service token, or an admin session. Metadata the KB requires
-         *     (its filters marked required) must be present, or the push is refused.
+         *     The same file again queues nothing; with other metadata, the metadata
+         *     replaces the version's without parsing. The KB's service token, or an
+         *     admin session. Metadata the KB requires (its filters marked required)
+         *     must be present, or the push is refused.
          */
         put: operations["push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put"];
         post?: never;
@@ -2237,6 +2239,11 @@ export interface components {
         PushResponse: {
             /** Job Id */
             job_id: string | null;
+            /**
+             * Metadata Updated
+             * @default false
+             */
+            metadata_updated: boolean;
             /** Unchanged */
             unchanged: boolean;
         };

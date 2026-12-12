@@ -48,16 +48,6 @@ about 4.6 GB of it were in use by other processes when it was checked.
 
 Built and described in [docs/intake-api.md](docs/intake-api.md). Open:
 
-- [ ] Metadata without a new file: a push of the same file with other
-      metadata returns `unchanged` and keeps the first metadata, so a changed
-      title or DMS status does not reach Lancy. Proposed: on the same content
-      hash, store the new metadata and set it on the version's chunks
-      without parsing (as `lancy.metadata` does for corpus KBs); a waiting
-      job takes the new metadata.
-- [ ] Document IDs, revisions and versions with a "/" are refused (404,
-      also as `%2F`): the pushing side maps them. If the real DMS has such
-      IDs, take them in a form field or encode them in a way the router
-      leaves alone.
 - [ ] `update_by_query` failed once on `lancy-chunks-v2` (`failed to parse
       field [embedding] of type [knn_vector]`; k-NN derived source is on,
       OpenSearch 3's default): a KB rename over whole KBs (up to 31,000

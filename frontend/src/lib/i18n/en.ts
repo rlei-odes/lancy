@@ -517,6 +517,7 @@ export const en = {
     "log.outcome.invalid": "invalid",
     "log.outcome.valid": "valid",
     "log.outcome.deleted": "deleted",
+    "log.outcome.metadata_updated": "metadata updated",
     "log.outcome.kb_deleted": "KB deleted",
     "log.outcome.password_set": "password reset",
     "log.allKinds": "All kinds",

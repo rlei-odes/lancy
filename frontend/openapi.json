@@ -1787,6 +1787,11 @@
       ],
       "title": "Job Id"
      },
+     "metadata_updated": {
+      "default": false,
+      "title": "Metadata Updated",
+      "type": "boolean"
+     },
      "unchanged": {
       "title": "Unchanged",
       "type": "boolean"
@@ -5751,7 +5756,7 @@
     "summary": "Set Version Status"
    },
    "put": {
-    "description": "Push one document version (the PDF, or an email with its attachments;\nlancy.parsing.SUFFIXES lists the formats accepted).\nQueues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.\nThe KB's service token, or an admin session. Metadata the KB requires\n(its filters marked required) must be present, or the push is refused.",
+    "description": "Push one document version (the PDF, or an email with its attachments;\nlancy.parsing.SUFFIXES lists the formats accepted).\nQueues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.\nThe same file again queues nothing; with other metadata, the metadata\nreplaces the version's without parsing. The KB's service token, or an\nadmin session. Metadata the KB requires (its filters marked required)\nmust be present, or the push is refused.",
     "operationId": "push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put",
     "parameters": [
      {

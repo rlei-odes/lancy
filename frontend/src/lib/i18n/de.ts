@@ -522,6 +522,7 @@ export const de: Record<Key, string> = {
     "log.outcome.invalid": "ungültig",
     "log.outcome.valid": "gültig",
     "log.outcome.deleted": "gelöscht",
+    "log.outcome.metadata_updated": "Metadaten aktualisiert",
     "log.outcome.kb_deleted": "Wissensbasis gelöscht",
     "log.outcome.password_set": "Passwort zurückgesetzt",
     "log.allKinds": "Alle Arten",

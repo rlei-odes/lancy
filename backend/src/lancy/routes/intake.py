@@ -26,7 +26,11 @@ _VERSION_PATH = "/api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versio
 class PushResponse(BaseModel):
     # None when this version is indexed already with the same file content.
     job_id: str | None
+    # The file is the version's already: nothing is indexed again.
     unchanged: bool
+    # The metadata differed from the version's and replaced it (on the
+    # chunks at once when indexed; a waiting job takes it).
+    metadata_updated: bool = False
 
 
 @router.put(_VERSION_PATH, status_code=202)
@@ -44,8 +48,10 @@ async def push_document(
     """Push one document version (the PDF, or an email with its attachments;
     lancy.parsing.SUFFIXES lists the formats accepted).
     Queues a job for the ingest worker; GET /api/v1/jobs/{job_id} follows it.
-    The KB's service token, or an admin session. Metadata the KB requires
-    (its filters marked required) must be present, or the push is refused."""
+    The same file again queues nothing; with other metadata, the metadata
+    replaces the version's without parsing. The KB's service token, or an
+    admin session. Metadata the KB requires (its filters marked required)
+    must be present, or the push is refused."""
     await intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
@@ -65,12 +71,17 @@ async def push_document(
         raise HTTPException(status_code=422, detail=f"missing required metadata: {', '.join(absent)}")
     if file.size is not None and file.size > settings().max_upload_mb * 2**20:
         raise HTTPException(status_code=413, detail=f"file larger than {settings().max_upload_mb} MB")
-    job_id = await asyncio.to_thread(
+    pushed = await asyncio.to_thread(
         intake.push, kb, doc_id, revision, version, filename, file.file, meta, delete_previous
     )
-    if job_id is None:
+    if pushed.job_id is None:
         response.status_code = 200
-    return PushResponse(job_id=job_id, unchanged=job_id is None)
+        if pushed.metadata_changed:
+            chunks = await intake.update_metadata(clients.os_client, kb, doc_id, revision, version, meta)
+            await asyncio.to_thread(_log_ingest, {"kb": kb, "doc_id": doc_id, "revision": revision,
+                                                  "version": version}, "metadata_updated", chunks=chunks)
+    return PushResponse(job_id=pushed.job_id, unchanged=pushed.job_id is None,
+                        metadata_updated=pushed.metadata_changed)
 
 
 @router.get("/api/v1/jobs/{job_id}")

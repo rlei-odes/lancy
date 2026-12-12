@@ -12,6 +12,11 @@ invalid; Lancy keeps no other DMS state. Chunks of every other version carry
 `superseded: true`, and chunks of an invalid version `invalid: true`; search
 leaves both out unless asked for them.
 
+Pushing the same file again with other metadata changes the metadata only:
+set on the version's chunks without parsing (the embeddings do not include
+it), stored with the version; a version still queued takes it when the
+worker claims it, one being indexed at the end of its job.
+
 Deleting removes the chunks from search and keeps the row as a tombstone for
 the audit trail. A push can ask for the document's other versions to be
 deleted once the new one is indexed.
@@ -26,6 +31,7 @@ import json
 import re
 import shutil
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -146,33 +152,55 @@ def _sha256(source: BinaryIO) -> str:
     return digest.hexdigest()
 
 
+@dataclass
+class Pushed:
+    """What a push did: `job_id` of the job queued, or of the one already
+    waiting with the same file; None when the version holds this file
+    already. `metadata_changed`: the pushed metadata differs from the
+    version's; for an indexed version the caller sets it
+    (`update_metadata`), for a waiting one it is stored already."""
+    job_id: str | None
+    metadata_changed: bool = False
+
+
 def push(
     kb: str, doc_id: str, revision: str, version: str, filename: str, source: BinaryIO, metadata: dict,
     delete_previous: bool,
-) -> str | None:
-    """Store a pushed file and queue its job; returns the job ID (the waiting
-    one when the same file is queued already), or None when this version is
-    indexed with the same content. The file is read in blocks, never whole,
-    and appears under its name only once complete. Blocking."""
+) -> Pushed:
+    """Store a pushed file and queue its job. The same file again queues
+    nothing: an indexed (or invalid) version reports changed metadata for
+    the caller to set; a waiting version takes the new metadata at once,
+    and a running job is marked to set it on its chunks at the end. The file
+    is read in blocks, never whole, and appears under its name only once
+    complete. Blocking."""
     split_metadata(metadata)  # rejects malformed metadata before anything is stored
     content_hash = _sha256(source)
+    key = (kb, doc_id, revision, version)
 
-    def tx(con) -> str | None:
+    def tx(con) -> Pushed:
         row = con.execute(
-            "SELECT content_hash, status FROM document_version WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
-            (kb, doc_id, revision, version),
+            "SELECT content_hash, status, metadata FROM document_version"
+            " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+            key,
         ).fetchone()
+        changed = row is not None and json.loads(row[2]) != metadata
         if row is not None and row[0] == content_hash and row[1] in ("indexed", "invalid"):
-            return None
+            return Pushed(None, changed)
         if row is not None and row[0] == content_hash and row[1] == "pending":
             # The same file is waiting already: its job, not a second one.
             waiting = con.execute(
-                "SELECT id FROM intake_job WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?"
+                "SELECT id, state FROM intake_job WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?"
                 " AND state IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
-                (kb, doc_id, revision, version),
+                key,
             ).fetchone()
             if waiting is not None:
-                return waiting[0]
+                if changed:
+                    con.execute("UPDATE document_version SET metadata = ?"
+                                " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+                                (json.dumps(metadata, ensure_ascii=False), *key))
+                    if waiting[1] == "running":
+                        con.execute("UPDATE intake_job SET metadata_stale = 1 WHERE id = ?", (waiting[0],))
+                return Pushed(waiting[0], changed)
         path = file_path(kb, doc_id, revision, version, filename)
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_name(path.name + ".part")
@@ -202,14 +230,55 @@ def push(
                VALUES (?, ?, ?, ?, ?, ?, 'queued', ?)""",
             (job_id, kb, doc_id, revision, version, int(delete_previous), pushed),
         )
-        return job_id
+        return Pushed(job_id)
 
     return db.run(tx)
 
 
+def _store_metadata(con, kb: str, doc_id: str, revision: str, version: str, metadata: dict) -> None:
+    """The version's metadata, and the document's links from it (the latest
+    push names them)."""
+    con.execute("UPDATE document_version SET metadata = ? WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+                (json.dumps(metadata, ensure_ascii=False), kb, doc_id, revision, version))
+    con.execute("DELETE FROM document_link WHERE kb = ? AND doc_id = ?", (kb, doc_id))
+    for r in split_metadata(metadata)[2]:
+        con.execute("INSERT INTO document_link VALUES (?, ?, ?) ON CONFLICT DO NOTHING", (kb, doc_id, r))
+
+
+async def _set_chunk_metadata(
+    os_client: AsyncOpenSearch, kb: str, doc_id: str, revision: str, version: str, metadata: dict
+) -> int:
+    """Replace the DMS metadata on a version's chunks: the fixed fields (an
+    absent one removed), `related` and `extra`. Returns the chunks updated."""
+    fixed, extra, related = split_metadata(metadata)
+    response = await os_client.update_by_query(
+        index=settings().index,
+        body={
+            "query": _version_query(kb, doc_id, revision, version),
+            "script": {
+                "source": "for (f in params.fixed) { ctx._source.remove(f) } ctx._source.putAll(params.fields)",
+                "params": {"fixed": list(FIXED_FIELDS), "fields": {**fixed, "related": related, "extra": extra}},
+            },
+        },
+        params={"refresh": "true"},
+    )
+    return _checked("set metadata", response)["updated"]
+
+
+async def update_metadata(
+    os_client: AsyncOpenSearch, kb: str, doc_id: str, revision: str, version: str, metadata: dict
+) -> int:
+    """New metadata for an indexed version, without parsing: set on its
+    chunks first, then stored, so that a failure leaves the old metadata in
+    both and the same push can be repeated. Returns the chunks updated."""
+    n = await _set_chunk_metadata(os_client, kb, doc_id, revision, version, metadata)
+    await db.run_async(lambda con: _store_metadata(con, kb, doc_id, revision, version, metadata))
+    return n
+
+
 _JOB_COLUMNS = [
     "id", "kb", "doc_id", "revision", "version", "delete_previous", "state", "cancel_requested", "step", "error",
-    "created_at", "started_at", "finished_at",
+    "created_at", "started_at", "finished_at", "metadata_stale",
 ]
 
 
@@ -217,6 +286,7 @@ def _job(row) -> dict:
     job = dict(zip(_JOB_COLUMNS, row))
     job["delete_previous"] = bool(job["delete_previous"])
     job["cancel_requested"] = bool(job["cancel_requested"])
+    job["metadata_stale"] = bool(job["metadata_stale"])
     return job
 
 
@@ -435,9 +505,15 @@ async def delete_chunks(
 async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, related: list[str],
                        checks: dict | None = None) -> dict | None:
     """The worker has indexed a job's version: record it with its quality
-    checks, decide the current version, delete the document's other versions
-    if the push asked for it, finish the job. Returns the current version."""
+    checks, set metadata pushed while it ran, decide the current version,
+    delete the document's other versions if the push asked for it, finish the
+    job. Returns the current version."""
     kb, doc_id, revision, version = job["kb"], job["doc_id"], job["revision"], job["version"]
+    if (await asyncio.to_thread(get_job, job["id"]))["metadata_stale"]:
+        # The worker wrote the metadata it claimed the job with; the version holds newer.
+        metadata = (await asyncio.to_thread(get_version, kb, doc_id, revision, version))["metadata"]
+        await _set_chunk_metadata(os_client, kb, doc_id, revision, version, metadata)
+        related = split_metadata(metadata)[2]
     await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related, checks)
     current = await refresh(os_client, kb, doc_id)
     if job["delete_previous"]:
