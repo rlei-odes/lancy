@@ -1,7 +1,7 @@
 "use client";
 
 import { KeyboardEvent, useState } from "react";
-import { ArrowUp, Database } from "lucide-react";
+import { ArrowUp, Database, Square } from "lucide-react";
 import { Facet, Filters, Kb } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { FilterButton } from "@/components/filter-bar";
@@ -30,7 +30,8 @@ function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (on: boo
 }
 
 /** The question box: KB picker and the KB's filters behind one button (both fixed once the chat has a question), the agent
- *  option (first questions only: a follow-up always goes through the agent loop), the superseded option, send. */
+ *  option (first questions only: a follow-up always goes through the agent loop), the superseded option, send; while an
+ *  answer is written (`onStop` set), stop in place of send. */
 export function Composer({
     kbs,
     facets,
@@ -41,6 +42,7 @@ export function Composer({
     followUp,
     busy,
     onSend,
+    onStop,
 }: {
     kbs: Kb[];
     facets: Facet[];
@@ -51,6 +53,7 @@ export function Composer({
     followUp: boolean;
     busy: boolean;
     onSend: (question: string) => void;
+    onStop: (() => void) | null;
 }) {
     const { t } = useI18n();
     const [text, setText] = useState("");
@@ -109,15 +112,27 @@ export function Composer({
                         label={t("chat.superseded")}
                         hint={t("chat.supersededHint")}
                     />
-                    <button
-                        type="button"
-                        onClick={send}
-                        disabled={!canSend}
-                        aria-label={t("chat.send")}
-                        className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
-                    >
-                        <ArrowUp className="h-5 w-5" />
-                    </button>
+                    {onStop ? (
+                        <button
+                            type="button"
+                            onClick={onStop}
+                            aria-label={t("chat.stop")}
+                            title={t("chat.stop")}
+                            className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-background hover:bg-foreground/85"
+                        >
+                            <Square className="h-3.5 w-3.5 fill-current" />
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={send}
+                            disabled={!canSend}
+                            aria-label={t("chat.send")}
+                            className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-40"
+                        >
+                            <ArrowUp className="h-5 w-5" />
+                        </button>
+                    )}
                 </div>
             </div>
         </div>

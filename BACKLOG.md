@@ -717,14 +717,15 @@ forwards `/api` to the backend. Checked in headless Chromium.
       then its hand-written type becomes an alias. Output models also need
       `json_schema_serialization_defaults_required`, so fields with a
       default are not optional in the generated types.
-- [ ] Stop a running answer (Lancy 0.x has it: a Stop button in place of
-      Send while an answer is written). An answer whose client goes away
-      keeps running on the server and is recorded, so stopping needs both
-      sides: a route that cancels the conversation's running answer task
-      (`routes/chat.py` `_running`) and decides what the turn keeps (nothing,
-      or the claims so far marked as stopped), and the client aborting its
-      stream (`streamAnswer` with an `AbortSignal`) and showing the turn as
-      stopped.
+- [x] Stop a running answer: the Stop button replaces Send while an
+      answer streams; `POST /api/v1/conversations/{id}/answer/stop` cancels
+      the conversation's answer task (the LLM request with it), the turn is
+      recorded with status `stopped`, the claims complete until then (quotes
+      checked) and the passages they were written from, and the stream ends
+      with a `stopped` event. One streamed answer per conversation at a time
+      (409 otherwise). Follow-ups skip stopped turns, like failed ones. Not
+      yet tried against vLLM: check that the cancelled request frees the GPU
+      at once (vLLM aborts a request whose client disconnects).
 - [x] Passages rendered as Markdown (tables, lists, emphasis), the cited
       quotes highlighted inside them.
 - [x] Answer rendering: a `layout` per claim in the answer schema

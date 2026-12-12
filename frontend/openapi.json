@@ -198,7 +198,8 @@
        "answered",
        "partial",
        "insufficient_evidence",
-       "failed"
+       "failed",
+       "stopped"
       ],
       "title": "Status",
       "type": "string"
@@ -4521,9 +4522,42 @@
     "summary": "Answer In Conversation"
    }
   },
+  "/api/v1/conversations/{conversation_id}/answer/stop": {
+   "post": {
+    "description": "Stop the answer being written in the conversation: the LLM call is\ncancelled, and the turn is recorded with status \"stopped\" and the claims\ncomplete until then. Returns once it is recorded; its stream ends with a\n\"stopped\" event. 404 when no answer is being written.",
+    "operationId": "stop_answer_api_v1_conversations__conversation_id__answer_stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "conversation_id",
+      "required": true,
+      "schema": {
+       "title": "Conversation Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stop Answer"
+   }
+  },
   "/api/v1/conversations/{conversation_id}/answer/stream": {
    "post": {
-    "description": "The next turn, as server-sent events while it is answered: \"search\"\n(a search starts: query, by), \"step\" (it returned: as in `steps`),\n\"parts\" (the agent's check), \"sources\" (the passages the answer is\nwritten from, by handle), \"claim\" (each claim as generated: layout, text,\ncitations without the quote check), then \"answer\" (the whole response,\nas the JSON route returns it) or \"error\" (detail; the turn is recorded\nas failed). The answer runs to the end and is recorded even if the\nclient leaves. The conversation is\nchecked by a dependency, so a refusal comes before the stream starts.",
+    "description": "The next turn, as server-sent events while it is answered: \"search\"\n(a search starts: query, by), \"step\" (it returned: as in `steps`),\n\"parts\" (the agent's check), \"sources\" (the passages the answer is\nwritten from, by handle), \"claim\" (each claim as generated: layout, text,\ncitations without the quote check), then \"answer\" (the whole response,\nas the JSON route returns it), \"stopped\" (the turn as recorded when\nstopped: `/answer/stop`) or \"error\" (detail; the turn is recorded as\nfailed). The answer runs to the end and is recorded even if the client\nleaves. The conversation is checked by a dependency, so a refusal comes\nbefore the stream starts; 409 while another answer is being written in\nit.",
     "operationId": "stream_in_conversation_api_v1_conversations__conversation_id__answer_stream_post",
     "parameters": [
      {

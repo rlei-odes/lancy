@@ -22,6 +22,8 @@ type Turn = {
     answer?: Answer;
     live?: Live;
     error?: string;
+    // Shown under a turn still being written: a stop that did not reach the server.
+    notice?: string;
     seconds?: number;
     startedAt?: number; // performance.now() when asked in this session
 };
@@ -70,6 +72,8 @@ export function Chat() {
     const nextId = useRef(1);
     const { facets, loaded: facetsLoaded } = useFacets(options.kb);
     const busy = loading || turns.some((turn) => !turn.answer && !turn.error);
+    // An answer is streaming in a conversation that exists, so it can be stopped.
+    const writing = !!conversationId && turns.some((turn) => turn.live && !turn.answer && !turn.error);
 
     const refreshList = useCallback(
         () =>
@@ -181,6 +185,18 @@ export function Chat() {
         refreshList();
     };
 
+    const stop = () => {
+        const id = idRef.current;
+        if (!id) return;
+        // The stream then ends with the stopped turn, which `ask` shows like any answer.
+        api.stopAnswer(id).catch((e) => {
+            if (idRef.current !== id) return;
+            setTurns((prev) =>
+                prev.map((turn) => (turn.live && !turn.answer && !turn.error ? { ...turn, notice: t("chat.stopError", { detail: errorText(e) }) } : turn)),
+            );
+        });
+    };
+
     const newChat = () => {
         show(null);
         router.push("/");
@@ -284,7 +300,10 @@ export function Chat() {
                                                 </button>
                                             </div>
                                         ) : (
-                                            <LiveAnswer live={turn.live ?? emptyLive} startedAt={turn.startedAt} />
+                                            <>
+                                                <LiveAnswer live={turn.live ?? emptyLive} startedAt={turn.startedAt} />
+                                                {turn.notice && <p className="mt-2 text-sm text-destructive">{turn.notice}</p>}
+                                            </>
                                         )}
                                     </div>
                                 </div>
@@ -301,9 +320,10 @@ export function Chat() {
                         options={options}
                         onOptions={setOptions}
                         kbLocked={!!conversationId || turns.length > 0}
-                        followUp={turns.some((turn) => turn.answer)}
+                        followUp={turns.some((turn) => turn.answer && turn.answer.status !== "stopped")}
                         busy={busy}
                         onSend={ask}
+                        onStop={writing ? stop : null}
                     />
                 )}
             </section>

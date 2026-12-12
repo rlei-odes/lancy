@@ -269,6 +269,9 @@ export function AnswerView({
             {answer.status === "partial" && answer.missing && (
                 <p className="rounded-lg bg-warning-background px-3 py-2 text-[13px] text-warning">{t("answer.partial", { missing: answer.missing })}</p>
             )}
+            {answer.status === "stopped" && (
+                <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">{t("answer.stopped")}</p>
+            )}
             {answer.status === "insufficient_evidence" && (
                 <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">
                     {t("answer.insufficient")}

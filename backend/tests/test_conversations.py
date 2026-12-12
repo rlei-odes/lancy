@@ -354,3 +354,50 @@ def test_llm_debug_keeps_the_raw_exchange_only_while_on(users, llm):
     assert io["agent"][0]["role"] == "system" and any("tool_calls" in m for m in io["agent"])
     # Answers carry their own output tokens, apart from the agent's.
     assert "answer_completion_tokens" in second["usage"]
+
+
+def test_a_stopped_turn_keeps_its_claims_so_far(users, llm, monkeypatch):
+    from lancy.routes import chat
+
+    client, _, anna, ben, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    assert client.post(f"/api/v1/conversations/{cid}/answer/stop", headers=anna).status_code == 404
+
+    async def stopped_after_one_claim(messages, tools=None, **kwargs):
+        data = {"status": "answered", "claims": [
+            {"layout": "sentence", "text": "Erster.", "citations": [{"source": "S2", "quote": "120 Hz"}]},
+            {"layout": "sentence", "text": "Zweiter", "citations": [{"source": "S1", "quote": "KS"}]}]}
+        text = json.dumps(data)
+        await kwargs["streaming_callback"](StreamingChunk(content=text[:text.index("Zweiter") - 30]))
+        # What the stop route does: cancel the conversation's answer while it is written.
+        chat._running[cid].cancel()
+        await asyncio.sleep(10)
+
+    run_async = llm.run_async
+    monkeypatch.setattr(llm, "run_async", stopped_after_one_claim)
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream",
+                                 json={"question": "Warum riss der Zahnriemen?"}, headers=anna))
+    assert [e for e, _ in events] == ["search", "step", "sources", "claim", "stopped"]
+    stopped = events[-1][1]
+    assert stopped["status"] == "stopped" and [c["text"] for c in stopped["claims"]] == ["Erster."]
+    assert stopped["claims"][0]["citations"][0]["quote_found"] is True
+    assert [s["handle"] for s in stopped["sources"]] == ["S1", "S2"] and "total" in stopped["timings_ms"]
+    assert cid not in chat._running
+    stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()
+    assert stored["title"] == "Warum riss der Zahnriemen?" and stored["answers"][0] == stopped | {
+        "created_at": stored["answers"][0]["created_at"]}
+
+    # A follow-up does not start from a stopped turn.
+    monkeypatch.setattr(llm, "run_async", run_async)
+    third = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"},
+                        headers=anna).json()
+    assert third["steps"][0]["by"] == "question"
+
+    # One answer at a time in a conversation; only its owner stops it.
+    chat._running[cid] = None  # a placeholder: only its presence is checked
+    try:
+        assert client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "x"},
+                           headers=anna).status_code == 409
+        assert client.post(f"/api/v1/conversations/{cid}/answer/stop", headers=ben).status_code == 404
+    finally:
+        del chat._running[cid]

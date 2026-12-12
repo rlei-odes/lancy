@@ -145,7 +145,7 @@ export default function StatsPage() {
                         </div>
                         <PerDay days={a.per_day} />
                         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                            {["answered", "partial", "insufficient_evidence", "failed"].map((st) => (
+                            {["answered", "partial", "insufficient_evidence", "failed", "stopped"].map((st) => (
                                 <Tile key={st} label={t(`stats.status.${st}` as Key)} value={a.status[st] ?? 0} note={share(a.status[st] ?? 0)} />
                             ))}
                         </div>

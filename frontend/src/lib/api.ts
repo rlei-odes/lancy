@@ -47,8 +47,8 @@ export type AgentRun = {
 export type Answer = {
     answer_id: string;
     question: string;
-    /** "failed": a stored turn that did not complete; `error` names why. */
-    status: "answered" | "partial" | "insufficient_evidence" | "failed";
+    /** "failed": a turn that did not complete, `error` names why; "stopped": stopped by the user, the claims written until then kept. */
+    status: "answered" | "partial" | "insufficient_evidence" | "failed" | "stopped";
     language: string;
     claims: Claim[];
     missing: string;
@@ -351,10 +351,11 @@ export type AnswerEvent =
     | { event: "sources"; data: { sources: Source[] } }
     | { event: "claim"; data: LiveClaim }
     | { event: "answer"; data: Answer }
+    | { event: "stopped"; data: Answer }
     | { event: "error"; data: { detail: string } };
 
 /** POSTs `body` and passes each server-sent event to `onEvent` until the
- *  stream ends; resolves with the "answer" event's data. */
+ *  stream ends; resolves with the "answer" (or "stopped") event's data. */
 async function streamAnswer(path: string, body: unknown, onEvent: (e: AnswerEvent) => void): Promise<Answer> {
     const response = await fetch(`/api/v1${path}`, {
         method: "POST",
@@ -367,7 +368,7 @@ async function streamAnswer(path: string, body: unknown, onEvent: (e: AnswerEven
     for await (const { event, data } of readEvents(response.body!.pipeThrough(new TextDecoderStream()))) {
         const e = { event, data: JSON.parse(data) } as AnswerEvent;
         if (e.event === "error") throw new Error(e.data.detail);
-        if (e.event === "answer") answer = e.data;
+        if (e.event === "answer" || e.event === "stopped") answer = e.data;
         onEvent(e);
     }
     if (!answer) throw new Error("the answer stream ended before the answer");
@@ -403,6 +404,8 @@ export const api = {
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
     turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean, onEvent: (e: AnswerEvent) => void) =>
         streamAnswer(`${conversationPath(id)}/answer/stream`, { question, agent, include_superseded: includeSuperseded }, onEvent),
+    /** Stop the answer being written in a conversation; its stream then ends with the stopped turn. */
+    stopAnswer: (id: string) => post<void>(`${conversationPath(id)}/answer/stop`, {}),
     retrievalSettings: () => request<RetrievalSettings>("/admin/retrieval"),
     saveRetrievalSettings: (r: Retrieval) => request<RetrievalSettings>("/admin/retrieval", { method: "PUT", body: JSON.stringify(r) }),
     resetRetrievalSettings: () => request<RetrievalSettings>("/admin/retrieval", { method: "DELETE" }),

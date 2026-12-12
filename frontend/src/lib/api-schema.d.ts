@@ -943,6 +943,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversation_id}/answer/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Answer
+         * @description Stop the answer being written in the conversation: the LLM call is
+         *     cancelled, and the turn is recorded with status "stopped" and the claims
+         *     complete until then. Returns once it is recorded; its stream ends with a
+         *     "stopped" event. 404 when no answer is being written.
+         */
+        post: operations["stop_answer_api_v1_conversations__conversation_id__answer_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{conversation_id}/answer/stream": {
         parameters: {
             query?: never;
@@ -959,10 +982,12 @@ export interface paths {
          *     "parts" (the agent's check), "sources" (the passages the answer is
          *     written from, by handle), "claim" (each claim as generated: layout, text,
          *     citations without the quote check), then "answer" (the whole response,
-         *     as the JSON route returns it) or "error" (detail; the turn is recorded
-         *     as failed). The answer runs to the end and is recorded even if the
-         *     client leaves. The conversation is
-         *     checked by a dependency, so a refusal comes before the stream starts.
+         *     as the JSON route returns it), "stopped" (the turn as recorded when
+         *     stopped: `/answer/stop`) or "error" (detail; the turn is recorded as
+         *     failed). The answer runs to the end and is recorded even if the client
+         *     leaves. The conversation is checked by a dependency, so a refusal comes
+         *     before the stream starts; 409 while another answer is being written in
+         *     it.
          */
         post: operations["stream_in_conversation_api_v1_conversations__conversation_id__answer_stream_post"];
         delete?: never;
@@ -1557,7 +1582,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "answered" | "partial" | "insufficient_evidence" | "failed";
+            status: "answered" | "partial" | "insufficient_evidence" | "failed" | "stopped";
             /** Steps */
             steps: components["schemas"]["StepOut"][];
             /** Timings Ms */
@@ -4101,6 +4126,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AnswerResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_answer_api_v1_conversations__conversation_id__answer_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
