@@ -280,12 +280,21 @@ export type DocVersion = {
     pushed_at: string;
     indexed_at: string | null;
     deleted_at: string | null;
+    /** The last change of any kind (push, status, current, metadata). */
+    updated_at: string | null;
     /** The ingest quality checks (lancy.quality); null for versions indexed before them, or not indexed. */
     checks: QualityChecks | null;
     related: string[];
     doc: string;
 };
-export type IntakeJob = { id: string; state: "queued" | "running" | "done" | "failed" | "cancelled"; step: string | null; error: string | null };
+export type IntakeJob = {
+    id: string;
+    state: "queued" | "running" | "done" | "failed" | "cancelled";
+    step: string | null;
+    error: string | null;
+    /** A queued job: the jobs before it. */
+    queued_ahead?: number;
+};
 
 /** One entry of the event log (lancy.events). */
 export type LogEvent = {

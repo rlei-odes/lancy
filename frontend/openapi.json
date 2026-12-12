@@ -5024,7 +5024,7 @@
   },
   "/api/v1/jobs/{job_id}": {
    "get": {
-    "description": "State of an intake job: queued, running (with its step), done, failed, cancelled.",
+    "description": "State of an intake job: queued (with `queued_ahead`, the jobs before\nit), running (with its step), done, failed, cancelled.",
     "operationId": "intake_job_api_v1_jobs__job_id__get",
     "parameters": [
      {
@@ -5377,7 +5377,7 @@
   },
   "/api/v1/kbs/{kb}/documents": {
    "get": {
-    "description": "Every pushed version of the KB's documents, tombstones included, with\nstatus, current flag, content hash, dates, metadata as pushed and links:\nwhat the pushing side reconciles against. Under a metadata filter, only\nindexed versions that match it.",
+    "description": "The pushed versions of the KB's documents, tombstones included, with\nstatus, current flag, content hash, dates (`updated_at`: the last change\nof any kind), metadata as pushed, links and quality checks: what the\npushing side reconciles against and polls. Narrowed by document, status,\ncurrent, a change after `since`, or a metadata filter (only indexed\nversions that match it); paged with `limit` and `cursor`.",
     "operationId": "kb_documents_api_v1_kbs__kb__documents_get",
     "parameters": [
      {
@@ -5403,6 +5403,114 @@
         }
        ],
        "title": "Doc Id"
+      }
+     },
+     {
+      "description": "comma-separated: pending, indexed, failed, invalid, deleted",
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "comma-separated: pending, indexed, failed, invalid, deleted",
+       "title": "Status"
+      }
+     },
+     {
+      "description": "true: only each document's current version; false: all others",
+      "in": "query",
+      "name": "current",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "true: only each document's current version; false: all others",
+       "title": "Current"
+      }
+     },
+     {
+      "description": "ISO 8601: only versions changed after it",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "ISO 8601: only versions changed after it",
+       "title": "Since"
+      }
+     },
+     {
+      "description": "doc_id: by document, revision, version; updated: oldest change first",
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "doc_id",
+       "description": "doc_id: by document, revision, version; updated: oldest change first",
+       "enum": [
+        "doc_id",
+        "updated"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "description": "at most this many; the next page's cursor in the X-Next-Cursor header",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 1000,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "at most this many; the next page's cursor in the X-Next-Cursor header",
+       "title": "Limit"
+      }
+     },
+     {
+      "description": "X-Next-Cursor of the previous page",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "X-Next-Cursor of the previous page",
+       "title": "Cursor"
       }
      },
      {
@@ -5935,7 +6043,7 @@
   },
   "/api/v1/kbs/{kb}/indexed": {
    "get": {
-    "description": "The KB's documents as the search index holds them, each with its chunk\ncount: also those loaded by the corpus ingest, which have no intake record.",
+    "description": "The KB's documents as the search index holds them, by `doc`, each with\nits chunk count: also those loaded by the corpus ingest, which have no\nintake record. All of them, or paged with `limit` and `cursor`.",
     "operationId": "kb_indexed_documents_api_v1_kbs__kb__indexed_get",
     "parameters": [
      {
@@ -5963,6 +6071,44 @@
        ],
        "description": "JSON: the metadata filter",
        "title": "Filters"
+      }
+     },
+     {
+      "description": "at most this many; the next page's cursor in the X-Next-Cursor header",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 10000,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "at most this many; the next page's cursor in the X-Next-Cursor header",
+       "title": "Limit"
+      }
+     },
+     {
+      "description": "X-Next-Cursor of the previous page",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "X-Next-Cursor of the previous page",
+       "title": "Cursor"
       }
      }
     ],

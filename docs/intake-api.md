@@ -38,15 +38,15 @@ state.
 | Method and path | Scope | What it does |
 |---|---|---|
 | `PUT /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | Push one version (file and metadata); queues an ingest job |
-| `GET /jobs/{job_id}` | read | The job's state |
+| `GET /jobs/{job_id}` | read | The job's state; a queued job's place in the queue |
 | `POST /jobs/{job_id}/cancel` | write | Cancel a queued job at once, a running one at its next step |
-| `GET /kbs/{kb}/documents[?doc_id=…]` | read | Every pushed version of the KB (or of one document), tombstones included |
+| `GET /kbs/{kb}/documents` | read | The pushed versions, tombstones included; filtered, sorted and paged (below) |
 | `PATCH /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | `{"invalid": true}` withdraws an indexed version; `false` restores it |
 | `DELETE /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | Delete one version |
 | `DELETE /kbs/{kb}/documents/{doc_id}` | write | Delete every version of a document |
 | `GET /kbs/{kb}/documents/{doc_id}/related` | read | Documents linked to this one, either direction |
 | `GET /kbs/{kb}/filters` | any | The KB's filter fields, each with `required` (a push must carry it) |
-| `GET /kbs/{kb}/indexed` | read | Documents as the search index holds them, with chunk counts |
+| `GET /kbs/{kb}/indexed` | read | Documents as the search index holds them, with chunk counts; paged (below) |
 
 ## Pushing a version
 
@@ -122,7 +122,8 @@ Fixed fields, stored on every chunk and shown with sources:
 
 ## Jobs
 
-`GET /jobs/{job_id}`: `state` is `queued`, `running` (with `step`:
+`GET /jobs/{job_id}`: `state` is `queued` (with `queued_ahead`, the jobs
+before it in the queue, across all KBs), `running` (with `step`:
 `indexing`, then `superseding`), `done`, `failed` (with `error`) or
 `cancelled`. One worker indexes one version at a time, in push order: an
 Office file takes seconds, a large scanned PDF minutes. A job the worker was
@@ -131,8 +132,7 @@ version again.
 
 ## The version record
 
-`GET /kbs/{kb}/documents` returns a list of versions, sorted by `doc_id`,
-revision, version. Each has:
+`GET /kbs/{kb}/documents` returns a list of versions. Each has:
 
 | Field | Content |
 |---|---|
@@ -145,17 +145,49 @@ revision, version. Each has:
 | `chunks` | Passages indexed; null before indexed |
 | `error` | Why it failed (`cancelled` for a cancelled job) |
 | `pushed_at`, `indexed_at`, `deleted_at` | UTC, ISO 8601 |
+| `updated_at` | The last change of any kind: pushed, indexed, failed, cancelled, set invalid or valid, deleted, metadata replaced, became current or stopped being current |
 | `checks` | The ingest quality checks: counts, a few samples, `warnings` (text in no passage, table cells missing, garbled characters, odd passage sizes); null before indexed |
 | `related` | Linked document IDs |
 | `doc` | The path its passages carry in the index |
 
-The list is not paged: it holds every version of the KB.
+## Listing and polling
+
+`GET /kbs/{kb}/documents` takes, all optional and combinable:
+
+| Parameter | Effect |
+|---|---|
+| `doc_id` | The versions of one document |
+| `status` | Comma-separated: `pending`, `indexed`, `failed`, `invalid`, `deleted` |
+| `current` | `true`: only each document's current version; `false`: all others |
+| `since` | ISO 8601 time (without a zone: UTC): only versions whose `updated_at` is later |
+| `sort` | `doc_id` (default): by document, then revision and version in natural order; `updated`: oldest change first |
+| `limit` | At most this many (1 to 1000); without it, all |
+| `cursor` | Continue after the previous page: the value of its `X-Next-Cursor` response header |
+| `filters` | JSON metadata filter, as the KB offers (only indexed versions that match) |
+
+Paging: a response with more to come carries the `X-Next-Cursor` header;
+pass it as `cursor` with the same other parameters for the next page. The
+last page has no such header. A cursor is opaque, and belongs to its `sort`
+(422 with another).
+
+`GET /kbs/{kb}/indexed` pages the same way (`limit` 1 to 10,000, `cursor`,
+`X-Next-Cursor`; a page at the very end can come back empty); without
+`limit` it returns every document.
+
+Polling patterns:
+
+- **What is still in progress:** `?status=pending`.
+- **What changed since the last run:** `?since=<time of the last run>&sort=updated`,
+  paged. Keep the `updated_at` of the last row as the next run's `since`.
+- **What failed:** `?status=failed` (with `error` and `checks`).
+- **The current state of the KB:** `?current=true`.
+- **One job:** `GET /jobs/{job_id}` until `done`, `failed` or `cancelled`.
 
 ## A sync job against it
 
 1. `GET /kbs/{kb}/filters` once: the fields every push must carry.
-2. `GET /kbs/{kb}/documents`: Lancy's state, by (`doc_id`, `revision`,
-   `version`).
+2. `GET /kbs/{kb}/documents?limit=1000`, paged: Lancy's state, by
+   (`doc_id`, `revision`, `version`).
 3. For each version in the DMS that should be searchable: push when Lancy
    has no record of it, its `status` is `failed` or `deleted`, its
    `content_hash` differs from the file's SHA-256, or its `metadata` differs
@@ -163,9 +195,10 @@ The list is not paged: it holds every version of the KB.
    Skip it otherwise.
 4. For each version withdrawn in the DMS: `PATCH … {"invalid": true}`; for
    each that must disappear: `DELETE`.
-5. Do not wait on each job: push all, then read `GET /kbs/{kb}/documents`
-   again (or each `GET /jobs/{id}`) until nothing is `pending`; report the
-   `failed` ones with their `error` and the `checks.warnings`.
+5. Do not wait on each job: push all, then poll
+   `GET /kbs/{kb}/documents?status=pending` until it is empty; then report
+   `?status=failed&since=<the sync's start>` with each `error`, and the
+   `checks.warnings` of what was indexed since the start.
 
 A push is idempotent: the same file again returns `unchanged` (or the waiting
 job), so a sync can run again after any interruption.
@@ -179,4 +212,4 @@ its metadata and follows its job.
   withdraw a version. To withdraw one, set it `invalid`.
 - One worker, in push order: a first load of thousands of documents runs for
   hours; later syncs push only what changed.
-- No callbacks: the pushing side polls.
+- No callbacks: the pushing side polls (see Listing and polling).

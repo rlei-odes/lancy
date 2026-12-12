@@ -1139,7 +1139,8 @@ export interface paths {
         };
         /**
          * Intake Job
-         * @description State of an intake job: queued, running (with its step), done, failed, cancelled.
+         * @description State of an intake job: queued (with `queued_ahead`, the jobs before
+         *     it), running (with its step), done, failed, cancelled.
          */
         get: operations["intake_job_api_v1_jobs__job_id__get"];
         put?: never;
@@ -1265,10 +1266,12 @@ export interface paths {
         };
         /**
          * Kb Documents
-         * @description Every pushed version of the KB's documents, tombstones included, with
-         *     status, current flag, content hash, dates, metadata as pushed and links:
-         *     what the pushing side reconciles against. Under a metadata filter, only
-         *     indexed versions that match it.
+         * @description The pushed versions of the KB's documents, tombstones included, with
+         *     status, current flag, content hash, dates (`updated_at`: the last change
+         *     of any kind), metadata as pushed, links and quality checks: what the
+         *     pushing side reconciles against and polls. Narrowed by document, status,
+         *     current, a change after `since`, or a metadata filter (only indexed
+         *     versions that match it); paged with `limit` and `cursor`.
          */
         get: operations["kb_documents_api_v1_kbs__kb__documents_get"];
         put?: never;
@@ -1431,8 +1434,9 @@ export interface paths {
         };
         /**
          * Kb Indexed Documents
-         * @description The KB's documents as the search index holds them, each with its chunk
-         *     count: also those loaded by the corpus ingest, which have no intake record.
+         * @description The KB's documents as the search index holds them, by `doc`, each with
+         *     its chunk count: also those loaded by the corpus ingest, which have no
+         *     intake record. All of them, or paged with `limit` and `cursor`.
          */
         get: operations["kb_indexed_documents_api_v1_kbs__kb__indexed_get"];
         put?: never;
@@ -4702,6 +4706,18 @@ export interface operations {
         parameters: {
             query?: {
                 doc_id?: string | null;
+                /** @description comma-separated: pending, indexed, failed, invalid, deleted */
+                status?: string | null;
+                /** @description true: only each document's current version; false: all others */
+                current?: boolean | null;
+                /** @description ISO 8601: only versions changed after it */
+                since?: string | null;
+                /** @description doc_id: by document, revision, version; updated: oldest change first */
+                sort?: "doc_id" | "updated";
+                /** @description at most this many; the next page's cursor in the X-Next-Cursor header */
+                limit?: number | null;
+                /** @description X-Next-Cursor of the previous page */
+                cursor?: string | null;
                 /** @description JSON: the metadata filter */
                 filters?: string | null;
             };
@@ -5024,6 +5040,10 @@ export interface operations {
             query?: {
                 /** @description JSON: the metadata filter */
                 filters?: string | null;
+                /** @description at most this many; the next page's cursor in the X-Next-Cursor header */
+                limit?: number | null;
+                /** @description X-Next-Cursor of the previous page */
+                cursor?: string | null;
             };
             header?: never;
             path: {

@@ -17,6 +17,7 @@ PERCENTILES = [5, 25, 50, 75, 95, 99]
 # Bounded so that the aggregation stays cheap on large KBs; a KB with more
 # documents reports chunks per document over the first this many.
 MAX_DOCUMENTS = 10_000
+PAGE_DOCUMENTS = 1000  # documents per request to the index (indexed_documents)
 LONGEST = 5
 # Bars of the chunks-per-document histogram, at most.
 PER_DOCUMENT_BARS = 30
@@ -83,18 +84,32 @@ async def index_overview(os_client: AsyncOpenSearch, index: str) -> dict:
     }
 
 
-async def indexed_documents(os_client: AsyncOpenSearch, index: str, kb: str,
-                            filters: list[dict] | None = None) -> list[dict]:
+async def indexed_documents(os_client: AsyncOpenSearch, index: str, kb: str, filters: list[dict] | None = None,
+                            limit: int | None = None, after: str | None = None) -> tuple[list[dict], str | None]:
     """The KB's documents as the index holds them, under the metadata filter:
-    each `doc` with its chunks, the first MAX_DOCUMENTS by name. Covers
-    documents loaded by the corpus ingest, which the intake records do not list."""
-    body = {
-        "size": 0,
-        "query": {"bool": {"filter": [{"term": {"kb": kb}}, *(filters or [])]}},
-        "aggs": {"docs": {"terms": {"field": "doc", "size": MAX_DOCUMENTS, "order": {"_key": "asc"}}}},
-    }
-    response = await os_client.search(index=index, body=body)
-    return [{"doc": b["key"], "chunks": b["doc_count"]} for b in response["aggregations"]["docs"]["buckets"]]
+    each `doc` with its chunks, by name, after the `doc` named `after`. All of
+    them, or `limit` and the `doc` to continue after (None at the end).
+    Covers documents loaded by the corpus ingest, which the intake records do
+    not list. Read in pages of a composite aggregation, so no number of
+    documents is cut off."""
+    found: list[dict] = []
+    while True:
+        size = min(PAGE_DOCUMENTS, limit - len(found)) if limit else PAGE_DOCUMENTS
+        composite: dict[str, Any] = {"size": size, "sources": [{"doc": {"terms": {"field": "doc"}}}]}
+        if after is not None:
+            composite["after"] = {"doc": after}
+        response = await os_client.search(index=index, body={
+            "size": 0,
+            "query": {"bool": {"filter": [{"term": {"kb": kb}}, *(filters or [])]}},
+            "aggs": {"docs": {"composite": composite}},
+        })
+        buckets = response["aggregations"]["docs"]["buckets"]
+        found += [{"doc": b["key"]["doc"], "chunks": b["doc_count"]} for b in buckets]
+        if len(buckets) < size:
+            return found, None
+        after = buckets[-1]["key"]["doc"]
+        if limit and len(found) >= limit:
+            return found, after
 
 
 async def kb_stats(os_client: AsyncOpenSearch, index: str, kb: str) -> KbStats:

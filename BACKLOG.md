@@ -48,6 +48,12 @@ about 4.6 GB of it were in use by other processes when it was checked.
 
 Built and described in [docs/intake-api.md](docs/intake-api.md). Open:
 
+- [ ] One worker indexes one version at a time, in push order (one queue
+      across all KBs): a first load of thousands of documents takes hours.
+      Options: several workers claiming jobs (the claim is one transaction
+      already; a document's versions must stay in order), or parsing and
+      embedding overlapped within one worker. Measure GPU memory first: the
+      20 GB layout has the embedder and Docling on one GPU.
 - [ ] `update_by_query` failed once on `lancy-chunks-v2` (`failed to parse
       field [embedding] of type [knn_vector]`; k-NN derived source is on,
       OpenSearch 3's default): a KB rename over whole KBs (up to 31,000

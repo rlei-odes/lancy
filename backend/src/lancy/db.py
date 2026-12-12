@@ -75,6 +75,7 @@ _SCHEMA = [
         indexed_at TEXT,
         deleted_at TEXT,
         checks TEXT,                       -- JSON: the ingest quality checks (lancy.quality); NULL before indexed
+        updated_at TEXT,                   -- the last change of any kind: push, status, current, metadata
         PRIMARY KEY (kb, doc_id, revision, version)
     )""",
     # Related documents, as the DMS names them (by document ID).
@@ -249,11 +250,16 @@ _ADDED_COLUMNS = [
     ("batch_question_set", "instruction", "TEXT"),  # as on batch_job
     ("document_version", "checks", "TEXT"),  # NULL: indexed before the checks
     ("intake_job", "metadata_stale", "INTEGER NOT NULL DEFAULT 0"),
+    ("document_version", "updated_at", "TEXT"),  # filled from the latest date by _LATE_INDEXES
 ]
 
-# Indexes on added columns, created once the columns exist.
+# Indexes on added columns, created once the columns exist, and added
+# columns filled for rows from before them.
 _LATE_INDEXES = [
     "CREATE INDEX IF NOT EXISTS answer_record_conversation ON answer_record (conversation_id, created_at)",
+    "UPDATE document_version SET updated_at = max(pushed_at, coalesce(indexed_at, ''), coalesce(deleted_at, ''))"
+    " WHERE updated_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS document_version_updated ON document_version (kb, updated_at)",
 ]
 
 

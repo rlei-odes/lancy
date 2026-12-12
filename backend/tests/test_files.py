@@ -283,3 +283,63 @@ def test_a_failed_metadata_update_keeps_the_old_metadata(admin, monkeypatch):
     assert r.status_code == 500
     [v] = client.get("/api/v1/kbs/a/documents", params={"doc_id": "SOP-8"}, headers=headers).json()
     assert v["metadata"] == {"status": "draft"}
+
+
+def _version_row(doc_id: str, revision: str, status: str, current: bool, updated_at: str) -> None:
+    intake.db.run(lambda con: con.execute(
+        "INSERT INTO document_version (kb, doc_id, revision, version, filename, content_hash, metadata, status,"
+        " current, pushed_at, updated_at) VALUES ('a', ?, ?, '1', 'x.pdf', 'h', '{}', ?, ?, ?, ?)",
+        (doc_id, revision, status, int(current), updated_at, updated_at)))
+
+
+def test_the_version_list_filters_sorts_and_pages(admin):
+    client, headers = admin
+    for doc_id, revision, status, current, t in [
+        ("D-1", "9", "indexed", False, "2026-12-01T08:00:00.000+00:00"),
+        ("D-1", "10", "indexed", True, "2026-12-03T08:00:00.000+00:00"),
+        ("D-2", "A", "failed", False, "2026-12-02T08:00:00.000+00:00"),
+        ("D-3", "A", "pending", False, "2026-12-04T08:00:00.000+00:00"),
+        ("D-4", "A", "deleted", False, "2026-12-05T08:00:00.000+00:00"),
+    ]:
+        _version_row(doc_id, revision, status, current, t)
+
+    def ids(**params) -> list[str]:
+        r = client.get("/api/v1/kbs/a/documents", params=params, headers=headers)
+        assert r.status_code == 200, r.text
+        return [f"{v['doc_id']}/{v['revision']}" for v in r.json()]
+
+    # Natural order: revision 10 after 9.
+    assert ids() == ["D-1/9", "D-1/10", "D-2/A", "D-3/A", "D-4/A"]
+    assert ids(status="pending,failed") == ["D-2/A", "D-3/A"]
+    assert ids(current="true") == ["D-1/10"]
+    # A change feed: changed after a time, oldest change first; a time without a zone is UTC.
+    assert ids(since="2026-12-02T08:00:00Z", sort="updated") == ["D-1/10", "D-3/A", "D-4/A"]
+    assert ids(since="2026-12-02T09:00:00", sort="updated") == ["D-1/10", "D-3/A", "D-4/A"]
+    assert ids(sort="updated") == ["D-1/9", "D-2/A", "D-1/10", "D-3/A", "D-4/A"]
+
+    # Pages: each cursor continues where the page ended, the last page has none.
+    for sort in ("doc_id", "updated"):
+        seen, cursor = [], None
+        while True:
+            r = client.get("/api/v1/kbs/a/documents", headers=headers,
+                           params={"sort": sort, "limit": 2, **({"cursor": cursor} if cursor else {})})
+            seen += [f"{v['doc_id']}/{v['revision']}" for v in r.json()]
+            cursor = r.headers.get("X-Next-Cursor")
+            if cursor is None:
+                break
+        assert seen == ids(sort=sort)
+
+    first = client.get("/api/v1/kbs/a/documents", params={"limit": 2}, headers=headers)
+    other_sort = {"limit": 2, "sort": "updated", "cursor": first.headers["X-Next-Cursor"]}
+    for params in ({"status": "done"}, {"since": "yesterday"}, {"cursor": "not-a-cursor"}, other_sort):
+        assert client.get("/api/v1/kbs/a/documents", params=params, headers=headers).status_code == 422
+
+
+def test_a_queued_job_says_how_many_are_before_it(admin):
+    client, headers = admin
+    jobs = [client.put(f"/api/v1/kbs/a/documents/Q-{i}/revisions/A/versions/1", headers=headers,
+                       files={"file": ("q.pdf", f"%PDF {i}".encode(), "application/pdf")}).json()["job_id"]
+            for i in range(3)]
+    assert [client.get(f"/api/v1/jobs/{j}", headers=headers).json()["queued_ahead"] for j in jobs] == [0, 1, 2]
+    v = client.get("/api/v1/kbs/a/documents", params={"doc_id": "Q-0"}, headers=headers).json()[0]
+    assert v["updated_at"] == v["pushed_at"]

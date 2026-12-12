@@ -3,10 +3,12 @@ states; and the internal endpoints the ingest worker (lancy.worker) claims
 jobs and reports through."""
 
 import asyncio
+import base64
 import json
 import secrets
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
@@ -86,10 +88,13 @@ async def push_document(
 
 @router.get("/api/v1/jobs/{job_id}")
 async def intake_job(job_id: str, user: auth.User = Depends(intake_caller("documents:read"))) -> dict:
-    """State of an intake job: queued, running (with its step), done, failed, cancelled."""
+    """State of an intake job: queued (with `queued_ahead`, the jobs before
+    it), running (with its step), done, failed, cancelled."""
     job = await asyncio.to_thread(intake.get_job, job_id)
     if job is None or (user.token is not None and job["kb"] not in await asyncio.to_thread(tokens.kbs_of, user.token)):
         raise HTTPException(status_code=404, detail="no intake job with this ID")
+    if job["state"] == "queued":
+        job["queued_ahead"] = await asyncio.to_thread(intake.queued_ahead, job)
     return job
 
 
@@ -105,33 +110,83 @@ async def cancel_intake_job(job_id: str, user: auth.User = Depends(intake_caller
     return job
 
 
+def _since(value: str | None) -> str | None:
+    """An ISO 8601 time as stored (UTC, milliseconds); one without a zone is UTC."""
+    if value is None:
+        return None
+    try:
+        t = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="since: not an ISO 8601 time") from exc
+    return (t if t.tzinfo else t.replace(tzinfo=UTC)).astimezone(UTC).isoformat(timespec="milliseconds")
+
+
 @router.get("/api/v1/kbs/{kb}/documents")
-async def kb_documents(kb: str, doc_id: str | None = None,
-                       filters: str | None = Query(None, description="JSON: the metadata filter"),
-                       user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
-    """Every pushed version of the KB's documents, tombstones included, with
-    status, current flag, content hash, dates, metadata as pushed and links:
-    what the pushing side reconciles against. Under a metadata filter, only
-    indexed versions that match it."""
+async def kb_documents(
+    kb: str,
+    response: Response,
+    doc_id: str | None = None,
+    status: str | None = Query(None, description="comma-separated: pending, indexed, failed, invalid, deleted"),
+    current: bool | None = Query(None, description="true: only each document's current version; false: all others"),
+    since: str | None = Query(None, description="ISO 8601: only versions changed after it"),
+    sort: Literal["doc_id", "updated"] = Query("doc_id", description="doc_id: by document, revision, version; "
+                                                                     "updated: oldest change first"),
+    limit: int | None = Query(None, ge=1, le=1000, description="at most this many; the next page's cursor in "
+                                                              "the X-Next-Cursor header"),
+    cursor: str | None = Query(None, description="X-Next-Cursor of the previous page"),
+    filters: str | None = Query(None, description="JSON: the metadata filter"),
+    user: auth.User = Depends(intake_caller("documents:read")),
+) -> list[dict]:
+    """The pushed versions of the KB's documents, tombstones included, with
+    status, current flag, content hash, dates (`updated_at`: the last change
+    of any kind), metadata as pushed, links and quality checks: what the
+    pushing side reconciles against and polls. Narrowed by document, status,
+    current, a change after `since`, or a metadata filter (only indexed
+    versions that match it); paged with `limit` and `cursor`."""
     await intake_kb(user, kb)
+    statuses = [s.strip() for s in status.split(",") if s.strip()] if status else None
+    if statuses and (unknown := set(statuses) - set(intake.STATUSES)):
+        raise HTTPException(status_code=422, detail=f"status: unknown {', '.join(sorted(unknown))}")
     metadata = await query_filter(kb, filters)
-    versions = await asyncio.to_thread(intake.list_versions, kb, doc_id)
-    if not metadata:
-        return versions
-    docs = await search.matching_docs(clients.os_client, settings().index, kb, clauses(metadata))
-    return [v for v in versions if v["doc"] in docs]
+    versions = await asyncio.to_thread(intake.list_versions, kb, doc_id, statuses, current, _since(since))
+    if metadata:
+        docs = await search.matching_docs(clients.os_client, settings().index, kb, clauses(metadata))
+        versions = [v for v in versions if v["doc"] in docs]
+    try:
+        shown, following = intake.page(versions, sort, cursor, limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"cursor: {exc}") from exc
+    if following:
+        response.headers["X-Next-Cursor"] = following
+    return shown
 
 
 @router.get("/api/v1/kbs/{kb}/indexed")
-async def kb_indexed_documents(kb: str, filters: str | None = Query(None, description="JSON: the metadata filter"),
-                               user: auth.User = Depends(intake_caller("documents:read"))) -> list[dict]:
-    """The KB's documents as the search index holds them, each with its chunk
-    count: also those loaded by the corpus ingest, which have no intake record."""
+async def kb_indexed_documents(
+    kb: str,
+    response: Response,
+    filters: str | None = Query(None, description="JSON: the metadata filter"),
+    limit: int | None = Query(None, ge=1, le=10000, description="at most this many; the next page's cursor in "
+                                                               "the X-Next-Cursor header"),
+    cursor: str | None = Query(None, description="X-Next-Cursor of the previous page"),
+    user: auth.User = Depends(intake_caller("documents:read")),
+) -> list[dict]:
+    """The KB's documents as the search index holds them, by `doc`, each with
+    its chunk count: also those loaded by the corpus ingest, which have no
+    intake record. All of them, or paged with `limit` and `cursor`."""
     await intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
     metadata = await query_filter(kb, filters)
-    return await stats.indexed_documents(clients.os_client, settings().index, kb, clauses(metadata))
+    try:
+        after = base64.urlsafe_b64decode(cursor.encode()).decode() if cursor else None
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="cursor: not a cursor of this list") from exc
+    docs, following = await stats.indexed_documents(clients.os_client, settings().index, kb, clauses(metadata),
+                                                    limit, after)
+    if following is not None:
+        response.headers["X-Next-Cursor"] = base64.urlsafe_b64encode(following.encode()).decode()
+    return docs
 
 
 @router.get("/api/v1/kbs/{kb}/documents/{doc_id}/related")

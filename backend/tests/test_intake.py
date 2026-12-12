@@ -78,8 +78,13 @@ def test_intake_flow_on_flushed_chunks(test_index):
             assert await _found(os_client, include_superseded=True) == {"B/1": (True, False), "C/1": (False, False)}
 
             # C set invalid: B is current again; C only on request, marked invalid.
+            before = {f"{v['revision']}/{v['version']}": v["updated_at"] for v in intake.list_versions(KB, DOC)}
             await asyncio.to_thread(intake.set_invalid, KB, DOC, "C", "1", True)
             await intake.refresh(os_client, KB, DOC)
+            # Both changed: C its status, B its current flag.
+            after = {f"{v['revision']}/{v['version']}": v["updated_at"] for v in intake.list_versions(KB, DOC)}
+            assert after["B/1"] > before["B/1"] and after["C/1"] > before["C/1"]
+            assert [v["revision"] for v in intake.list_versions(KB, current=True)] == ["B"]
             assert await _found(os_client) == {"B/1": (False, False)}
             assert await _found(os_client, include_superseded=True) == {"B/1": (False, False), "C/1": (True, True)}
             assert _status() == {"B/1": ("indexed", True), "C/1": ("invalid", False)}
@@ -208,5 +213,35 @@ def test_a_fresh_deployment_reads_an_empty_index(test_index):
             await stats.kb_stats(os_client, test_index, KB)
         finally:
             await os_client.close()
+
+    asyncio.run(run())
+
+
+def test_the_indexed_list_pages_past_any_number_of_documents(test_index, monkeypatch):
+    from lancy import stats
+
+    async def run():
+        store = search.document_store()
+        os_client = search.client()
+        try:
+            await store.write_documents_async([
+                Document(content=f"Dokument {i}", embedding=[1.0] * settings().embed_dim,
+                         meta={"kb": KB, "doc": f"d{i:02}.pdf", "chunk_index": c})
+                for i in range(5) for c in range(i % 2 + 1)
+            ])
+            await os_client.indices.refresh(index=settings().index)
+            # Pages of the composite aggregation smaller than the KB: all read.
+            monkeypatch.setattr(stats, "PAGE_DOCUMENTS", 2)
+            every, following = await stats.indexed_documents(os_client, settings().index, KB)
+            assert [d["doc"] for d in every] == [f"d{i:02}.pdf" for i in range(5)] and following is None
+            assert [d["chunks"] for d in every] == [1, 2, 1, 2, 1]
+            first, following = await stats.indexed_documents(os_client, settings().index, KB, limit=3)
+            assert [d["doc"] for d in first] == ["d00.pdf", "d01.pdf", "d02.pdf"] and following == "d02.pdf"
+            rest, following = await stats.indexed_documents(os_client, settings().index, KB, limit=3,
+                                                            after="d02.pdf")
+            assert [d["doc"] for d in rest] == ["d03.pdf", "d04.pdf"] and following is None
+        finally:
+            await os_client.close()
+            await store.close_async()
 
     asyncio.run(run())
