@@ -47,7 +47,8 @@ def main() -> None:
                       "rerank": args.rerank, "title_boost": args.title_boost,
                       "rerank_candidates": args.rerank_candidates},
             ).raise_for_status().json()
-            results[q["id"]] = [{"doc": p["doc"], "text": p["text"]} for p in resp["passages"]]
+            results[q["id"]] = [{"doc": p["doc"], "text": p["text"], "also_in": [o["doc"] for o in p.get("also_in", [])]}
+                                for p in resp["passages"]]
             timings[q["id"]] = resp["timings_ms"]
             print(f"{q['id']}: {len(results[q['id']])} passages")
 

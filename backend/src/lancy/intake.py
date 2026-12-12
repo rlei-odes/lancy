@@ -34,7 +34,7 @@ import json
 import re
 import shutil
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -190,6 +190,9 @@ class Pushed:
     (`update_metadata`), for a waiting one it is stored already."""
     job_id: str | None
     metadata_changed: bool = False
+    # Other documents' versions with the same file ("doc_id/revision/version"),
+    # not deleted: one file under several document IDs.
+    same_file_as: list[str] = field(default_factory=list)
 
 
 def push(
@@ -208,6 +211,15 @@ def push(
     key = (kb, doc_id, revision, version)
 
     def tx(con) -> Pushed:
+        twins = [f"{d}/{r}/{v}" for d, r, v in con.execute(
+            "SELECT doc_id, revision, version FROM document_version"
+            " WHERE kb = ? AND content_hash = ? AND doc_id != ? AND status != 'deleted' ORDER BY doc_id",
+            (kb, content_hash, doc_id)).fetchall()]
+        pushed = _push(con)
+        pushed.same_file_as = twins
+        return pushed
+
+    def _push(con) -> Pushed:
         row = con.execute(
             "SELECT content_hash, status, metadata FROM document_version"
             " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
@@ -490,8 +502,13 @@ def list_versions(
         links = con.execute("SELECT doc_id, related_id FROM document_link WHERE kb = ?"
                             + (" AND doc_id = ?" if doc_id is not None else ""),
                             (kb,) if doc_id is None else (kb, doc_id)).fetchall()
-        return rows, links
-    rows, links = db.run(tx)
+        files = con.execute("SELECT content_hash, doc_id, revision, version FROM document_version"
+                            " WHERE kb = ? AND status != 'deleted' ORDER BY doc_id", (kb,)).fetchall()
+        return rows, links, files
+    rows, links, files = db.run(tx)
+    by_hash: dict[str, list[tuple[str, str]]] = {}
+    for h, d, r, v in files:
+        by_hash.setdefault(h, []).append((d, f"{d}/{r}/{v}"))
     related: dict[str, list[str]] = {}
     for d, r in links:
         related.setdefault(d, []).append(r)
@@ -499,6 +516,9 @@ def list_versions(
     for v in versions:
         v["related"] = sorted(related.get(v["doc_id"], []))
         v["doc"] = doc_path(v["doc_id"], v["revision"], v["version"], v["filename"])  # its chunks' `doc`
+        # The same file under other document IDs (its passages shown once in search).
+        v["same_file_as"] = [] if v["status"] == "deleted" else [
+            name for d, name in by_hash.get(v["content_hash"], []) if d != v["doc_id"]]
     return sorted(versions, key=lambda v: (v["doc_id"], order_key(v["revision"]), order_key(v["version"])))
 
 

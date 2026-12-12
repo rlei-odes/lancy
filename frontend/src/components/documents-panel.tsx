@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, ExternalLink, Maximize2 } from "lucide-react
 import { Answer, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { citations, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
+import { alsoIn, citations, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
 import { PassageMarkdown } from "@/components/markdown";
 
 /** Shown whole up to this length; longer passages start clamped. */
@@ -143,6 +143,9 @@ export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus
                                                 </span>
                                             )}
                                         </span>
+                                        {alsoIn(d.passages).length > 0 && (
+                                            <span className="text-[12px] text-muted-foreground">{t("docs.alsoIn", { documents: alsoIn(d.passages).join(", ") })}</span>
+                                        )}
                                     </span>
                                 </button>
                                 {dmsUrl(first) && (

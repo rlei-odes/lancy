@@ -349,6 +349,14 @@
    },
    "ChunkOut": {
     "properties": {
+     "also_in": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/OtherDocument"
+      },
+      "title": "Also In",
+      "type": "array"
+     },
      "attachment": {
       "anyOf": [
        {
@@ -1576,6 +1584,64 @@
     "title": "Me",
     "type": "object"
    },
+   "OtherDocument": {
+    "description": "Another document holding the same passage (the same file under\nanother document ID): shown once, with these named.",
+    "properties": {
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "doc_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Id"
+     },
+     "doc_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Title"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "doc"
+    ],
+    "title": "OtherDocument",
+    "type": "object"
+   },
    "ParsedPart": {
     "properties": {
      "attachment": {
@@ -1607,6 +1673,14 @@
    },
    "Passage": {
     "properties": {
+     "also_in": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/OtherDocument"
+      },
+      "title": "Also In",
+      "type": "array"
+     },
      "attachment": {
       "anyOf": [
        {
@@ -1825,6 +1899,14 @@
       "default": false,
       "title": "Metadata Updated",
       "type": "boolean"
+     },
+     "same_file_as": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Same File As",
+      "type": "array"
      },
      "unchanged": {
       "title": "Unchanged",
@@ -2151,6 +2233,14 @@
    },
    "Source": {
     "properties": {
+     "also_in": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/OtherDocument"
+      },
+      "title": "Also In",
+      "type": "array"
+     },
      "attachment": {
       "anyOf": [
        {

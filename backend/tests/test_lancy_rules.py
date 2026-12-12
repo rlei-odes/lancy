@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from lancy import intake, parsing
+from lancy import answer, intake, parsing
 from lancy.answer import quote_found
 from lancy.config import settings
 from lancy.tables import _max_tokens, _reconcile
@@ -480,3 +480,37 @@ def test_the_llm_key_reaches_the_chat_client_and_the_tokenizer(monkeypatch):
     assert answer.generator().api_key.resolve_value() == "k-123"
     assert asyncio.run(analysis._count([{"role": "user", "content": "x"}])) == (3, 10)
     assert seen["headers"] == {"Authorization": "Bearer k-123"}
+
+
+def test_identical_passages_of_different_documents_are_shown_once():
+    from haystack import Document
+
+    from lancy import search
+
+    def doc(id_, content, score, doc_, **meta):
+        return Document(id=id_, content=content, score=score,
+                        meta={"doc": doc_, "doc_title": doc_.upper(), "doc_id": doc_, **meta})
+
+    found = search.collapse([
+        doc("1", "Kratzer bis 0,5 mm", 0.9, "b-old", superseded=True),
+        doc("2", "Kratzer bis 0,5 mm", 0.9, "c"),
+        doc("3", "Anderer Text", 0.8, "a"),
+        doc("4", "Kratzer bis 0,5 mm", 0.7, "a"),
+    ])
+    # In the place of the best; on equal scores the current one; the others named.
+    assert [d.id for d in found] == ["2", "3"]
+    assert [o["doc"] for o in found[0].meta["also_in"]] == ["b-old", "a"]
+    assert "also_in" not in found[1].meta
+    # The same text twice in one document: once, and no other document to name.
+    twice = search.collapse([doc("5", "Inhalt", 0.5, "x"), doc("6", "Inhalt", 0.4, "x")])
+    assert [d.id for d in twice] == ["5"] and "also_in" not in twice[0].meta
+
+
+def test_a_passage_in_several_documents_names_them_in_the_prompt():
+    from haystack import Document
+
+    others = [{"doc": f"d{i}", "doc_title": f"Anweisung {i}"} for i in range(7)]
+    block = answer._source_block("S1", Document(content="Text", meta={"doc": "a", "doc_title": "Haupt",
+                                                                      "also_in": others}))
+    assert 'document="Haupt" also_in="Anweisung 0; Anweisung 1; Anweisung 2; Anweisung 3; Anweisung 4; and 2 more"' in block
+    assert "also_in" not in answer._source_block("S1", Document(content="Text", meta={"doc": "a"}))

@@ -33,6 +33,9 @@ class PushResponse(BaseModel):
     # The metadata differed from the version's and replaced it (on the
     # chunks at once when indexed; a waiting job takes it).
     metadata_updated: bool = False
+    # Other documents' versions with the same file ("doc_id/revision/version"):
+    # indexed anyway; search shows their passages once.
+    same_file_as: list[str] = []
 
 
 @router.put(_VERSION_PATH, status_code=202)
@@ -76,6 +79,10 @@ async def push_document(
     pushed = await asyncio.to_thread(
         intake.push, kb, doc_id, revision, version, filename, file.file, meta, delete_previous
     )
+    if pushed.same_file_as and pushed.job_id is not None:
+        # Indexed anyway, so each document keeps its own name and metadata; search shows the passages once.
+        await asyncio.to_thread(_log_ingest, {"kb": kb, "doc_id": doc_id, "revision": revision, "version": version},
+                                "duplicate_file", filename=filename, same_file_as=pushed.same_file_as)
     if pushed.job_id is None:
         response.status_code = 200
         if pushed.metadata_changed:
@@ -83,7 +90,7 @@ async def push_document(
             await asyncio.to_thread(_log_ingest, {"kb": kb, "doc_id": doc_id, "revision": revision,
                                                   "version": version}, "metadata_updated", chunks=chunks)
     return PushResponse(job_id=pushed.job_id, unchanged=pushed.job_id is None,
-                        metadata_updated=pushed.metadata_changed)
+                        metadata_updated=pushed.metadata_changed, same_file_as=pushed.same_file_as)
 
 
 @router.get("/api/v1/jobs/{job_id}")

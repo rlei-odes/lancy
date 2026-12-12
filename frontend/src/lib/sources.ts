@@ -39,6 +39,13 @@ export function dmsLinkTarget(url: string): { target?: string; rel?: string } {
     return /^https?:/i.test(url) ? { target: "_blank", rel: "noopener noreferrer" } : {};
 }
 
+/** The other documents a group's passages are also in (the same file under other document IDs), by name, once each. */
+export function alsoIn(passages: { also_in?: { doc: string; doc_title?: string | null }[] }[]): string[] {
+    const names = new Map<string, string>();
+    for (const p of passages) for (const o of p.also_in ?? []) names.set(o.doc, o.doc_title || fileName(o.doc));
+    return [...names.values()];
+}
+
 export function documents(answer: Answer): DocumentGroup[] {
     const cited = citations(answer);
     const groups = new Map<string, DocumentGroup>();

@@ -11,6 +11,7 @@ with chunk counts, sizes and failures is written to data/ingest-<kb>.json.
 
 import argparse
 import asyncio
+import hashlib
 import json
 import logging
 import sys
@@ -76,9 +77,16 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_
         files = sorted(p for p in (corpus_root / subset).rglob("*") if p.suffix.lower() in SUFFIXES)
         report: dict[str, dict] = {}
         failures: dict[str, str] = {}
+        seen: dict[str, list[str]] = {}  # content hash: the files with it
         for n, path in enumerate(files, 1):
             doc = path.relative_to(corpus_root).as_posix()
             t0 = time.monotonic()
+            twins = seen.setdefault(hashlib.sha256(path.read_bytes()).hexdigest(), [])
+            if twins:
+                # Indexed anyway, each under its own name; search shows the passages once.
+                logger.warning("%s: the same file as %s", doc, ", ".join(twins))
+            same_file_as = list(twins)
+            twins.append(doc)
             try:
                 parsed, chunks, chars, checks = await index_file(path, kb, doc, store, embedder, os_client,
                                                                  manifest.get(doc))
@@ -100,6 +108,8 @@ async def ingest(corpus_root: Path, subset: str, kb: str, reset: bool, manifest_
                 "chars": chars,
                 "checks": checks,
             }
+            if same_file_as:
+                report[doc]["same_file_as"] = same_file_as
             if parsed.table_seconds:
                 report[doc]["table_vlm_seconds"] = parsed.table_seconds
                 report[doc]["table_vlm_added_s"] = round(parsed.table_added_s, 1)

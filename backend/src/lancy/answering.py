@@ -18,6 +18,16 @@ from lancy.config import settings
 logger = logging.getLogger("lancy.answering")
 
 
+class OtherDocument(BaseModel):
+    """Another document holding the same passage (the same file under
+    another document ID): shown once, with these named."""
+    doc: str
+    doc_title: str | None = None
+    doc_id: str | None = None
+    revision: str | None = None
+    version: str | None = None
+
+
 class Passage(BaseModel):
     id: str
     doc: str
@@ -36,6 +46,8 @@ class Passage(BaseModel):
     invalid: bool = False
     # The document in the DMS, when the push named one (metadata `external_url`).
     external_url: str | None = None
+    # Other documents with the same passage (search.collapse).
+    also_in: list[OtherDocument] = []
 
 
 class RetrieveResponse(BaseModel):
@@ -55,9 +67,10 @@ async def retrieve(
     include_superseded: bool = False,
     metadata: filters.Filters | None = None,
 ) -> tuple[list[Document], dict[str, float]]:
-    """Hybrid search under the metadata filter (checked by the caller), then
-    the cross-encoder if `rerank`; returns the passages and the wall time per
-    step (embed, search, rerank) in ms."""
+    """Hybrid search under the metadata filter (checked by the caller),
+    identical passages of different documents collapsed into one
+    (`search.collapse`), then the cross-encoder if `rerank`; returns the
+    passages and the wall time per step (embed, search, rerank) in ms."""
     s = settings()
     t0 = time.perf_counter()
     embedding = (await clients.embedder.run_async(text=query))["embedding"]
@@ -76,6 +89,8 @@ async def retrieve(
             filters=filters.clauses(metadata or {}),
         )
     )["documents"]
+    # One file pushed under several document IDs: its passages once.
+    documents = search.collapse(documents)
     t2 = time.perf_counter()
     if rerank and documents:
         instruction = await asyncio.to_thread(kbs.rerank_instruction, kb)
@@ -101,6 +116,7 @@ def passage(d: Document) -> Passage:
         superseded=bool(d.meta.get("superseded")),
         invalid=bool(d.meta.get("invalid")),
         external_url=d.meta.get("external_url"),
+        also_in=d.meta.get("also_in") or [],
     )
 
 
@@ -412,7 +428,7 @@ def from_record(r: dict) -> AnswerResponse:
                    page_start=x["page_start"], page_end=x["page_end"], headings=x.get("headings") or [],
                    score=x["score"], text=x["text"], doc_id=x["doc_id"], revision=x["revision"],
                    version=x["version"], superseded=x["superseded"], invalid=x["invalid"],
-                   external_url=x.get("external_url"))
+                   external_url=x.get("external_url"), also_in=x.get("also_in") or [])
             for x in r["sources"]
         ],
         steps=[StepOut(**st) for st in r["steps"] or []],

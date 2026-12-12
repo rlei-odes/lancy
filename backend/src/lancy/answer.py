@@ -170,6 +170,11 @@ def attribute(value) -> str:
     return str(value).replace('"', "'").replace(">", " ").replace("\n", " ")
 
 
+# Other documents with the same passage (search.collapse) named on a source,
+# at most this many.
+ALSO_IN_NAMES = 5
+
+
 def _source_block(h: str, doc: Document) -> str:
     meta = "".join(f' {name}="{attribute(doc.meta[field])}"' for name, field in _SOURCE_META
                    if doc.meta.get(field) not in (None, "") and not (field == "revision" and _hidden(doc)))
@@ -184,7 +189,13 @@ def _source_block(h: str, doc: Document) -> str:
     # A passage cannot close its own block.
     text = doc.content.replace("</source", "</ source")
     title = attribute(doc.meta.get("doc_title") or doc.meta.get("doc", ""))
-    return f'<source id="{h}" document="{title}"{meta}{pages}{status}>\n{text}\n</source>'
+    also = ""
+    if others := doc.meta.get("also_in"):
+        names = [o.get("doc_title") or o.get("doc") or "" for o in others]
+        shown = "; ".join(names[:ALSO_IN_NAMES]) + (f"; and {len(names) - ALSO_IN_NAMES} more"
+                                                      if len(names) > ALSO_IN_NAMES else "")
+        also = f' also_in="{attribute(shown)}"'
+    return f'<source id="{h}" document="{title}"{also}{meta}{pages}{status}>\n{text}\n</source>'
 
 
 class TokenLimitReached(RuntimeError):

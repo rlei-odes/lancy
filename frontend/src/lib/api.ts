@@ -33,6 +33,8 @@ export type Source = {
     invalid: boolean;
     /** The document in the DMS, when the push named one. */
     external_url?: string | null;
+    /** Other documents with the same passage (the same file under other document IDs): shown once, these named. */
+    also_in?: { doc: string; doc_title?: string | null; doc_id?: string | null; revision?: string | null; version?: string | null }[];
 };
 
 /** One search of the answer; in a follow-up, first the previous turn's passages ("conversation", no query). */
@@ -286,6 +288,8 @@ export type DocVersion = {
     updated_at: string | null;
     /** Indexed under another ingest profile than the current one (an earlier parser, chunker or embedder). */
     stale?: boolean;
+    /** Other documents' versions with the same file ("doc_id/revision/version"). */
+    same_file_as?: string[];
     /** The ingest quality checks (lancy.quality); null for versions indexed before them, or not indexed. */
     checks: QualityChecks | null;
     related: string[];
@@ -311,7 +315,15 @@ export type LogEvent = {
     address: string | null;
     kb: string | null;
     subject: string | null;
-    detail: { chunks?: number; filename?: string; bytes?: number; duration_ms?: number; error?: string; versions?: number } & Partial<RetentionCounts>;
+    detail: {
+        chunks?: number;
+        filename?: string;
+        bytes?: number;
+        duration_ms?: number;
+        error?: string;
+        versions?: number;
+        same_file_as?: string[];
+    } & Partial<RetentionCounts>;
 };
 /** What a retention run removes (llm_exchanges: records that lose their raw LLM exchange). */
 export type RetentionCounts = { conversations: number; answer_records: number; llm_exchanges: number; events: number; batch_jobs: number };

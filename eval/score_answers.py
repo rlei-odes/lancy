@@ -95,8 +95,12 @@ def score_question(q: dict, r: dict) -> dict:
     if (lang := text_lang(" ".join(c["text"] for c in r["claims"]))) is not None:
         out["Lang"] = float(lang == q["lang"])
     if q.get("evidence"):
-        shown = [(s["doc"], normalize(s["text"])) for s in r["sources"]]
-        used = [(sources[h]["doc"], normalize(sources[h]["text"])) for h in cited]
+        # A source stands for its own document and those with the same passage (also_in).
+        def docs(s: dict) -> set[str]:
+            return {s["doc"], *(o["doc"] for o in s.get("also_in") or [])}
+
+        shown = [(docs(s), normalize(s["text"])) for s in r["sources"]]
+        used = [(docs(sources[h]), normalize(sources[h]["text"])) for h in cited]
         out["Shown R"] = mean([float(group_ranks(g, shown).full is not None) for g in q["evidence"]])
         out["Cited R"] = mean([float(group_ranks(g, used).full is not None) for g in q["evidence"]])
         docs = {i["doc"] for g in q["evidence"] for i in g["any_of"]}

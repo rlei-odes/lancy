@@ -48,6 +48,7 @@ def _row(
             "superseded": bool(d.meta.get("superseded")),
             "invalid": bool(d.meta.get("invalid")),
             "external_url": d.meta.get("external_url"),
+            "also_in": d.meta.get("also_in") or [],
             "score": d.score,
             "cited": h in cited,
             "text": d.content,

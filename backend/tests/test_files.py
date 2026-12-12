@@ -236,7 +236,7 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     # Queued: the version takes the new metadata, the same job stays.
     job = push({"title": "Reinigung", "status": "draft"}).json()["job_id"]
     r = push({"title": "Reinigung", "status": "review"}).json()
-    assert r == {"job_id": job, "unchanged": False, "metadata_updated": True}
+    assert r == {"job_id": job, "unchanged": False, "metadata_updated": True, "same_file_as": []}
     assert version()["metadata"]["status"] == "review" and index.updates == []
 
     # Running: stored, and set on the chunks when the job ends.
@@ -250,7 +250,7 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     # Indexed: set on the chunks at once, without a job; the fields left out are removed.
     r = push({"title": "Reinigung", "status": "obsolete", "document_type": "SOP"})
     assert r.status_code == 200
-    assert r.json() == {"job_id": None, "unchanged": True, "metadata_updated": True}
+    assert r.json() == {"job_id": None, "unchanged": True, "metadata_updated": True, "same_file_as": []}
     query, fields = index.updates[-1]
     assert {"term": {"doc_id": "SOP-7"}} in query["bool"]["filter"]
     assert fields == {"title": "Reinigung", "status": "obsolete", "document_type": "SOP", "related": [], "extra": {}}
@@ -259,7 +259,7 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     assert v["related"] == []
     # The same file and metadata again: nothing.
     assert push({"title": "Reinigung", "status": "obsolete", "document_type": "SOP"}).json() == \
-        {"job_id": None, "unchanged": True, "metadata_updated": False}
+        {"job_id": None, "unchanged": True, "metadata_updated": False, "same_file_as": []}
     assert len(index.updates) == 2
     # A new title names the document in its passages' embeddings: indexed again from the stored
     # file, while the version stays searchable as it is.
@@ -475,3 +475,36 @@ def test_a_failed_reindex_never_leaves_two_chunk_sets(admin, monkeypatch):
         # Nothing written: the version keeps its chunks and status. Written: none of its chunks stay.
         assert (v["status"], len(index.deleted)) == (status, deleted)
         assert "embedder down" in v["error"]
+
+
+def test_the_same_file_under_another_document_id_is_indexed_and_reported(admin, monkeypatch):
+    client, headers = admin
+
+    def push(doc_id: str):
+        return client.put(f"/api/v1/kbs/a/documents/{doc_id}/revisions/A/versions/1", headers=headers,
+                          files={"file": ("cert.pdf", b"%PDF certificate", "application/pdf")}).json()
+
+    assert push("CERT-1")["same_file_as"] == []
+    second = push("CERT-2")
+    # Indexed anyway (its own job), and named.
+    assert second["job_id"] and second["same_file_as"] == ["CERT-1/A/1"]
+    listed = {v["doc_id"]: v["same_file_as"] for v in client.get("/api/v1/kbs/a/documents", headers=headers).json()}
+    assert listed == {"CERT-1": ["CERT-2/A/1"], "CERT-2": ["CERT-1/A/1"]}
+    [event] = [e for e in client.get("/api/v1/admin/events", params={"kind": "ingest"}, headers=headers).json()["events"]
+               if e["outcome"] == "duplicate_file"]
+    assert event["subject"] == "CERT-2/A/1" and event["detail"]["same_file_as"] == ["CERT-1/A/1"]
+
+    async def gone(*args, **kwargs):
+        return {"deleted": 0}
+
+    async def refresh(os_client, kb, doc_id):
+        return None
+
+    class Index:
+        delete_by_query = staticmethod(gone)
+
+    monkeypatch.setattr(clients, "os_client", Index())
+    monkeypatch.setattr(intake, "refresh", refresh)
+    client.delete("/api/v1/kbs/a/documents/CERT-1", headers=headers)
+    listed = {v["doc_id"]: v["same_file_as"] for v in client.get("/api/v1/kbs/a/documents", headers=headers).json()}
+    assert listed == {"CERT-1": [], "CERT-2": []}

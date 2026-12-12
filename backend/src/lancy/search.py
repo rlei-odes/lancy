@@ -6,6 +6,7 @@ requests and fuses client-side with a DocumentJoiner, so the hybrid query is
 issued here directly.
 """
 
+from dataclasses import replace
 from typing import Any
 from urllib.parse import unquote
 
@@ -330,6 +331,31 @@ async def positions(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -
              "tokens": h["_source"].get("tokens"),
              "boxes": h["_source"].get("boxes") or [], "refs": h["_source"].get("refs") or []}
             for h in response["hits"]["hits"]]
+
+
+def collapse(documents: list[Document]) -> list[Document]:
+    """Passages with the same text from different documents (one file
+    pushed under several document IDs) as one: the best of them, in its
+    place in the ranking, with the others named in `also_in`. The best:
+    highest score, then not superseded or invalid, then by `doc`, so the
+    same one is kept in every search."""
+    groups: dict[str, list[Document]] = {}
+    for d in documents:
+        groups.setdefault(d.content or "", []).append(d)
+    out = []
+    for d in documents:
+        group = groups.get(d.content or "")
+        if group is None:
+            continue  # its group is placed already
+        del groups[d.content or ""]
+        best = min(group, key=lambda x: (-(x.score or 0), bool(x.meta.get("superseded") or x.meta.get("invalid")),
+                                         x.meta.get("doc", "")))
+        others = [x for x in group if x is not best and x.meta.get("doc") != best.meta.get("doc")]
+        if others:
+            best = replace(best, meta=best.meta | {"also_in": [
+                {k: x.meta.get(k) for k in ("doc", "doc_title", "doc_id", "revision", "version")} for x in others]})
+        out.append(best)
+    return out
 
 
 async def chunk_ids(os_client: AsyncOpenSearch, index: str, kb: str, doc: str) -> set[str]:

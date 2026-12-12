@@ -14,7 +14,7 @@ const PAGE_SIZE = 50;
 /** Every kind the backend logs (a new one fails the typecheck until it is listed here). */
 const OUTCOMES: Record<LogKind, string[]> = {
     login: ["success", "failed", "blocked", "error"],
-    ingest: ["indexed", "metadata_updated", "reindex_queued", "failed", "cancelled", "invalid", "valid", "deleted"],
+    ingest: ["indexed", "metadata_updated", "reindex_queued", "duplicate_file", "failed", "cancelled", "invalid", "valid", "deleted"],
     retention: ["success", "error"],
     admin: ["kb_deleted", "password_set"],
 };
@@ -59,6 +59,7 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
         d.versions !== undefined && t("log.versions", { count: d.versions }),
         d.bytes !== undefined && size(d.bytes),
         d.duration_ms !== undefined && duration(d.duration_ms),
+        d.same_file_as?.length && t("log.sameFileAs", { versions: d.same_file_as.join(", ") }),
         d.error,
     ].filter(Boolean);
     return [what, facts.join(" · ")];

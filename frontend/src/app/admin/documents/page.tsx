@@ -445,6 +445,14 @@ export default function DocumentsPage() {
                                             <span className={cn("rounded px-1.5 py-0.5 font-mono text-[12px] font-medium", TONE[r.state])}>
                                                 {t(`documents.state.${r.state}` as Key)}
                                             </span>
+                                            {v && (v.same_file_as?.length ?? 0) > 0 && (
+                                                <span
+                                                    title={t("documents.sameFileHint", { versions: v.same_file_as!.join(", ") })}
+                                                    className="ml-1.5 rounded bg-muted px-1.5 py-0.5 text-[12px] font-medium text-muted-foreground"
+                                                >
+                                                    {t("documents.sameFile")}
+                                                </span>
+                                            )}
                                             {v?.stale && (
                                                 <span
                                                     title={t("documents.outdatedHint")}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Answer } from "@/lib/api";
-import { dmsLinkTarget, dmsUrl, documents, fileName, marked, pages } from "@/lib/sources";
+import { alsoIn, dmsLinkTarget, dmsUrl, documents, fileName, marked, pages } from "@/lib/sources";
 
 describe("fileName", () => {
     it("decodes a pushed document's URL-encoded file name", () => {
@@ -57,5 +57,17 @@ describe("dmsUrl", () => {
     it("opens http(s) in a new tab, a custom scheme in place", () => {
         expect(dmsLinkTarget("https://dms/x")).toEqual({ target: "_blank", rel: "noopener noreferrer" });
         expect(dmsLinkTarget("kdms://doc/1")).toEqual({});
+    });
+});
+
+describe("alsoIn", () => {
+    it("names each other document once, by title, else by file name", () => {
+        expect(
+            alsoIn([
+                { also_in: [{ doc: "CERT-2/A/1/cert.pdf", doc_title: "Zertifikat KM 200" }, { doc: "x/y/z/other_file.pdf" }] },
+                { also_in: [{ doc: "CERT-2/A/1/cert.pdf", doc_title: "Zertifikat KM 200" }] },
+                {},
+            ]),
+        ).toEqual(["Zertifikat KM 200", "other_file.pdf"]);
     });
 });

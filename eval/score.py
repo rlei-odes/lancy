@@ -4,7 +4,10 @@ Usage: python score.py <golden.yaml> <run.json> [<run.json> ...] [--k 5,10,20]
 
 A run is system-agnostic JSON:
     {"system": "...", "config": {...},
-     "results": {"<question id>": [{"doc": "<corpus-relative path>", "text": "..."}, ...]}}
+     "results": {"<question id>": [{"doc": "<corpus-relative path>", "text": "...",
+                                     "also_in": ["<other path>", ...]}, ...]}}
+`also_in` (optional): documents with the same passage, which search shows once
+(one file under several names); the passage counts for each of them.
 with passages in rank order. Metrics are defined in docs/eval-plan.md.
 """
 
@@ -50,15 +53,17 @@ def is_split_hit(quote: str, text: str) -> bool:
     return match.size * 2 >= len(quote)
 
 
-def group_ranks(group: dict, passages: list[tuple[str, str]]) -> GroupRanks:
+def group_ranks(group: dict, passages: list[tuple[set[str], str]]) -> GroupRanks:
+    """`passages`: each with the documents it stands for (its own, and those
+    with the same text) and its normalized text."""
     items = [(i["doc"], normalize(i["quote"])) for i in group["any_of"]]
     docs = {d for d, _ in items}
     full = split = doc = None
-    for rank, (p_doc, p_text) in enumerate(passages, start=1):
-        if p_doc not in docs:
+    for rank, (p_docs, p_text) in enumerate(passages, start=1):
+        if not p_docs & docs:
             continue
         doc = doc or rank
-        quotes = [q for d, q in items if d == p_doc]
+        quotes = [q for d, q in items if d in p_docs]
         if full is None and any(q in p_text for q in quotes):
             full = rank
         if split is None and any(is_split_hit(q, p_text) for q in quotes):
@@ -122,7 +127,8 @@ def main() -> int:
         run = json.loads(Path(run_path).read_text())
         per_q = {}
         for q in scored_qs:
-            passages = [(p["doc"], normalize(p["text"])) for p in run["results"].get(q["id"], [])]
+            passages = [({p["doc"], *p.get("also_in", [])}, normalize(p["text"]))
+                        for p in run["results"].get(q["id"], [])]
             per_q[q["id"]] = score_question(q, passages, ks)
 
         by: dict[str, dict[str, list]] = {"type": defaultdict(list), "lang": defaultdict(list)}

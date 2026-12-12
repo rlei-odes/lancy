@@ -125,7 +125,9 @@ Both sides are normalized the same way:
   "glo ves") and line breaks do not cause false misses
 
 A passage satisfies an evidence item when it comes from the same document and
-contains the normalized quote. A passage holding a contiguous run of at least
+contains the normalized quote. A passage search shows once for several
+documents with the same file (`also_in`, `search.collapse`) comes from each of
+them. The private set has 27 files stored more than once; SDS and DMS none. A passage holding a contiguous run of at least
 half the quote counts as a *split hit*. Split hits are reported separately: they
 are a direct signal that chunk boundaries cut through facts.
 

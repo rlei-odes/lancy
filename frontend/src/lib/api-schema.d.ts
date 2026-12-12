@@ -1699,6 +1699,11 @@ export interface components {
         };
         /** ChunkOut */
         ChunkOut: {
+            /**
+             * Also In
+             * @default []
+             */
+            also_in: components["schemas"]["OtherDocument"][];
             /** Attachment */
             attachment: string | null;
             /** Chunk Index */
@@ -2205,6 +2210,23 @@ export interface components {
             /** Username */
             username: string;
         };
+        /**
+         * OtherDocument
+         * @description Another document holding the same passage (the same file under
+         *     another document ID): shown once, with these named.
+         */
+        OtherDocument: {
+            /** Doc */
+            doc: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Doc Title */
+            doc_title?: string | null;
+            /** Revision */
+            revision?: string | null;
+            /** Version */
+            version?: string | null;
+        };
         /** ParsedPart */
         ParsedPart: {
             /** Attachment */
@@ -2216,6 +2238,11 @@ export interface components {
         };
         /** Passage */
         Passage: {
+            /**
+             * Also In
+             * @default []
+             */
+            also_in: components["schemas"]["OtherDocument"][];
             /** Attachment */
             attachment: string | null;
             /** Doc */
@@ -2284,6 +2311,11 @@ export interface components {
              * @default false
              */
             metadata_updated: boolean;
+            /**
+             * Same File As
+             * @default []
+             */
+            same_file_as: string[];
             /** Unchanged */
             unchanged: boolean;
         };
@@ -2406,6 +2438,11 @@ export interface components {
         };
         /** Source */
         Source: {
+            /**
+             * Also In
+             * @default []
+             */
+            also_in: components["schemas"]["OtherDocument"][];
             /** Attachment */
             attachment: string | null;
             /** Doc */

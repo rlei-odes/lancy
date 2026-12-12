@@ -68,7 +68,7 @@ Responses:
 
 | Status | Body | Meaning |
 |---|---|---|
-| 202 | `{"job_id": "…", "unchanged": false, "metadata_updated": false}` | Stored and queued |
+| 202 | `{"job_id": "…", "unchanged": false, "metadata_updated": false, "same_file_as": []}` | Stored and queued; `same_file_as` names other documents' versions with the same file (indexed anyway, see Duplicates) |
 | 200 | `{"job_id": null, "unchanged": true, "metadata_updated": false}` | This version holds this file and this metadata already: nothing to do |
 | 200 | `{"job_id": null, "unchanged": true, "metadata_updated": true}` | Same file, other metadata: the metadata replaced the version's, on its passages at once, without indexing again |
 | 202 | `{"job_id": "<the waiting job>", "unchanged": false, …}` | The same file is queued or being indexed already: its job, no second one; `metadata_updated` when the metadata differed (the job's passages get the new metadata) |
@@ -182,6 +182,14 @@ and `reindex` brings them to the new profile.
   passages replaced, never added to.
 - A version's passages exist once in the index, whatever was pushed how
   often.
+- **The same file under several document IDs** (a certificate filed under
+  two products) is indexed under each, so each keeps its own name and
+  metadata and is found by them. Search shows their identical passages once:
+  the best-ranked one, with the other documents in its `also_in`; the LLM
+  is told the passage is also in them, and readers see "Also in". The push
+  answers with `same_file_as` (the other versions with the same file), the
+  version record carries the same list, and the event log records a
+  "duplicate file" event, so an admin sees it.
 
 ## The version record
 
@@ -202,6 +210,7 @@ and `reindex` brings them to the new profile.
 | `checks` | The ingest quality checks: counts, a few samples, `warnings` (text in no passage, table cells missing, garbled characters, odd passage sizes); null before indexed |
 | `profile`, `profile_id` | The ingest profile it was indexed under (Docling and docling-core versions, chunk settings, tokenizer, PDF backend, table reader, embedder) and its short ID |
 | `stale` | Indexed (or invalid) under another profile than the current one: re-index it |
+| `same_file_as` | Other documents' versions (`doc_id/revision/version`, not deleted) with the same file (see Duplicates) |
 | `related` | Linked document IDs |
 | `doc` | The path its passages carry in the index |
 
