@@ -355,6 +355,29 @@ def test_the_formats_beyond_pdf_office_and_email_are_read(monkeypatch, tmp_path)
     assert "4,5 l" in texts["log.txt"]
 
 
+
+def test_markdown_keeps_its_structure_and_text_files_in_latin_1_are_read(monkeypatch, tmp_path):
+    """Markdown through Docling's Markdown backend: headings become the
+    chunks' heading path, a table stays a table, "<" and ">" stay as written.
+    A .txt file is read as Markdown too, as Lancy 0.x did; one that is not
+    UTF-8 is decoded as cp1252 (Windows' Latin-1), so its umlauts survive."""
+    (tmp_path / "pa-12.md").write_text(
+        "# Prüfanweisung PA-12\n\n## Grenzwerte\n\nDie Sichtprüfung gilt für alle Gehäuse > 2 mm.\n\n"
+        "| Merkmal | Grenzwert |\n|---|---|\n| Kratzer | < 0.5 mm |\n", encoding="utf-8")
+    (tmp_path / "protokoll.txt").write_bytes("Prüfprotokoll Linie 4\nGrösse: 12 mm\n".encode("cp1252"))
+
+    monkeypatch.setenv("PARSE_CACHE_DIR", str(tmp_path / "cache"))
+    settings.cache_clear()
+    try:
+        md = parsing.chunk(parsing.parse(tmp_path / "pa-12.md"), "kb", "pa-12.md")
+        txt = parsing.chunk(parsing.parse(tmp_path / "protokoll.txt"), "kb", "protokoll.txt")
+    finally:
+        settings.cache_clear()
+    text = " ".join(c.content for c in md)
+    assert "| Kratzer | < 0.5 mm |" in text and "Gehäuse > 2 mm" in text and "&gt;" not in text
+    assert ["Prüfanweisung PA-12", "Grenzwerte"] in [c.meta["headings"] for c in md]
+    assert "Prüfprotokoll Linie 4" in txt[0].content and "Grösse: 12 mm" in txt[0].content
+
 def test_email_attachments_of_one_name_and_a_forwarded_email_are_all_read(monkeypatch, tmp_path):
     from email.message import EmailMessage
 

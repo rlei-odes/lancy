@@ -814,11 +814,14 @@ forwards `/api` to the backend. Checked in headless Chromium.
 ## Parsing and chunking
 
 - [ ] Formats at least at Lancy 0.x's level (feature parity):
-  - [ ] MD: listed in the ingest (`SUFFIXES`) and converted by Docling's
-        Markdown backend, but not tested; add MD files to a test corpus.
-  - [ ] TXT: Docling has no plain-text format; read as Markdown, as Lancy 0.x
-        did, with its encoding fallback (UTF-8, then Latin-1) as a measured
-        heuristic.
+  - [x] MD: Docling's Markdown backend; headings become the chunks'
+        heading path, tables stay tables, text unescaped
+        (`test_markdown_keeps_its_structure_and_text_files_in_latin_1_are_read`).
+  - [x] TXT: read as Markdown, as Lancy 0.x did (Docling detects a `.txt`
+        as Markdown); a file that is not UTF-8 is decoded as cp1252 by
+        Docling's backend, a superset of Latin-1 for text, so no fallback of
+        our own. Single line breaks join, as in Markdown. UTF-16 text files
+        (Windows "Unicode") are not decoded; none seen so far.
   - [ ] EPUB: Lancy 0.x ingested it (MarkItDown); Docling 2.145 lists EPUB as
         an input format. Check it on a sample before adding it.
   - [ ] Legacy `.doc` and `.xls` are not supported (decided): skipped at
