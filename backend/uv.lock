@@ -40,7 +40,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "safetensors" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f5/b5/1d3ed029ac71d3f2961346829a268da923698e9fd63f218f78841f216bfd/accelerate-1.15.0.tar.gz", hash = "sha256:5654f8c5eaa0d4fa68b33e287a97765da6849bf6d51dcac874e73fbbddfb6134", size = 422615, upload-time = "2026-09-09T13:04:49.078Z" }
@@ -68,7 +68,7 @@ dependencies = [
     { name = "frozenlist" },
     { name = "multidict" },
     { name = "propcache" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "yarl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6c/4c/bdccd81e9ee225b69c60e7766c9a5b05364f118f4d383713b89a682d772d/aiohttp-3.14.5.tar.gz", hash = "sha256:5558a7f5a05af9ecf744af91e5baefc436f93c9333e656c27ec253f9a6bbe178", size = 8078052, upload-time = "2026-10-11T01:05:12.408Z" }
@@ -123,7 +123,7 @@ version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "frozenlist" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
 wheels = [
@@ -286,7 +286,7 @@ name = "colorlog"
 version = "6.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8c/55/ba79756cb90c8d69d599d57785398ac87bba7b19c80e87f4e8a562197c93/colorlog-6.12.0.tar.gz", hash = "sha256:2a7924c1dadf18b22a0eb8b06d1c7b01d5341707ec1641eb6fcc4fde0c3e8e5f", size = 18151, upload-time = "2026-07-23T13:40:40.71Z" }
 wheels = [
@@ -329,40 +329,40 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cufft", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cufile", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cublas", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "nvidia-nvtx", marker = "(platform_machine != 'aarch64' and platform_machine != 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (platform_machine == 'aarch64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (platform_machine == 'x86_64' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda') or (sys_platform != 'linux' and extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 
 [[package]]
@@ -394,32 +394,32 @@ wheels = [
 
 [[package]]
 name = "doclang"
-version = "0.8.1"
+version = "0.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lxml" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/74/e2/5af0521ab4eadb8b867efeb02e1b4d05db43900937d6c29d269dc760634e/doclang-0.8.1.tar.gz", hash = "sha256:737f94b6b8dff6290005bcb753a735653cb7a741efc15c4d37429e2f750fdef5", size = 66571, upload-time = "2026-10-29T15:21:14.204Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d5/01/ee2a284f60468dcf988c114fbf8dfcce0e3de4461f91fd139a9c8214409c/doclang-0.11.0.tar.gz", hash = "sha256:f360ef8433e789d393d0bcdd731c9bef0c74a80518cb6321aaf7bb7142a727a4", size = 116612, upload-time = "2026-12-04T15:21:44.958Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/23/4af9a8c5b23d5c3343fbe936b2b0bb2ac2b1a25ad818cc6e92f828d47b20/doclang-0.8.1-py3-none-any.whl", hash = "sha256:35e97454d238dbb40923fa04f15e0c648f27e2138c1602ce927b5a7c197b7c96", size = 70066, upload-time = "2026-10-29T15:21:13.036Z" },
+    { url = "https://files.pythonhosted.org/packages/5b/24/3aa477b6eb4061dd6c94e13eec0dd219b41e12d20830fed7c3a51bade90a/doclang-0.11.0-py3-none-any.whl", hash = "sha256:5ed135da821d9a238debd564135995f357c4f7be767dc0b71f36329ba272c5d5", size = 127742, upload-time = "2026-12-04T15:21:43.478Z" },
 ]
 
 [[package]]
 name = "docling"
-version = "2.145.0"
+version = "2.158.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docling-slim", extra = ["standard"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6f/e2/51643d91b1b13bae530c87616970e60d4b1083999275bd3b9ee401b481a3/docling-2.145.0.tar.gz", hash = "sha256:f4c40dfb54e69024fbf95916f5b2e5c817573ffc9e3c9c03ee49f60f6094eb7a", size = 9176, upload-time = "2026-10-29T14:43:52.79Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4e/89/f0a6e2d98e7d21f27b2e2b36e92fc85824ba20d6c9f0545d84d79ad316b2/docling-2.158.0.tar.gz", hash = "sha256:7d2ad2effe7f94f5372a1472ee3de6b1e975e1b8c17bd20bc6ee8adfd10804fe", size = 9313, upload-time = "2026-12-10T16:26:47.126Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e8/a1/5e6b3fe053e59725bded55a54320b75b2afcfdb8f03a38c024105727424b/docling-2.145.0-py3-none-any.whl", hash = "sha256:167e7a4736498585040d1680fa93fe582d8c033ee0fdc7e0a39d3b47fcfa545e", size = 5240, upload-time = "2026-10-29T14:43:51.388Z" },
+    { url = "https://files.pythonhosted.org/packages/86/d7/6ed75f39360d7eaa6616ede3403611d43d31d13a11548edc0d7fc94665b4/docling-2.158.0-py3-none-any.whl", hash = "sha256:bb30bc8ffd6e791393b296bee0543e316d5b1b6cc71bd3311a0f13b1fd76a6f4", size = 5366, upload-time = "2026-12-10T16:26:45.98Z" },
 ]
 
 [[package]]
 name = "docling-core"
-version = "2.105.0"
+version = "2.110.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "defusedxml" },
@@ -437,9 +437,9 @@ dependencies = [
     { name = "typer" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/53/83/61671c783190a2cd1625adca8648fa5f8cd81f468413ef76c63766ee9d21/docling_core-2.105.0.tar.gz", hash = "sha256:01db20cf35100b776f348602729c45516487536e60ffa4c81a6979aee91f7bb2", size = 448812, upload-time = "2026-10-27T16:22:11.845Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/d8/27/59959b664299680ed8d8e1f7291a815cd23b899a2b3eb0fb9710e8af552b/docling_core-2.110.0.tar.gz", hash = "sha256:3b3f0862d40e1621c50e2294fcdc439f7cd1360798745ba2582a6b5176973f8d", size = 560836, upload-time = "2026-12-07T17:07:37.792Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c9/6b/4707c6082ae406cce567c45dd0625c401436af60d9acecc81a88f38aacf3/docling_core-2.105.0-py3-none-any.whl", hash = "sha256:f5b270e23a9ae4b2cc028e43ad6ece31c3d6a9bebca382e41418ecf7e5f6e7ef", size = 330500, upload-time = "2026-10-27T16:22:10.164Z" },
+    { url = "https://files.pythonhosted.org/packages/94/77/23a7aef16a395c8811e07d5130bdbe4c87ad46939ae217850d8bdd3f31b3/docling_core-2.110.0-py3-none-any.whl", hash = "sha256:2f16100582f6abc4d8407acb8101471223288c6f3a2730f507ef529d2e4136b8", size = 371855, upload-time = "2026-12-07T17:07:36.19Z" },
 ]
 
 [package.optional-dependencies]
@@ -455,7 +455,7 @@ chunking = [
 
 [[package]]
 name = "docling-ibm-models"
-version = "4.0.4"
+version = "4.0.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "huggingface-hub" },
@@ -463,45 +463,45 @@ dependencies = [
     { name = "pillow" },
     { name = "safetensors", extra = ["torch"] },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "transformers" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d6/12/e4bc8e9c5304187b7adfca37deabda3f1a27f3a7834dd7d4d15f5c00de97/docling_ibm_models-4.0.4.tar.gz", hash = "sha256:f10cbcd2986ab3f55ac87890bda04353c10d312074433f1c8885cc33b33c3c13", size = 77657, upload-time = "2026-10-21T11:34:14.258Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/a9/577d90acf8de70df96cb2624c92838e1e49e979330a8efdcdc8bab396b92/docling_ibm_models-4.0.5.tar.gz", hash = "sha256:7fbeb513e2a8d59b03e799711d90ab2f7821c8c07b7415bf5a61542d50b31bed", size = 77643, upload-time = "2026-11-25T16:29:40.251Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/69/b0f364a2906952a5741b5261659689bc8387f447db54cb3c26d411223ba1/docling_ibm_models-4.0.4-py3-none-any.whl", hash = "sha256:5236a13d440135aa074e211981529424f7fd15acf7938c38431381e623430a3e", size = 69401, upload-time = "2026-10-21T11:34:12.779Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/75/1fdd477c9c1ba3fbd8f44b29c1f4f4899d49f57789b46da7fbae181d5356/docling_ibm_models-4.0.5-py3-none-any.whl", hash = "sha256:76790479dd6439b6240e1e6fae30038f1dd9c975d45413dff9ab8267e8ebbdc3", size = 69300, upload-time = "2026-11-25T16:29:39.096Z" },
 ]
 
 [[package]]
 name = "docling-parse"
-version = "7.24.2"
+version = "7.29.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "docling-core" },
     { name = "pillow" },
     { name = "pydantic" },
-    { name = "pywin32", marker = "sys_platform == 'win32'" },
+    { name = "pywin32", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4b/9a/e4386991b1f2c19bc0da294c5e5bc58ad373c69ec44f29c99208ff9d1c49/docling_parse-7.24.2.tar.gz", hash = "sha256:8b4e98e0a836dbe7e48e3f041a552ac252bd437ed0a52a62cf4a5f6f8fe73cb0", size = 7159741, upload-time = "2026-10-29T16:48:04.27Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/54/5c/ef8ee4b59a2ee41b3d006624e11b7872a2b6c17582c91b6a8128fa592cb0/docling_parse-7.29.1.tar.gz", hash = "sha256:ba75177b38aecae9849e1bb7d8b0b078017e54abc6e6df349035dcd89d995ec9", size = 7562512, upload-time = "2026-12-11T14:33:28.038Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/dc/4b0d74e60cb54cb7b8441ca434ade88727784281b16b6a82d0bab479bb7a/docling_parse-7.24.2-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:92af96014529364acdb17099c33fd1652ac0adf96abc4c8b067d8cdaa6f7ca1f", size = 9768342, upload-time = "2026-10-29T16:47:21.704Z" },
-    { url = "https://files.pythonhosted.org/packages/26/a4/ca0f8c5df682752e8e2f22809ee228b877c16e8f9283b6a091de284dece7/docling_parse-7.24.2-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:6f6d0df1552ed1af65b0e952f66ce862252bc4e21818091ba9566aff2589524a", size = 10474395, upload-time = "2026-10-29T16:47:23.619Z" },
-    { url = "https://files.pythonhosted.org/packages/53/df/2731e039a7d523f531aa274abc1638be30403f729975a7797cc75c892359/docling_parse-7.24.2-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:6e0172b2d58fe565b77727e102e7a12d39a86235b1c6092f9564c9ea8f079ccd", size = 10880896, upload-time = "2026-10-29T16:47:25.613Z" },
-    { url = "https://files.pythonhosted.org/packages/68/db/3ab2a33a7c90ec057f625b83207e57b23b7ae4430007f7689650704ea606/docling_parse-7.24.2-cp312-cp312-win_amd64.whl", hash = "sha256:c5f1bf37a39843cf1c9f9f53eb3c8a0a16d8db8d56c03be282435701068050ef", size = 11924861, upload-time = "2026-10-29T16:47:28.035Z" },
-    { url = "https://files.pythonhosted.org/packages/10/c3/91acfe9d24eadf7c43b79a2468ae09c43943288d65ee191543a8483a4cf0/docling_parse-7.24.2-cp312-cp312-win_arm64.whl", hash = "sha256:c2954ce727be4e32d6fe246400257129c0c3db41c9f13c28e19697b71348a9c9", size = 9308021, upload-time = "2026-10-29T16:47:29.926Z" },
-    { url = "https://files.pythonhosted.org/packages/f8/c8/498dc4645cce62e3675628c2058a9896667e7f7a4eb58d13d9cc6bde4b82/docling_parse-7.24.2-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:1c1ab801c753691d560778c9e6ff3a772e8d2bfd913574d9be17d160344713d8", size = 9768290, upload-time = "2026-10-29T16:47:32.125Z" },
-    { url = "https://files.pythonhosted.org/packages/ea/7d/47fbe18f5c85441405be45000132663c9b9d1cd4fe2049df7b8e5a12f071/docling_parse-7.24.2-cp313-cp313-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:bcbe0a10150322ceeaf62cf4d16885eb3f3a2fd595424d58f2fefa8479b15efd", size = 10474492, upload-time = "2026-10-29T16:47:34.111Z" },
-    { url = "https://files.pythonhosted.org/packages/6d/11/b6985cc565cf7d0562c564cb1158394edd1433bf3edee3ade9159a878f9f/docling_parse-7.24.2-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:2c9cf2a3315da349a759b409f40de6a35910b01028f75b4ad4d8ecdd0e841e6a", size = 10881078, upload-time = "2026-10-29T16:47:35.91Z" },
-    { url = "https://files.pythonhosted.org/packages/db/0f/0c3491b991380d1620cd5a710667c38552179af088002ea5c8de04400db7/docling_parse-7.24.2-cp313-cp313-win_amd64.whl", hash = "sha256:430d794cc2c01ecf7752398341d6821899bd88a1dfa6efaa363bd42afd0155cf", size = 11924918, upload-time = "2026-10-29T16:47:38.119Z" },
-    { url = "https://files.pythonhosted.org/packages/fe/15/19ae6f6ee0adc652f59abb7a4bd06a6c0fb5d8d0d6522952ce2d7441a5fd/docling_parse-7.24.2-cp313-cp313-win_arm64.whl", hash = "sha256:5f88f7eab532f401b7344d07b5b62fc40b4074d26ff830e27bd249acb1e695b9", size = 9308047, upload-time = "2026-10-29T16:47:40.634Z" },
+    { url = "https://files.pythonhosted.org/packages/93/1a/020d999c3f24b33531f56f42e72ef3894d1a568b187fb456c95598f12c22/docling_parse-7.29.1-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:6c2d34b88c3fba6349327a18a4e87908a1d9192aced7b09a7e1f97a9487352d5", size = 10371846, upload-time = "2026-12-11T14:32:45.864Z" },
+    { url = "https://files.pythonhosted.org/packages/94/f5/87acad81f2ba291643707234c664473b49d430613faf80819eed385c0f42/docling_parse-7.29.1-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2867790aa094d4c70543be557ced1459b72d40dc5a6c7668910b0b07679060c2", size = 11180445, upload-time = "2026-12-11T14:32:48.116Z" },
+    { url = "https://files.pythonhosted.org/packages/1e/b7/63325cb92d9eec3ee761a2958e3a5fc95661bab53545d2d919237d02c671/docling_parse-7.29.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:84439d324a8b9fbda2ca0536d17555975bed95514a8506aa751325773bd8b1d1", size = 11673553, upload-time = "2026-12-11T14:32:50.528Z" },
+    { url = "https://files.pythonhosted.org/packages/73/f9/4ff25a16fcccd2c6ff634061d6175fac63718c55cdbf8aeca0acea66b0b7/docling_parse-7.29.1-cp312-cp312-win_amd64.whl", hash = "sha256:800748997c84079ac63bfec1da64e526b0d922d8548b3a816150fb9b23df22fd", size = 12691328, upload-time = "2026-12-11T14:32:52.603Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/20/c5b9c9b957a3ae0e80885e189574db10cb8bd4963da224051f9ccb4a4c33/docling_parse-7.29.1-cp312-cp312-win_arm64.whl", hash = "sha256:b44c8c4f5eb4430d7ddac2f20bdbf13870c582bb34a73d4846f4803e3546be3a", size = 9873881, upload-time = "2026-12-11T14:32:54.641Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/c0/65711a72c97ddac2fd25d7025732e768552b711ea6ca9975a9dce5ce6386/docling_parse-7.29.1-cp313-cp313-macosx_14_0_arm64.whl", hash = "sha256:a187e9810a16ace40fc19ee6a316a9f7d2d7d51a1d36f409a9683da64eb2d643", size = 10371684, upload-time = "2026-12-11T14:32:57.046Z" },
+    { url = "https://files.pythonhosted.org/packages/e7/5c/8dc25ff0520437c40dddb6bb92eb1030d8a274981c2e73209530f29f61a4/docling_parse-7.29.1-cp313-cp313-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:6788d6adc09d69d1bab7e421acc1cddb1cd55973fd9c2b6f2941a75015612b30", size = 11180662, upload-time = "2026-12-11T14:32:59.283Z" },
+    { url = "https://files.pythonhosted.org/packages/86/71/a02cf71aa0a1392be73bb2c1cf40d4126309d4a1c5d50761e8fa838bc653/docling_parse-7.29.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:698cdf0651f8a5ffab739045ba54f98f246ea3f0f37c3d369a52d633bf565109", size = 11673141, upload-time = "2026-12-11T14:33:01.511Z" },
+    { url = "https://files.pythonhosted.org/packages/43/fa/1f77997b9364d162da603d0c4f5b283f0a5e581d6effd1c6f2e84d5bcf9a/docling_parse-7.29.1-cp313-cp313-win_amd64.whl", hash = "sha256:6bc8496fe2e0e259096450d0ba93244b7e3e13a57b478e1071178e4828fa2b94", size = 12691233, upload-time = "2026-12-11T14:33:03.535Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/05/a56cef18b74f0ef480524c7bfaeac7e929853d2cf57a097dcd115d2ac79a/docling_parse-7.29.1-cp313-cp313-win_arm64.whl", hash = "sha256:81825d00605f6ccbb2bb903ad93c1f99fb1c54315c2283b604a94368a0ff68e7", size = 9873969, upload-time = "2026-12-11T14:33:05.446Z" },
 ]
 
 [[package]]
 name = "docling-slim"
-version = "2.145.0"
+version = "2.158.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -514,9 +514,9 @@ dependencies = [
     { name = "requests" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/56/5c/c5d2acb0a447ddd92df072425a37d8f2ed96ae0e947092f70ca0a4ad9511/docling_slim-2.145.0.tar.gz", hash = "sha256:252e09be828cc3ed246ce831af26b0a64a481db16c582d5f520141274c6c5a14", size = 948880, upload-time = "2026-10-29T14:42:27.299Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/2b/65/f6490044ac23e585fd2ed1a939aedf32af2ad30949a28f25e30ce5a7a4fe/docling_slim-2.158.0.tar.gz", hash = "sha256:b323f5f63fd9498d0f2d04c0dc3484366cb63457b275a1433a20f0e21e538d0f", size = 1178746, upload-time = "2026-12-10T16:25:28.241Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/9f/6a56e93da350beb78781689c6ea407c55253d131365c017e13416da26fd4/docling_slim-2.145.0-py3-none-any.whl", hash = "sha256:789d93be17066ddfc9b451681bdb87ab206593a597ad93aa7bd4d5dca27092d8", size = 1145206, upload-time = "2026-10-29T14:42:25.327Z" },
+    { url = "https://files.pythonhosted.org/packages/16/4a/a09c85d1092a338a22faa3485e578b6fbfcfd2e4ed1eb70f35b9eadc1c04/docling_slim-2.158.0-py3-none-any.whl", hash = "sha256:61aa51f79b69513d0fe48f0cc68d35c47b6f70a44b09a948bc8b3d11d794f053", size = 1404826, upload-time = "2026-12-10T16:25:26.158Z" },
 ]
 
 [package.optional-dependencies]
@@ -546,10 +546,10 @@ standard = [
     { name = "rtree" },
     { name = "scipy" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "torchvision", version = "0.29.2", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "torchvision", version = "0.29.2+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "typer" },
     { name = "websockets" },
@@ -586,7 +586,7 @@ name = "faker"
 version = "40.44.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "tzdata", marker = "sys_platform == 'win32'" },
+    { name = "tzdata", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/87/22/965c7b822f4c80f6e003c696d5fa01b48eea6cc7852d61aec8779519b346/faker-40.44.0.tar.gz", hash = "sha256:97245a3756dcaf35418b89bea9f03ae6881557db0032bf048744c2aaee2a9108", size = 2034259, upload-time = "2026-10-28T17:06:41.048Z" }
 wheels = [
@@ -798,8 +798,8 @@ name = "httpcore2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "h11" },
-    { name = "truststore" },
+    { name = "h11", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c0/61/afa9d6b7452f9eca73f73d45324eb0bb52f098fd5e6049bf6b8263be9b4e/httpcore2-2.16.0.tar.gz", hash = "sha256:c72cd0413563b17e1cd8354677dff887466f8ec2551679759e93126534428643", size = 69886, upload-time = "2026-10-21T07:09:45.31Z" }
 wheels = [
@@ -826,12 +826,12 @@ name = "httpx2"
 version = "2.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "sys_platform != 'emscripten'" },
-    { name = "httpcore2", marker = "sys_platform != 'emscripten'" },
-    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten'" },
+    { name = "anyio", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "httpcore2", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "httpx2-jsfetch", marker = "sys_platform == 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "idna" },
-    { name = "truststore", marker = "sys_platform != 'emscripten'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "truststore", marker = "sys_platform != 'emscripten' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/43/73/5ca2cedf5e4e50423d1c258877865a6b62793633b561c58499f8aeb33b7e/httpx2-2.16.0.tar.gz", hash = "sha256:0d54c98128e8f2ff7fbbde0fca8c359e5f032edeaaaac443cdb7f31f685bcd7f", size = 103116, upload-time = "2026-10-21T07:09:46.348Z" }
 wheels = [
@@ -855,7 +855,7 @@ dependencies = [
     { name = "click" },
     { name = "filelock" },
     { name = "fsspec" },
-    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'" },
+    { name = "hf-xet", marker = "platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "httpx" },
     { name = "packaging" },
     { name = "pyyaml" },
@@ -1028,7 +1028,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "docling", specifier = "==2.145.0" },
+    { name = "docling", specifier = "==2.158.0" },
     { name = "fastapi", specifier = "==0.162.0" },
     { name = "haystack-ai", specifier = "==3.4.1" },
     { name = "httpx", specifier = "==0.28.1" },
@@ -1236,7 +1236,7 @@ version = "2.10.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pygments" },
-    { name = "pywin32", marker = "sys_platform == 'win32'" },
+    { name = "pywin32", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "tqdm" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/3a/93/80ac75c20ce54c785648b4ed363c88f148bf22637e10c9863db4fbe73e74/mpire-2.10.2.tar.gz", hash = "sha256:f66a321e93fadff34585a4bfa05e95bd946cf714b442f51c529038eb45773d97", size = 271270, upload-time = "2024-05-07T14:00:31.815Z" }
@@ -1690,7 +1690,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "python-dateutil" },
-    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32'" },
+    { name = "tzdata", marker = "sys_platform == 'emscripten' or sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/55/b1/a10c0d1a7e3ce44eb42635771004aa503e3b9ddde0bd39c524dda65f7eff/pandas-3.1.0.tar.gz", hash = "sha256:ecb9b2d8a817b1e1ba1fdb90c0abe9eab31b4fdf2562b7a56b86ac66ace17e49", size = 5933421, upload-time = "2026-10-22T11:57:03.087Z" }
 wheels = [
@@ -2033,7 +2033,7 @@ name = "pytest"
 version = "9.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "iniconfig" },
     { name = "packaging" },
     { name = "pluggy" },
@@ -2200,7 +2200,7 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "attrs" },
     { name = "rpds-py" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/22/f5/df4e9027acead3ecc63e50fe1e36aca1523e1719559c499951bb4b53188f/referencing-0.37.0.tar.gz", hash = "sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8", size = 78036, upload-time = "2025-10-13T15:30:48.871Z" }
 wheels = [
@@ -2394,7 +2394,7 @@ wheels = [
 torch = [
     { name = "numpy" },
     { name = "torch", version = "2.15.0", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform == 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "torch", version = "2.15.0+cpu", source = { registry = "https://download.pytorch.org/whl/cpu" }, marker = "(sys_platform != 'darwin' and extra == 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 
@@ -2522,7 +2522,7 @@ version = "1.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13'" },
+    { name = "typing-extensions", marker = "python_full_version < '3.13' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/48/bb/3d8757f21e9a53d9035c9eb039a777047139a16bfdbedfc7a58241c3d914/starlette-1.10.0.tar.gz", hash = "sha256:b8399098d4c1e3522734f7235dc79b1fc967f96cf139c81e0fa30479e0685f9b", size = 2734356, upload-time = "2026-10-24T15:04:12.342Z" }
 wheels = [
@@ -2623,18 +2623,18 @@ resolution-markers = [
 dependencies = [
     { name = "cuda-bindings", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "cuda-toolkit", extra = ["cublas", "cudart", "cufft", "cufile", "cupti", "cusolver", "cusparse", "nvjitlink", "nvrtc", "nvtx"], marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "filelock", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
-    { name = "fsspec", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
-    { name = "jinja2", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
-    { name = "networkx", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "filelock", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "fsspec", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "jinja2", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "networkx", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "nvidia-cudnn-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "nvidia-cusparselt-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "nvidia-nccl-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "nvidia-nvshmem-cu13", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "setuptools", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
-    { name = "sympy", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "setuptools", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "sympy", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
     { name = "triton", marker = "(sys_platform == 'linux' and extra != 'extra-5-lancy-cpu') or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
-    { name = "typing-extensions", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "typing-extensions", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/17/24/7b9b755e8c4dd2395c6a94bab6a4ed8aded1735ff2538bc63cbba8abeddd/torch-2.15.0-cp312-cp312-macosx_14_0_arm64.whl", hash = "sha256:593e5fd0c204284890d1c3dff643be34e549e1d24523e13402510f960d4da438", size = 138558517, upload-time = "2026-10-28T15:16:35.918Z" },
@@ -2711,9 +2711,9 @@ resolution-markers = [
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "numpy", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
-    { name = "pillow", marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-5-lancy-cpu' or extra == 'extra-5-lancy-cuda'" },
+    { name = "numpy", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "pillow", marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-5-lancy-cuda' or extra != 'extra-5-lancy-cpu'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/60/ec/ce97c46e5322b588b95be388f2c21878d014ca20838478e7aab59edd128a/torchvision-0.29.2-py3-none-macosx_14_0_arm64.whl", hash = "sha256:d412494ff011f24c884a3cffd33eba1cb45a0299d4e26c1e175113f9d3b3ebc7", size = 1823414, upload-time = "2026-10-28T15:21:31.892Z" },
@@ -2750,7 +2750,7 @@ name = "tqdm"
 version = "4.70.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0d/ea/b2a5bd54b28a324dae8211928b2d730b6547500342c7e6c6dea08bd0a485/tqdm-4.70.1.tar.gz", hash = "sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4", size = 171846, upload-time = "2026-09-11T07:25:16.601Z" }
 wheels = [
@@ -2888,7 +2888,7 @@ version = "0.27.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "annotated-doc" },
-    { name = "colorama", marker = "sys_platform == 'win32'" },
+    { name = "colorama", marker = "sys_platform == 'win32' or (extra == 'extra-5-lancy-cpu' and extra == 'extra-5-lancy-cuda')" },
     { name = "rich" },
     { name = "shellingham" },
 ]

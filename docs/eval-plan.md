@@ -1098,6 +1098,33 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   The agent loop is not measured with it yet: Qwen4 may return several tool
   calls in one turn, where the loop was built and measured on Gemma's one.
   Runs: `runs/answers-dms2-qwen4-r*.json`, `runs/batch-qwen4-r*.json`.
+- **Docling 2.145 → 2.158** (docling-core 2.105 → 2.110, docling-parse
+  7.24 → 7.29), parse settings unchanged (pypdfium2, table reader). Each
+  corpus ingested twice with the same code, differing only in Docling (KBs
+  `*-d145`, `*-d158`), `lancy-minmax`, with and without the reranker.
+  `parser_check`: DMS 5 of 72 and SDS 3 of 20 documents chunk differently,
+  in whitespace only (a space before a full stop gone from PDFs, a leading
+  space after a line break in DOCX); the private set 456 of 573, about 28 %
+  of its chunks changed with the characters in total equal (37.18 M), no new
+  quality warnings and 4 gone.
+
+  | Set | Path | R@1 | R@5 | R@10 | nDCG@10 |
+  |---|---|---|---|---|---|
+  | DMS (143) | reranked | 0.68 → 0.68 | 0.90 → 0.90 | 0.96 → 0.96 | 0.85 → 0.85 |
+  | DMS | hybrid | 0.41 → 0.42 | 0.76 → 0.76 | 0.87 → 0.87 | 0.66 → 0.67 |
+  | SDS (17) | reranked | 0.69 → 0.69 | 0.94 → 0.94 | 1.00 → 1.00 | 0.92 → 0.92 |
+  | SDS | hybrid | 0.67 → 0.67 | 0.94 → 0.94 | 0.94 → 0.94 | 0.88 → 0.88 |
+  | private (32) | reranked | 0.78 → 0.81 | 0.97 → 0.97 | 0.97 → 0.97 | 0.90 → 0.91 |
+  | private | hybrid | 0.61 → 0.55 | 0.80 → 0.80 | 0.86 → 0.86 | 0.76 → 0.74 |
+
+  By type, reranked: equal on DMS and SDS in every type; on the private set
+  `cross_lingual` nDCG@10 0.63 → 0.70 and `multi_hop` 0.90 → 0.92, the rest
+  equal. Recall equal on every set and path. Hybrid on the private set: two
+  `single_hop` questions have their evidence at rank 2 instead of 1
+  (nDCG@10 0.89 → 0.84); the reranker ranks them first again. Kept: the
+  answering path (reranked) is equal or better on every set. Runs:
+  `runs/next-{dms2,sds}-d{145,158}-*.json`; the private ones in the private
+  folder.
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).

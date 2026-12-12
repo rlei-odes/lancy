@@ -4,7 +4,7 @@ version = "0.7.0"
 description = "RAG over regulated manufacturing documents"
 requires-python = ">=3.12,<3.14"
 dependencies = [
-    "docling==2.145.0",
+    "docling==2.158.0",
     "fastapi==0.162.0",
     "haystack-ai==3.4.1",
     "httpx==0.28.1",
