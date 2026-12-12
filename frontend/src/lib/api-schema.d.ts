@@ -215,7 +215,14 @@ export interface paths {
          */
         put: operations["admin_register_kb_api_v1_admin_kbs__kb__put"];
         post?: never;
-        delete?: never;
+        /**
+         * Admin Delete Kb
+         * @description Delete a KB with its chunks, intake records, pushed files and batch
+         *     jobs; its conversations and answer records stay as the audit trail
+         *     (lancy.kbs.delete). 409 while an ingest or batch job on it is queued or
+         *     running. Logged.
+         */
+        delete: operations["admin_delete_kb_api_v1_admin_kbs__kb__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -532,6 +539,27 @@ export interface paths {
          * @description Replace a local account's groups; LDAP users' groups come from the directory.
          */
         put: operations["admin_user_groups_api_v1_admin_users__user_id__groups_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin Set Password
+         * @description Reset a local account's password; its sessions end. Directory
+         *     accounts' passwords are the directory's (404). Logged.
+         */
+        put: operations["admin_set_password_api_v1_admin_users__user_id__password_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2177,6 +2205,11 @@ export interface components {
             /** Version */
             version?: string | null;
         };
+        /** PasswordRequest */
+        PasswordRequest: {
+            /** Password */
+            password: string;
+        };
         /**
          * Policy
          * @description None: kept for good.
@@ -2673,7 +2706,7 @@ export interface operations {
     admin_events_api_v1_admin_events_get: {
         parameters: {
             query?: {
-                kind?: ("login" | "ingest" | "retention") | null;
+                kind?: ("login" | "ingest" | "retention" | "admin") | null;
                 outcome?: string | null;
                 kb?: string | null;
                 days?: number | null;
@@ -2766,6 +2799,39 @@ export interface operations {
                 "application/json": components["schemas"]["KbRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_delete_kb_api_v1_admin_kbs__kb__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -3377,6 +3443,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GroupsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_set_password_api_v1_admin_users__user_id__password_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordRequest"];
             };
         };
         responses: {

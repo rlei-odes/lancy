@@ -1685,6 +1685,19 @@
     "title": "Passage",
     "type": "object"
    },
+   "PasswordRequest": {
+    "properties": {
+     "password": {
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "required": [
+     "password"
+    ],
+    "title": "PasswordRequest",
+    "type": "object"
+   },
    "Policy": {
     "description": "None: kept for good.",
     "properties": {
@@ -2696,7 +2709,8 @@
          "enum": [
           "login",
           "ingest",
-          "retention"
+          "retention",
+          "admin"
          ],
          "type": "string"
         },
@@ -2853,6 +2867,46 @@
    }
   },
   "/api/v1/admin/kbs/{kb}": {
+   "delete": {
+    "description": "Delete a KB with its chunks, intake records, pushed files and batch\njobs; its conversations and answer records stay as the audit trail\n(lancy.kbs.delete). 409 while an ingest or batch job on it is queued or\nrunning. Logged.",
+    "operationId": "admin_delete_kb_api_v1_admin_kbs__kb__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Delete Kb Api V1 Admin Kbs  Kb  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Delete Kb"
+   },
    "put": {
     "description": "Create a KB (readable by nobody until it has groups), or change its\ntitle and reranker instruction.",
     "operationId": "admin_register_kb_api_v1_admin_kbs__kb__put",
@@ -3624,6 +3678,58 @@
      }
     },
     "summary": "Admin User Groups"
+   }
+  },
+  "/api/v1/admin/users/{user_id}/password": {
+   "put": {
+    "description": "Reset a local account's password; its sessions end. Directory\naccounts' passwords are the directory's (404). Logged.",
+    "operationId": "admin_set_password_api_v1_admin_users__user_id__password_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "user_id",
+      "required": true,
+      "schema": {
+       "title": "User Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PasswordRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Set Password Api V1 Admin Users  User Id  Password Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Password"
    }
   },
   "/api/v1/answer": {

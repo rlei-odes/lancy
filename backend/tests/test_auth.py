@@ -476,3 +476,74 @@ def test_a_ca_file_that_is_not_there_stops_the_start(monkeypatch, tmp_path):
     monkeypatch.setenv("LDAP_CA_FILE", str(tmp_path / "ca.pem"))
     assert Settings().ldap_ca_file == tmp_path / "ca.pem"
 
+
+
+def test_an_admin_resets_a_local_password(client, setup):
+    admin, anna = setup
+    users = {u["username"]: u for u in client.get("/api/v1/admin/users", headers=admin).json()}
+    path = f"/api/v1/admin/users/{users['anna']['id']}/password"
+    assert client.put(path, json={"password": "new horse battery"}, headers=anna).status_code == 403
+    assert client.put(path, json={"password": "short"}, headers=admin).status_code == 422
+    assert client.put("/api/v1/admin/users/nobody/password", json={"password": "new horse battery"},
+                      headers=admin).status_code == 404
+    assert client.put(path, json={"password": "new horse battery"}, headers=admin).status_code == 200
+    # Her sessions end; the new password logs in, the old one not.
+    assert client.get("/api/v1/auth/me", headers=anna).status_code == 401
+    assert client.post("/api/v1/auth/login", json={"username": "anna", "password": PASSWORD}).status_code == 401
+    _login(client, "anna", "new horse battery")
+    logged = client.get("/api/v1/admin/events", params={"kind": "admin"}, headers=admin).json()["events"]
+    assert [(e["outcome"], e["username"], e["subject"]) for e in logged] == [("password_set", "admin", "anna")]
+
+
+class _DeletingIndex:
+    def __init__(self):
+        self.queries = []
+
+    async def delete_by_query(self, index, body, params):
+        self.queries.append(body["query"])
+        return {"deleted": 7}
+
+
+def test_deleting_a_kb_removes_its_content_and_keeps_its_answer_records(client, setup, monkeypatch, tmp_path):
+    from lancy import db, kbs
+
+    admin, anna = setup
+    index = _DeletingIndex()
+    monkeypatch.setattr(clients, "os_client", index)
+    monkeypatch.setenv("INTAKE_DIR", str(tmp_path / "intake"))
+    settings.cache_clear()
+    pushed = tmp_path / "intake" / "a" / "D" / "x.pdf"
+    pushed.parent.mkdir(parents=True)
+    pushed.write_bytes(b"%PDF")
+    token = _token(client, admin, kbs=["a"], scopes=["documents:read"])
+    db.run(lambda con: con.execute(
+        "INSERT INTO document_version (kb, doc_id, revision, version, filename, content_hash, metadata, status,"
+        " pushed_at) VALUES ('a', 'D', 'A', '1', 'x.pdf', 'h', '{}', 'indexed', 'now')"))
+    db.run(lambda con: con.execute(
+        "INSERT INTO batch_job (id, owner, kb, title, questions, status, created_at) VALUES"
+        " ('j', 'o', 'a', 't', '[]', 'done', 'now')"))
+    aid = asyncio.run(records.write("u", "a", "q", Answer("answered", [], "", {}, "de"), "m", "p", {}, {}, []))
+
+    # Not while an ingest job on it is queued.
+    db.run(lambda con: con.execute(
+        "INSERT INTO intake_job (id, kb, doc_id, revision, version, delete_previous, state, created_at) VALUES"
+        " ('q', 'a', 'D', 'A', '2', 0, 'queued', 'now')"))
+    assert client.delete("/api/v1/admin/kbs/a", headers=admin).status_code == 409
+    db.run(lambda con: con.execute("UPDATE intake_job SET state = 'done'"))
+
+    assert client.delete("/api/v1/admin/kbs/a", headers=anna).status_code == 403
+    r = client.delete("/api/v1/admin/kbs/a", headers=admin)
+    assert r.json() == {"name": "a", "chunks": 7, "versions": 1, "batch_jobs": 1}
+    assert index.queries == [{"term": {"kb": "a"}}]
+    assert [kb["name"] for kb in client.get("/api/v1/admin/kbs", headers=admin).json()] == ["b"]
+    assert client.get("/api/v1/kbs", headers=anna).json() == []
+    assert client.get("/api/v1/kbs/a/documents", headers=token).status_code == 404
+    assert not pushed.exists()
+    assert db.run(lambda con: [con.execute(f"SELECT count(*) FROM {t} WHERE kb = 'a'").fetchone()[0] for t in
+                               ("document_version", "intake_job", "batch_job", "api_token_kb", "kb_access")]) == [0] * 5
+    # The answer records stay, for admins.
+    assert client.get(f"/api/v1/answers/{aid}", headers=admin).status_code == 200
+    assert client.delete("/api/v1/admin/kbs/a", headers=admin).status_code == 404
+    assert not asyncio.run(kbs.delete(index, "a"))
+    logged = client.get("/api/v1/admin/events", params={"kind": "admin"}, headers=admin).json()["events"]
+    assert [(e["outcome"], e["kb"], e["detail"]["chunks"]) for e in logged] == [("kb_deleted", "a", 7)]

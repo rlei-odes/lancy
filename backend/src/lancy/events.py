@@ -13,6 +13,10 @@ One row per event, of one `kind`:
 - `retention`: a run of the retention policy (`lancy.retention`); outcome
   `success` with the counts removed, or `error`. `user_id` is the admin who
   applied it, empty for an automatic run.
+- `admin`: an admin's change that cannot be undone; outcome `kb_deleted`
+  (the KB, with what was removed) or `password_set` (a local account's
+  password reset; `subject` the account's user name). `user_id` and
+  `username` are the admin's.
 
 `subject` names what the event is about (a document version as
 `doc_id/revision/version`), `detail` holds the rest as JSON. Never a
@@ -26,7 +30,7 @@ from typing import Literal, get_args
 from lancy import db
 
 # What the log records; the admin route filters by the same type.
-Kind = Literal["login", "ingest", "retention"]
+Kind = Literal["login", "ingest", "retention", "admin"]
 KINDS: list[str] = list(get_args(Kind))
 
 _COLUMNS = ["id", "created_at", "kind", "outcome", "user_id", "username", "address", "kb", "subject", "detail"]

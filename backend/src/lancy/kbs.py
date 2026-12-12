@@ -7,8 +7,13 @@ another KB is never scored, let alone returned. A KB the user may not read
 looks like one that does not exist.
 """
 
+import asyncio
 import json
+import shutil
 from datetime import UTC, datetime
+from urllib.parse import quote
+
+from opensearchpy import AsyncOpenSearch
 
 from lancy import db, filters, intake, tokens
 from lancy.auth import User
@@ -103,3 +108,48 @@ def readable(user: User) -> list[dict]:
 
 def can_read(user: User, name: str) -> bool:
     return any(kb["name"] == name for kb in readable(user))
+
+
+class KbBusy(RuntimeError):
+    """A KB with an ingest or batch job queued or running is not deleted."""
+
+
+def _busy(name: str) -> bool:
+    return db.run(lambda con: con.execute(
+        "SELECT 1 FROM intake_job WHERE kb = ? AND state IN ('queued', 'running')"
+        " UNION ALL SELECT 1 FROM batch_job WHERE kb = ? AND status = 'running' LIMIT 1", (name, name)).fetchone()
+    ) is not None
+
+
+async def delete(os_client: AsyncOpenSearch, name: str) -> dict | None:
+    """Delete a KB: its chunks out of the index, its registry entry with the
+    groups that read it and the API tokens' grants of it, its intake records
+    and pushed files, its batch jobs. Conversations and answer records stay
+    (the audit trail, removed by retention); with the KB gone, no user reads
+    them. Returns what was removed, or None when there is no such KB. Raises
+    KbBusy while an ingest or batch job on it is queued or running. The
+    chunks go first, so a failure leaves the KB in place to delete again."""
+    if not await asyncio.to_thread(exists, name):
+        return None
+    if await asyncio.to_thread(_busy, name):
+        raise KbBusy(f"an ingest or batch job on KB {name!r} is queued or running")
+    response = await os_client.delete_by_query(
+        index=settings().index, body={"query": {"term": {"kb": name}}},
+        params={"refresh": "true", "ignore_unavailable": "true"},
+    )
+    chunks = intake._checked("delete the KB's chunks", response)["deleted"]
+
+    def tx(con):
+        versions = con.execute("SELECT count(*) FROM document_version WHERE kb = ? AND status != 'deleted'",
+                               (name,)).fetchone()[0]
+        jobs = con.execute("SELECT count(*) FROM batch_job WHERE kb = ?", (name,)).fetchone()[0]
+        con.execute("DELETE FROM batch_item WHERE job_id IN (SELECT id FROM batch_job WHERE kb = ?)", (name,))
+        for table in ("batch_job", "intake_job", "document_link", "document_version", "api_token_kb", "kb_access"):
+            con.execute(f"DELETE FROM {table} WHERE kb = ?", (name,))
+        con.execute("DELETE FROM kb WHERE name = ?", (name,))
+        return versions, jobs
+    versions, jobs = await db.run_async(tx)
+    folder = settings().intake_dir / quote(name, safe="")
+    if folder.exists():
+        await asyncio.to_thread(shutil.rmtree, folder)
+    return {"chunks": chunks, "versions": versions, "batch_jobs": jobs}

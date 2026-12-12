@@ -91,19 +91,75 @@ function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; 
     );
 }
 
-/** One KB: title, the groups that read it, its reranker instruction, its filters. */
+/** Delete a KB, once its name is typed. */
+function DeleteKb({ name, onDeleted }: { name: string; onDeleted: (text: string) => void }) {
+    const { t } = useI18n();
+    const [open, setOpen] = useState(false);
+    const [typed, setTyped] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+    const remove = async () => {
+        setBusy(true);
+        try {
+            const r = await api.deleteKb(name);
+            onDeleted(t("admin.kbDeleted", { name, chunks: r.chunks, versions: r.versions, jobs: r.batch_jobs }));
+        } catch (e) {
+            setNotice({ ok: false, text: errorText(e) });
+            setBusy(false);
+        }
+    };
+
+    if (!open)
+        return (
+            <Button variant="danger" className="w-fit" onClick={() => setOpen(true)}>
+                {t("admin.deleteKb")}
+            </Button>
+        );
+    return (
+        <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 p-4">
+            <div>
+                <span className="text-sm font-medium text-destructive">{t("admin.deleteKbTitle")}</span>
+                <p className="mt-1 text-[12px] text-muted-foreground">{t("admin.deleteKbHint")}</p>
+            </div>
+            <Field label={t("admin.deleteKbConfirm", { name })}>
+                <input className={`${input} font-mono`} value={typed} onChange={(e) => setTyped(e.target.value)} />
+            </Field>
+            <div className="flex items-center gap-3">
+                <Button variant="danger" onClick={remove} disabled={busy || typed !== name}>
+                    {t("admin.deleteKb")}
+                </Button>
+                <Button
+                    variant="secondary"
+                    onClick={() => {
+                        setOpen(false);
+                        setTyped("");
+                        setNotice(null);
+                    }}
+                >
+                    {t("chat.cancel")}
+                </Button>
+                <Notice notice={notice} />
+            </div>
+        </div>
+    );
+}
+
+/** One KB: title, the groups that read it, its reranker instruction, its filters; delete it. */
 function KbCard({
     kb,
     defaultInstruction,
     open,
     onToggle,
     onSaved,
+    onDeleted,
 }: {
     kb: AdminKb;
     defaultInstruction: string;
     open: boolean;
     onToggle: () => void;
     onSaved: () => void;
+    onDeleted: (text: string) => void;
 }) {
     const { t } = useI18n();
     const [title, setTitle] = useState(kb.title);
@@ -170,6 +226,7 @@ function KbCard({
                         <SaveButton dirty={dirty} busy={busy} onSave={save} />
                         <Notice notice={notice} />
                     </div>
+                    <DeleteKb name={kb.name} onDeleted={onDeleted} />
                 </div>
             )}
         </div>
@@ -234,6 +291,7 @@ export default function KbsPage() {
     const [defaultInstruction, setDefaultInstruction] = useState("");
     const [open, setOpen] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [deleted, setDeleted] = useState<string | null>(null);
 
     const load = useCallback(
         () =>
@@ -261,6 +319,7 @@ export default function KbsPage() {
                 }}
             />
             {error && <p className="text-sm text-destructive">{error}</p>}
+            {deleted && <p className="text-sm text-primary">{deleted}</p>}
             {kbs?.map((kb) => (
                 <KbCard
                     key={kb.name}
@@ -269,6 +328,11 @@ export default function KbsPage() {
                     open={open === kb.name}
                     onToggle={() => setOpen((o) => (o === kb.name ? null : kb.name))}
                     onSaved={load}
+                    onDeleted={(text) => {
+                        setDeleted(text);
+                        setOpen(null);
+                        load();
+                    }}
                 />
             ))}
         </>

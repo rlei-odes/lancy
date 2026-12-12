@@ -16,6 +16,7 @@ const OUTCOMES: Record<LogKind, string[]> = {
     login: ["success", "failed", "blocked", "error"],
     ingest: ["indexed", "failed", "cancelled", "invalid", "valid", "deleted"],
     retention: ["success", "error"],
+    admin: ["kb_deleted", "password_set"],
 };
 const RETENTION_COUNTS = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"] as const;
 
@@ -23,7 +24,7 @@ function Outcome({ outcome }: { outcome: string }) {
     const { t } = useI18n();
     const tone = ["success", "indexed", "valid"].includes(outcome)
         ? "bg-primary/10 text-primary"
-        : ["failed", "error"].includes(outcome)
+        : ["failed", "error", "kb_deleted"].includes(outcome)
           ? "bg-destructive/10 text-destructive"
           : ["blocked", "cancelled", "invalid"].includes(outcome)
             ? "bg-warning-background text-warning"
@@ -45,6 +46,13 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
                 .join(" · "),
         ];
     const d = e.detail;
+    if (e.kind === "admin")
+        return [
+            e.username ?? "—",
+            e.outcome === "kb_deleted"
+                ? [e.kb, t("log.chunks", { count: d.chunks ?? 0 }), t("log.versions", { count: d.versions ?? 0 }), t("retention.count.batch_jobs", { count: d.batch_jobs ?? 0 })].join(" · ")
+                : (e.subject ?? ""),
+        ];
     const what = [e.kb, e.subject, d.filename].filter(Boolean).join(" · ");
     const facts = [
         d.chunks !== undefined && t("log.chunks", { count: d.chunks }),

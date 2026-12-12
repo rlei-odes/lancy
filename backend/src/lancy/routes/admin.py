@@ -84,6 +84,23 @@ async def admin_register_kb(kb: str, request: KbRequest) -> dict:
     return {"name": kb}
 
 
+@router.delete("/api/v1/admin/kbs/{kb}")
+async def admin_delete_kb(kb: str, user: auth.User = Depends(admin_user)) -> dict:
+    """Delete a KB with its chunks, intake records, pushed files and batch
+    jobs; its conversations and answer records stay as the audit trail
+    (lancy.kbs.delete). 409 while an ingest or batch job on it is queued or
+    running. Logged."""
+    try:
+        removed = await kbs.delete(clients.os_client, kb)
+    except kbs.KbBusy as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if removed is None:
+        raise HTTPException(status_code=404, detail="no such KB")
+    await asyncio.to_thread(events.record, "admin", "kb_deleted", user_id=user.id, username=user.username, kb=kb,
+                            detail=removed)
+    return {"name": kb} | removed
+
+
 @router.put("/api/v1/admin/kbs/{kb}/groups", dependencies=ADMIN)
 async def admin_kb_groups(kb: str, request: GroupsRequest) -> dict:
     """Replace the groups that may read the KB."""
@@ -192,6 +209,25 @@ async def admin_user_groups(user_id: str, request: GroupsRequest) -> dict:
     if not await asyncio.to_thread(auth.set_local_groups, user_id, request.groups):
         raise HTTPException(status_code=404, detail="no such local account")
     return {"id": user_id, "groups": sorted({g.casefold() for g in request.groups})}
+
+
+class PasswordRequest(BaseModel):
+    password: str
+
+
+@router.put("/api/v1/admin/users/{user_id}/password")
+async def admin_set_password(user_id: str, request: PasswordRequest, user: auth.User = Depends(admin_user)) -> dict:
+    """Reset a local account's password; its sessions end. Directory
+    accounts' passwords are the directory's (404). Logged."""
+    try:
+        username = await asyncio.to_thread(auth.set_local_password, user_id, request.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if username is None:
+        raise HTTPException(status_code=404, detail="no such local account")
+    await asyncio.to_thread(events.record, "admin", "password_set", user_id=user.id, username=user.username,
+                            subject=username)
+    return {"id": user_id}
 
 
 class UserStatusRequest(BaseModel):

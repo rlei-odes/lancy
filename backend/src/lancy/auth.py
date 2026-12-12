@@ -248,13 +248,34 @@ def logout(token: str) -> None:
 # ── Local accounts and users (admin) ─────────────────────────────────────────
 
 
+def _check_password(password: str) -> None:
+    if len(password) < 12:
+        raise ValueError("a local password needs at least 12 characters")
+
+
+def set_local_password(user_id: str, password: str) -> str | None:
+    """Set a local account's password (an admin's reset); its sessions end.
+    Returns the account's user name, or None when there is no such local
+    account (directory users' passwords are the directory's). Raises
+    ValueError for a password too short. Blocking."""
+    _check_password(password)
+
+    def tx(con):
+        row = con.execute("SELECT username FROM app_user WHERE id = ? AND source = 'local'", (user_id,)).fetchone()
+        if row is None:
+            return None
+        con.execute("UPDATE app_user SET password_hash = ? WHERE id = ?", (hash_password(password), user_id))
+        con.execute("DELETE FROM session WHERE user_id = ?", (user_id,))
+        return row[0]
+    return db.run(tx)
+
+
 def create_local_user(username: str, password: str, display_name: str, groups: list[str], is_admin: bool) -> str:
     """Blocking. Raises ValueError for an unusable name or an existing one."""
     name = normalize_username(username)
     if name is None:
         raise ValueError("not a usable user name")
-    if len(password) < 12:
-        raise ValueError("a local password needs at least 12 characters")
+    _check_password(password)
 
     def tx(con):
         if con.execute("SELECT 1 FROM app_user WHERE source = 'local' AND username = ?", (name,)).fetchone():

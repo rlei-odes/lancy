@@ -31,12 +31,26 @@ function Badge({ children, tone = "muted" }: { children: string; tone?: "muted" 
     );
 }
 
-/** One account: who, from where, its groups and last login; disable or enable it, and a local account's groups. */
+/** One account: who, from where, its groups and last login; disable or enable it, and a local account's groups and
+ *  password. */
 function AccountRow({ account, self, onChanged }: { account: Account; self: boolean; onChanged: () => void }) {
     const { t } = useI18n();
     const [editing, setEditing] = useState(false);
     const [groups, setGroups] = useState(account.groups);
+    const [settingPassword, setSettingPassword] = useState(false);
+    const [password, setPassword] = useState("");
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+    const savePassword = async () => {
+        try {
+            await api.setAccountPassword(account.id, password);
+            setPassword("");
+            setSettingPassword(false);
+            setNotice({ ok: true, text: t("admin.passwordSet") });
+        } catch (e) {
+            setNotice({ ok: false, text: errorText(e) });
+        }
+    };
 
     const act = async (action: () => Promise<unknown>) => {
         try {
@@ -71,6 +85,11 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                             {t("admin.editGroups")}
                         </Button>
                     )}
+                    {account.source === "local" && !settingPassword && (
+                        <Button variant="secondary" onClick={() => setSettingPassword(true)}>
+                            {t("admin.password")}
+                        </Button>
+                    )}
                     {!self && (
                         <Button
                             variant={account.disabled ? "secondary" : "danger"}
@@ -90,6 +109,31 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                             onSave={() => act(() => api.saveAccountGroups(account.id, groups))}
                         />
                         <Button variant="secondary" onClick={() => setEditing(false)}>
+                            {t("chat.cancel")}
+                        </Button>
+                    </div>
+                </div>
+            )}
+            {settingPassword && (
+                <div className="flex flex-col gap-2">
+                    <Field label={t("admin.newPassword")} hint={t("admin.newPasswordHint")}>
+                        <input
+                            type="password"
+                            autoComplete="new-password"
+                            className={input}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                        />
+                    </Field>
+                    <div className="flex gap-2">
+                        <SaveButton dirty={password.length > 0} valid={password.length >= 12} onSave={savePassword} />
+                        <Button
+                            variant="secondary"
+                            onClick={() => {
+                                setSettingPassword(false);
+                                setPassword("");
+                            }}
+                        >
                             {t("chat.cancel")}
                         </Button>
                     </div>

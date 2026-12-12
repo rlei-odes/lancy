@@ -429,6 +429,12 @@ export const api = {
         request<{ groups: string[] }>(`/admin/users/${encodeURIComponent(id)}/groups`, { method: "PUT", body: JSON.stringify({ groups }) }),
     setAccountDisabled: (id: string, disabled: boolean) =>
         request<{ disabled: boolean }>(`/admin/users/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ disabled }) }),
+    /** A local account's new password; its sessions end. */
+    setAccountPassword: (id: string, password: string) =>
+        request<{ id: string }>(`/admin/users/${encodeURIComponent(id)}/password`, { method: "PUT", body: JSON.stringify({ password }) }),
+    /** Delete a KB with its chunks, intake records, pushed files and batch jobs; answer records stay. */
+    deleteKb: (name: string) =>
+        request<{ name: string; chunks: number; versions: number; batch_jobs: number }>(`/admin/kbs/${encodeURIComponent(name)}`, { method: "DELETE" }),
     retrieve: (query: string, kb: string, topK: number, rerank: boolean, includeSuperseded: boolean, filters: Filters) =>
         post<{ passages: Passage[]; timings_ms: Record<string, number> }>("/retrieve", {
             query,

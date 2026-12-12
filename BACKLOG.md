@@ -777,8 +777,17 @@ forwards `/api` to the backend. Checked in headless Chromium.
 - [x] Admin screens (`/admin`): KBs with their groups, reranker
       instruction (the deployment's shown when the KB has none) and service
       tokens; accounts; the event log; the directory settings.
-- [ ] Admin: no password reset for local accounts, and no KB deletion; add
-      either when needed (endpoints first).
+- [x] Admin: password reset for local accounts (`PUT
+      /api/v1/admin/users/{id}/password`, at least 12 characters, the
+      account's sessions end) and KB deletion (`DELETE /api/v1/admin/kbs/{kb}`,
+      `lancy.kbs.delete`: chunks, registry entry, groups, token grants,
+      intake records and pushed files, batch jobs; conversations and answer
+      records stay as the audit trail; refused while an ingest or batch job
+      on the KB is queued or running; confirmed by typing the KB's name).
+      Both logged as event kind `admin`.
+- [ ] A KB created again under a deleted KB's name shows the old KB's
+      conversations to their owners again, if the new KB's groups let them
+      read it (they are kept for the audit trail).
 - [x] Documents per KB in the admin: pushed versions with state and error,
       documents loaded by the corpus ingest (`GET /api/v1/kbs/{kb}/indexed`),
       upload by hand through the intake with the job followed, set invalid
