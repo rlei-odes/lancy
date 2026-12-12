@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { AdminKb, api, LogEvent, LogKind, LogPage } from "@/lib/api";
+import { AdminKb, api, LogEvent, LogKind, type LogPage } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { useLatest } from "@/lib/latest";

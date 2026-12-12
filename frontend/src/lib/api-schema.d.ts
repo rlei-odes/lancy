@@ -1688,7 +1688,10 @@ export interface components {
              * @default false
              */
             delete_previous: boolean;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /**
              * Metadata

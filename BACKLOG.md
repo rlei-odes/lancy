@@ -560,6 +560,10 @@ test with a test user, save). English and German (Swiss spelling). The
 browser never holds the token: login sets the HttpOnly cookie, and Next.js
 forwards `/api` to the backend. Checked in headless Chromium.
 
+- [ ] Frontend majors as their own migration: React 19 with Next 16 (which
+      also ends the PostCSS override in `package.json`: Next 15 bundles a
+      PostCSS with known advisories, lifted to 8.5.35), TypeScript 7,
+      lucide-react 1.x.
 - [x] Conversations (`lancy.conversations`, `/api/v1/conversations`): per
       user, ownership checked on every route, one KB each, turns as answer
       records; the sidebar lists them by period with a filter, rename and
@@ -679,6 +683,10 @@ forwards `/api` to the backend. Checked in headless Chromium.
 
 ## Parsing and chunking
 
+- [ ] pypdfium2 5.14 → 5.15 (Docling's PDF text backend, our default): a
+      parsing change, so measured on the golden sets like the Docling
+      upgrade (`parser_check`, then the three sets); with the vLLM image
+      upgrade, which needs a re-ingest anyway.
 - [ ] Formats at least at Lancy 0.x's level (feature parity):
   - [x] MD: Docling's Markdown backend; headings become the chunks'
         heading path, tables stay tables, text unescaped
