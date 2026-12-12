@@ -75,57 +75,6 @@ Each one is either replaced by a component capability or adopted only after it
 wins on the golden sets. The list comes from Lancy 0.x's changelog and commit
 history.
 
-**Keyword search**
-
-- [x] **Title and filename in the keyword index** (0.3.9). Every chunk carried its
-      document title, filename and section title into BM25, so a query could
-      match a document whose chunk text lacks the term. On table-heavy documents
-      the section title was wrong (the previous heading), so BM25 matched content
-      against the wrong section; and a title term lifts every chunk of its
-      document alike. Recurred in the 1.0 spike. In 1.0: the file name as words
-      in its own field `doc_title` (boost `TITLE_BOOST`, 1), the heading path
-      with the chunk text, both scored with `cross_fields` so a name in text and
-      title counts once. Hybrid min-max, against the title mixed into one field:
-      SDS R@1 0.61 → 0.67, nDCG@10 0.82 → 0.85; DMS equal (0.39 → 0.37 R@1,
-      one question). Summing the two fields instead scored SDS R@1 0.43.
-      Boost 2 equals 1, 0.5 is worse. The document title is also prepended to
-      the embedding text (`EMBED_DOC_TITLE`).
-- [ ] **Stop words, stemming and cross-language stems** (0.5.0, 0.5.1). Snowball
-      stemming for four languages, plus each word's English stem indexed inside
-      German, French and Italian chunks so English plurals match; a question
-      word scores once by its best form. In 1.0: OpenSearch language analyzers
-      per field; the cross-language stem trick is not ported, cross-language
-      matching is the dense retriever's job.
-- [x] **BM25 length normalisation lowered** (`b` 0.6 instead of 0.75, 0.5.1), so
-      one mention in an 8,000-character chunk is not outranked by short chunks.
-      Adopted in 1.0 (`BM25_B`, on the chunk-text field only): a long table cell
-      holding the answer was ranked out in Lancy 0.x without it.
-- [ ] `b` as an admin setting (P1 admin RAG settings, each backed by an eval
-      result). `b` is an index-level similarity setting in OpenSearch: changing
-      it means closing the index briefly or reindexing, which the setting has to
-      handle.
-- [ ] **LLM keyword extraction** (0.5.1, then two fixes: "keeps to the question's
-      own concepts", "tame extra terms"). The utility LLM wrote synonyms,
-      inflections and translations; they fed BM25 at half weight, counted once
-      per chunk by their best match, and a common extra term was dropped when the
-      question's own words already hit. Every extra term lifts the chunks that
-      contain it, so precision depended on prompt wording. In 1.0: the agent
-      writes its own queries; a keyword-expansion step only if it wins on the
-      `cross_lingual` questions.
-- [ ] **Query expansion and HyDE** (0.2.x–0.5.1). Expansion once returned 204
-      queries instead of one (now deduplicated and capped); each variant was
-      reranked separately until variants were fused and reranked once against
-      the user's question; HyDE feeds semantic search only and writes in the
-      corpus language. In 1.0: replaced by the agent loop; kept only as measured
-      candidates, with a hard cap on generated queries.
-- [x] **Corpus languages by a 10 % threshold** (0.5.1): a language counts once it
-      holds 10 % of a KB's documents, and generated queries are written in it.
-      In 1.0: language per chunk picks the analyzer field; any language-dependent
-      query generation is measured.
-      Not adopted: no query is generated per language, and every chunk is
-      indexed under each language analyzer; each document's language is
-      detected at ingest (`detected_language`) and is a filter.
-
 **Reranking and context budgets**
 
 - [x] **LLM reranking budget rules** (0.5.0, 0.5.1): whole chunks within half the
