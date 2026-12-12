@@ -4,6 +4,96 @@ Open work and open decisions for the 1.0 line. Feature scope and phases are in
 [docs/feature-inventory.md](docs/feature-inventory.md); this file tracks what to
 do next and what is still undecided.
 
+## Manual tests
+
+Checks in the running app for features covered so far only by the offline
+tests. First rebuild the backend and frontend images on the Spark and restart
+API, worker and frontend: every check below needs the new code.
+
+**Failed turns** (answer records with status `failed`)
+- [ ] Stop the LLM (`docker stop qwen4`) and ask in a chat: the turn shows
+      the error and a Retry button; the chat appears in the sidebar under
+      its question.
+- [ ] Reload the page: the failed turn is still there, with its error.
+- [ ] Start the LLM again, press Retry: a new turn answers; the failed one
+      stays above it.
+- [ ] Ask a follow-up: it starts from the last answered turn, not the
+      failed one (the documents panel shows that turn's passages).
+- [ ] Admin › Statistics: the "Failed" tile counts the turn.
+
+**Reply that is not valid JSON** (cannot be forced)
+- [ ] When the API logs "answer … failed (InvalidReply), recorded": open
+      `GET /api/v1/answers/{id}` as admin; `llm_io.reply` holds the reply
+      and `llm_io.answer` its prompt, with LLM debug off.
+
+**Stop a running answer**
+- [ ] Ask a question with several claims; while claims appear, press the
+      Stop button (square, in place of Send): the answer keeps the claims
+      written so far and says "Stopped"; citations and the documents panel
+      work.
+- [ ] Reload: the stopped turn reads the same.
+- [ ] On the Spark, as you press Stop: vLLM's log shows the request
+      aborted, and generation stops at once (`curl -s
+      localhost:8000/metrics | grep num_requests_running` back to 0).
+- [ ] Stop while it is still searching (agent on): the turn is stopped with
+      no claims.
+- [ ] Ask in the same chat from a second browser tab while an answer runs:
+      refused ("an answer is still being written").
+- [ ] A follow-up after a stopped turn is answered as a first question.
+- [ ] Restart the API while an answer is written: the turn is recorded as
+      stopped.
+- [ ] Admin › Statistics: the "Stopped" tile counts it.
+
+**Password reset** (local accounts)
+- [ ] Admin › Accounts: "Password" on a local account, not on a directory
+      account; Save stays off under 12 characters.
+- [ ] Reset the password of an account logged in in another browser: that
+      session ends; the new password logs in, the old one does not.
+- [ ] Admin › Log, kind Administration: "password reset" with the admin
+      and the account.
+
+**KB deletion**
+- [ ] Create a test KB with a group, upload a document in Admin ›
+      Documents, ask a question in a chat on it, run a batch analysis.
+- [ ] Open the KB in Admin › Knowledge bases, Delete: the button stays off
+      until the KB's name is typed.
+- [ ] Delete while a document of it is being ingested: refused with the
+      reason.
+- [ ] Delete: the message names chunks, document versions and batch
+      analyses removed; the KB is gone from the chat's picker; the chat on
+      it is gone from the sidebar.
+- [ ] As admin, `GET /api/v1/answers/{id}` of that chat's answer still
+      answers (audit trail).
+- [ ] The KB's chunks are gone (`curl -s localhost:9200/lancy-chunks-v2/_count
+      -H 'Content-Type: application/json' -d '{"query":{"term":{"kb":"<kb>"}}}'`
+      on the Spark: 0) and its intake folder (`data/intake/<kb>`) too.
+- [ ] Admin › Log, kind Administration: "KB deleted" with the counts.
+- [ ] Remove the experiment KBs (`wb-cc`, `wb-tv`, `*-tw`, `*-tv`, …):
+      register each as a KB first (Admin › Knowledge bases, + New), then
+      delete it.
+
+**Markdown and text files**
+- [ ] Upload a `.md` with headings and a table and a `.txt` saved in
+      Windows-1252 (umlauts) in Admin › Documents: both index.
+- [ ] Explorer › Chunks: the Markdown chunks show their heading path and
+      the table as a table; the text file's umlauts are right.
+- [ ] Opening the original of either downloads it, never renders it.
+
+**Ingest quality checks**
+- [ ] Push a document the private report flags (`spark/data/quality-wb-all.json`,
+      `"warnings"` not empty): Admin › Documents shows "N warnings" on its
+      version; a click lists each check with samples.
+- [ ] Admin › Log, kind Ingestion: the "indexed" entry names the warnings.
+- [ ] A corpus ingest (`python -m lancy.ingest …`) ends with a "quality
+      checks:" line and writes `checks` per document into its report.
+
+**Parser upgrade check** (with the Docling upgrade)
+- [ ] Before upgrading, on the Spark: `python -m lancy.parser_check snapshot
+      /corpus --out data/parser-before.json` in the ingest container (the
+      private set; DMS and SDS locally); after the upgrade the same with
+      `parser-after.json`, then `diff`. Changed documents are read before
+      the golden sets are run.
+
 ## Open decisions
 
 ### Threadripper GPU type
@@ -951,8 +1041,13 @@ forwards `/api` to the backend. Checked in headless Chromium.
       before "2 Safety"; the chunker keeps one heading per level). Counted by
       the quality checks, not warned about; part of the heading-level issue
       (see Batch analysis, direct mode).
-- [ ] Parser upgrade check: script that chunks a fixed sample before and after
-      an upgrade and diffs chunk counts, sizes and content hashes.
+- [x] Parser upgrade check (`python -m lancy.parser_check`): `snapshot`
+      parses and chunks a corpus or a listed sample with the installed
+      Docling (chunk text hashes, token sizes, characters, quality warnings,
+      failures; no text), `diff` compares two snapshots per document. Run it
+      before and after every Docling or docling-core upgrade, on DMS, SDS and
+      the private set on the Spark; retrieval changes still go through the
+      golden sets.
 - [x] Per-file limit for PDF conversion: Docling's `document_timeout`
       (`PARSE_TIMEOUT_S`, default 45 min). A file over it fails with Docling's
       `partial_success` status and is not indexed in part. The largest private
