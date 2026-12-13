@@ -578,13 +578,14 @@ def mark_indexed(kb: str, doc_id: str, revision: str, version: str, chunks: int,
     ingest profile it was indexed under (lancy.parsing.profile). A version
     set invalid stays invalid when it is indexed again."""
     def tx(con):
+        indexed = now()
         con.execute(
             "UPDATE document_version SET status = CASE WHEN status = 'invalid' THEN 'invalid' ELSE 'indexed' END,"
             " chunks = ?, error = NULL, indexed_at = ?, checks = ?, profile = ?, profile_id = ?,"
-            " updated_at = indexed_at WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
-            (chunks, now(), json.dumps(checks, ensure_ascii=False) if checks else None,
+            " updated_at = ? WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+            (chunks, indexed, json.dumps(checks, ensure_ascii=False) if checks else None,
              json.dumps(profile) if profile else None, parsing_profile_id(profile) if profile else None,
-             kb, doc_id, revision, version))
+             indexed, kb, doc_id, revision, version))
         # The latest push names the document's links.
         con.execute("DELETE FROM document_link WHERE kb = ? AND doc_id = ?", (kb, doc_id))
         for r in related:

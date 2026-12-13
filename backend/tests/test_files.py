@@ -355,6 +355,33 @@ def test_a_queued_job_says_how_many_are_before_it(admin):
     assert v["updated_at"] == v["pushed_at"]
 
 
+def test_mark_indexed_sets_updated_at_to_indexed_at(admin):
+    client, headers = admin
+    r = client.put("/api/v1/kbs/a/documents/M-1/revisions/A/versions/1", headers=headers,
+                   files={"file": ("m.pdf", b"%PDF m", "application/pdf")})
+    assert r.status_code == 202
+    pushed_at = intake.get_version("a", "M-1", "A", "1")["pushed_at"]
+    # Backdate pushed_at/updated_at so the newly indexed timestamp is strictly later.
+    earlier = "2026-01-01T00:00:00.000+00:00"
+    intake.db.run(lambda con: con.execute(
+        "UPDATE document_version SET pushed_at = ?, updated_at = ? WHERE doc_id = 'M-1'", (earlier, earlier)))
+    assert pushed_at > earlier
+
+    intake.mark_indexed("a", "M-1", "A", "1", chunks=4, related=[])
+    v = intake.get_version("a", "M-1", "A", "1")
+    assert v["indexed_at"] is not None
+    assert v["updated_at"] == v["indexed_at"]
+    listed = client.get("/api/v1/kbs/a/documents", params={"since": earlier, "sort": "updated"}, headers=headers).json()
+    assert [row["doc_id"] for row in listed] == ["M-1"]
+
+    # Re-indexing also advances updated_at to the new indexed_at, not the previous indexed_at.
+    intake.db.run(lambda con: con.execute(
+        "UPDATE document_version SET indexed_at = ?, updated_at = ? WHERE doc_id = 'M-1'", (earlier, earlier)))
+    intake.mark_indexed("a", "M-1", "A", "1", chunks=5, related=[])
+    v2 = intake.get_version("a", "M-1", "A", "1")
+    assert v2["indexed_at"] > earlier and v2["updated_at"] == v2["indexed_at"]
+
+
 
 def test_a_new_title_while_indexing_queues_the_version_again(admin, monkeypatch):
     client, headers = admin
