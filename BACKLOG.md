@@ -442,6 +442,19 @@ one KB per question, fixed for a conversation.
       its error and a Retry button, also after a reload; follow-ups skip it;
       the statistics count it; retention treats it like an answer.
 
+- [ ] Qwen4 slips Chinese words into German answers: 2 of the 180 German
+      answers of the three `dms2-all` runs (`dms-072` "此前", `dms-120`
+      "同样"), none of Gemma's; two more put English sentences into a
+      claim's text instead of its quote. Check again at a lower thinking
+      level; if they stay, flag or regenerate a claim written in another
+      script than the answer's language.
+- [ ] Qwen4's thinking level (`reasoning_effort` in its chat template:
+      xhigh, high, low, off; high when unset, as now): a setting passed
+      through to the LLM, and `low` measured against `high` on `dms2-all`,
+      the follow-ups and the batch set (Correct, Abstain, Quote, generation
+      time, token-limit hits) before it changes. One follow-up ran past the
+      old 16384-token limit at high.
+
 ## Batch analysis
 
 - [x] Process a full document (`lancy.analysis`, `POST
@@ -569,10 +582,17 @@ forwards `/api` to the backend. Checked in headless Chromium.
       records; the sidebar lists them by period with a filter, rename and
       delete; each at `/c/{id}`. Follow-ups go through the agent loop,
       starting from the previous turn's passages (feature-inventory).
-- [ ] Follow-ups are checked by hand only; no golden set has multi-turn
-      questions. Write one (chains on the DMS corpus: references back,
-      another aspect of the same document, topic switches) if follow-up
-      answers show problems.
+- [x] A golden set of follow-ups: `eval/golden/dms-followups.yaml`, 7 chains
+      of 4 turns (references back, another aspect, a topic switch,
+      unanswerable follow-ups), run as conversation turns
+      (`run_answers.py --conversations`); first run with Qwen4: Correct 0.96,
+      Abstain 1.00 (eval-plan).
+- [ ] Follow-up searches lose the occasion a turn refers to: `dmsf-07-2`
+      ("the blade's diameter on that occasion", after a service visit)
+      searched for the blade's specification and missed the service report's
+      measurement. The agent's queries for a follow-up should keep the case
+      the conversation is about (customer, report, date); measured on
+      `dms-followups.yaml`.
 - [x] Streaming (`/answer/stream`, server-sent events): the searches as they
       run, then each claim as it is written, then the whole answer.
 - [ ] API types from the OpenAPI schema for every route. In place: the

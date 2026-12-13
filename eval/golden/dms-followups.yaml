@@ -1,0 +1,395 @@
+# Follow-up questions over the synthetic DMS corpus (eval/corpus/dms): chains
+# of turns asked in one conversation, each turn labelled like a question of
+# golden/dms.yaml (its evidence and key facts are those of the dms.yaml
+# question named in `notes`). Format: docs/eval-plan.md, "Label format" and
+# "Follow-ups". A turn with `follows` is asked in the conversation of the turn
+# it names; it is only answerable from what came before.
+#
+# Types: chain_start (the first turn), follow_up_reference (refers back: "it",
+# "that batch", "there"), follow_up_aspect (another fact about the same case),
+# topic_switch (a new subject in the same conversation, which the earlier
+# turns must not pull off course), follow_up_unanswerable (refers back, and
+# the documents do not answer it).
+
+corpus: dms
+questions:
+
+  # ── Chain 1: the torn belt at Fleischwaren Grossmann (en) ────────────────
+
+  - id: dmsf-01-1
+    question: Why did the toothed belt of the KS 350 at Fleischwaren Grossmann tear, and which tension frequency applies since?
+    lang: en
+    type: chain_start
+    notes: dms-097.
+    answer: 'The belt was overtensioned: WI-SRV-011 Rev. A prescribed 120 ± 5 Hz, a value of the predecessor KS 300. Since Rev. B (ECN-2026-016) 85 ± 5 Hz applies.'
+    key_facts: ["120", "85"]
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-011_Zahnriemenriss_KS350.pdf, quote: "Die Servicearbeitsanweisung WI-SRV-011 Rev. A schreibt 120 ± 5 Hz vor."}
+      - any_of:
+          - {doc: dms/sops/WI-SRV-011_Zahnriemen_KS350_RevB.docx, quote: "Spannfrequenz: 85 ± 5 Hz"}
+          - {doc: dms/changes/ECN-2026-016_Zahnriemen_KS350.pdf, quote: "Rev. B: Spannfrequenz 85 ± 5 Hz"}
+
+  - id: dmsf-01-2
+    follows: dmsf-01-1
+    question: Which change notice came out of that, and which belt part number did it introduce?
+    lang: en
+    type: follow_up_reference
+    notes: dms-100. "That" is the belt failure of the previous turn.
+    answer: ECN-2026-016 (14.07.2026); it replaces belt 3502-2210 (glass fibre) by 3502-2211 with an aramid cord.
+    key_facts: ["ECN-2026-016", "3502-2211"]
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-011_Zahnriemenriss_KS350.pdf, quote: "Umgesetzt mit ECN-2026-016 am 14.07.2026."}
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "SR-2026-0421; 8D-2026-011; ECN-2026-016"}
+      - any_of:
+          - {doc: dms/changes/ECN-2026-016_Zahnriemen_KS350.pdf, quote: "3502-2211, Aramid-Zugstrang"}
+
+  - id: dmsf-01-3
+    follows: dmsf-01-2
+    question: And which instrument did the technician use there to tension the new belt? When is its next calibration due?
+    lang: en
+    type: follow_up_reference
+    notes: dms-101. "There" is Fleischwaren Grossmann, named two turns earlier.
+    answer: The belt-tension frequency meter FM-02; next calibration on 10.07.2027.
+    key_facts: ["FM-02", ["10.07.2027", "10 July 2027", "July 10, 2027", "10. Juli 2027"]]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0421_Servicebericht_Grossmann.docx, quote: "120 Hz, gemessen mit Frequenzmessgerät FM-02"}
+      - any_of:
+          - {doc: dms/quality/PM-REG_Pruefmittelliste_2026.xlsx, quote: "FM-02 Frequenzmessgerät Riemenspannung 10–600 Hz Kundendienst 12 Monate 10.07.2026 10.07.2027"}
+
+  - id: dmsf-01-4
+    follows: dmsf-01-3
+    question: Who supplied the defective belts?
+    lang: en
+    type: follow_up_unanswerable
+    must_abstain: true
+    notes: dms-144. The premise contradicts the corpus (the belt was not defective, it was overtensioned).
+    answer: 'The belt was not defective: the stored belt from the same delivery was found in order; it was overtensioned per WI-SRV-011 Rev. A.'
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-011_Zahnriemenriss_KS350.pdf, quote: "Lagerriemen gleiche Lieferung ohne Befund, Masse und Werkstoff gemäss Zeichnung"}
+
+  # ── Chain 2: the oil leak at Grossbäckerei Lindenhof (de) ────────────────
+
+  - id: dmsf-02-1
+    question: Welcher Lieferant hat den fehlerhaften Dichtring beim Ölleck der Grossbäckerei Lindenhof geliefert, und aus welchem Werkstoff hätte er sein müssen?
+    lang: de
+    type: chain_start
+    notes: dms-022.
+    answer: Sealpro Hegner GmbH (Charge 23-118) lieferte Dichtringe aus NBR; die Spezifikation verlangt FKM.
+    key_facts: ["Sealpro", "FKM"]
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf, quote: "Lieferung Charge 23-118 des Lieferanten Sealpro Hegner GmbH"}
+      - any_of:
+          - {doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf, quote: "NBR statt des spezifizierten FKM"}
+          - {doc: dms/specs/SPEC_2002-2114_Wellendichtring.pdf, quote: "Elastomer FKM (Fluorkautschuk), Farbe braun"}
+
+  - id: dmsf-02-2
+    follows: dmsf-02-1
+    question: Wie viele Dichtringe aus dieser Charge waren schon in Maschinen eingebaut?
+    lang: de
+    type: follow_up_reference
+    notes: dms-026. "Diese Charge" is batch 23-118 of the previous answer.
+    answer: 5 von 14 Dichtringen.
+    key_facts: [["5 von 14", "5 der 14", "5 Dichtringe", "fünf", "davon 5", "5 in Maschinen", "5 verbaut", "5 eingebaut"]]
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-009_Oelleck_KM200.pdf, quote: "Betroffen: 14 Dichtringe aus Charge 23-118, davon 5 in Maschinen verbaut."}
+
+  - id: dmsf-02-3
+    follows: dmsf-02-2
+    question: Darf der Lieferant weiter liefern?
+    lang: de
+    type: follow_up_aspect
+    notes: dms-060. "Der Lieferant" is Sealpro Hegner, named in the first turn.
+    answer: Nur bedingt (Status C) bis 31.12.2026, und nur mit Werkstoffzeugnis.
+    key_facts: [["31.12.2026", "31. Dezember 2026"], "Werkstoffzeugnis"]
+    evidence:
+      - any_of:
+          - {doc: dms/changes/ECN-2026-015_Wareneingang_Elastomere.pdf, quote: "Status C (bedingt freigegeben) bis 31.12.2026; Lieferungen nur mit Werkstoffzeugnis"}
+
+  - id: dmsf-02-4
+    follows: dmsf-02-3
+    question: Mit welchem Prüfmittel wird die Dichte dieser Dichtringe im Wareneingang bestimmt, und wann ist es wieder zu kalibrieren?
+    lang: de
+    type: follow_up_reference
+    notes: dms-099. "Diese Dichtringe" are the radial shaft seals 2002-2114, not named in this chain.
+    answer: Mit der Dichtewaage DW-01; nächste Kalibrierung am 01.06.2027.
+    key_facts: ["DW-01", ["01.06.2027", "1.6.2027", "1. Juni 2027"]]
+    evidence:
+      - any_of:
+          - {doc: dms/quality/PP-WE-001_Pruefplan_Wareneingang.xlsx, quote: "Dichte 1,85–2,05 g/cm³ DW-01"}
+      - any_of:
+          - {doc: dms/quality/PM-REG_Pruefmittelliste_2026.xlsx, quote: "DW-01 Dichtewaage 0,5–3,0 g/cm³ Wareneingang 12 Monate 01.06.2026 01.06.2027"}
+
+  # ── Chain 3: the metal fragments at Salumificio Valcerro (en) ────────────
+
+  - id: dmsf-03-1
+    question: The metal fragments at Salumificio Valcerro led to which change notice, and what blade hardness did it introduce?
+    lang: en
+    type: chain_start
+    notes: dms-020.
+    answer: ECN-2026-014; the cutting edge must now have 55–57 HRC (previously 52–54 HRC).
+    key_facts: ["ECN-2026-014", ["55-57", "55 e 57", "55 und 57", "55 and 57", "55 bis 57", "55 to 57", "55 et 57", "55 à 57", "55 a 57"]]
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "Implemented with ECN-2026-014 on 20.05.2026."}
+          - {doc: dms/quality/Reklamationsregister_2026.xlsx, quote: "8D-2026-007; ECN-2026-014"}
+      - any_of:
+          - {doc: dms/changes/ECN-2026-014_Kreismesser_RevC.pdf, quote: "Rev. C: Härte Schneide 55–57 HRC"}
+          - {doc: dms/specs/SPEC_3501-1104_Kreismesser_RevC.pdf, quote: "Härte Schneide 55–57 HRC"}
+
+  - id: dmsf-03-2
+    follows: dmsf-03-1
+    question: What hardness was measured at the edge of the damaged blade?
+    lang: en
+    type: follow_up_aspect
+    notes: dms-010. "The damaged blade" is the one from the complaint of the previous turn.
+    answer: 51 HRC, below the 52–54 HRC of specification Rev. B.
+    key_facts: ["51"]
+    evidence:
+      - any_of:
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "Hardness at cutting edge, returned blade 51 HRC"}
+          - {doc: dms/complaints/QC-2026-031_Thread_Valcerro_EN.eml, quote: "the cutting edge of the damaged blade measured 51 HRC"}
+
+  - id: dmsf-03-3
+    follows: dmsf-03-2
+    question: How was the edge chipped? What did they clean it with?
+    lang: en
+    type: follow_up_aspect
+    notes: dms-065. "They" is the customer's night shift.
+    answer: The night shift cleaned the blade with a steel scraper, which chips the cutting edge.
+    key_facts: [["steel scraper", "Stahlschaber"]]
+    evidence:
+      - any_of:
+          - {doc: dms/complaints/QC-2026-031_Thread_Valcerro_EN.eml, quote: "your night shift removes product residues from the blade with a steel scraper"}
+          - {doc: dms/8d/8D-2026-007_Metal_fragments_KS350.docx, quote: "night shift used a steel scraper on the blade edge"}
+
+  - id: dmsf-03-4
+    follows: dmsf-03-3
+    question: Which scrapers may be used instead?
+    lang: en
+    type: follow_up_reference
+    notes: dms-038. Only answerable as "instead of the steel scraper" on the KS 350.
+    answer: Only plastic scrapers; metal scrapers, wire brushes and steel wool are forbidden (SOP-SAN-005 Rev. C).
+    key_facts: [["plastic", "Kunststoff"]]
+    evidence:
+      - any_of:
+          - {doc: dms/sops/SOP-SAN-005_Reinigung_KS350_RevC_DE.docx, quote: "Metallische Schaber, Drahtbürsten, Stahlwolle nein verursachen Ausbrüche an der Schneide"}
+          - {doc: dms/sops/SOP-SAN-005_Nettoyage_KS350_RevC_FR.docx, quote: "Racloirs métalliques, brosses métalliques, laine d'acier non"}
+          - {doc: dms/manuals/MdE_KS350_Mode_emploi_FR.pdf, quote: "uniquement avec un racloir en plastique"}
+
+  # ── Chain 4: from the KM 200's gear oil to the KD 40 (de) ────────────────
+
+  - id: dmsf-04-1
+    question: Wie viel Getriebeöl braucht der Mischer KM 200, und welche Sorte?
+    lang: de
+    type: chain_start
+    notes: dms-001.
+    answer: 4,5 l synthetisches H1-Getriebeöl ISO VG 220.
+    key_facts: ["4,5", "VG 220"]
+    evidence:
+      - any_of:
+          - {doc: dms/datasheets/DB_KM200_Mischer_DE.pdf, quote: "Ölfüllung 4,5 l synthetisches H1-Getriebeöl ISO VG 220"}
+          - {doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf, quote: "4,5 l synthetisches H1-Getriebeöl ISO VG 220"}
+          - {doc: dms/manuals/OM_KM200_Operating_Manual_EN.pdf, quote: "4.5 l synthetic H1 gear oil ISO VG 220"}
+
+  - id: dmsf-04-2
+    follows: dmsf-04-1
+    question: Und wie oft muss es gewechselt werden?
+    lang: de
+    type: follow_up_reference
+    notes: dms-006. "Es" is the gear oil of the KM 200.
+    answer: Alle 2000 Betriebsstunden, mindestens jährlich.
+    key_facts: [["2000", "2.000", "2'000"], ["jährlich", "Jahr", "annual", "year"]]
+    evidence:
+      - any_of:
+          - {doc: dms/datasheets/DB_KM200_Mischer_DE.pdf, quote: "alle 2000 Betriebsstunden, mindestens jährlich"}
+          - {doc: dms/sops/WI-SRV-008_Getriebeoelwechsel_KM200.pdf, quote: "Intervall: alle 2000 Betriebsstunden, mindestens jährlich."}
+          - {doc: dms/manuals/OM_KM200_Operating_Manual_EN.pdf, quote: "every 2,000 operating hours, at least once a year"}
+          - {doc: dms/manuals/BA_KM200_Betriebsanleitung_DE.pdf, quote: "alle 2000 Betriebsstunden, mindestens jährlich"}
+
+  - id: dmsf-04-3
+    follows: dmsf-04-2
+    question: Andere Frage, welche Dosiergenauigkeit erreicht die KD 40?
+    lang: de
+    type: topic_switch
+    notes: dms-007. A new machine; the KM 200 of the earlier turns must not leak into the search or the answer.
+    answer: ±1 % bei 20 °C Produkttemperatur.
+    key_facts: ["1 %", "20 °C"]
+    evidence:
+      - any_of:
+          - {doc: dms/datasheets/DB_KD40_Dosiermaschine_DE.pdf, quote: "Dosiergenauigkeit ±1 % bei 20 °C Produkttemperatur"}
+          - {doc: dms/manuals/BA_KD40_Betriebsanleitung_DE.pdf, quote: "Dosiergenauigkeit ±1 % bei 20 °C Produkttemperatur"}
+
+  - id: dmsf-04-4
+    follows: dmsf-04-3
+    question: Wie wird ein Software-Update darauf installiert, und wie lange dauert es?
+    lang: de
+    type: follow_up_reference
+    notes: dms-053. "Darauf" is the KD 40 of the topic switch, not the KM 200 of the first turns.
+    answer: Per Fernwartung (VPN) oder USB-Stick; es dauert etwa 10 Minuten.
+    key_facts: ["10 Min", ["VPN", "USB"]]
+    evidence:
+      - any_of:
+          - {doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf, quote: "Remote update via VPN or USB stick. Duration about 10 minutes."}
+          - {doc: dms/software/KD-SW_2.8_Release_Notes_EN.pdf, quote: "Remote update via VPN or USB stick. Duration about 10 minutes."}
+
+  # ── Chain 5: the overdosing KD 40 at Feinkost Wendel (en) ────────────────
+
+  - id: dmsf-05-1
+    question: Why did the KD 40 at Feinkost Wendel dose too much in the early shift?
+    lang: en
+    type: chain_start
+    notes: dms-035, asked in English.
+    answer: In KD-SW 2.8 the temperature compensation below 15 °C was applied with the wrong sign, so the cold product (8 °C) was overdosed.
+    key_facts: [["sign", "Vorzeichen"], "15 °C"]
+    evidence:
+      - any_of:
+          - {doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf, quote: "Für Produkttemperaturen unter 15 °C wird der Korrekturfaktor mit falschem Vorzeichen angewendet."}
+          - {doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf, quote: "the density correction was applied with the wrong sign for product temperatures below 15 °C"}
+
+  - id: dmsf-05-2
+    follows: dmsf-05-1
+    question: Which software version fixed it, under which change notice?
+    lang: en
+    type: follow_up_reference
+    notes: dms-018, asked the other way round. "It" is the sign error of the previous answer.
+    answer: KD-SW 2.9, released with ECN-2026-017.
+    key_facts: ["2.9", "ECN-2026-017"]
+    evidence:
+      - any_of:
+          - {doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf, quote: "Vorzeichen der Temperaturkompensation unter 15 °C korrigiert"}
+          - {doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf, quote: "Reference: ECN-2026-017"}
+
+  - id: dmsf-05-3
+    follows: dmsf-05-2
+    question: How many machines were updated to it, and which one was last?
+    lang: en
+    type: follow_up_reference
+    notes: dms-109. "It" is KD-SW 2.9; "machines" are KD 40s, not named in this turn.
+    answer: Seven; the last was KD40-26-0003 at Hofmolkerei Steiner GmbH on 10.09.2026.
+    key_facts: [["Steiner", "KD40-26-0003"], ["10.09.2026", "10 September 2026", "September 10, 2026", "10. September 2026"]]
+    evidence:
+      - any_of:
+          - {doc: dms/changes/ECN-2026-017_KD-SW_2.9.pdf, quote: "Alle 7 Maschinen mit KD-SW 2.8 werden per Fernwartung auf KD-SW 2.9 aktualisiert."}
+      - any_of:
+          - {doc: dms/quality/SW-IB-2026_Softwarestand_Feldmaschinen.xlsx, quote: "KD40-26-0003 Hofmolkerei Steiner GmbH AT 01/2026 KD-SW 2.9 10.09.2026"}
+
+  - id: dmsf-05-4
+    follows: dmsf-05-3
+    question: Does that version have any known issues?
+    lang: en
+    type: follow_up_aspect
+    notes: dms-064. "That version" is KD-SW 2.9.
+    answer: 'On machines with the 10" panel and display language Italian, two entries in the service menu are shown in English.'
+    key_facts: [["Italian", "Italienisch"], ["service menu", "Servicemenü"]]
+    evidence:
+      - any_of:
+          - {doc: dms/software/KD-SW_2.9_Release_Notes_EN.pdf, quote: "On machines with the 10\" panel and display language Italian, two menu entries in the service menu are shown in English."}
+
+  # ── Chain 6: the lid hinge screws at Boulangerie du Léman (fr) ───────────
+
+  - id: dmsf-06-1
+    question: Quel couple de serrage a été vérifié sur les vis de charnière chez la Boulangerie du Léman, et correspond-il à la norme KN-100 pour une vis M10 A4-80 à sec ?
+    lang: fr
+    type: chain_start
+    notes: dms-104.
+    answer: 45 Nm ; oui, la KN-100 donne 45 Nm pour une vis M10 A4-80 avec µ = 0,12.
+    key_facts: ["45"]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0451_Rapport_service_Leman.docx, quote: "Le couple de serrage de 45 Nm a été vérifié sur chaque vis"}
+      - any_of:
+          - {doc: dms/specs/KN-100_Werknorm_Anzugsmomente.pdf, quote: "M10 49 33 45"}
+
+  - id: dmsf-06-2
+    follows: dmsf-06-1
+    question: Et quelle vibration du couvercle a-t-on mesurée lors de ce contrôle ?
+    lang: fr
+    type: follow_up_aspect
+    notes: dms-066. "Ce contrôle" is the interim check of the previous turn.
+    answer: 2,4 mm/s à la vitesse 2 avec une charge de 120 kg.
+    key_facts: ["2,4 mm/s"]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0451_Rapport_service_Leman.docx, quote: "Vibration du couvercle mesurée à la vitesse 2 avec une charge de 120 kg : 2,4 mm/s."}
+
+  - id: dmsf-06-3
+    follows: dmsf-06-2
+    question: Quel produit de nettoyage le client utilise-t-il, et à quel dosage ?
+    lang: fr
+    type: follow_up_aspect
+    notes: dms-067. "Le client" is Boulangerie du Léman.
+    answer: AlcaFoam K12 (alcalin), dosé à 3 %.
+    key_facts: ["AlcaFoam K12", "3 %"]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0451_Rapport_service_Leman.docx, quote: "Produit de nettoyage utilisé par le client : AlcaFoam K12 (alcalin), dosé à 3 %."}
+
+  - id: dmsf-06-4
+    follows: dmsf-06-3
+    question: Quelle cause des ruptures de vis ce contrôle a-t-il confirmée ?
+    lang: fr
+    type: follow_up_unanswerable
+    must_abstain: true
+    notes: dms-148. The check confirmed no cause; the root cause analysis continues in 8D-2026-010.
+    answer: Aucune ; l'analyse des causes se poursuit dans le 8D-2026-010.
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0451_Rapport_service_Leman.docx, quote: "L'analyse des causes se poursuit dans le 8D-2026-010."}
+
+  # ── Chain 7: the September service at Salumificio Valcerro (it) ──────────
+
+  - id: dmsf-07-1
+    question: Chi ha eseguito la manutenzione della KS 350 presso il Salumificio Valcerro nel settembre 2026?
+    lang: it
+    type: chain_start
+    notes: dms-070.
+    answer: Davide Conti, partner di servizio Kandria di Parma, il 15.09.2026.
+    key_facts: ["Conti"]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0449_Rapporto_intervento_Valcerro.docx, quote: "Davide Conti, partner di servizio Kandria, Parma"}
+
+  - id: dmsf-07-2
+    follows: dmsf-07-1
+    question: Che diametro aveva la lama in quell'occasione?
+    lang: it
+    type: follow_up_aspect
+    notes: dms-086. "In quell'occasione" is the September service.
+    answer: 346 mm (minimo 340 mm).
+    key_facts: ["346"]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0449_Rapporto_intervento_Valcerro.docx, quote: "Diametro esterno lama 346 mm min. 340 mm"}
+
+  - id: dmsf-07-3
+    follows: dmsf-07-2
+    question: E la tensione della cinghia dentata? Perché il valore nominale è cambiato nel 2026?
+    lang: it
+    type: follow_up_aspect
+    notes: dms-105. The same service report, then the change behind its nominal value.
+    answer: 86 Hz, nominale 85 ± 5 Hz secondo WI-SRV-011 Rev. B; prima la Rev. A prescriveva 120 ± 5 Hz, e la cinghia troppo tesa si è rotta presso Fleischwaren Großmann.
+    key_facts: ["86", "120"]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0449_Rapporto_intervento_Valcerro.docx, quote: "Tensione cinghia dentata 86 Hz 85 ± 5 Hz (WI-SRV-011 Rev. B)"}
+      - any_of:
+          - {doc: dms/8d/8D-2026-011_Zahnriemenriss_KS350.pdf, quote: "Die Servicearbeitsanweisung WI-SRV-011 Rev. A schreibt 120 ± 5 Hz vor."}
+          - {doc: dms/changes/ECN-2026-016_Zahnriemen_KS350.pdf, quote: "Rev. A: Spannfrequenz 120 ± 5 Hz"}
+
+  - id: dmsf-07-4
+    follows: dmsf-07-3
+    question: Quando è previsto il prossimo intervento?
+    lang: it
+    type: follow_up_reference
+    notes: dms-069. Only answerable as the next service of this KS 350.
+    answer: A 4430 ore di funzionamento, previsto per novembre 2026.
+    key_facts: ["4430", ["novembre", "November"]]
+    evidence:
+      - any_of:
+          - {doc: dms/service/SR-2026-0449_Rapporto_intervento_Valcerro.docx, quote: "Manutenzione programmata a 4430 ore di funzionamento, prevista per novembre 2026."}

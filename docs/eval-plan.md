@@ -164,6 +164,26 @@ nothing (`eval/check_access.py`): the retrieval probe and the answer endpoint
 refuse the KB as unknown, and a search in a KB the account may read returns
 no passage of the question's evidence documents. Results per question type.
 
+### Follow-ups
+
+`eval/golden/dms-followups.yaml` holds chains of questions asked in one
+conversation, as a user asks them in the chat. Each turn is labelled like a
+question of `dms.yaml` (evidence, key facts, `must_abstain`), and a turn
+after the first names the turn it follows (`follows: dmsf-01-1`): it is only
+answerable from what came before. The types say what the turn tests:
+
+| Type | What it tests |
+|---|---|
+| `chain_start` | the first turn, a question of its own |
+| `follow_up_reference` | refers back ("that", "this batch", "there") to a case or fact named earlier |
+| `follow_up_aspect` | another fact about the same case or document |
+| `topic_switch` | a new subject in the same conversation; the earlier turns must not pull the search or the answer off course |
+| `follow_up_unanswerable` | refers back, and the documents do not answer it; must abstain |
+
+`run_answers.py --conversations` asks each chain through the conversation
+endpoints (a new conversation for a turn without `follows`), and
+`score_answers.py` scores the turns like any other answers, per type.
+
 ## Corpora
 
 | Corpus | Content | In the repo |
@@ -404,6 +424,12 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   `dms-001` to `dms-048` are the first set; the tables below for the KB `dms`
   are scored on those, over the 50-document corpus. The 150 questions are
   scored on the KB `dms2` (72 documents).
+- `eval/golden/dms-followups.yaml`: 7 chains of 4 turns over the DMS corpus
+  (two English, two German, one each French, Italian and English), 56 quotes
+  and 44 key facts verified. Each turn takes the evidence of a `dms.yaml`
+  question (named in its `notes`), reworded as a follow-up: 7 `chain_start`,
+  10 `follow_up_reference`, 8 `follow_up_aspect`, 1 `topic_switch`, 2
+  `follow_up_unanswerable`.
 - Lancy 0.x baseline on `dms` (KB `eval-dms`, same settings):
 
   | Run | R@1 | R@5 | R@10 | Full@10 | Doc@10 | MRR | nDCG@10 |
@@ -1158,6 +1184,27 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   leaves pipeline-based hybrid queries as they were. Kept. Runs:
   `runs/next-{dms2,sds}-{v035q,v035,os310}-*.json` (`v035q`: old index,
   new model servers).
+- **Follow-ups**, first run of `golden/dms-followups.yaml` on `dms2-all`
+  with Qwen4 (prompt `e4be37c1a94d`; a follow-up always goes through the
+  agent loop, which decides whether the previous turn's passages suffice):
+
+  | Type | n | Correct | Abstain | Cited R | Quote | Cit. doc |
+  |---|---|---|---|---|---|---|
+  | `chain_start` | 7 | 1.00 | — | 0.93 | 1.00 | 0.68 |
+  | `follow_up_reference` | 10 | 1.00 | — | 0.85 | 1.00 | 0.74 |
+  | `follow_up_aspect` | 8 | 0.88 | — | 0.88 | 1.00 | 0.69 |
+  | `topic_switch` | 1 | 1.00 | — | 1.00 | 1.00 | 0.80 |
+  | `follow_up_unanswerable` | 2 | — | 1.00 | 0.50 | 1.00 | 0.30 |
+  | all | 28 | 0.96 | 1.00 | 0.86 | 1.00 | 0.68 |
+
+  References back ("that", "there", "it") resolve in every turn, and the
+  topic switch leaves the earlier machine behind. The one miss, `dmsf-07-2`
+  ("the blade's diameter on that occasion", after the September service at
+  Valcerro): the agent's searches drop the occasion ("KS 350 blade diameter
+  specification"), so the service report's measured 346 mm is not among the
+  passages and the answer gives the nominal 350 mm, claiming the report
+  records none. Generation median 33 s (p95 87 s). Run:
+  `runs/answers-dmsf-qwen4-r1.json`.
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).

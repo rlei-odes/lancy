@@ -1,15 +1,19 @@
 """Record answers of the new stack for a golden set.
 
     python run_answers.py --golden golden/dms.yaml --kb dms --out runs/answers-dms.json
+    python run_answers.py --golden golden/dms-followups.yaml --kb dms --conversations --out runs/answers-dmsf.json
 
 Talks to the backend's answer endpoint (LANCY_NEXT_URL, default
 http://localhost:8090), logged in with LANCY_TOKEN. Writes every response
-whole; `score_answers.py` reads the file.
+whole; `score_answers.py` reads the file. With --conversations every question
+is a turn of a conversation, as in the chat: a question with `follows` in the
+conversation of the question it names, any other in a new one.
 """
 
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 from statistics import median, quantiles
 
@@ -29,6 +33,8 @@ def main() -> None:
     ap.add_argument("--types", help="only these question types, comma-separated")
     ap.add_argument("--include-superseded", action="store_true", help="answer from superseded versions too")
     ap.add_argument("--agent", action="store_true", help="the LLM may search again (agent loop)")
+    ap.add_argument("--conversations", action="store_true",
+                    help="ask as conversation turns; a question with `follows` continues that question's conversation")
     ap.add_argument("--manifest", help="map pushed documents back to corpus paths by file name (a KB from push_dms.py)")
     args = ap.parse_args()
 
@@ -38,13 +44,22 @@ def main() -> None:
     if args.manifest:
         by_name = {Path(d["doc"]).name: d["doc"] for d in yaml.safe_load(Path(args.manifest).read_text())["documents"]}
     results = {}
+    conversation_of: dict[str, str] = {}  # question ID → its conversation
     with httpx.Client(base_url=BASE, headers=HEADERS, timeout=900) as client:
         for q in golden["questions"]:
             if types and q["type"] not in types:
                 continue
-            body = {"question": q["question"], "kb": args.kb, "include_superseded": args.include_superseded,
-                    "agent": args.agent}
-            resp = client.post("/answer", json=body).raise_for_status().json()
+            body = {"question": q["question"], "include_superseded": args.include_superseded, "agent": args.agent}
+            if args.conversations:
+                conversation = conversation_of.get(q["follows"]) if "follows" in q else None
+                if "follows" in q and conversation is None:
+                    sys.exit(f"{q['id']} follows {q['follows']}, which was not asked before it")
+                if conversation is None:
+                    conversation = client.post("/conversations", json={"kb": args.kb}).raise_for_status().json()["id"]
+                conversation_of[q["id"]] = conversation
+                resp = client.post(f"/conversations/{conversation}/answer", json=body).raise_for_status().json()
+            else:
+                resp = client.post("/answer", json=body | {"kb": args.kb}).raise_for_status().json()
             for source in resp["sources"]:
                 # A pushed document's path is DMS ID/revision/version/file name.
                 source["doc"] = by_name.get(Path(source["doc"]).name, source["doc"])
@@ -56,7 +71,8 @@ def main() -> None:
     out = {
         "system": f"lancy-answer{'-' + args.label if args.label else ''}",
         "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"],
-                   "include_superseded": args.include_superseded, "agent": args.agent},
+                   "include_superseded": args.include_superseded, "agent": args.agent,
+                   "conversations": args.conversations},
         "results": results,
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

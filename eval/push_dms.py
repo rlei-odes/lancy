@@ -2,6 +2,7 @@
 document with its DMS number, revision and metadata from the manifest.
 
     LANCY_TOKEN=… python push_dms.py --kb dms-intake
+    LANCY_TOKEN=… python push_dms.py --kb sds --manifest corpus/sds.manifest.yaml
 
 LANCY_TOKEN is the KB's service token or an admin's session token; the KB must
 be registered. Version is always "1" (the manifest has revisions only).
@@ -39,7 +40,9 @@ def main() -> None:
             metadata = {"title": d["title"], "document_type": d["doc_type"], "status": d["status"],
                         "language": d["lang"], "document_released_at": d["date"]}
             path = CORPUS / d["doc"]
-            url = f"/kbs/{args.kb}/documents/{quote(d['doc_no'], safe='')}/revisions/{quote(str(d['revision']), safe='')}/versions/1"
+            # A corpus without DMS numbers (sds): the file name, revision 1.
+            doc_no, revision = d.get("doc_no", path.stem), str(d.get("revision", "1"))
+            url = f"/kbs/{args.kb}/documents/{quote(doc_no, safe='')}/revisions/{quote(revision, safe='')}/versions/1"
             r = client.put(url, files={"file": (path.name, path.read_bytes())},
                            data={"metadata": json.dumps(metadata, ensure_ascii=False)}).raise_for_status()
             if r.json()["job_id"]:
