@@ -11,6 +11,13 @@
 {$LANCY_HOST} {
 	tls /certs/lancy.crt /certs/lancy.key
 
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "same-origin"
+		?X-Content-Type-Options "nosniff"
+	}
+
 	handle /api/* {
 		# MAX_UPLOAD_MB plus room for the form around the file.
 		request_body {
