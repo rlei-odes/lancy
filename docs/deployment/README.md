@@ -103,8 +103,8 @@ Lancy ships as this Git repository:
   come from Docker Hub, pinned by version or digest.
 - **LLM host:** nothing is built: upstream vLLM images.
 
-Releases are tagged by release-please (`v0.8.0`, …; see the main
-[README](../../README.md#releases)); an upgrade is a checkout of the next tag
+Releases are tagged by release-please (`v0.8.0`, …; see
+[Development](../development.md#releases)); an upgrade is a checkout of the next tag
 ([App host: upgrades](app-host.md#upgrades)). The build needs internet access
 (Python and npm packages, Docling's models, the frontend's fonts) and takes
 15–30 minutes the first time, mostly the CUDA build of PyTorch. Running needs

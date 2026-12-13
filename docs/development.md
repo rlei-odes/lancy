@@ -1,0 +1,280 @@
+# Developing Lancy
+
+Running Lancy from source, the API by area, the checks and releases. Installing it: [deployment/](deployment/README.md).
+
+## Running it
+
+The eval tools run in their own environment:
+`uv venv .venv && uv pip install -r eval/requirements.txt`. Both this and
+the backend environment use Python 3.13 (`.python-version`), which uv
+installs if the system lacks it, independent of the system Python.
+
+The backend runs locally against the services on the Spark
+([deploy/spark/](../deploy/spark/)):
+
+```
+cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images use --extra cuda
+.venv/bin/python -m lancy.ingest --corpus-root ../eval/corpus --subset dms --kb dms2 --reset
+.venv/bin/uvicorn lancy.api:app --port 8090 --reload
+```
+
+`POST /api/v1/answer` answers a question from a KB (`{"question": …, "kb": …}`):
+claims, each cited by source handle and verbatim quote, a status (answered,
+partial, insufficient evidence) and the passages shown to the LLM (Qwen4-35B-A3B
+on the Spark, `LLM_BASE_URL`). With `"include_superseded": true` superseded and
+invalid versions of pushed documents are searched too, marked as such in the
+prompt and on every citation. With `"agent": true` the LLM may search again
+for parts of the question the first passages do not cover (up to
+`AGENT_SEARCHES` more searches); the response lists every search (`steps`)
+and the LLM's check of the question's parts (`parts`).
+
+Conversations (`/api/v1/conversations`) belong to the user who started them
+and keep one KB. `POST /api/v1/conversations/{id}/answer` asks the next
+question: the first is answered as above; a follow-up sees the last three
+turns (questions and claims) and starts from the previous turn's passages,
+and the agent loop decides whether they suffice or searches for what they
+lack. Rename (`PATCH`) and delete (`DELETE`, which hides the conversation;
+its answer records stay). `POST /api/v1/answer` stays outside conversations.
+`POST /api/v1/conversations/{id}/answer/stream` answers the same way as
+server-sent events: each search as it starts and returns, the passages, each
+claim as it is written, then the whole answer. Each claim carries a `layout`
+(`sentence`, `paragraph`, `bullet`, `step`), and its text may hold `**bold**`.
+Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
+are indexed by the ingest worker; a push carries PDF, DOCX, XLSX, PPTX, ODT,
+ODS, ODP, EML, MD or TXT, any other file type is refused (415). The API is the only process on the app
+database (`data/lancy.db`; Turso locks the file per process), so the worker
+claims its jobs through the API's internal endpoints, with a shared token:
+
+```
+WORKER_TOKEN=… .venv/bin/uvicorn lancy.api:app --port 8090
+WORKER_TOKEN=… API_URL=http://localhost:8090 .venv/bin/python -m lancy.worker
+```
+
+The worker reads pushed files from the intake folder (`INTAKE_DIR`), so it runs
+on the API's host or shares that folder. It waits out API restarts; as it
+starts, a job its previous run left running is marked failed ("interrupted"),
+so the version can be pushed again. Pushed files are kept, so a KB's versions
+can be indexed again without the DMS (`POST /api/v1/kbs/{kb}/reindex`, or
+Admin › Documents): those indexed with an earlier parser, chunker or embedder
+(stale) and the failed ones, or all; each keeps its passages until its job
+replaces them.
+[examples/push_document.py](../examples/push_document.py) pushes one file with
+its metadata and waits until it is indexed: a starting point for a DMS
+connector (`uv run examples/push_document.py --help`). The intake API, what
+it does with versions and how a sync job uses it:
+[docs/intake-api.md](intake-api.md).
+
+Metadata filters: an admin chooses per KB which metadata fields it offers as
+filters (`PUT /api/v1/admin/kbs/{kb}/filters`; candidates with their document
+counts at `GET …/fields`) and which of them a push must carry (a push
+without one is refused with 422). `GET /api/v1/kbs/{kb}/filters` lists each
+filter with its values and document counts (years for a date). A filter
+(`{"document_type": ["SOP"], "document_released_at": {"years": [2025, 2026]}}`)
+is taken by `/answer`, `/retrieve` and a new conversation (fixed for its
+turns), and as a JSON query parameter `filters` by the chunk and document
+lists. `POST /api/v1/kbs/{kb}/documents/match` matches pasted lines (DMS
+numbers, paths, file names) to documents. Every document gets its language
+detected at ingest (`detected_language`). A corpus KB gets its metadata from
+a corpus manifest, at ingest (`--manifest`) or onto indexed chunks without
+parsing again:
+
+```
+.venv/bin/python -m lancy.metadata --kb dms2 --manifest ../eval/corpus/dms.manifest.yaml
+```
+
+Every endpoint needs a login, except the worker's and `/healthz`. Users log in one of two
+ways (`LOGIN_METHOD`, or the login settings in the administration): with
+their directory account over LDAPS (`LDAP_URL`, `LDAP_BIND_TEMPLATE`,
+`LDAP_BASE_DN`; see `lancy/config.py`) at `POST /api/v1/auth/login`, or at an
+OpenID Connect provider such as Keycloak or Entra ID (`OIDC_ISSUER`,
+`OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ADMIN_GROUP`, `OIDC_CA_FILE`,
+`PUBLIC_URL`; the redirect URI is
+`{PUBLIC_URL}/api/v1/auth/oidc/callback`). A CA file (`LDAP_CA_FILE`,
+`OIDC_CA_FILE`) that does not exist stops the API at start; it is read once.
+Either way a session cookie is set;
+the password login also returns the token for a Bearer header. A KB is read
+by the members of its groups; admins (`ADMIN_GROUP`) register KBs and set
+their groups under `/api/v1/admin/`, issue API tokens, and manage local
+accounts. Scripts and systems use API tokens (`/api/v1/admin/tokens`): each
+reaches all KBs (present and future) or those listed, and only the endpoint
+scopes it holds: `documents:write` (push, set invalid or valid, delete,
+cancel), `documents:read` (documents, indexed documents, jobs, related),
+`search` (`POST /retrieve`), `answer` (`POST /answer`), `stats`
+(`GET /kbs/{kb}/stats`), `chunks:read` (`GET /kbs/{kb}/chunks`); `batch` and
+`openai` are planned. A KB outside a token's KBs answers 404, an endpoint
+outside its scopes 403. Local accounts exist for development and
+the eval (`LOCAL_LOGIN=true`); the first admin is created with the API
+stopped:
+
+```
+LOCAL_LOGIN=true .venv/bin/python -m lancy.auth add-user admin --admin
+```
+
+The eval scripts send `LANCY_TOKEN` as their Bearer token.
+[deploy/spark/ldap-test/](../deploy/spark/ldap-test/) runs a test directory
+(lldap over LDAPS) with users in two KB groups and the admin group;
+[deploy/spark/idp-test/](../deploy/spark/idp-test/) a test OpenID Connect
+provider (Keycloak) with the same users and groups.
+
+## Frontend
+
+The frontend (Next.js) runs locally too and forwards `/api` to the backend:
+
+```
+cd frontend && npm ci
+BACKEND_URL=http://localhost:8090 npm run dev   # http://localhost:3000
+```
+
+It has the login page, the chat (the user's conversations by period in the
+sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker and
+the KB's metadata filters, both fixed once the chat has a question, the
+agent and superseded options, answers streamed and set as paragraphs and
+lists with citation chips, the documents panel with passages rendered as
+Markdown and the cited quotes highlighted, the agent's searches and its check
+of the question's parts), the Explorer at `/explore` (the retrieval probe and
+the chunk browser: a document found by part of its file name, its chunks
+with their sizes; both under the KB's filters; and the KB's statistics:
+chunk sizes and chunks per document; on the KBs the user reads),
+batch analysis at `/batch` and, for admins, the
+administration at `/admin`: knowledge bases (title, the groups that read
+each, its reranker instruction, its filters), documents per KB (pushed
+versions with their state and error, documents loaded by the corpus ingest,
+both under the KB's filters; upload by hand through the intake with the
+KB's filter fields, set invalid or valid, delete), accounts, API tokens
+(scopes, shown once when created), statistics (answers, speed, logins,
+ingestion, database and index), general settings (how many candidates the
+reranker scores, passages an answer is written from, searches the agent may
+add), the event log with the LLM-debug switch,
+data retention (how long chats with their answer records, LLM exchanges,
+log entries and batch analyses are kept; off by default) and the login settings (`/setup` leads there).
+
+## More of the API
+
+`GET /api/v1/answers/{id}` returns the record of an answer: to its user while
+they may still read its KB, and to admins. Batch jobs, likewise, only while
+their KB is readable.
+The citation viewer (`/view/{answer id}?doc=…&cite=…`, opened from the
+documents panel) shows a cited PDF with each passage's boxes and the quoted
+words marked; it reads `GET /api/v1/answers/{id}/view`,
+`GET /api/v1/kbs/{kb}/positions?doc=…` (where each chunk sits) and
+`GET /api/v1/kbs/{kb}/file?doc=…` (the original; `&download=true` to save
+it; anything but a PDF is always a sandboxed download, as originals are
+served on the app's own origin). Other formats, and PDFs on request, are shown as Docling parsed them
+(`GET /api/v1/kbs/{kb}/parsed?doc=…`, read from the parse cache, never parsed
+by the API). Pushed originals come from the intake folder, corpus ones from
+`CORPUS_ROOT` (the ingest's `--corpus-root`). Chunks indexed before page
+boxes and item references were stored get them with
+`python -m lancy.boxes --kb <kb>`, from the parse cache.
+`GET /healthz` answers `{"status": "ok"}` without a login, for container
+healthchecks and proxies (liveness only).
+`GET /api/v1/admin/events` is the event log: every login attempt and every
+pushed version's outcome (indexed, failed, cancelled, invalid, valid,
+deleted) and every retention run, filtered by `kind`, `outcome`, `kb` and
+`days`. `GET`/`PUT /api/v1/admin/retention` read and set the retention
+policy, `POST …/retention/due` previews a policy, `POST …/retention/apply`
+applies the saved one at once. Failed logins are
+limited per user name and per address (`LOGIN_MAX_FAILURES`,
+`LOGIN_MAX_FAILURES_PER_ADDRESS`, `LOGIN_WINDOW_MINUTES`); behind the
+frontend, the client's address comes from `X-Forwarded-For`, which the TLS
+proxy in front must set and the backend trusts from `FORWARDED_ALLOW_IPS`.
+Batch analysis (`/batch`): the same typed questions put to many documents of
+a KB, each read in full, as a job on the server; each answer comes with the
+quote that supports it. `POST /api/v1/kbs/{kb}/analyze` processes one full
+document; `/api/v1/batch/jobs` and `/api/v1/batch/question-sets` hold jobs
+and saved questions (token scope `batch`). A document longer than the
+model's context is read in parts (at most `ANALYSIS_MAX_PARTS`, 8). In direct
+mode a job carries one instruction instead (`"instruction"` in place of
+`"questions"`, such as "rewrite this regulation for the new tool"): each
+whole document gets the model's reply as Markdown, shown per document with a
+copy button and downloaded as a zip of Markdown files (`export?format=zip`).
+A document is never read in parts here: one whose reply would not fit next to
+it in the context is skipped as too long.
+`POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
+`GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
+KB.
+
+## The private corpus
+
+The private corpus is ingested on the Spark by the `ingest` service, from a
+copy of `backend/` at `~/lancy-next/backend`:
+
+```
+cd ~/lancy-next/spark
+docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
+```
+
+PDFs are read with pypdfium2, and their table cells by PaddleOCR-VL
+(`vllm-ocr` on the Spark) instead of TableFormer, so every ingest needs that
+instance; `TABLE_VLM=false` falls back to TableFormer.
+
+## Checks
+
+CI (`.github/workflows/ci.yml`) runs on every push to `main` and every pull
+request: `ruff check` and the offline tests for the backend, the typecheck,
+unit tests (vitest, `src/lib/*.test.ts`) and production build for the
+frontend. Locally:
+
+```
+cd backend && .venv/bin/ruff check src tests && .venv/bin/python -m pytest -q
+cd frontend && npm run lint && npm run typecheck && npm test && npm run build
+```
+
+The frontend's API types come from the backend's OpenAPI schema. After
+changing a route or a response model:
+
+```
+cd backend && .venv/bin/python -m lancy.openapi > ../frontend/openapi.json
+cd frontend && npm run api-types
+```
+
+CI fails when either file is out of date. Routes that return a plain `dict`
+are still typed by hand in `frontend/src/lib/api.ts`.
+
+The service tests need OpenSearch (and some vLLM) on the Spark:
+`pytest --service`. CI skips them.
+
+## Releases
+
+Versions come from the commit messages (Conventional Commits, see
+`CLAUDE.md`). On every push to `main`, release-please
+(`.github/workflows/release-please.yml`, `release-please-config.json`) keeps
+one release PR open: a `fix` since the last release makes a patch, a `feat` a
+minor version (before 1.0.0, a breaking change too), and the `feat`, `fix` and
+`perf` messages go into `CHANGELOG.md`. Merging the PR writes the version into
+`version.txt`, `backend/pyproject.toml`, `backend/uv.lock` and the frontend's
+package files, tags it (`v0.8.0`) and publishes the GitHub release.
+
+## Contents
+
+| Path | What |
+|---|---|
+| [docs/feature-inventory.md](feature-inventory.md) | Every capability: carried over, reworked, new or dropped, with phase |
+| [docs/eval-plan.md](eval-plan.md) | Golden set format, metrics, corpora, comparison with Lancy 0.x |
+| [docs/build-vs-use.md](build-vs-use.md) | What each component provides, what Lancy builds, deployment |
+| [BACKLOG.md](../BACKLOG.md) | Next steps, open decisions, items to verify |
+| [SECURITY.md](../SECURITY.md) | Supported versions, how to report a vulnerability, how dependencies are kept safe |
+| `.github/workflows/ci.yml` | CI: backend lint and offline tests, frontend typecheck, unit tests and build |
+| `.github/dependabot.yml` | Dependabot security updates for the backend (uv) and frontend (npm) dependencies |
+| `backend/` | Backend (Python, Haystack). In `src/lancy/`: `api.py` (the app and its lifespan), `routes/` (the HTTP routes by area: auth, search, viewer, chat, batch, intake, admin, directory), `deps.py` (who calls, and which KBs they reach), `answering.py` (the answer pipeline), and one module per capability (ingest, intake, search, answer, agent, analysis, batch, …) |
+| `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |
+| `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder, reranker and table reader, Langfuse); `.env.example` documents the memory settings |
+| `deploy/llm/`, `deploy/app/` | Docker Compose for production: the LLM host (the LLM, kept on its newest build by `update-llm.sh`; optionally the reranker and table reader) and the app host (Caddy, frontend, API, worker, OpenSearch, the retrieval models); guide in `docs/deployment/` |
+| `eval/golden/` | Golden question sets |
+| `eval/corpus/` | Corpora that may be shared (synthetic, or reuse-permitted), with manifests |
+| `eval/corpus_src/dms/` | Sources of the synthetic DMS corpus: `facts.yaml` plus one file per document |
+| `eval/render_dms.py` | Renders the DMS sources into PDF, DOCX, XLSX, EML and scanned PDF |
+| `eval/doctext.py` | Plain text of a corpus document, per format |
+| `eval/check_labels.py` | Verifies that every evidence quote occurs in its document and every golden answer contains its key facts |
+| `eval/score.py` | Scores retrieval runs against a golden set |
+| `eval/run_lancy.py` | Lancy 0.x adapter: builds an eval KB, records Retrieval Probe runs |
+| `eval/run_next.py` | New-stack adapter: records Retrieval Probe runs of the backend |
+| `eval/run_answers.py` | Records the backend's answers for a golden set |
+| `eval/score_answers.py` | Scores answer runs without a judge (abstention, key facts, cited evidence, quotes); writes a review file |
+| `examples/push_document.py` | Pushes one document version with its metadata through the intake API and waits until it is indexed |
+| `eval/run_batch.py`, `eval/score_batch.py` | Record batch analysis runs for `golden/batch.yaml` and score them (`--check corpus` verifies the labels' quotes) |
+| `eval/push_dms.py` | Pushes the DMS corpus through the intake with DMS numbers and revisions from the manifest |
+| `eval/check_access.py` | Restricted golden questions: asked by an account without access to the KB, every question must return nothing |
+| `eval/runs/` | Recorded runs |
+
+Private documents and their golden sets never enter this folder; see the eval
+plan.

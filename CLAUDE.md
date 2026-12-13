@@ -107,7 +107,9 @@ gitignored. Examples in docs and tests come from the synthetic corpora.
 
 Docs describe what is built and why, not how it came about. When a change
 affects them, update `docs/feature-inventory.md`, `docs/build-vs-use.md`,
-`docs/eval-plan.md` and `README.md` in the same piece of work.
+`docs/eval-plan.md`, `README.md` (what Lancy is and does) and
+`docs/development.md` (running it from source, the API by area) in the same
+piece of work.
 
 ## Git
 
