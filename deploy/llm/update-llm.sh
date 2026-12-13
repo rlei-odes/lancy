@@ -30,7 +30,7 @@ docker compose pull llm
 log "downloading the newest snapshot of $repo"
 docker run --rm -e HF_HUB_OFFLINE=0 -e HF_HUB_DISABLE_TELEMETRY=1 \
     -v "$HF_CACHE:/root/.cache/huggingface" --entrypoint python3 "$image" \
-    -c "from huggingface_hub import snapshot_download; snapshot_download('$repo')"
+    -c 'import sys; from huggingface_hub import snapshot_download; snapshot_download(sys.argv[1])' "$repo"
 
 new_image=$(docker image inspect --format '{{.Id}}' "$image")
 new_rev=$(cat "$ref")
