@@ -196,10 +196,10 @@ KB.
 ## The private corpus
 
 The private corpus is ingested on the Spark by the `ingest` service, from a
-copy of `backend/` at `~/lancy-next/backend`:
+copy of `backend/` at `~/lancy/backend`:
 
 ```
-cd ~/lancy-next/spark
+cd ~/lancy/spark
 docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
 ```
 
@@ -235,8 +235,10 @@ The service tests need OpenSearch (and some vLLM) on the Spark:
 
 ## Releases
 
-Versions come from the commit messages (Conventional Commits, see
-`CLAUDE.md`). On every push to `main`, release-please
+Versions come from the commit messages, in Conventional Commits:
+`<type>(<scope>): <description>`, types `feat`, `fix`, `refactor`, `docs`,
+`chore`; scopes `backend`, `frontend`, `retrieval`, `ingest`, `eval`,
+`config`, `docs`, `deploy`. On every push to `main`, release-please
 (`.github/workflows/release-please.yml`, `release-please-config.json`) keeps
 one release PR open: a `fix` since the last release makes a patch, a `feat` a
 minor version (before 1.0.0, a breaking change too), and the `feat`, `fix` and

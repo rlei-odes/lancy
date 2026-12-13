@@ -36,6 +36,7 @@ eval/runs/*
 # belong in ~/.local/share/lancy-eval/private/, never in this tree.
 private/
 *.private.*
+CLAUDE.md
 
 # Editors and OS
 .vscode/

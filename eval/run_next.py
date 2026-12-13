@@ -53,7 +53,7 @@ def main() -> None:
             print(f"{q['id']}: {len(results[q['id']])} passages")
 
     out = {
-        "system": f"lancy-next-{args.pipeline.removeprefix('lancy-')}{'-rerank' if args.rerank else ''}"
+        "system": f"lancy-{args.pipeline.removeprefix('lancy-')}{'-rerank' if args.rerank else ''}"
         f"{'-' + args.label if args.label else ''}",
         "config": {"kb": args.kb, "top_k": args.top_k, "search_pipeline": args.pipeline, "rerank": args.rerank,
                    "title_boost": args.title_boost, "rerank_candidates": args.rerank_candidates},

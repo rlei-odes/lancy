@@ -40,6 +40,6 @@ Dependabot watches the backend's Python dependencies (`backend/uv.lock`) and
 the frontend's npm dependencies (`frontend/package-lock.json`) for known
 vulnerabilities and opens a pull request with the fixed version. It opens no
 routine version updates: new dependency versions are taken by hand, pinned,
-and only once they are at least two weeks old (see `CLAUDE.md`); security
+and only once they are at least two weeks old; security
 fixes are the exception. Container images (`backend/Dockerfile`,
 `deploy/spark/`) are pinned by version or digest and updated by hand.

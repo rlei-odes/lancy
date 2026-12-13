@@ -983,7 +983,7 @@ Code runs locally with hot reload; the heavy services run on the Spark.
       [deploy/spark/compose.yaml](deploy/spark/compose.yaml) with OpenSearch,
       vllm-embed, vllm-rerank, Langfuse (web, worker, Postgres, ClickHouse,
       Redis, MinIO). These rarely change, so they need no commit-push-pull
-      cycle; the folder is copied to `~/lancy-next/spark/` on the Spark.
+      cycle; the folder is copied to `~/lancy/spark/` on the Spark.
 
 Spark memory with Gemma at 77.3 GB (about 49 GB available before the stack,
 Lancy 0.x backend stopped). Measured as the drop in available memory, all

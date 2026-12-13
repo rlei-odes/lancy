@@ -54,7 +54,7 @@ def main() -> None:
 
     first = next(iter(results.values()))
     out = {
-        "system": f"lancy-next-answer{'-' + args.label if args.label else ''}",
+        "system": f"lancy-answer{'-' + args.label if args.label else ''}",
         "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"],
                    "include_superseded": args.include_superseded, "agent": args.agent},
         "results": results,

@@ -67,7 +67,7 @@ All commands as a user in the `docker` group; the paths assume the clone in
 
 ```bash
 sudo mkdir -p /srv/lancy && sudo chown "$USER" /srv/lancy
-git clone https://github.com/rlei-odes/lancy-next.git /srv/lancy/lancy
+git clone https://github.com/rlei-odes/lancy.git /srv/lancy/lancy
 cd /srv/lancy/lancy
 git checkout v0.8.0            # a release tag
 cd deploy/app

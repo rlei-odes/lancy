@@ -37,7 +37,7 @@ All commands run on the Spark as a user in the `docker` group.
 ### 1. Files
 
 ```bash
-git clone https://github.com/rlei-odes/lancy-next.git ~/lancy
+git clone https://github.com/rlei-odes/lancy.git ~/lancy
 cd ~/lancy
 git checkout v0.8.0            # a release tag: the same one the app host runs
 cd deploy/llm

@@ -2,7 +2,7 @@
 # started separately). Backend and frontend run on the dev machine against
 # these endpoints.
 #
-#   scp -r deploy/spark spark:~/lancy-next/ && ssh spark 'cd ~/lancy-next/spark && docker compose up -d'
+#   scp -r deploy/spark spark:~/lancy/ && ssh spark 'cd ~/lancy/spark && docker compose up -d'
 #
 # Memory: the Spark's GPU memory is the host's unified memory, so every vLLM
 # instance gets an explicit share and KV cache size (see VLLM_* in
