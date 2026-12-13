@@ -285,11 +285,11 @@ async def _record_failure(
 ) -> None:
     """The record of a failed answer: question, KB, conversation, filter and
     the exception's class, no claims or sources; a reply that was not valid
-    JSON with its prompt. A record that cannot be written is logged; the
+    JSON, or that reached the token limit, with its prompt. A record that cannot be written is logged; the
     answer's own exception propagates either way."""
     lang = _language(question, earlier)
     llm_io = None
-    if isinstance(exc, answer.InvalidReply):
+    if isinstance(exc, answer.InvalidReply | answer.TokenLimitReached):
         llm_io = {"agent": None, "answer": debug.messages(exc.prompt), "reply": exc.reply}
     try:
         answer_id = await records.write(

@@ -146,7 +146,9 @@ Thinking tokens count against `max_tokens`. The app host's
 `ANSWER_MAX_TOKENS` (24576 by default) leaves room for them; a low limit cuts
 answers off or leaves them empty. At Qwen4's speed (about 54 tokens/s) the
 limit is about 455 s of generation, within the app host's `LLM_TIMEOUT_S`
-(600 s).
+(600 s). How much the model thinks is set on the app host with
+`LLM_REASONING_EFFORT`, passed to its chat template (Qwen4: `xhigh`,
+`high`, `low`, `off`); unset, the model's own default, `high` for Qwen4.
 
 ## The LLM's flags
 

@@ -22,6 +22,7 @@ from haystack import Document
 from haystack.components.generators.chat import OpenAIChatGenerator
 from haystack.dataclasses import ChatMessage, StreamingChunk
 from haystack.utils import Secret
+from openai import LengthFinishReasonError
 
 from lancy import language
 from lancy.config import settings
@@ -200,7 +201,15 @@ def _source_block(h: str, doc: Document) -> str:
 
 class TokenLimitReached(RuntimeError):
     """The LLM reached ANSWER_MAX_TOKENS before the answer was complete
-    (a thinking model's reasoning counts against the limit too)."""
+    (a thinking model's reasoning counts against the limit too). Carries the
+    reply so far and the prompt, so the failed answer's record keeps them:
+    a reply that runs away (filling the limit with little reasoning) can only
+    be seen there, as it does not reproduce on demand."""
+
+    def __init__(self, message: str, reply: str, prompt: list[ChatMessage]) -> None:
+        super().__init__(message)
+        self.reply = reply
+        self.prompt = prompt
 
 
 class InvalidReply(RuntimeError):
@@ -397,7 +406,11 @@ def generator() -> OpenAIChatGenerator:
         timeout=s.llm_timeout_s,
         # A retry would repeat a long generation; a failure surfaces instead.
         max_retries=0,
-        generation_kwargs={"temperature": 0, "max_tokens": s.answer_max_tokens},
+        generation_kwargs={"temperature": 0, "max_tokens": s.answer_max_tokens} | (
+            # vLLM takes chat template arguments beside the OpenAI parameters.
+            {"extra_body": {"chat_template_kwargs": {"reasoning_effort": s.llm_reasoning_effort}}}
+            if s.llm_reasoning_effort else {}
+        ),
     )
 
 
@@ -432,10 +445,15 @@ async def answer(
         "type": "json_schema",
         "json_schema": {"name": "answer", "schema": _schema(list(sources)), "strict": True},
     }
+    limit = f"answer generation reached the token limit ({settings().answer_max_tokens})"
     if on_claim is None:
-        reply = (await llm.run_async(messages=messages, generation_kwargs={"response_format": response_format}))[
-            "replies"
-        ][0]
+        try:
+            reply = (await llm.run_async(messages=messages, generation_kwargs={"response_format": response_format}))[
+                "replies"
+            ][0]
+        except LengthFinishReasonError as exc:
+            # The OpenAI client's structured-output parse refuses a cut-off reply; it carries it.
+            raise TokenLimitReached(limit, exc.completion.choices[0].message.content or "", messages) from exc
     else:
         stream = ClaimStream()
 
@@ -448,7 +466,7 @@ async def answer(
             generation_kwargs={"response_format": response_format, "stream_options": {"include_usage": True}},
         ))["replies"][0]
     if reply.meta.get("finish_reason") == "length":
-        raise TokenLimitReached(f"answer generation reached the token limit ({settings().answer_max_tokens})")
+        raise TokenLimitReached(limit, reply.text or "", messages)
     if reply.meta.get("finish_reason") != "stop":
         raise RuntimeError(f"answer generation ended with {reply.meta.get('finish_reason')!r}, not a complete answer")
     try:

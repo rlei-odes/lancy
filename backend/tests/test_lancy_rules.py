@@ -130,6 +130,33 @@ class _CaptureLlm:
         return {"replies": [ChatMessage.from_assistant(reply, meta={"finish_reason": "stop"})]}
 
 
+def test_a_reply_cut_off_at_the_token_limit_is_kept_for_its_record():
+    """The OpenAI client refuses a cut-off structured reply with its own error; the answer
+    raises TokenLimitReached with the reply, so the failed answer's record keeps it."""
+    import asyncio
+
+    from haystack import Document
+    from openai import LengthFinishReasonError
+    from openai.types.chat import ChatCompletion
+
+    from lancy import answer
+
+    runaway = '{"claims": [{"text": "a", "text": "a", "text": "a"'
+
+    class _CutOff:
+        async def run_async(self, messages, generation_kwargs):
+            completion = ChatCompletion.model_validate({
+                "id": "c", "object": "chat.completion", "created": 0, "model": "m",
+                "choices": [{"index": 0, "finish_reason": "length",
+                             "message": {"role": "assistant", "content": runaway}}],
+            })
+            raise LengthFinishReasonError(completion=completion)
+
+    with pytest.raises(answer.TokenLimitReached) as caught:
+        asyncio.run(answer.answer(_CutOff(), "Warum?", [Document(content="x")]))
+    assert caught.value.reply == runaway and caught.value.prompt
+
+
 def test_superseded_sources_are_marked_only_when_present():
     import asyncio
 

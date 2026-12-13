@@ -329,7 +329,7 @@ def test_a_streamed_turn_at_the_token_limit_says_so(users, llm, monkeypatch):
     cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
 
     async def truncated(*args, **kwargs):
-        raise answer.TokenLimitReached("answer generation reached the token limit (2048)")
+        raise answer.TokenLimitReached("answer generation reached the token limit (2048)", "{\"claims\": [", [])
 
     monkeypatch.setattr(answering, "retrieve", truncated)
     events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"}, headers=anna))

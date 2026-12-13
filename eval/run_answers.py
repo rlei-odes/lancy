@@ -44,6 +44,9 @@ def main() -> None:
     if args.manifest:
         by_name = {Path(d["doc"]).name: d["doc"] for d in yaml.safe_load(Path(args.manifest).read_text())["documents"]}
     results = {}
+    # A question whose answer failed on the server (HTTP 5xx: the LLM ran out of tokens, a
+    # timeout): named in the run and left unscored, so the run goes on.
+    failed: dict[str, str] = {}
     conversation_of: dict[str, str] = {}  # question ID → its conversation
     with httpx.Client(base_url=BASE, headers=HEADERS, timeout=900) as client:
         for q in golden["questions"]:
@@ -57,9 +60,14 @@ def main() -> None:
                 if conversation is None:
                     conversation = client.post("/conversations", json={"kb": args.kb}).raise_for_status().json()["id"]
                 conversation_of[q["id"]] = conversation
-                resp = client.post(f"/conversations/{conversation}/answer", json=body).raise_for_status().json()
+                r = client.post(f"/conversations/{conversation}/answer", json=body)
             else:
-                resp = client.post("/answer", json=body | {"kb": args.kb}).raise_for_status().json()
+                r = client.post("/answer", json=body | {"kb": args.kb})
+            if r.is_server_error:
+                failed[q["id"]] = f"HTTP {r.status_code}"
+                print(f"{q['id']}: failed, HTTP {r.status_code}", flush=True)
+                continue
+            resp = r.raise_for_status().json()
             for source in resp["sources"]:
                 # A pushed document's path is DMS ID/revision/version/file name.
                 source["doc"] = by_name.get(Path(source["doc"]).name, source["doc"])
@@ -74,6 +82,7 @@ def main() -> None:
                    "include_superseded": args.include_superseded, "agent": args.agent,
                    "conversations": args.conversations},
         "results": results,
+        "failed": failed,
     }
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out, ensure_ascii=False, indent=1))

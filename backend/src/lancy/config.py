@@ -164,6 +164,10 @@ class Settings(BaseSettings):
     # The wait for a reply (a non-streamed answer as a whole, between chunks
     # when streamed): longer than ANSWER_MAX_TOKENS at the LLM's speed.
     llm_timeout_s: float = 600
+    # The thinking level, passed to the model's chat template as
+    # `reasoning_effort` (Qwen4: xhigh, high, low or off); unset, the model's
+    # own default (Qwen4: high), and nothing is sent.
+    llm_reasoning_effort: str | None = None
     # Reranked passages the answer is written from.
     answer_passages: int = 10
     # A thinking model's reasoning counts against it; Qwen4 has run past 16384

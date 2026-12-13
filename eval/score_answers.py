@@ -180,6 +180,8 @@ def main() -> int:
         print(f"Key facts missing: {', '.join(incorrect) or 'none'}")
         uncited = [q["id"] for q in qs if (per_q[q["id"]]["Cited R"] or 0) < (per_q[q["id"]]["Shown R"] or 0)]
         print(f"Shown evidence not cited: {', '.join(uncited) or 'none'}")
+        if run.get("failed"):
+            print(f"Failed on the server, not scored: {', '.join(f'{k} ({v})' for k, v in run['failed'].items())}")
         if args.review:
             Path(args.review).write_text(review(golden, run))
 
