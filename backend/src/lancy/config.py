@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     # What the reranker judges a passage by; it describes the corpus, so
     # another deployment sets its own, and a KB can override it (lancy.kbs).
     # Sent with every request in Qwen3-Reranker's prompt format; the vLLM
-    # template only has a generic default (deploy/spark/qwen3_reranker.jinja).
+    # template only has a generic default (deploy/app/qwen3_reranker.jinja).
     # A stricter wording ("the specific information the question asks for,
     # not only the same names") lowered DMS answers 0.79 -> 0.76.
     rerank_instruction: str = (

@@ -8,17 +8,17 @@ os.environ["TABLE_VLM"] = "false"
 
 
 def pytest_addoption(parser):
-    parser.addoption("--service", action="store_true", help="also run the tests that need the Spark services")
+    parser.addoption("--service", action="store_true", help="also run the tests that need the development services (deploy/dev)")
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "service: needs the Spark services (OpenSearch, vLLM); run with --service")
+    config.addinivalue_line("markers", "service: needs the development services (OpenSearch, vLLM); run with --service")
 
 
 def pytest_collection_modifyitems(config, items):
     if config.getoption("--service"):
         return
-    skip = pytest.mark.skip(reason="needs the Spark services; run with --service")
+    skip = pytest.mark.skip(reason="needs the development services; run with --service")
     for item in items:
         if "service" in item.keywords:
             item.add_marker(skip)
@@ -43,7 +43,7 @@ def app_db(monkeypatch, tmp_path):
 
 @pytest.fixture
 def test_index(monkeypatch, tmp_path):
-    """A throwaway index on the Spark's OpenSearch, created with Lancy's
+    """A throwaway index on the development services' OpenSearch, created with Lancy's
     mappings and settings on first write, and an app database and intake
     folder of its own. Yields the index name; the index is deleted after."""
     import asyncio

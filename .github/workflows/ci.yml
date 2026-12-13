@@ -1,6 +1,6 @@
 # Lint, offline tests, the frontend's unit tests and build on every push to
-# main and every pull request. The service tests (OpenSearch, vLLM on the
-# Spark) are skipped here; run them with `pytest --service` against the Spark.
+# main and every pull request. The service tests (OpenSearch, vLLM from
+# deploy/dev) are skipped here; run them with `pytest --service`.
 # A change to Markdown files only (docs, backlog, changelog) runs no checks:
 # nothing builds or tests them. A change that also touches anything else runs
 # them all.

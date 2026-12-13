@@ -160,7 +160,7 @@ one KB per question, fixed for a conversation.
       service tokens, the KB filter inside every search, the user on answer
       records (`lancy.auth`, `lancy.kbs`; `tests/test_auth.py`, offline, with
       ldap3's mock directory). LDAPS verified against the lldap test directory
-      on the Spark ([deploy/spark/ldap-test/](deploy/spark/ldap-test/)).
+      on the Spark ([deploy/dev/ldap-test/](deploy/dev/ldap-test/)).
 - [x] Restricted golden questions (`eval/check_access.py`): results in
       [docs/eval-plan.md](docs/eval-plan.md).
 - [ ] Against the company's AD: bind name (`{username}@domain` as UPN or a
@@ -199,7 +199,7 @@ one KB per question, fixed for a conversation.
 - [x] OIDC (`lancy.oidc`): authorization code flow with PKCE as a confidential
       client; the ID token's issuer, audience, expiry and nonce checked, its
       signature not (see build-vs-use); groups from the ID token or userinfo.
-      Verified against Keycloak ([deploy/spark/idp-test/](deploy/spark/idp-test/)):
+      Verified against Keycloak ([deploy/dev/idp-test/](deploy/dev/idp-test/)):
       check, test login, login through the provider's form and by single
       sign-on, a wrong password kept at the provider.
 - [ ] OIDC logout ends only Lancy's session, not the provider's; add the
@@ -262,7 +262,7 @@ one KB per question, fixed for a conversation.
     0.64 → 0.67. Without it the reranker cannot tell ten sheets with the same
     sections apart.
   - instruction for this domain in the reranker template
-    (`deploy/spark/qwen3_reranker.jinja`) instead of "Given a web search
+    (`deploy/app/qwen3_reranker.jinja`) instead of "Given a web search
     query": DMS nDCG@10 0.83 → 0.86, SDS R@5 0.94 → 1.00, private one
     question lower (R@1 0.78 → 0.75).
 - [ ] Ranking gap to Lancy 0.x + Gemma reranking on DMS: R@10 0.96 vs 0.93,
@@ -980,10 +980,10 @@ and rerank scores) they gate every Docling, vLLM and model upgrade.
 Code runs locally with hot reload; the heavy services run on the Spark.
 
 - [x] Docker Compose for the Spark services:
-      [deploy/spark/compose.yaml](deploy/spark/compose.yaml) with OpenSearch,
+      [deploy/dev/compose.yaml](deploy/dev/compose.yaml) with OpenSearch,
       vllm-embed, vllm-rerank, Langfuse (web, worker, Postgres, ClickHouse,
       Redis, MinIO). These rarely change, so they need no commit-push-pull
-      cycle; the folder is copied to `~/lancy/spark/` on the Spark.
+      cycle; the folder is copied to a working folder on the Spark.
 
 Spark memory with Gemma at 77.3 GB (about 49 GB available before the stack,
 Lancy 0.x backend stopped). Measured as the drop in available memory, all

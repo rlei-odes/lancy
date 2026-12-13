@@ -167,7 +167,7 @@ services:
       embedder: { condition: service_healthy }
     volumes:
       - ${HF_CACHE:?}:/root/.cache/huggingface
-      - ../spark/qwen3_reranker.jinja:/templates/qwen3_reranker.jinja:ro
+      - ./qwen3_reranker.jinja:/templates/qwen3_reranker.jinja:ro
     command:
       - Qwen/Qwen3-Reranker-4B
       - --served-model-name=qwen3-reranker-4b

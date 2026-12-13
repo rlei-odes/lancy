@@ -26,7 +26,7 @@ retrieval change, measured on the golden sets before it is adopted.
   image and snapshot until an update has passed its checks, so leave room for
   a second copy of the LLM.
 - Nothing else on the Spark: the memory shares below assume the Spark runs
-  only this Compose project. The development stack (`deploy/spark/`, with its
+  only this Compose project. The development stack (`deploy/dev/`, with its
   reranker and table reader on the same ports 8002 and 8003) and this one do
   not run side by side.
 

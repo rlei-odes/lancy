@@ -9,8 +9,8 @@ The eval tools run in their own environment:
 the backend environment use Python 3.13 (`.python-version`), which uv
 installs if the system lacks it, independent of the system Python.
 
-The backend runs locally against the services on the Spark
-([deploy/spark/](../deploy/spark/)):
+The backend runs locally against the development services
+([deploy/dev/](../deploy/dev/)) on a GPU machine:
 
 ```
 cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images use --extra cuda
@@ -20,8 +20,8 @@ cd backend && uv sync --extra cpu      # dev machine without NVIDIA GPU; images 
 
 `POST /api/v1/answer` answers a question from a KB (`{"question": …, "kb": …}`):
 claims, each cited by source handle and verbatim quote, a status (answered,
-partial, insufficient evidence) and the passages shown to the LLM (Qwen4-35B-A3B
-on the Spark, `LLM_BASE_URL`). With `"include_superseded": true` superseded and
+partial, insufficient evidence) and the passages shown to the LLM (Qwen4-35B-A3B,
+`LLM_BASE_URL`). With `"include_superseded": true` superseded and
 invalid versions of pushed documents are searched too, marked as such in the
 prompt and on every citation. With `"agent": true` the LLM may search again
 for parts of the question the first passages do not cover (up to
@@ -111,9 +111,9 @@ LOCAL_LOGIN=true .venv/bin/python -m lancy.auth add-user admin --admin
 ```
 
 The eval scripts send `LANCY_TOKEN` as their Bearer token.
-[deploy/spark/ldap-test/](../deploy/spark/ldap-test/) runs a test directory
+[deploy/dev/ldap-test/](../deploy/dev/ldap-test/) runs a test directory
 (lldap over LDAPS) with users in two KB groups and the admin group;
-[deploy/spark/idp-test/](../deploy/spark/idp-test/) a test OpenID Connect
+[deploy/dev/idp-test/](../deploy/dev/idp-test/) a test OpenID Connect
 provider (Keycloak) with the same users and groups.
 
 ## Frontend
@@ -193,18 +193,19 @@ it in the context is skipped as too long.
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
 KB.
 
-## The private corpus
+## Ingest on the GPU machine
 
-The private corpus is ingested on the Spark by the `ingest` service, from a
-copy of `backend/` at `~/lancy/backend`:
+A large corpus is ingested on the GPU machine by the development services'
+`ingest` service, which builds the backend image from `BACKEND_DIR` and reads
+the corpus from `CORPUS_DIR` (both in `deploy/dev/.env`):
 
 ```
-cd ~/lancy/spark
-docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
+cd deploy/dev
+docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb <kb> --reset
 ```
 
 PDFs are read with pypdfium2, and their table cells by PaddleOCR-VL
-(`vllm-ocr` on the Spark) instead of TableFormer, so every ingest needs that
+(`vllm-ocr` in the development services) instead of TableFormer, so every ingest needs that
 instance; `TABLE_VLM=false` falls back to TableFormer.
 
 ## Checks
@@ -230,7 +231,7 @@ cd frontend && npm run api-types
 CI fails when either file is out of date. Routes that return a plain `dict`
 are still typed by hand in `frontend/src/lib/api.ts`.
 
-The service tests need OpenSearch (and some vLLM) on the Spark:
+The service tests need OpenSearch (and some vLLM) from the development services:
 `pytest --service`. CI skips them.
 
 ## Releases
@@ -259,7 +260,7 @@ package files, tags it (`v0.8.0`) and publishes the GitHub release.
 | `.github/dependabot.yml` | Dependabot security updates for the backend (uv) and frontend (npm) dependencies |
 | `backend/` | Backend (Python, Haystack). In `src/lancy/`: `api.py` (the app and its lifespan), `routes/` (the HTTP routes by area: auth, search, viewer, chat, batch, intake, admin, directory), `deps.py` (who calls, and which KBs they reach), `answering.py` (the answer pipeline), and one module per capability (ingest, intake, search, answer, agent, analysis, batch, …) |
 | `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |
-| `deploy/spark/` | Docker Compose for the development services on the Spark (OpenSearch, vLLM embedder, reranker and table reader, Langfuse); `.env.example` documents the memory settings |
+| `deploy/dev/` | Docker Compose for the development services on a GPU machine (OpenSearch, vLLM embedder, reranker and table reader, Langfuse); `.env.example` documents the memory settings |
 | `deploy/llm/`, `deploy/app/` | Docker Compose for production: the LLM host (the LLM, kept on its newest build by `update-llm.sh`; optionally the reranker and table reader) and the app host (Caddy, frontend, API, worker, OpenSearch, the retrieval models); guide in `docs/deployment/` |
 | `eval/golden/` | Golden question sets |
 | `eval/corpus/` | Corpora that may be shared (synthetic, or reuse-permitted), with manifests |

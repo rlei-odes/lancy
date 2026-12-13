@@ -1,12 +1,15 @@
-# Development services on the DGX Spark, next to Gemma (vllm-gemma4-26b-fp8,
-# started separately). Backend and frontend run on the dev machine against
-# these endpoints.
+# Development services on a GPU machine: OpenSearch, the vLLM embedder,
+# reranker and table reader, and Langfuse. Backend and frontend run from
+# source against these endpoints (backend/.env.example).
 #
-#   scp -r deploy/spark spark:~/lancy/ && ssh spark 'cd ~/lancy/spark && docker compose up -d'
+#   cd deploy/dev && cp .env.example .env && docker compose up -d
 #
-# Memory: the Spark's GPU memory is the host's unified memory, so every vLLM
-# instance gets an explicit share and KV cache size (see VLLM_* in
-# .env.example); without them, the first instance claims all free memory.
+# On another machine than the checkout, copy deploy/ there (the reranker's
+# chat template comes from deploy/app/).
+#
+# Memory: every vLLM instance gets an explicit share and KV cache size (see
+# VLLM_* in .env.example); without them, the first instance claims all free
+# memory. On a GPU with unified memory (DGX Spark) that is the host's memory.
 
 x-vllm: &vllm
   # vLLM 0.35.0, multi-arch (ARM64 + x86-64), CUDA 13.2: runs on driver 580
@@ -52,7 +55,7 @@ services:
       - 8002:8000
     volumes:
       - ${HF_CACHE:?}:/root/.cache/huggingface
-      - ./qwen3_reranker.jinja:/templates/qwen3_reranker.jinja:ro
+      - ../app/qwen3_reranker.jinja:/templates/qwen3_reranker.jinja:ro
     command:
       - Qwen/Qwen3-Reranker-4B
       - --served-model-name=qwen3-reranker-4b
@@ -90,7 +93,7 @@ services:
 
   # Ingest worker, run on demand (not started by `up`):
   #   docker compose run --rm --build ingest --corpus-root /corpus --subset . --kb wb --reset
-  # BACKEND_DIR is a copy of the repo's backend/ on the Spark.
+  # BACKEND_DIR is the repo's backend/ (or a copy of it on the GPU machine).
   ingest:
     build: ${BACKEND_DIR:?}
     image: lancy-backend:dev

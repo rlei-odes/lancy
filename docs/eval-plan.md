@@ -172,7 +172,7 @@ no passage of the question's evidence documents. Results per question type.
 | `primepack` | Lancy 0.x demo dataset from the original SDSC project (`lancy/data/`): 35 files on packaging supplier claims, 5 existing Q&A. Its own `ART_` documents are synthetic; the rest are real third-party PDFs (tesa, GHG Protocol, EPDs) | Q&A yes; the third-party PDFs only after their licenses are checked |
 | `dms` | synthetic DMS corpus of a food processing machine manufacturer, 72 documents (below) | yes: sources, renderer and rendered files |
 | `public` | public regulatory and standards documents | manifest + fetch script only; files downloaded, never committed |
-| `private` | real documents (`~/Documents/UF/Weiterbildung`) | **never**; golden set and manifest live outside the repo |
+| `private` | real documents, kept outside the repository | **never**; golden set and manifest live outside the repo |
 
 **Document names.** A corpus KB ingested with its manifest names each
 document by the manifest's title with the file name after it, as a DMS push
@@ -301,10 +301,9 @@ script verifies hashes and refuses files whose hash changed.
 
 ### Private documents
 
-`~/Documents/UF/Weiterbildung` holds about 4,500 files: PDF (~400), DOCX
+The private corpus holds about 4,500 files: PDF (~400), DOCX
 (~140), PPTX, XLSX, legacy `.doc`/`.ppt`, and many CSV and media files that are
-excluded. A copy lives on the Spark at `/home/rlei-odes/wb_local/`; Lancy 0.x
-indexes it as `wb-local` (509 files), and the new stack ingests the same folder. Its golden set and file manifest live in
+excluded. Lancy 0.x indexes it as `wb-local` (509 files), and the new stack ingests the same folder. Its golden set and file manifest live in
 `~/.local/share/lancy-eval/private/`, outside every repository. The harness takes
 `--corpus-root` and `--golden` as paths, so nothing private ever needs to be
 inside the repo, not even gitignored.

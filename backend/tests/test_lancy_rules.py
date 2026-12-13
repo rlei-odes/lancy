@@ -176,12 +176,12 @@ def test_sources_carry_their_documents_metadata():
 
 
 def test_reranker_template_takes_the_instruction_from_the_query():
-    """deploy/spark/qwen3_reranker.jinja, rendered as vLLM renders chat
+    """deploy/app/qwen3_reranker.jinja, rendered as vLLM renders chat
     templates (trim_blocks, lstrip_blocks): a query with Lancy's instruction
     lines passes through as written; any other query gets the generic default."""
     import jinja2
 
-    template = (Path(__file__).resolve().parents[2] / "deploy/spark/qwen3_reranker.jinja").read_text()
+    template = (Path(__file__).resolve().parents[2] / "deploy/app/qwen3_reranker.jinja").read_text()
     env = jinja2.Environment(trim_blocks=True, lstrip_blocks=True)
 
     def user_part(query: str) -> str:
