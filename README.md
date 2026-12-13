@@ -210,7 +210,7 @@ frontend. Locally:
 
 ```
 cd backend && .venv/bin/ruff check src tests && .venv/bin/python -m pytest -q
-cd frontend && npm run typecheck && npm test && npm run build
+cd frontend && npm run lint && npm run typecheck && npm test && npm run build
 ```
 
 The frontend's API types come from the backend's OpenAPI schema. After

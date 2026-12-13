@@ -83,6 +83,8 @@ gitignored. Examples in docs and tests come from the synthetic corpora.
   work (parsing, embedding calls, OpenSearch queries) never blocks the event
   loop.
 - TypeScript: functional React components, Tailwind, no inline styles.
+  Prettier formats the frontend (`npm run format`, settings in
+  `frontend/.prettierrc.json`); never run it with other settings.
 - New dependencies need a reason, are pinned (by hash in production images), and
   never include LiteLLM.
 - Fail loudly on critical operations: log and re-raise, never swallow errors.

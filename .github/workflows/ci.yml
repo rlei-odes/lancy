@@ -73,6 +73,7 @@ jobs:
       - run: |
           npm run api-types
           git diff --exit-code src/lib/api-schema.d.ts
+      - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
