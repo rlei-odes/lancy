@@ -57,7 +57,10 @@ async def index_file(
     try:
         await store.write_documents_async(embedded, policy=DuplicatePolicy.OVERWRITE)
     except BaseException:
-        await search.delete_ids(os_client, index, kb, new - before)
+        try:
+            await search.delete_ids(os_client, index, kb, new - before)
+        except Exception:
+            logger.warning("rolling back chunks of %s/%s failed", kb, doc, exc_info=True)
         raise
     await search.delete_ids(os_client, index, kb, before - new)
     return parsed, chunks, chars, checks

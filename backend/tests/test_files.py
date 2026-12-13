@@ -559,3 +559,38 @@ def test_the_same_file_under_another_document_id_is_indexed_and_reported(admin, 
     client.delete("/api/v1/kbs/a/documents/CERT-1", headers=headers)
     listed = {v["doc_id"]: v["same_file_as"] for v in client.get("/api/v1/kbs/a/documents", headers=headers).json()}
     assert listed == {"CERT-1": [], "CERT-2": []}
+
+
+def test_index_file_preserves_write_error_when_rollback_fails(tmp_path, monkeypatch):
+    from haystack import Document
+
+    from lancy import ingest, parsing, quality
+
+    doc_path = tmp_path / "note.md"
+    doc_path.write_text("# Note\n\nBody.\n")
+    fake_chunk = Document(id="c1", content="Body.", meta={"kb": "a", "doc": "note.md"})
+
+    monkeypatch.setattr(parsing, "parse", lambda p: object())
+    monkeypatch.setattr(parsing, "clean", lambda parsed: {})
+    monkeypatch.setattr(parsing, "chunk", lambda parsed, kb, doc, meta: [fake_chunk])
+    monkeypatch.setattr(quality, "check", lambda parsed, chunks, chars, max_tokens: {})
+
+    class Embedder:
+        async def run_async(self, documents):
+            return {"documents": documents}
+
+    class FailingStore:
+        async def write_documents_async(self, documents, policy):
+            raise RuntimeError("write timed out")
+
+    async def chunk_ids(*args, **kwargs):
+        return set()
+
+    async def failing_delete(*args, **kwargs):
+        raise ConnectionError("opensearch down")
+
+    monkeypatch.setattr(search, "chunk_ids", chunk_ids)
+    monkeypatch.setattr(search, "delete_ids", failing_delete)
+
+    with pytest.raises(RuntimeError, match="write timed out"):
+        asyncio.run(ingest.index_file(doc_path, "a", "note.md", FailingStore(), Embedder(), object()))
