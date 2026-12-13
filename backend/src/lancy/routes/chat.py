@@ -86,10 +86,6 @@ async def _conversation(conversation_id: str, user: auth.User) -> dict:
     return found
 
 
-async def _owned_conversation(conversation_id: str, user: auth.User = Depends(current_user)) -> dict:
-    return await _conversation(conversation_id, user)
-
-
 @router.get("/api/v1/conversations")
 async def list_conversations(user: auth.User = Depends(current_user)) -> list[ConversationOut]:
     """The user's conversations with at least one answer, the most recent first."""
@@ -174,32 +170,24 @@ def _no_transform(response: Response) -> None:
     response.headers["Cache-Control"] = "no-transform"
 
 
-@router.post("/api/v1/conversations/{conversation_id}/answer/stream", response_class=EventSourceResponse,
-          dependencies=[Depends(_no_transform)])
-async def stream_in_conversation(
+async def _start_stream(
     conversation_id: str, request: TurnRequest, user: auth.User = Depends(current_user),
-    c: dict = Depends(_owned_conversation),
-) -> AsyncIterable[ServerSentEvent]:
-    """The next turn, as server-sent events while it is answered: "search"
-    (a search starts: query, by), "step" (it returned: as in `steps`),
-    "parts" (the agent's check), "sources" (the passages the answer is
-    written from, by handle), "claim" (each claim as generated: layout, text,
-    citations without the quote check), then "answer" (the whole response,
-    as the JSON route returns it), "stopped" (the turn as recorded when
-    stopped: `/answer/stop`) or "error" (detail; the turn is recorded as
-    failed). The answer runs to the end and is recorded even if the client
-    leaves. The conversation is checked by a dependency, so a refusal comes
-    before the stream starts; 409 while another answer is being written in
-    it."""
+) -> asyncio.Queue[ServerSentEvent | None]:
+    """Check the conversation and start the answer task before the SSE headers
+    are sent, so 404/409 come back as HTTP errors and two simultaneous posts
+    cannot both start a turn."""
+    c = await _conversation(conversation_id, user)
     _not_running(conversation_id)
-    earlier = await records.for_conversation(conversation_id)
     queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
 
     async def emit(event: str, data: dict) -> None:
         await queue.put(ServerSentEvent(event=event, data=data))
 
     async def run() -> None:
+        earlier_ids: set[str] | None = None
         try:
+            earlier = await records.for_conversation(conversation_id)
+            earlier_ids = {r["id"] for r in earlier}
             try:
                 result = await answering.run(user, c["kb"], request.question, request.agent,
                                              request.include_superseded, conversation_id, earlier, emit,
@@ -209,10 +197,10 @@ async def stream_in_conversation(
                 await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
             await emit("answer", result.model_dump())
         except asyncio.CancelledError:
-            # Stopped: the turn as answering.run recorded it, the conversation's latest.
-            stopped = (await records.for_conversation(conversation_id))[-1:]
-            if stopped and stopped[0]["status"] == "stopped":
-                await emit("stopped", answering.from_record(stopped[0]).model_dump())
+            # Stopped: the turn as answering.run recorded it, never an earlier turn.
+            latest = (await records.for_conversation(conversation_id))[-1:] if earlier_ids is not None else []
+            if latest and latest[0]["id"] not in earlier_ids and latest[0]["status"] == "stopped":
+                await emit("stopped", answering.from_record(latest[0]).model_dump())
             else:
                 await emit("error", {"detail": "the answer was stopped"})
             raise
@@ -227,7 +215,28 @@ async def stream_in_conversation(
 
     task = asyncio.create_task(run())
     _running[conversation_id] = task
-    task.add_done_callback(lambda _: _running.pop(conversation_id, None))
+    task.add_done_callback(
+        lambda done: _running.pop(conversation_id, None) if _running.get(conversation_id) is done else None
+    )
+    return queue
+
+
+@router.post("/api/v1/conversations/{conversation_id}/answer/stream", response_class=EventSourceResponse,
+          dependencies=[Depends(_no_transform)])
+async def stream_in_conversation(
+    queue: asyncio.Queue[ServerSentEvent | None] = Depends(_start_stream),
+) -> AsyncIterable[ServerSentEvent]:
+    """The next turn, as server-sent events while it is answered: "search"
+    (a search starts: query, by), "step" (it returned: as in `steps`),
+    "parts" (the agent's check), "sources" (the passages the answer is
+    written from, by handle), "claim" (each claim as generated: layout, text,
+    citations without the quote check), then "answer" (the whole response,
+    as the JSON route returns it), "stopped" (the turn as recorded when
+    stopped: `/answer/stop`) or "error" (detail; the turn is recorded as
+    failed). The answer runs to the end and is recorded even if the client
+    leaves. The conversation is checked by a dependency, so a refusal comes
+    before the stream starts; 409 while another answer is being written in
+    it."""
     while (event := await queue.get()) is not None:
         yield event
 
@@ -242,7 +251,8 @@ async def stop_answer(conversation_id: str, user: auth.User = Depends(current_us
     task = _running.get(conversation_id)
     if task is None:
         raise HTTPException(status_code=404, detail="no answer is being written in this conversation")
-    task.cancel()
+    if not task.cancelling():
+        task.cancel()
     await asyncio.wait({task})
 
 

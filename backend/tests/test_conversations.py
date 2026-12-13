@@ -398,6 +398,88 @@ def test_a_stopped_turn_keeps_its_claims_so_far(users, llm, monkeypatch):
     try:
         assert client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "x"},
                            headers=anna).status_code == 409
+        assert client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"},
+                           headers=anna).status_code == 409
+        assert client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "x"},
+                           headers=ben).status_code == 404
         assert client.post(f"/api/v1/conversations/{cid}/answer/stop", headers=ben).status_code == 404
     finally:
         del chat._running[cid]
+
+
+def test_stopping_twice_still_records_the_stopped_turn(users, llm, monkeypatch):
+    import httpx
+
+    from lancy import records
+
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    streaming = asyncio.Event()
+    writing = asyncio.Event()
+    release_write = asyncio.Event()
+
+    async def slow_llm(messages, tools=None, **kwargs):
+        data = {"status": "answered", "claims": [
+            {"layout": "sentence", "text": "Erster.", "citations": [{"source": "S2", "quote": "120 Hz"}]},
+            {"layout": "sentence", "text": "Zweiter", "citations": [{"source": "S1", "quote": "KS"}]}]}
+        text = json.dumps(data)
+        await kwargs["streaming_callback"](StreamingChunk(content=text[:text.index("Zweiter") - 30]))
+        streaming.set()
+        await asyncio.sleep(10)
+
+    real_write = records.write
+
+    async def paused_write(*args, **kwargs):
+        writing.set()
+        await release_write.wait()
+        return await real_write(*args, **kwargs)
+
+    monkeypatch.setattr(llm, "run_async", slow_llm)
+    monkeypatch.setattr(records, "write", paused_write)
+
+    async def run():
+        transport = httpx.ASGITransport(app=api.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            stream_task = asyncio.create_task(
+                ac.post(f"/api/v1/conversations/{cid}/answer/stream",
+                        json={"question": "Warum riss der Zahnriemen?"}, headers=anna)
+            )
+            await streaming.wait()
+            stop1 = asyncio.create_task(ac.post(f"/api/v1/conversations/{cid}/answer/stop", headers=anna))
+            await writing.wait()
+            # A second stop while _record_stopped is still writing must not cancel the DB write.
+            stop2 = asyncio.create_task(ac.post(f"/api/v1/conversations/{cid}/answer/stop", headers=anna))
+            await asyncio.sleep(0.05)
+            release_write.set()
+            r1, r2, stream = await asyncio.gather(stop1, stop2, stream_task)
+            return r1.status_code, r2.status_code, _events(stream)
+
+    s1, s2, events = asyncio.run(run())
+    assert (s1, s2) == (204, 204)
+    assert events[-1][0] == "stopped"
+    assert [c["text"] for c in events[-1][1]["claims"]] == ["Erster."]
+
+
+def test_a_failed_stop_record_does_not_replay_an_earlier_stopped_turn(users, llm, monkeypatch):
+    from lancy import records
+    from lancy.routes import chat
+
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+
+    async def cancel_immediately(messages, tools=None, **kwargs):
+        chat._running[cid].cancel()
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(llm, "run_async", cancel_immediately)
+    first = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream",
+                                json={"question": "Warum riss der Zahnriemen?"}, headers=anna))
+    assert first[-1][0] == "stopped"
+
+    async def broken_write(*args, **kwargs):
+        raise RuntimeError("db unavailable")
+
+    monkeypatch.setattr(records, "write", broken_write)
+    second = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream",
+                                 json={"question": "Warum riss der Zahnriemen?"}, headers=anna))
+    assert second[-1] == ("error", {"detail": "the answer was stopped"})
