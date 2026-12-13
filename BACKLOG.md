@@ -587,12 +587,16 @@ forwards `/api` to the backend. Checked in headless Chromium.
       unanswerable follow-ups), run as conversation turns
       (`run_answers.py --conversations`); first run with Qwen4: Correct 0.96,
       Abstain 1.00 (eval-plan).
-- [ ] Follow-up searches lose the occasion a turn refers to: `dmsf-07-2`
-      ("the blade's diameter on that occasion", after a service visit)
-      searched for the blade's specification and missed the service report's
-      measurement. The agent's queries for a follow-up should keep the case
-      the conversation is about (customer, report, date); measured on
-      `dms-followups.yaml`.
+- [x] Follow-up searches name the occasion a turn refers to (a service
+      visit, a complaint, a measurement) with the conversation's
+      identifiers: `dmsf-07-2` right in 3 of 3 runs against 1 of 2
+      (eval-plan).
+- [ ] Runaway replies: Qwen4 filled the whole `ANSWER_MAX_TOKENS` (24576)
+      with only 1476 thinking tokens on "Why did the KD 40 at Feinkost Wendel
+      dose too much in the early shift?" (`dmsf-05-1`, a follow-up eval run);
+      the Wendel chain also failed once in the demo seed. Reproduce with the
+      LLM-debug switch on to see the reply; if it loops, a repetition
+      penalty or a smaller reply limit apart from the thinking budget.
 - [x] Streaming (`/answer/stream`, server-sent events): the searches as they
       run, then each claim as it is written, then the whole answer.
 - [ ] API types from the OpenAPI schema for every route. In place: the

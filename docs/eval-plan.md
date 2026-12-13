@@ -1220,6 +1220,19 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   runs each: Correct, Null right and Quote 1.00 with `analysis-3` and
   `analysis-4`, no misses; median per document 8.6–8.8 s against 9.6–9.7 s.
   Runs: `runs/batch-qwen4-lang-r*.json`.
+- **Follow-up searches name the occasion**: the follow-up note of the
+  agent's prompt asks for what a question refers to, "a thing, a case, or an
+  occasion such as a service visit, a complaint or a measurement", with the
+  conversation's identifiers (report or complaint number, customer, machine,
+  date). `golden/dms-followups.yaml` on `dms2-all`: `dmsf-07-2` ("the blade's
+  diameter on that occasion") right in 1 of 2 complete baseline runs and 3 of
+  3 with the note, its searches naming the service report SR-2026-0449 in
+  each; every other turn right in all five runs except one baseline
+  abstention (`dmsf-01-4`). Generation median 27–34 s, as before. A third
+  baseline run broke off: the answer to `dmsf-05-1` reached
+  `ANSWER_MAX_TOKENS` (24576) with 1476 thinking tokens, a runaway reply
+  (backlog). Runs: `runs/answers-dmsf-base-r3.json`,
+  `runs/answers-dmsf-occasion-r*.json`.
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).
