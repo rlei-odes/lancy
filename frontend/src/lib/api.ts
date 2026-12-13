@@ -275,6 +275,8 @@ export type UsageStats = {
     ingest: Record<string, number>;
     database: Record<string, number>;
     index: { bytes: number; kbs: { kb: string; chunks: number; documents: number }[] };
+    /** The API's version and when its process started. */
+    server: { version: string; started_at: string };
 };
 
 /** What the ingest quality checks found in a document (lancy.quality): counts, a few samples per check, the warnings. */

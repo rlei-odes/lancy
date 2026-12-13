@@ -142,7 +142,7 @@ versions with their state and error, documents loaded by the corpus ingest,
 both under the KB's filters; upload by hand through the intake with the
 KB's filter fields, set invalid or valid, delete), accounts, API tokens
 (scopes, shown once when created), statistics (answers, speed, logins,
-ingestion, database and index), general settings (how many candidates the
+ingestion, database and index, the server's version and uptime), general settings (how many candidates the
 reranker scores, passages an answer is written from, searches the agent may
 add), the event log with the LLM-debug switch,
 data retention (how long chats with their answer records, LLM exchanges,

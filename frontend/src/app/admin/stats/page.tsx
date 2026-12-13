@@ -2,7 +2,7 @@
 
 import { ReactNode, useEffect, useState } from "react";
 import { AdminKb, api, UsageStats } from "@/lib/api";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { errorText, PageTitle } from "@/components/admin-ui";
@@ -29,6 +29,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+/** How long since `iso`, in the two largest units: 3 d 4 h, 5 h 12 min, 12 min. */
+function uptime(iso: string, t: ReturnType<typeof useI18n>["t"]): string {
+    const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000));
+    const hours = Math.floor(minutes / 60);
+    if (hours >= 24) return t("stats.uptimeDays", { days: Math.floor(hours / 24), hours: hours % 24 });
+    if (hours >= 1) return t("stats.uptimeHours", { hours, minutes: minutes % 60 });
+    return t("stats.uptimeMinutes", { minutes });
+}
+
 const bytes = (n: number) => (n < 1024 ** 3 ? `${(n / 1024 ** 2).toFixed(0)} MB` : `${(n / 1024 ** 3).toFixed(1)} GB`);
 
 /** Answers per day: one series, so one color and no legend (the title names
@@ -246,6 +255,16 @@ export default function StatsPage() {
                                 ))}
                             </tbody>
                         </table>
+                    </Section>
+                    <Section title={t("stats.server")}>
+                        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+                            <Tile label={t("stats.version")} value={stats.server.version} />
+                            <Tile
+                                label={t("stats.uptime")}
+                                value={uptime(stats.server.started_at, t)}
+                                note={t("stats.since", { when: formatDateTime(stats.server.started_at) })}
+                            />
+                        </div>
                     </Section>
                 </>
             )}

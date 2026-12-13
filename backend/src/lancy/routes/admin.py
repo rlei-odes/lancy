@@ -3,6 +3,8 @@ switch, retrieval settings, data retention, statistics and the event log."""
 
 import asyncio
 import logging
+from datetime import UTC, datetime
+from importlib.metadata import version
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from ldap3.core.exceptions import LDAPException
@@ -29,6 +31,9 @@ from lancy.filters import KbFilter
 logger = logging.getLogger("lancy.routes.admin")
 
 router = APIRouter()
+
+# When this API process started: its uptime in the statistics.
+_STARTED_AT = datetime.now(UTC)
 
 
 class KbRequest(BaseModel):
@@ -327,9 +332,11 @@ async def admin_apply_retention(user: auth.User = Depends(admin_user)) -> Retent
 @router.get("/api/v1/admin/stats", dependencies=ADMIN)
 async def admin_stats(days: int = Query(30, ge=1, le=365)) -> dict:
     """Usage over the last `days` days (answers, logins, ingestion; lancy.usage),
-    the app database's size, and per KB its documents and chunks in the index."""
+    the app database's size, per KB its documents and chunks in the index, and
+    the server's version and start time."""
     result = await asyncio.to_thread(usage.usage, days)
     result["index"] = await stats.index_overview(clients.os_client, settings().index)
+    result["server"] = {"version": version("lancy"), "started_at": _STARTED_AT.isoformat()}
     return result
 
 

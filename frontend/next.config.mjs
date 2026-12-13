@@ -1,5 +1,11 @@
+import { readFileSync } from "node:fs";
+
+// The release (release-please writes it into package.json), shown in the user menu.
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    env: { LANCY_VERSION: version },
     output: "standalone",
     // The browser talks to this server only; it forwards the API to the
     // backend, so the session cookie stays first-party.

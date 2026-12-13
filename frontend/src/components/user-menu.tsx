@@ -149,6 +149,9 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                         <LogOut className="h-4 w-4" />
                         {t("menu.logout")}
                     </button>
+                    <div className="mt-1 border-t border-border px-3 pb-1 pt-2 text-[12px] text-muted-foreground">
+                        {t("menu.version", { version: process.env.LANCY_VERSION ?? "" })}
+                    </div>
                 </div>
             )}
             <button
