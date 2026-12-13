@@ -95,20 +95,24 @@ after). Step 4 is measured.
 
 ## Distribution
 
-Lancy ships as this Git repository:
+Lancy ships as images and Compose files:
 
-- **App host:** `git clone`, check out a release tag, `docker compose build`.
-  The backend and frontend images are built on the host from
-  `backend/Dockerfile` and `frontend/Dockerfile`; vLLM, OpenSearch and Caddy
-  come from Docker Hub, pinned by version or digest.
-- **LLM host:** nothing is built: upstream vLLM images.
+- **App host:** `ghcr.io/rlei-odes/lancy-backend` and
+  `ghcr.io/rlei-odes/lancy-frontend`, public, for `linux/amd64` and
+  `linux/arm64`; the Compose files from a release tag of this repository.
+  vLLM, OpenSearch and Caddy come from Docker Hub, pinned by version or
+  digest.
+- **LLM host:** upstream vLLM images.
 
-Releases are tagged by release-please (`v0.8.0`, …; see
-[Development](../development.md#releases)); an upgrade is a checkout of the next tag
-([App host: upgrades](app-host.md#upgrades)). The build needs internet access
-(Python and npm packages, Docling's models, the frontend's fonts) and takes
-15–30 minutes the first time, mostly the CUDA build of PyTorch. Running needs
-no internet access: every model loads from the local Hugging Face cache.
+Each release (`v0.8.0`, …, tagged by release-please; see
+[Development](../development.md#releases)) publishes the images as `0.8.0`,
+`0.8` and `latest`, with an SBOM and build provenance, signed keyless with
+cosign. An installation follows a minor version (`LANCY_VERSION=0.8`) and
+receives its patches with `docker compose pull`
+([App host: upgrades](app-host.md#upgrades)). `docker compose build` still
+builds the images from the checkout. Running needs no internet access: Docling's
+models are in the backend image, every other model loads from the local
+Hugging Face cache.
 
 ## Network and security
 

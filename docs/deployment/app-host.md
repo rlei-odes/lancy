@@ -6,8 +6,8 @@ The app host runs Lancy itself
 | Service | Image | Role | GPU |
 |---|---|---|---|
 | `caddy` | `caddy:2.11.9` | TLS, the only published ports (80, 443); `/api/*` to the API, the rest to the frontend | |
-| `frontend` | built from `frontend/Dockerfile` | Next.js server: login, chat, Explorer, batch, administration | |
-| `api` | built from `backend/Dockerfile` | the HTTP API; the only process on the app database | |
+| `frontend` | `ghcr.io/rlei-odes/lancy-frontend` | Next.js server: login, chat, Explorer, batch, administration | |
+| `api` | `ghcr.io/rlei-odes/lancy-backend` | the HTTP API; the only process on the app database | |
 | `worker` | the same image, `python -m lancy.worker` | parses and indexes pushed documents (Docling) | ~3 GB |
 | `opensearch` | `opensearchproject/opensearch:3.10.1` | the search index | |
 | `embedder` | vLLM, pinned digest | Qwen3-Embedding-4B (bf16): queries and ingest | ~10.7 GiB |
@@ -55,7 +55,8 @@ layout pages give the settings that differ.
 - **Network:** the app host reaches the LLM host on port 8000 (with the
   20 GB layout also 8002 and 8003);
   users and the DMS reach the app host on 443 (and 80, which Caddy redirects).
-  The build needs internet access; running does not.
+  Pulling the images needs access to `ghcr.io` and Docker Hub; running does
+  not.
 - **A DNS name** for Lancy (`lancy.corp.example`) and a TLS certificate for it.
 
 ## Install
@@ -69,7 +70,7 @@ All commands as a user in the `docker` group; the paths assume the clone in
 sudo mkdir -p /srv/lancy && sudo chown "$USER" /srv/lancy
 git clone https://github.com/rlei-odes/lancy.git /srv/lancy/lancy
 cd /srv/lancy/lancy
-git checkout v0.8.0            # a release tag
+git checkout v0.8.0            # a release tag: its Compose files
 cd deploy/app
 cp .env.example .env
 mkdir -p data certs /srv/lancy/hf-cache
@@ -78,7 +79,7 @@ sudo chown 1000:1000 data      # the backend runs as UID 1000 (LANCY_UID)
 
 `data/` holds the app database, the pushed files and the parse cache. If the
 host's user that should own it has another UID, set `LANCY_UID` in `.env`
-(the image is built for it) and `chown` to that UID.
+(the API and the worker run as it) and `chown` to that UID.
 
 ### 2. Certificate
 
@@ -125,7 +126,8 @@ there. `compose.yaml` fixes the ones that name this host's own services
 | `LANCY_HOST` | `lancy.corp.example` | the name users open; the certificate's name |
 | `PUBLIC_URL` | `https://lancy.corp.example` | where an OpenID Connect login returns to |
 | `HF_CACHE` | `/srv/lancy/hf-cache` | Hugging Face cache (step 3) |
-| `LANCY_UID` | `1000` | owner of `data/`; the backend image runs as this UID |
+| `LANCY_VERSION` | `0.8` | the release of the backend and frontend images: a minor version receives its patches with each pull |
+| `LANCY_UID` | `1000` | owner of `data/`; the API and the worker run as this UID |
 | `OPENSEARCH_HEAP`, `OPENSEARCH_MEM_LIMIT` | `12g`, `32g` | OpenSearch's heap, and its container's limit (heap, k-NN vectors, file cache) |
 | `COMPOSE_PROFILES` | `local-models` or empty | the layout: reranker and table reader here, or on the LLM host |
 | `EMBED_GPU_UTIL`, `RERANK_GPU_UTIL`, `TABLE_READER_GPU_UTIL` | per layout | each model's share of the whole GPU, which must be free when it starts |
@@ -146,16 +148,27 @@ chunk size, PDF backend (pypdfium2), the table reader on (`TABLE_VLM=true`),
 `ANSWER_MAX_TOKENS=16384` (room for the LLM's thinking), `LLM_TIMEOUT_S=300`,
 `COOKIE_SECURE=true`.
 
-### 5. Build
+### 5. Images
 
 ```bash
-docker compose build           # 15–30 minutes the first time
+docker compose pull
 ```
 
-The backend image holds the CUDA build of PyTorch and Docling's models (about
-10 GB); the frontend image is about 300 MB. Both are tagged
-`lancy-backend:local` and `lancy-frontend:local` (`LANCY_VERSION` sets the
-tag).
+The backend and frontend images come from GHCR, public, for x86-64 and
+ARM64, at `LANCY_VERSION`; the others from Docker Hub. The backend holds the
+CUDA build of PyTorch and Docling's models (about 14 GB unpacked); the
+frontend is about 300 MB. Each release's images are signed (keyless, with
+cosign) and carry an SBOM; to check the signature:
+
+```bash
+cosign verify ghcr.io/rlei-odes/lancy-backend:0.8 \
+  --certificate-identity-regexp '^https://github.com/rlei-odes/lancy/\.github/workflows/release\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+`docker compose build` builds both images from the checkout instead, under
+the same names (15–30 minutes the first time; it needs internet access for
+the Python and npm packages, Docling's models and the frontend's fonts).
 
 ### 6. First admin
 
@@ -219,14 +232,31 @@ uv run examples/push_document.py --help
 
 ## Upgrades
 
+Within a minor version (`LANCY_VERSION=0.8`), a pull brings the latest
+patch:
+
+```bash
+cd /srv/lancy/lancy/deploy/app
+docker compose pull
+docker compose up -d           # recreates what changed
+```
+
+To the next minor version, check out its release tag (its Compose files) and
+set `LANCY_VERSION` in `.env`:
+
 ```bash
 cd /srv/lancy/lancy
 git fetch --tags
 git checkout v0.9.0            # the next release
 cd deploy/app
-docker compose build
-docker compose up -d           # recreates what changed
+sed -i 's/^LANCY_VERSION=.*/LANCY_VERSION=0.9/' .env
+docker compose pull
+docker compose up -d
 ```
+
+An upgrade pulls only the image layers that changed, usually Lancy's code:
+PyTorch and the NVIDIA libraries are a layer of their own that changes only
+with them.
 
 The app database's schema is migrated by the API at start (new columns are
 added; nothing is removed). The release notes name anything beyond that, such

@@ -433,11 +433,18 @@ Two Compose projects, one per host, each with an `.env.example`; the guide is
   on the internal network, on the LLM host the firewall guards their ports.
 - **Images:** the backend (`backend/Dockerfile`) and frontend
   (`frontend/Dockerfile`: Next.js's standalone output on `node:22-slim`, as
-  the unprivileged user `node`, telemetry off) are built on the app host from
-  a release tag. The backend runs as the unprivileged user `lancy`, UID 1000
-  by default (`--build-arg UID=`), so what it writes to `data/` belongs to the
-  host's user; the Hugging Face cache is mounted read-only. Not built yet:
-  images published by CI to GHCR for `linux/amd64` and `linux/arm64` (native
-  runners; emulating amd64 on the Spark takes hours with CUDA torch), which
-  would turn the build step into `docker compose pull`.
+  the unprivileged user `node`, telemetry off) are published to GHCR by
+  each release (`.github/workflows/release.yml`) for `linux/amd64` and
+  `linux/arm64`, signed with cosign, with SBOM and provenance. The frontend
+  builds both platforms in one job under QEMU; the backend builds each on a
+  native runner (emulating its CUDA PyTorch takes hours), pushed by digest
+  and merged into one multi-platform image, with its build cache in the
+  registry (GitHub's cache holds 10 GB, less than the dependency layer).
+  The backend's 13 GB of dependencies are split: PyTorch, triton and the
+  NVIDIA/CUDA packages come first, installed from the lock with their hashes,
+  in a layer that changes only with them; then Docling's models; then the
+  other dependencies and the code. A dependency bump or a release re-pulls
+  only the small layers. The API and the worker run as the host's owner of
+  `data/` (`LANCY_UID`, the image's own user `lancy` is UID 1000); the
+  Hugging Face cache is mounted read-only.
 

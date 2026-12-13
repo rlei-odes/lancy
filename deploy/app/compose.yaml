@@ -5,8 +5,12 @@
 # COMPOSE_PROFILES and the URLs in .env choose (docs/deployment).
 #
 #   cp .env.example .env    # then edit
-#   docker compose build
+#   docker compose pull
 #   docker compose up -d
+#
+# The backend and frontend images come from GHCR at LANCY_VERSION (a minor
+# version such as 0.9 receives its patches with each pull). `docker compose
+# build` builds them from this checkout instead, under the same names.
 #
 # Only Caddy publishes ports (80, 443). Everything else is on the project's
 # internal network. data/ holds the app database (opened by the API alone:
@@ -34,11 +38,10 @@ x-vllm-health: &vllm-health
   start_period: 120s
 
 x-backend: &backend
-  build:
-    context: ../../backend
-    args:
-      UID: ${LANCY_UID:-1000}
-  image: lancy-backend:${LANCY_VERSION:-local}
+  build: ../../backend
+  image: ghcr.io/rlei-odes/lancy-backend:${LANCY_VERSION:-0.8}
+  # The owner of data/ on the host; the image's own user is UID 1000.
+  user: ${LANCY_UID:-1000}
   restart: unless-stopped
   env_file: .env
   volumes:
@@ -79,7 +82,7 @@ services:
 
   frontend:
     build: ../../frontend
-    image: lancy-frontend:${LANCY_VERSION:-local}
+    image: ghcr.io/rlei-odes/lancy-frontend:${LANCY_VERSION:-0.8}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]

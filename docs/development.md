@@ -247,6 +247,16 @@ minor version (before 1.0.0, a breaking change too), and the `feat`, `fix` and
 `version.txt`, `backend/pyproject.toml`, `backend/uv.lock` and the frontend's
 package files, tags it (`v0.8.0`) and publishes the GitHub release.
 
+The release workflow then publishes the images
+(`.github/workflows/release.yml`, called from release-please's; a `v*` tag
+pushed by hand starts it too): `ghcr.io/rlei-odes/lancy-backend` and
+`lancy-frontend`, `linux/amd64` and `linux/arm64`, tagged `0.8.0`, `0.8` and
+`latest` (a pre-release only under its own tag), with SBOM and provenance,
+signed keyless with cosign. It first checks that the tag matches
+`backend/pyproject.toml`'s version. While the release PR is open, a job sets
+`LANCY_VERSION` in `deploy/app/.env.example` and `compose.yaml` to the minor
+version it releases, so new installations start on it.
+
 ## Contents
 
 | Path | What |
@@ -257,6 +267,7 @@ package files, tags it (`v0.8.0`) and publishes the GitHub release.
 | [BACKLOG.md](../BACKLOG.md) | Next steps, open decisions, items to verify |
 | [SECURITY.md](../SECURITY.md) | Supported versions, how to report a vulnerability, how dependencies are kept safe |
 | `.github/workflows/ci.yml` | CI: backend lint and offline tests, frontend typecheck, unit tests and build |
+| `.github/workflows/release-please.yml`, `release.yml` | Releases: the release PR, the tag, the images on GHCR |
 | `.github/dependabot.yml` | Dependabot security updates for the backend (uv) and frontend (npm) dependencies |
 | `backend/` | Backend (Python, Haystack). In `src/lancy/`: `api.py` (the app and its lifespan), `routes/` (the HTTP routes by area: auth, search, viewer, chat, batch, intake, admin, directory), `deps.py` (who calls, and which KBs they reach), `answering.py` (the answer pipeline), and one module per capability (ingest, intake, search, answer, agent, analysis, batch, …) |
 | `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |

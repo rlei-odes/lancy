@@ -5,6 +5,8 @@ name: Release Please
 # breaking change is a minor too) and adds their `feat`, `fix` and `perf` messages to
 # CHANGELOG.md. Merging it writes the version into version.txt, backend/pyproject.toml,
 # backend/uv.lock and the frontend's package files, tags it and publishes the GitHub release.
+# The images are then built and signed by release.yml, called from here, because a tag pushed
+# with the workflow's own token starts no other workflow.
 
 on:
   push:
@@ -19,8 +21,61 @@ jobs:
     permissions:
       contents: write # the tag, the release and CHANGELOG.md
       pull-requests: write # the release PR
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+      pr_updated: ${{ steps.release.outputs.prs_created }}
     steps:
-      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # New installations take the image version from deploy/app/.env.example
+  # (docs/deployment/app-host.md): the release PR sets it, and compose.yaml's default, to the
+  # minor version it releases, so they start on the newest release and receive its patches.
+  # release-please itself can write only a full version; it rewrites its branch on every
+  # update, so this runs after each one.
+  install-version:
+    needs: release-please
+    if: needs.release-please.outputs.pr_updated == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # a commit on the release PR's branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: release-please--branches--main
+      - name: The release's minor version for new installations
+        run: |
+          version=$(jq -r '."."' .release-please-manifest.json)
+          # A pre-release (1.0.0-rc.1) is published only under its own tag: nothing to set.
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "pre-release $version: install version unchanged"
+            exit 0
+          fi
+          minor=${version%.*}
+          sed -i -E "s/^LANCY_VERSION=[0-9]+\.[0-9]+$/LANCY_VERSION=$minor/" deploy/app/.env.example
+          sed -i -E "s/(LANCY_VERSION:-)[0-9]+\.[0-9]+\}/\1$minor}/g" deploy/app/compose.yaml
+          grep -q "^LANCY_VERSION=$minor$" deploy/app/.env.example
+          [ "$(grep -c "LANCY_VERSION:-$minor}" deploy/app/compose.yaml)" -eq 2 ]
+          if git diff --quiet; then
+            echo "install version already $minor"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "chore(deploy): new installations start on $minor"
+          git push
+
+  images:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}

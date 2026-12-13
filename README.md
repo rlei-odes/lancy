@@ -13,6 +13,7 @@
   <a href="https://github.com/rlei-odes/lancy/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rlei-odes/lancy?style=flat-square&color=3f7d3a"></a>
   <a href="https://github.com/rlei-odes/lancy/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/rlei-odes/lancy/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-3f7d3a?style=flat-square"></a>
+  <a href="https://github.com/rlei-odes/lancy/pkgs/container/lancy-backend"><img alt="Container images for amd64 and arm64" src="https://img.shields.io/badge/image-amd64%20%7C%20arm64-3f7d3a?style=flat-square&logo=docker&logoColor=white"></a>
 </p>
 
 <p align="center">
@@ -110,7 +111,8 @@ Lancy runs on two machines, or one large one:
 
 Install on the app host in seven steps, described in full in
 [docs/deployment/app-host.md](docs/deployment/app-host.md): files, certificate, model weights,
-settings, build, first admin, start. Then point the DMS at the intake API, or push documents with
+settings, images, first admin, start. The images come from GHCR, public, for amd64 and arm64
+(`docker compose pull`). Then point the DMS at the intake API, or push documents with
 [examples/push_document.py](examples/push_document.py).
 
 ## How it works
