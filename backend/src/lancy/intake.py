@@ -236,7 +236,8 @@ def push(
             con.execute("UPDATE document_version SET metadata = ?, updated_at = ?"
                         " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
                         (json.dumps(metadata, ensure_ascii=False), now(), *key))
-            return Pushed(_queue_reindex(con, key), True)
+            job_id, _ = _queue_reindex(con, key, delete_previous=delete_previous)
+            return Pushed(job_id, True)
         if same_file and row[1] == "pending":
             # The same file is waiting already: its job, not a second one.
             waiting = con.execute(
@@ -287,20 +288,29 @@ def push(
     return db.run(tx)
 
 
-def _queue_reindex(con, key: tuple) -> str:
+def _queue_reindex(
+    con, key: tuple, *, delete_previous: bool = False, skip_running: bool = False,
+) -> tuple[str, bool]:
     """A re-index job for the version (kb, doc_id, revision, version), or
-    the one already queued for it; the worker reads the version's file and
-    metadata when it takes the job."""
-    queued = con.execute(
-        "SELECT id FROM intake_job WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ? AND state = 'queued'",
-        key).fetchone()
-    if queued is not None:
-        return queued[0]
+    the one waiting for it; returns (job_id, queued_now). With `skip_running`,
+    a job already running counts as waiting (bulk re-index); without it, a
+    running job does not, because a new title needs a job of its own after the
+    running one finishes with the old title."""
+    states = "('queued', 'running')" if skip_running else "('queued')"
+    existing = con.execute(
+        f"SELECT id, state FROM intake_job WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?"
+        f" AND state IN {states} ORDER BY created_at DESC LIMIT 1",
+        key,
+    ).fetchone()
+    if existing is not None:
+        if delete_previous and existing[1] == "queued":
+            con.execute("UPDATE intake_job SET delete_previous = 1 WHERE id = ?", (existing[0],))
+        return existing[0], False
     job_id = uuid.uuid4().hex
     con.execute(
         "INSERT INTO intake_job (id, kb, doc_id, revision, version, delete_previous, state, created_at, reason)"
-        " VALUES (?, ?, ?, ?, ?, 0, 'queued', ?, 'reindex')", (job_id, *key, now()))
-    return job_id
+        " VALUES (?, ?, ?, ?, ?, ?, 'queued', ?, 'reindex')", (job_id, *key, int(delete_previous), now()))
+    return job_id, True
 
 
 def queue_reindex(kb: str, current_profile_id: str, everything: bool) -> int:
@@ -316,8 +326,9 @@ def queue_reindex(kb: str, current_profile_id: str, everything: bool) -> int:
         n = 0
         for doc_id, revision, version, status, pid in rows:
             if everything or status == "failed" or pid != current_profile_id:
-                _queue_reindex(con, (kb, doc_id, revision, version))
-                n += 1
+                _, created = _queue_reindex(con, (kb, doc_id, revision, version), skip_running=True)
+                if created:
+                    n += 1
         return n
     return db.run(tx)
 

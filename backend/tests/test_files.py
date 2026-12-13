@@ -435,12 +435,12 @@ def test_reindex_queues_stale_and_failed_versions_after_pushes(admin, monkeypatc
     assert [v["doc_id"] for v in stale] == ["R-2", "R-3"]
 
     assert client.post("/api/v1/kbs/a/reindex", json={}, headers=headers).json() == {"queued": 3}  # R-2, R-3, R-4
-    # Queued already: not twice.
-    assert client.post("/api/v1/kbs/a/reindex", json={}, headers=headers).json() == {"queued": 3}
+    # Queued already: not twice, and not counted again.
+    assert client.post("/api/v1/kbs/a/reindex", json={}, headers=headers).json() == {"queued": 0}
     jobs = intake.db.run(lambda con: con.execute(
         "SELECT doc_id FROM intake_job WHERE reason = 'reindex' AND state = 'queued' ORDER BY doc_id").fetchall())
     assert [j[0] for j in jobs] == ["R-2", "R-3", "R-4"]
-    assert client.post("/api/v1/kbs/a/reindex", json={"everything": True}, headers=headers).json() == {"queued": 4}
+    assert client.post("/api/v1/kbs/a/reindex", json={"everything": True}, headers=headers).json() == {"queued": 1}
 
     # A push queued after them is taken first, and says so.
     push = client.put("/api/v1/kbs/a/documents/P-1/revisions/A/versions/1", headers=headers,
@@ -450,6 +450,13 @@ def test_reindex_queues_stale_and_failed_versions_after_pushes(admin, monkeypatc
     assert first_reindex[0]["status"] == "indexed"
     claimed = intake.claim_job()
     assert claimed["id"] == push
+    # A running re-index is not queued a second time either.
+    running = intake.claim_job()
+    assert running["reason"] == "reindex"
+    assert client.post("/api/v1/kbs/a/reindex", json={"everything": True}, headers=headers).json() == {"queued": 0}
+    # Put it back to queued so the deletion check below covers R-2.
+    intake.db.run(lambda con: con.execute(
+        "UPDATE intake_job SET state = 'queued', started_at = NULL WHERE id = ?", (running["id"],)))
 
     # Deleting a version cancels its queued re-index.
     async def gone(*args, **kwargs):
@@ -470,7 +477,24 @@ def test_reindex_queues_stale_and_failed_versions_after_pushes(admin, monkeypatc
     assert states["R-2"] == "cancelled" and states["R-3"] == "queued"
     logged = [e["outcome"] for e in client.get("/api/v1/admin/events", params={"kind": "ingest"},
                                                  headers=headers).json()["events"]]
-    assert logged.count("reindex_queued") == 3
+    assert logged.count("reindex_queued") == 4
+
+
+def test_a_retitled_push_preserves_delete_previous(admin):
+    client, headers = admin
+    url = "/api/v1/kbs/a/documents/RET-1/revisions/B/versions/1"
+    r = client.put(url, headers=headers, files={"file": ("r.pdf", b"%PDF r", "application/pdf")},
+                   data={"metadata": json.dumps({"title": "Alt"})})
+    assert r.status_code == 202
+    intake.mark_indexed("a", "RET-1", "B", "1", chunks=2, related=[])
+    intake.finish_job(r.json()["job_id"], "done")
+
+    # Retitling with delete_previous=true keeps the flag on the queued re-index job.
+    r2 = client.put(url, headers=headers, files={"file": ("r.pdf", b"%PDF r", "application/pdf")},
+                    data={"metadata": json.dumps({"title": "Neu"}), "delete_previous": "true"})
+    assert r2.status_code == 202
+    job = intake.get_job(r2.json()["job_id"])
+    assert job["reason"] == "reindex" and job["delete_previous"] is True
 
 
 class _CountingIndex:
