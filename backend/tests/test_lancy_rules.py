@@ -293,6 +293,23 @@ def test_parsed_blocks_of_a_docx_and_an_xlsx(monkeypatch, tmp_path):
     assert table["rows"][0][0]["header"] and all("text" in c for row in table["rows"] for c in row)
 
 
+def test_an_upgrade_of_the_pdf_text_library_parses_pdfs_again_and_makes_them_stale(monkeypatch, tmp_path):
+    pdf = tmp_path / "a.pdf"
+    pdf.write_bytes(b"%PDF a")
+    docx = tmp_path / "a.docx"
+    docx.write_bytes(b"PK a")
+    before = parsing._cache_key(pdf), parsing._cache_key(docx), parsing.profile_id(parsing.profile())
+
+    real = parsing.version
+    monkeypatch.setattr(parsing, "version", lambda p: "99.0" if p in ("pypdfium2", "docling-parse") else real(p))
+    after = parsing._cache_key(pdf), parsing._cache_key(docx), parsing.profile_id(parsing.profile())
+
+    assert parsing.pdf_library().endswith(" 99.0")
+    assert after[0] != before[0]  # the PDF is parsed again
+    assert after[1] == before[1]  # an Office file is not
+    assert after[2] != before[2]  # and its indexed versions count as stale
+
+
 def test_chunks_per_document_histogram_has_equal_bars_from_one_chunk():
     from lancy.stats import PER_DOCUMENT_BARS, per_document_histogram
 

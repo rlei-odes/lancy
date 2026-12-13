@@ -1,5 +1,6 @@
 """Parser upgrade check: what a Docling (or docling-core) upgrade changes in
-the chunks of a fixed sample, before it reaches an index.
+the chunks of a fixed sample (also an upgrade of the PDF text library,
+pypdfium2 or docling-parse), before it reaches an index.
 
     python -m lancy.parser_check snapshot <corpus> [--files sample.txt] --out before.json
     (upgrade)
@@ -7,8 +8,8 @@ the chunks of a fixed sample, before it reaches an index.
     python -m lancy.parser_check diff before.json after.json
 
 A snapshot parses and chunks each file as the ingest does (through the parse
-cache, which is keyed by the Docling version, so the run after an upgrade
-parses again) and keeps per document: the chunks' text hashes and token
+cache, which is keyed by the Docling and PDF library versions, so the run
+after an upgrade parses again) and keeps per document: the chunks' text hashes and token
 sizes, the characters, the quality warnings (lancy.quality), or the error.
 The diff lists the documents that changed: chunks kept, added and removed,
 the token total, warnings that appeared or went away, documents that fail
@@ -67,6 +68,7 @@ def snapshot(corpus: Path, listed: Path | None) -> dict:
     return {
         "docling": version("docling"),
         "docling_core": version("docling-core"),
+        "pdf_library": parsing.pdf_library(),
         "settings": {"pdf_backend": s.pdf_backend, "table_vlm": s.table_vlm, "chunk_max_tokens": s.chunk_max_tokens,
                      "tokenizer": s.tokenizer},
         "documents": docs,
@@ -103,14 +105,15 @@ def diff(before: dict, after: dict) -> dict:
             "warnings_new": sorted(set(a["warnings"]) - set(b["warnings"])),
             "warnings_gone": sorted(set(b["warnings"]) - set(a["warnings"])),
         }
-    return {"versions": {k: [before.get(k), after.get(k)] for k in ("docling", "docling_core")},
+    return {"versions": {k: [before.get(k), after.get(k)] for k in ("docling", "docling_core", "pdf_library")},
             "settings_differ": before.get("settings") != after.get("settings"),
             "unchanged": same, "changed": changed}
 
 
 def _summary(d: dict) -> str:
     lines = [f"docling {d['versions']['docling'][0]} → {d['versions']['docling'][1]}, "
-             f"docling-core {d['versions']['docling_core'][0]} → {d['versions']['docling_core'][1]}"]
+             f"docling-core {d['versions']['docling_core'][0]} → {d['versions']['docling_core'][1]}, "
+             f"PDF text {d['versions']['pdf_library'][0]} → {d['versions']['pdf_library'][1]}"]
     if d["settings_differ"]:
         lines.append("the snapshots were taken with different parse settings: changes may come from those")
     lines.append(f"{d['unchanged']} documents unchanged, {len(d['changed'])} changed")

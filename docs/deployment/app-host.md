@@ -9,7 +9,7 @@ The app host runs Lancy itself
 | `frontend` | built from `frontend/Dockerfile` | Next.js server: login, chat, Explorer, batch, administration | |
 | `api` | built from `backend/Dockerfile` | the HTTP API; the only process on the app database | |
 | `worker` | the same image, `python -m lancy.worker` | parses and indexes pushed documents (Docling) | ~3 GB |
-| `opensearch` | `opensearchproject/opensearch:3.9.0` | the search index | |
+| `opensearch` | `opensearchproject/opensearch:3.10.1` | the search index | |
 | `embedder` | vLLM, pinned digest | Qwen3-Embedding-4B (bf16): queries and ingest | ~10.7 GiB |
 | `reranker` | vLLM, pinned digest | Qwen3-Reranker-4B (bf16), profile `local-models` | ~10.5 GiB |
 | `table-reader` | vLLM, pinned digest | PaddleOCR-VL, profile `local-models` | ~7 GiB |
@@ -28,7 +28,8 @@ layout pages give the settings that differ.
   OpenSearch, plus the originals).
 - **NVIDIA GPU** as the layout needs (40–48 GB for a single host, 20 GB with
   the split) and driver **580 or newer**: the vLLM build is compiled for
-  CUDA 13. Check what is free:
+  CUDA 13.2 and runs on 580 (CUDA 13.0) through CUDA's minor-version
+  compatibility. Check what is free:
 
   ```bash
   nvidia-smi --query-gpu=name,memory.total,memory.used,driver_version --format=csv
@@ -106,7 +107,7 @@ table reader for a single host.
 for repo in Qwen/Qwen3-Embedding-4B Qwen/Qwen3-Reranker-4B PaddlePaddle/PaddleOCR-VL; do   # 20 GB layout: the first only
   docker run --rm -e HF_HUB_DISABLE_TELEMETRY=1 -v /srv/lancy/hf-cache:/root/.cache/huggingface \
     --entrypoint python3 \
-    vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776 \
+    vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56 \
     -c "from huggingface_hub import snapshot_download; snapshot_download('$repo')"
 done
 ```

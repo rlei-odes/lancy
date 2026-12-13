@@ -193,8 +193,8 @@ instruction for this domain instead of "Given a web search query"
 (`deploy/spark/qwen3_reranker.jinja`). Verified on the Spark (ARM64), not yet on
 the Threadripper. vLLM rejects an input over `--max-model-len` instead of
 truncating it, so every chunk is reranked whole. PaddleOCR-VL (0.9B, the table
-reader) runs as its own instance with `--trust-remote-code` (its processor
-ships with the checkpoint), prefix caching and the multimodal processor cache
+reader) runs as its own instance on vLLM's own PaddleOCR-VL support (the
+checkpoint's code does not load with transformers 5), prefix caching and the multimodal processor cache
 off (every request is a new image), and 1 GiB of KV cache (about 18 KiB per
 token, so several 16k-token requests fit). It is needed only while ingesting.
 

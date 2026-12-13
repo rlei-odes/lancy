@@ -110,7 +110,7 @@ services:
     deploy: *gpu
 
   opensearch:
-    image: opensearchproject/opensearch:3.9.0
+    image: opensearchproject/opensearch:3.10.1
     restart: unless-stopped
     environment:
       discovery.type: single-node
@@ -136,7 +136,7 @@ services:
   # Qwen3-Embedding-4B in bf16, as measured on the golden sets: the index is
   # embedded with it, so a change of model or precision means a re-embed.
   embedder:
-    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    image: vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
     restart: unless-stopped
     ipc: host
     environment: *vllm-env
@@ -159,7 +159,7 @@ services:
   # startup that its share of the GPU is free.
   reranker:
     profiles: [local-models]
-    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    image: vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
     restart: unless-stopped
     ipc: host
     environment: *vllm-env
@@ -183,7 +183,7 @@ services:
 
   table-reader:
     profiles: [local-models]
-    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    image: vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
     restart: unless-stopped
     ipc: host
     environment: *vllm-env
@@ -194,7 +194,6 @@ services:
     command:
       - PaddlePaddle/PaddleOCR-VL
       - --served-model-name=paddleocr-vl
-      - --trust-remote-code
       - --no-enable-prefix-caching
       - --mm-processor-cache-gb=0
       - --max-model-len=16384

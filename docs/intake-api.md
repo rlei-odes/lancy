@@ -170,9 +170,13 @@ the version as it was, with the reason in `error`; one that fails after
 writing leaves no passages of the version and sets it `failed` (re-index
 again to retry from the stored file).
 
-After a Docling upgrade: `python -m lancy.parser_check` shows beforehand
-which documents will chunk differently; after it, every version is stale
-and `reindex` brings them to the new profile.
+After a Docling or PDF library (pypdfium2) upgrade: `python -m
+lancy.parser_check` shows beforehand which documents will chunk
+differently; after it, every version is stale and `reindex` brings them to
+the new profile. A new vLLM image for the embedder does not make versions
+stale: `python -m lancy.model_check` compares its vectors with the old
+ones, and below a cosine of 0.999 `reindex` with `everything` embeds them
+again.
 
 ## Duplicates
 

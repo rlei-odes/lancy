@@ -77,7 +77,7 @@ services:
   reranker:
     <<: *vllm
     profiles: [retrieval]
-    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    image: vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
     environment: *vllm-env
     depends_on:
       llm: { condition: service_healthy }
@@ -103,7 +103,7 @@ services:
   table-reader:
     <<: *vllm
     profiles: [retrieval]
-    image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+    image: vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
     environment: *vllm-env
     depends_on:
       llm: { condition: service_healthy }
@@ -112,7 +112,6 @@ services:
     command:
       - PaddlePaddle/PaddleOCR-VL
       - --served-model-name=paddleocr-vl
-      - --trust-remote-code
       # Every request is a different image: nothing to share between them.
       - --no-enable-prefix-caching
       - --mm-processor-cache-gb=0

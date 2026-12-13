@@ -683,10 +683,10 @@ forwards `/api` to the backend. Checked in headless Chromium.
 
 ## Parsing and chunking
 
-- [ ] pypdfium2 5.14 → 5.15 (Docling's PDF text backend, our default): a
-      parsing change, so measured on the golden sets like the Docling
-      upgrade (`parser_check`, then the three sets); with the vLLM image
-      upgrade, which needs a re-ingest anyway.
+- [x] pypdfium2 5.14 → 5.15, with vLLM 0.35 and OpenSearch 3.10.1: measured
+      (docs/eval-plan.md), kept. The PDF library's version is part of the
+      parse cache key and the ingest profile, so its upgrade parses PDFs
+      again and makes their indexed versions stale.
 - [ ] Formats at least at Lancy 0.x's level (feature parity):
   - [x] MD: Docling's Markdown backend; headings become the chunks'
         heading path, tables stay tables, text unescaped
@@ -835,6 +835,12 @@ forwards `/api` to the backend. Checked in headless Chromium.
       before and after every Docling or docling-core upgrade, on DMS, SDS and
       the private set on the Spark; retrieval changes still go through the
       golden sets.
+- [x] Model server upgrade check (`python -m lancy.model_check`):
+      `snapshot` embeds and reranks the golden questions' keyword candidates
+      in a KB, `diff` compares vectors (cosine), the embedder's and the
+      reranker's order, and score drift. Run before and after a vLLM image
+      or model revision for the embedder and reranker; at cosine 0.999 or
+      above the index stays.
 - [x] Per-file limit for PDF conversion: Docling's `document_timeout`
       (`PARSE_TIMEOUT_S`, default 45 min). A file over it fails with Docling's
       `partial_success` status and is not indexed in part. The largest private
@@ -859,7 +865,8 @@ the eval environment. Ticked entries are in `backend/tests/`
 (`.venv/bin/python -m pytest tests`, offline, seconds; `--service` adds
 the tests marked (service), against the Spark's OpenSearch on a throwaway
 index). Together with the parser upgrade check (chunk diffs on a
-fixed sample, under parsing) they gate every Docling, vLLM and model upgrade.
+fixed sample, under parsing) and the model server upgrade check (vectors
+and rerank scores) they gate every Docling, vLLM and model upgrade.
 
 **Docling**
 

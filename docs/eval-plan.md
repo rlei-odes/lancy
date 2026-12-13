@@ -1125,6 +1125,40 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   answering path (reranked) is equal or better on every set. Runs:
   `runs/next-{dms2,sds}-d{145,158}-*.json`; the private ones in the private
   folder.
+- **vLLM 0.19 → 0.35** (embedder, reranker, table reader), **pypdfium2
+  5.14 → 5.15** and **OpenSearch 3.9 → 3.10.1**, models and settings
+  unchanged. `model_check` over the golden questions' keyword candidates:
+  old and new vectors at cosine 0.9995 or above (mean 0.9999) on every set,
+  the embedder's order of each question's chunks with the same top chunk
+  everywhere; the reranker's top chunk the same for 146 of 150 DMS
+  questions and all SDS and private ones, scores within 0.07 (0.006
+  between two runs of one image). The old index stays valid with the new
+  embedder. `parser_check` with the new table reader and pypdfium2: DMS and
+  SDS chunk identically, the private set differs in 63 of 573 documents
+  (all PDFs; 371 of their 19,602 chunks, characters 0.02 % fewer), no
+  quality warning new or gone. Each corpus ingested again (KBs `*-v035`)
+  and compared with the Docling 2.158 runs, `lancy-minmax`:
+
+  | Set | Path | R@1 | R@5 | R@10 | nDCG@10 |
+  |---|---|---|---|---|---|
+  | DMS (143) | reranked | 0.68 → 0.68 | 0.90 → 0.90 | 0.96 → 0.96 | 0.85 → 0.85 |
+  | DMS | hybrid | 0.42 → 0.41 | 0.76 → 0.76 | 0.87 → 0.87 | 0.67 → 0.66 |
+  | SDS (17) | reranked | 0.69 → 0.69 | 0.94 → 0.94 | 1.00 → 1.00 | 0.92 → 0.92 |
+  | SDS | hybrid | 0.67 → 0.67 | 0.94 → 0.94 | 0.94 → 0.94 | 0.88 → 0.88 |
+  | private (32) | reranked | 0.81 → 0.78 | 0.97 → 0.97 | 0.97 → 0.97 | 0.91 → 0.90 |
+  | private | hybrid | 0.55 → 0.55 | 0.80 → 0.80 | 0.86 → 0.89 | 0.74 → 0.75 |
+
+  By type: each change is one question. DMS hybrid `cross_lingual` R@1
+  0.20 → 0.13; private reranked one English `cross_lingual` question from
+  rank 1 to 2, the same with the old index and the new reranker, so the
+  reranker's doing, not the parse; private hybrid `cross_lingual` R@10
+  0.40 → 0.60 and a `table` question from rank 1 to 2. Recall equal or
+  better on every set and path. OpenSearch 3.10.1 over the same KBs: every
+  ranking identical except two DMS hybrid questions with neighbours swapped
+  below rank 3, metrics identical; its hybrid fusion mode, on by default,
+  leaves pipeline-based hybrid queries as they were. Kept. Runs:
+  `runs/next-{dms2,sds}-{v035q,v035,os310}-*.json` (`v035q`: old index,
+  new model servers).
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).

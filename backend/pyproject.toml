@@ -24,7 +24,7 @@ dependencies = [
     "pydantic-settings==2.16.4",
     # Renders table regions for the VLM table reader (lancy.tables); also
     # Docling's dependency, same version.
-    "pypdfium2==5.14.0",
+    "pypdfium2==5.15.0",
     # Turso, the embedded app database (answer records, lancy.records).
     # File uploads in FastAPI (the DMS intake push).
     "python-multipart==0.0.34",

@@ -9,8 +9,9 @@
 # .env.example); without them, the first instance claims all free memory.
 
 x-vllm: &vllm
-  # Same build as the Gemma container: CUDA 13, ARM64 + Blackwell (GB10)
-  image: vllm/vllm-openai@sha256:3dbe092ec5b2cef63b6104d33fa75d6ce53a7870962529ada69f78bbbc38e776
+  # vLLM 0.35.0, multi-arch (ARM64 + x86-64), CUDA 13.2: runs on driver 580
+  # (CUDA 13.0) through CUDA's minor-version compatibility, as on the GB10
+  image: vllm/vllm-openai@sha256:626d4b152473e627bf5e90e91e4e37a654e9e3701c27926e89acec55a6cc3c56
   # A few retries cover a transient load failure; a config error stops instead
   # of reloading the weights forever.
   restart: on-failure:3
@@ -77,8 +78,8 @@ services:
     command:
       - PaddlePaddle/PaddleOCR-VL
       - --served-model-name=paddleocr-vl
-      # The model's processor and modeling code ship with the checkpoint.
-      - --trust-remote-code
+      # vLLM's and transformers' own PaddleOCR-VL support: the checkpoint's
+      # code (--trust-remote-code) no longer loads with transformers 5.
       # Every request is a different image: nothing to share between them.
       - --no-enable-prefix-caching
       - --mm-processor-cache-gb=0
@@ -115,7 +116,7 @@ services:
             - capabilities: [gpu]
 
   opensearch:
-    image: opensearchproject/opensearch:3.9.0
+    image: opensearchproject/opensearch:3.10.1
     restart: unless-stopped
     environment:
       discovery.type: single-node

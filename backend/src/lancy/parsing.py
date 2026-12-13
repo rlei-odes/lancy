@@ -151,13 +151,19 @@ def _envelope(msg: EmailMessage, attachment: str) -> str:
     return f"[{' · '.join(parts)}]"
 
 
+def pdf_library() -> str:
+    """The library that reads PDFs' text for the configured backend, with its
+    version: an upgrade of it changes the parse as a Docling upgrade does."""
+    package = "pypdfium2" if settings().pdf_backend == "pypdfium2" else "docling-parse"
+    return f"{package} {version(package)}"
+
+
 def _cache_key(path: Path) -> str:
-    # The PDF backend and the table reader change the parse of PDFs (also as
-    # email attachments); the defaults keep the original key.
+    # The PDF backend, its library's version and the table reader change the
+    # parse of PDFs (also as email attachments).
     reader = ""
     if path.suffix.lower() in {".pdf", ".eml"}:
-        if settings().pdf_backend != "docling_parse":
-            reader += f"pdf_backend:{settings().pdf_backend}"
+        reader += f"pdf_backend:{settings().pdf_backend}:{pdf_library()}"
         if settings().table_vlm:
             reader += f"table_vlm:{settings().table_vlm_model}:{tables.READER_VERSION}"
     return hashlib.sha256(path.read_bytes() + version("docling").encode() + reader.encode()).hexdigest()
@@ -317,6 +323,7 @@ def profile() -> dict:
         "chunk_max_tokens": s.chunk_max_tokens,
         "tokenizer": s.tokenizer,
         "pdf_backend": s.pdf_backend,
+        "pdf_library": pdf_library(),
         "table_reader": f"{s.table_vlm_model}:{tables.READER_VERSION}" if s.table_vlm else None,
         "embed_model": s.embed_model,
         "embed_doc_title": s.embed_doc_title,
