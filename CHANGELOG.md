@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.9.0](https://github.com/rlei-odes/lancy/compare/v0.8.1...v0.9.0) (2026-12-13)
+
+
+### Features
+
+* **deploy:** release images on GHCR for amd64 and arm64 ([f5c8e88](https://github.com/rlei-odes/lancy/commit/f5c8e8847bc55995a8a93ee18ba480a81e0c5643))
+* **eval:** golden set of follow-up chains, asked as conversation turns ([fa12231](https://github.com/rlei-odes/lancy/commit/fa12231bed4e617bc138bea853e8dce38b1ef7f5))
+
+
+### Bug Fixes
+
+* **backend:** batch answers in the language of the questions ([a1f8bfd](https://github.com/rlei-odes/lancy/commit/a1f8bfd966821a5bf6ca4663305ddcc3f057f370))
+* **backend:** strip quotes the LLM repeats in a claim's text ([ff81e38](https://github.com/rlei-odes/lancy/commit/ff81e38c3e10a6a1399ca3cc43a8200d28bbb204))
+* **config:** room for longer reasoning, ANSWER_MAX_TOKENS 24576 and LLM_TIMEOUT_S 600 ([63054c6](https://github.com/rlei-odes/lancy/commit/63054c637f05e3f250bb707adf089f22fad37627))
+* **frontend:** one group and one filter in the KB list ([54a7d9c](https://github.com/rlei-odes/lancy/commit/54a7d9ced17a2f221019e49c1584069415531d9c))
+* **frontend:** regenerate api-schema.d.ts from openapi.json ([9e05e61](https://github.com/rlei-odes/lancy/commit/9e05e61a213245df1abaa772b9cad94e6ff1b325))
+* **frontend:** regenerate openapi.json for the admin stats description ([1a94bc8](https://github.com/rlei-odes/lancy/commit/1a94bc8785fe83f84b905b06c3c6057d29a902cb))
+* **frontend:** the cited passage a link jumps to stands out in wine red, stays collapsed ([e49d40e](https://github.com/rlei-odes/lancy/commit/e49d40eba8a49a1ce51d39bcfc7f197e2b9622be))
+* **frontend:** the release in the user menu, the server's version and uptime in the statistics ([c2b7471](https://github.com/rlei-odes/lancy/commit/c2b747173ab02714ed1e2e10633f81302a788d02))
+
 ## [0.8.1](https://github.com/rlei-odes/lancy-next/compare/v0.8.0...v0.8.1) (2026-12-13)
 
 
