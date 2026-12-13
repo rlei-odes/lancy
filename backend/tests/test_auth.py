@@ -547,3 +547,12 @@ def test_deleting_a_kb_removes_its_content_and_keeps_its_answer_records(client, 
     assert not asyncio.run(kbs.delete(index, "a"))
     logged = client.get("/api/v1/admin/events", params={"kind": "admin"}, headers=admin).json()["events"]
     assert [(e["outcome"], e["kb"], e["detail"]["chunks"]) for e in logged] == [("kb_deleted", "a", 7)]
+
+    # Defense in depth: never rmtree outside INTAKE_DIR (e.g. a symlinked folder).
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "keep.txt"
+    sentinel.write_text("keep")
+    (tmp_path / "intake" / "b").symlink_to(outside)
+    assert client.delete("/api/v1/admin/kbs/b", headers=admin).status_code == 200
+    assert sentinel.exists()

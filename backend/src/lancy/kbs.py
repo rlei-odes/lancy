@@ -149,7 +149,8 @@ async def delete(os_client: AsyncOpenSearch, name: str) -> dict | None:
         con.execute("DELETE FROM kb WHERE name = ?", (name,))
         return versions, jobs
     versions, jobs = await db.run_async(tx)
-    folder = settings().intake_dir / quote(name, safe="")
-    if folder.exists():
+    root = settings().intake_dir.resolve()
+    folder = (root / quote(name, safe="")).resolve()
+    if folder.exists() and folder != root and folder.is_relative_to(root):
         await asyncio.to_thread(shutil.rmtree, folder)
     return {"chunks": chunks, "versions": versions, "batch_jobs": jobs}
