@@ -1205,6 +1205,13 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   passages and the answer gives the nominal 350 mm, claiming the report
   records none. Generation median 33 s (p95 87 s). Run:
   `runs/answers-dmsf-qwen4-r1.json`.
+- **Quotes repeated in a claim's text**: Qwen4 writes the citation into the
+  claim, `[S2: "…"]` (2–4 % of its claims, none of Gemma's), or ends a claim
+  with the cited text as a quotation of its own (both models). `clean_text`
+  removes both, as it removes the other inline citations; a quotation inside
+  a sentence or after a colon stays. Applied to the three `dms2-all` Qwen4
+  runs and the follow-up run: 56–70 of about 935 claims per run change, every
+  metric equal (key facts were never found only in the removed quotes).
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).

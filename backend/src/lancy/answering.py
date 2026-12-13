@@ -263,7 +263,7 @@ async def _record_stopped(
     sources = {answer.handle(i): d for i, d in enumerate(progress.documents, start=1)}
     claims = [
         answer.Claim(
-            text=answer.clean_text(c["text"]),
+            text=answer.clean_text(c["text"], [x["quote"] for x in c["citations"]]),
             citations=[answer.Citation(x["source"], x["quote"], answer.quote_found(x["quote"], sources[x["source"]].content))
                        for x in c["citations"] if x["source"] in sources],
             layout=c["layout"],
@@ -356,7 +356,7 @@ async def _answer(
 
     async def on_claim(claim: dict) -> None:
         progress.claims.append(claim)
-        await report("claim", claim | {"text": answer.clean_text(claim["text"])})
+        await report("claim", claim | {"text": answer.clean_text(claim["text"], [x["quote"] for x in claim.get("citations", [])])})
 
     t0 = time.perf_counter()
     result = await answer.answer(clients.llm, question, documents, conversation,
@@ -416,7 +416,8 @@ def from_record(r: dict) -> AnswerResponse:
         language=r["language"],
         claims=[
             # Cleaned again: records written before a clean-up rule existed show cleaned too.
-            ClaimOut(text=answer.clean_text(c["text"]), layout=c.get("layout", "sentence"), citations=[
+            ClaimOut(text=answer.clean_text(c["text"], [x["quote"] for x in c["citations"]]),
+                     layout=c.get("layout", "sentence"), citations=[
                 CitationOut(**x, superseded=sources[x["source"]]["superseded"], invalid=sources[x["source"]]["invalid"])
                 for x in c["citations"]
             ])

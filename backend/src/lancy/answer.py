@@ -244,20 +244,28 @@ _ONLY_QUOTES = re.compile(r'\s*(?:["“„«][^"”“»]*["”“»]\s*[,;]?\s*
 # escaped quotes inside it, stray quote marks after it.
 _QUOTE_THEN_HANDLE = re.compile(r'\s*["“„«](?:\\.|[^"”“»\\])*["”“»]\s*\[S\d+(?:\s*,\s*S?\d+)*\]["\\]*')
 _BRACKETED_HANDLES = re.compile(r'\s*\[S\d+(?:\s*,\s*S?\d+)*\]["\\]*')
+# A handle with its quote in brackets: [S2: "Schulung Kundendienst …"]
+_BRACKETED_QUOTE = re.compile(r'\s*\[S\d+(?:\s*,\s*S?\d+)*\s*:\s*["“„«].*?["”“»]\s*\]', re.S)
+# A quotation standing as a sentence of its own, after a full stop. (After a
+# colon it is what the sentence says, and stays.)
+_QUOTED_SENTENCE = re.compile(r'(?<=[.])\s*["“„«]([^"”“»]{15,})["”“»]\.?')
 # JSON syntax ending the text: "}, {  or  ""}
 _JSON_DEBRIS = re.compile(r'[\s"\\]*\}(?:\s*,\s*\{)?[\s"\\]*$')
 
 
-def clean_text(text: str) -> str:
+def clean_text(text: str, quotes: list[str] = ()) -> str:
     """The claim's text without the citations the model writes into it
     despite the prompt: a parenthesis (nested ones included) that names a
     source handle and holds nothing but handles or a quote, such as "(S3, S5)"
     or '("Eingang 26.05.2026" (S2))', or that holds quoted strings only, such
     as '("Servicetechnikerin", "technicienne de service")'; a quoted span
-    followed by a bracketed handle, '"Lokale Datenanalyse" [S6]', and bare
-    bracketed handles; and JSON syntax the model wrote into the text's end
-    ('"}, {'), which happens when it writes the citations inline. The
-    citations carry both."""
+    followed by a bracketed handle, '"Lokale Datenanalyse" [S6]', a handle
+    with its quote in brackets, '[S2: "Schulung …"]', and bare bracketed
+    handles; a quotation standing as a sentence of its own after a full stop
+    that repeats one of the claim's `quotes` (one inside a sentence or after a
+    colon stays); and JSON
+    syntax the model wrote into the text's end ('"}, {'), which happens when
+    it writes the citations inline. The citations carry all of these."""
     out, i = [], 0
     while i < len(text):
         if text[i] == "(":
@@ -278,8 +286,16 @@ def clean_text(text: str) -> str:
         out.append(text[i])
         i += 1
     text = _QUOTE_THEN_HANDLE.sub("", "".join(out))
+    text = _BRACKETED_QUOTE.sub("", text)
     text = _BRACKETED_HANDLES.sub("", text)
-    return _JSON_DEBRIS.sub("", text)
+    cited = [_normalize(q) for q in quotes]
+
+    def repeats_a_quote(m: re.Match) -> str:
+        span = _normalize(m.group(1))
+        return "" if any(span in q or q in span for q in cited if q) else m.group(0)
+
+    text = _QUOTED_SENTENCE.sub(repeats_a_quote, text)
+    return _JSON_DEBRIS.sub("", text).rstrip()
 
 
 def _normalize(text: str) -> str:
@@ -442,7 +458,7 @@ async def answer(
                            reply.text, messages) from exc
     claims = [
         Claim(
-            text=clean_text(c["text"]),
+            text=clean_text(c["text"], [x["quote"] for x in c["citations"]]),
             citations=[
                 Citation(x["source"], x["quote"], quote_found(x["quote"], sources[x["source"]].content))
                 for x in c["citations"]

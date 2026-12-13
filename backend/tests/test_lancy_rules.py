@@ -237,6 +237,28 @@ def test_citations_written_into_a_claims_text_are_removed(text, cleaned):
     assert clean_text(text) == cleaned
 
 
+QUOTE = "Please use only the blue plastic scrapers supplied with the machine."
+
+
+@pytest.mark.parametrize("text, cleaned", [
+    # Qwen4 writes the citation in brackets after the claim (2-4 % of its claims).
+    (f'Only the blue plastic scrapers may be used. [S1: "{QUOTE}"]', "Only the blue plastic scrapers may be used."),
+    (f'Only plastic scrapers [S1, S3: "{QUOTE}"] may be used.', "Only plastic scrapers may be used."),
+    # A quotation standing as a sentence of its own that repeats the cited quote.
+    (f'Only the blue plastic scrapers may be used. "{QUOTE}"', "Only the blue plastic scrapers may be used."),
+    # After a colon the quotation is what the sentence says.
+    (f'The instruction says: «{QUOTE}»', f'The instruction says: «{QUOTE}»'),
+    # A quotation inside a sentence stays, as does one the citations do not hold.
+    ("Fehlerursache «Spannvorgabe Service abweichend von Montage» ergänzt.",
+     "Fehlerursache «Spannvorgabe Service abweichend von Montage» ergänzt."),
+    ('Done. "A sentence no citation holds at all."', 'Done. "A sentence no citation holds at all."'),
+])
+def test_quotes_repeated_in_a_claims_text_are_removed(text, cleaned):
+    from lancy.answer import clean_text
+
+    assert clean_text(text, [QUOTE, "Spannvorgabe Service abweichend von Montage"]) == cleaned
+
+
 def test_original_file_of_a_pushed_or_corpus_document(monkeypatch, tmp_path):
     """The viewer's original: the intake folder first, then CORPUS_ROOT; never outside either."""
     monkeypatch.setenv("INTAKE_DIR", str(tmp_path / "intake"))
