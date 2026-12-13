@@ -410,7 +410,8 @@ export interface paths {
         /**
          * Admin Stats
          * @description Usage over the last `days` days (answers, logins, ingestion; lancy.usage),
-         *     the app database's size, and per KB its documents and chunks in the index.
+         *     the app database's size, per KB its documents and chunks in the index, and
+         *     the server's version and start time.
          */
         get: operations["admin_stats_api_v1_admin_stats_get"];
         put?: never;
