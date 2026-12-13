@@ -1,0 +1,17 @@
+{
+  "name": "lancy-screenshots",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Screenshots of the demo instance, for the website and presentations",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "shots": "node shots.mjs",
+    "install-browser": "playwright install chromium"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

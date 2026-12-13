@@ -268,6 +268,7 @@ version it releases, so new installations start on it.
 | [SECURITY.md](../SECURITY.md) | Supported versions, how to report a vulnerability, how dependencies are kept safe |
 | `.github/workflows/ci.yml` | CI: backend lint and offline tests, frontend typecheck, unit tests and build |
 | `.github/workflows/release-please.yml`, `release.yml` | Releases: the release PR, the tag, the images on GHCR |
+| [tools/screenshots/](../tools/screenshots/README.md) | Screenshots for the website and presentations, from a demo instance on the synthetic corpora; the feature list they illustrate |
 | `.github/dependabot.yml` | Dependabot security updates for the backend (uv) and frontend (npm) dependencies |
 | `backend/` | Backend (Python, Haystack). In `src/lancy/`: `api.py` (the app and its lifespan), `routes/` (the HTTP routes by area: auth, search, viewer, chat, batch, intake, admin, directory), `deps.py` (who calls, and which KBs they reach), `answering.py` (the answer pipeline), and one module per capability (ingest, intake, search, answer, agent, analysis, batch, …) |
 | `frontend/` | Frontend (Next.js, Tailwind): login, chat, documents panel, setup |

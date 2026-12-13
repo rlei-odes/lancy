@@ -13,8 +13,9 @@ const nextConfig = {
         const backend = process.env.BACKEND_URL || "http://localhost:8090";
         return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
     },
-    // An answer with the agent loop can take well over the default 30 s.
-    experimental: { proxyTimeout: 300_000 },
+    // An answer with the agent loop can take well over the default 30 s; the
+    // backend's LLM_TIMEOUT_S, 600 s, bounds it.
+    experimental: { proxyTimeout: 600_000 },
     // No route and build indicator in the corner of the page during development.
     devIndicators: false,
 };
