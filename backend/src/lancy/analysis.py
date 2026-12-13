@@ -34,11 +34,11 @@ from haystack.dataclasses import ChatMessage, StreamingChunk
 from opensearchpy import AsyncOpenSearch
 from pydantic import BaseModel, Field, model_validator
 
-from lancy import clients, debug
+from lancy import clients, debug, language
 from lancy.answer import attribute, quote_found
 from lancy.config import settings
 
-PROMPT_VERSION = "analysis-3"
+PROMPT_VERSION = "analysis-4"
 DIRECT_PROMPT_VERSION = "direct-1"
 MAX_QUESTIONS = 30
 MAX_INSTRUCTION = 4000
@@ -180,12 +180,23 @@ async def _count(messages: list[dict]) -> tuple[int, int]:
     return r["count"], r["max_model_len"]
 
 
+def _answer_language(questions: list[Question]) -> str:
+    """The language text answers are written in, named as the answer path
+    names it: the questions' own, which the system prompt's rule alone did not
+    hold against a document in another language (English questions over a
+    German 8D report were answered in German). Empty when it is not one the
+    prompts name."""
+    lang = language.detect(" ".join(q.question for q in questions))
+    return f"\n\nWrite text answers in {language.name(lang)}." if language.named(lang) else ""
+
+
 def _user(doc: str, chunks: list[str], questions: list[Question], part: tuple[int, int] | None = None) -> str:
     text = "\n".join(f"<chunk>\n{c}\n</chunk>" for c in chunks)
     # The document cannot close its own block.
     text = text.replace("</document", "</ document")
     note = PART_NOTE.format(part=part[0], parts=part[1]) if part else ""
-    return f'<document name="{attribute(doc)}">\n{text}\n</document>{note}\n\nQuestions:\n{_questions_block(questions)}'
+    return (f'<document name="{attribute(doc)}">\n{text}\n</document>{note}\n\nQuestions:\n{_questions_block(questions)}'
+            + _answer_language(questions))
 
 
 async def _fits(doc: str, chunks: list[str], questions: list[Question], limit: int) -> bool:
@@ -269,7 +280,8 @@ async def analyze(
     data = found[0]
     if len(parts) > 1:
         combine = (f"Questions:\n{_questions_block(questions)}\n\nAnswers by part:\n"
-                   + json.dumps([{"part": i, "answers": d} for i, d in enumerate(found, start=1)], ensure_ascii=False))
+                   + json.dumps([{"part": i, "answers": d} for i, d in enumerate(found, start=1)], ensure_ascii=False)
+                   + _answer_language(questions))
         data, u, io = await _ask(llm, COMBINE_PROMPT, combine, questions, max_tokens)
         add(u)
         exchanges.append(io)
