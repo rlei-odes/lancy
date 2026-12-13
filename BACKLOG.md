@@ -870,10 +870,10 @@ and rerank scores) they gate every Docling, vLLM and model upgrade.
 
 **Docling**
 
-- [ ] `test_haystack_passes_a_json_schema_through_to_vllm` (service) fails
-      since Qwen4 is the LLM: its 50-token limit is spent on reasoning
-      before the JSON (`LengthFinishReasonError`, 32 reasoning tokens). Give
-      the test room for the reasoning, or turn reasoning off for it.
+- [x] `test_haystack_passes_a_json_schema_through_to_vllm` (service): a
+      thinking model reasons before the JSON, within the same token limit,
+      so the test gives it the room Lancy's requests give
+      (`REASONING_TOKENS`), with reasoning on as in production.
 - [x] The DOCX backend keeps a table's bold header cells as text items below
       the table and splits a paragraph with a bold word into an inline group
       of texts; `lancy.structure` shows each once. Test:

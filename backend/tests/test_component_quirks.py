@@ -151,17 +151,18 @@ def test_vllm_rejects_an_over_long_rerank_input():
 def test_haystack_passes_a_json_schema_through_to_vllm():
     """OpenAIChatGenerator hands a json_schema response_format to vLLM, which
     enforces it: lancy.answer relies on that for the handle enum. The schema
-    allows one value no model would write by itself."""
+    allows one value no model would write by itself. A thinking model reasons
+    first, within the same limit: the room Lancy gives it everywhere."""
     from haystack.dataclasses import ChatMessage
 
-    from lancy import answer
+    from lancy import analysis, answer
 
     schema = {"type": "object", "additionalProperties": False, "required": ["result"],
               "properties": {"result": {"enum": ["zebra-42"]}}}
     response_format = {"type": "json_schema", "json_schema": {"name": "t", "schema": schema, "strict": True}}
     reply = asyncio.run(answer.generator().run_async(
         messages=[ChatMessage.from_user("What is 2 + 2? Answer as JSON.")],
-        generation_kwargs={"response_format": response_format, "max_tokens": 50},
+        generation_kwargs={"response_format": response_format, "max_tokens": 50 + analysis.REASONING_TOKENS},
     ))["replies"][0]
     assert json.loads(reply.text) == {"result": "zebra-42"}
 
