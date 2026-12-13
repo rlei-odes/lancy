@@ -3515,7 +3515,7 @@
   },
   "/api/v1/admin/stats": {
    "get": {
-    "description": "Usage over the last `days` days (answers, logins, ingestion; lancy.usage),\nthe app database's size, and per KB its documents and chunks in the index.",
+    "description": "Usage over the last `days` days (answers, logins, ingestion; lancy.usage),\nthe app database's size, per KB its documents and chunks in the index, and\nthe server's version and start time.",
     "operationId": "admin_stats_api_v1_admin_stats_get",
     "parameters": [
      {

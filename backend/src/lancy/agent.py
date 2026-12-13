@@ -82,7 +82,10 @@ message as <conversation> ... </conversation> before the question. Read the \
 question in their light: "it", "that supplier", "and since when" are named \
 there. The passages are those the earlier answer was written from. If they \
 state every part of the question, call done at once. Otherwise search, and \
-write into the query what the question refers to, never "it" or "that"."""
+write into the query what the question refers to: a thing, a case, or an \
+occasion such as a service visit, a complaint or a measurement, with the \
+identifiers the conversation gives (report or complaint number, customer, \
+machine, date); never "it", "that" or "then"."""
 
 DONE_DESCRIPTION = "End the search: each part of the question with the source id that states it, or none."
 DONE_PARAMETERS = {
