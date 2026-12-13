@@ -20,14 +20,11 @@ function Passage({ source, quotes, focused, href }: { source: Source; quotes: st
     const { t } = useI18n();
     const ref = useRef<HTMLDivElement>(null);
     const long = source.text.length > CLAMP_CHARS;
-    const [clamped, setClamped] = useState(long && !focused);
+    const [clamped, setClamped] = useState(long);
     const cited = quotes !== undefined;
 
     useEffect(() => {
-        if (focused) {
-            setClamped(false);
-            ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        }
+        if (focused) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }, [focused]);
 
     const heading = source.headings.at(-1);
@@ -38,8 +35,7 @@ function Passage({ source, quotes, focused, href }: { source: Source; quotes: st
             ref={ref}
             className={cn(
                 "flex flex-col gap-1.5 rounded-lg border bg-background px-3 py-2.5",
-                cited ? "border-primary" : "border-border",
-                focused && "ring-2 ring-primary/40",
+                focused ? "border-focus bg-focus/5 ring-[3px] ring-focus" : cited ? "border-primary" : "border-border",
             )}
         >
             <div className="flex items-start gap-2 text-[12px]">
