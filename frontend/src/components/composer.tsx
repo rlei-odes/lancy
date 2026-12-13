@@ -41,6 +41,7 @@ export function Composer({
     kbLocked,
     followUp,
     busy,
+    stopping,
     onSend,
     onStop,
 }: {
@@ -52,6 +53,7 @@ export function Composer({
     kbLocked: boolean;
     followUp: boolean;
     busy: boolean;
+    stopping: boolean;
     onSend: (question: string) => void;
     onStop: (() => void) | null;
 }) {
@@ -121,9 +123,10 @@ export function Composer({
                         <button
                             type="button"
                             onClick={onStop}
+                            disabled={stopping}
                             aria-label={t("chat.stop")}
                             title={t("chat.stop")}
-                            className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-background hover:bg-foreground/85"
+                            className="ml-auto flex h-9 w-9 items-center justify-center rounded-full bg-foreground text-background hover:bg-foreground/85 disabled:opacity-40"
                         >
                             <Square className="h-3.5 w-3.5 fill-current" />
                         </button>

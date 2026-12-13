@@ -60,6 +60,7 @@ export function Chat() {
     const viewRef = useRef(0);
     const [turns, setTurns] = useState<Turn[]>([]);
     const [loading, setLoading] = useState(false);
+    const [stopping, setStopping] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [list, setList] = useState<Conversation[]>([]);
     const [listError, setListError] = useState<string | null>(null);
@@ -95,6 +96,7 @@ export function Chat() {
         setPanel(null);
         setLoadError(null);
         setLoading(false);
+        setStopping(false);
         follow.current = true;
     }, []);
 
@@ -188,16 +190,20 @@ export function Chat() {
         } catch (e) {
             if (viewRef.current !== view) return;
             setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, error: answerError(e, t) } : turn)));
+        } finally {
+            if (viewRef.current === view) setStopping(false);
         }
         refreshList();
     };
 
     const stop = () => {
         const id = idRef.current;
-        if (!id) return;
+        if (!id || stopping) return;
+        setStopping(true);
         // The stream then ends with the stopped turn, which `ask` shows like any answer.
         api.stopAnswer(id).catch((e) => {
             if (idRef.current !== id) return;
+            setStopping(false);
             setTurns((prev) =>
                 prev.map((turn) =>
                     turn.live && !turn.answer && !turn.error ? { ...turn, notice: t("chat.stopError", { detail: errorText(e) }) } : turn,
@@ -328,6 +334,7 @@ export function Chat() {
                         kbLocked={!!conversationId || turns.length > 0}
                         followUp={turns.some((turn) => turn.answer && turn.answer.status !== "stopped")}
                         busy={busy}
+                        stopping={stopping}
                         onSend={ask}
                         onStop={writing ? stop : null}
                     />
