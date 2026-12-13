@@ -156,7 +156,15 @@ export type Facet = { field: string; kind: "keyword" | "date"; required: boolean
 export type KbField = { field: string; kind: "keyword" | "date"; documents: number };
 export type KbFilter = Schemas["KbFilter"];
 
-export type Conversation = { id: string; kb: string; title: string; created_at: string; updated_at: string; turns: number; filters: Filters };
+export type Conversation = {
+    id: string;
+    kb: string;
+    title: string;
+    created_at: string;
+    updated_at: string;
+    turns: number;
+    filters: Filters;
+};
 export type ConversationTurns = Conversation & { answers: Answer[] };
 
 /** How users log in (lancy.api DirectorySettings); secrets stay in the environment. */
@@ -196,7 +204,14 @@ export type Retrieval = Schemas["Retrieval"];
 export type RetrievalSettings = Schemas["RetrievalOut"];
 
 /** A KB as admins see it (lancy.kbs.list_kbs). */
-export type AdminKb = { name: string; title: string; created_at: string; rerank_instruction: string | null; groups: string[]; filters: KbFilter[] };
+export type AdminKb = {
+    name: string;
+    title: string;
+    created_at: string;
+    rerank_instruction: string | null;
+    groups: string[];
+    filters: KbFilter[];
+};
 /** An API token without its secret (lancy.tokens). */
 export type ApiToken = {
     id: string;
@@ -228,7 +243,12 @@ export type Chunk = Passage & { chunk_index: number | null; tokens: number | nul
 export type ChunkPage = { total: number; chunks: Chunk[]; documents: { doc: string; chunks: number }[] };
 
 /** A message of the raw LLM exchange (lancy.debug.messages). */
-export type LlmMessage = { role: string; text: string | null; tool_calls?: { tool: string; arguments: unknown }[]; tool_results?: string[] };
+export type LlmMessage = {
+    role: string;
+    text: string | null;
+    tool_calls?: { tool: string; arguments: unknown }[];
+    tool_results?: string[];
+};
 /** The raw exchange an answer record keeps while LLM debug is on. */
 export type LlmIo = { agent: LlmMessage[] | null; answer: LlmMessage[]; reply: string };
 
@@ -438,7 +458,8 @@ export const api = {
     /** Pasted lines (DMS numbers, paths, file names) matched to a KB's documents. */
     matchDocuments: (kb: string, lines: string[]) =>
         post<{ found: { line: string; doc: string }[]; missing: string[] }>(`${kbPath(kb)}/documents/match`, { lines }),
-    renameConversation: (id: string, title: string) => request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
+    renameConversation: (id: string, title: string) =>
+        request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
     deleteConversation: (id: string) => request<void>(conversationPath(id), { method: "DELETE" }),
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
     turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean, onEvent: (e: AnswerEvent) => void) =>
@@ -473,7 +494,9 @@ export const api = {
         request<{ id: string }>(`/admin/users/${encodeURIComponent(id)}/password`, { method: "PUT", body: JSON.stringify({ password }) }),
     /** Delete a KB with its chunks, intake records, pushed files and batch jobs; answer records stay. */
     deleteKb: (name: string) =>
-        request<{ name: string; chunks: number; versions: number; batch_jobs: number }>(`/admin/kbs/${encodeURIComponent(name)}`, { method: "DELETE" }),
+        request<{ name: string; chunks: number; versions: number; batch_jobs: number }>(`/admin/kbs/${encodeURIComponent(name)}`, {
+            method: "DELETE",
+        }),
     retrieve: (query: string, kb: string, topK: number, rerank: boolean, includeSuperseded: boolean, filters: Filters) =>
         post<{ passages: Passage[]; timings_ms: Record<string, number> }>("/retrieve", {
             query,
@@ -505,7 +528,8 @@ export const api = {
         return request<ChunkPage>(`/kbs/${encodeURIComponent(kb)}/chunks?${q}`);
     },
     answerView: (id: string) => request<AnswerView>(`/answers/${encodeURIComponent(id)}/view`),
-    positions: (kb: string, doc: string) => request<DocumentPositions>(`/kbs/${encodeURIComponent(kb)}/positions?${new URLSearchParams({ doc })}`),
+    positions: (kb: string, doc: string) =>
+        request<DocumentPositions>(`/kbs/${encodeURIComponent(kb)}/positions?${new URLSearchParams({ doc })}`),
     parsed: (kb: string, doc: string) => request<ParsedPart[]>(`/kbs/${encodeURIComponent(kb)}/parsed?${new URLSearchParams({ doc })}`),
     /** The original file, shown inline or, with `download`, saved. */
     fileUrl: (kb: string, doc: string, download = false) =>
@@ -518,7 +542,8 @@ export const api = {
     retentionDue: (p: RetentionPolicy) => post<RetentionCounts>("/admin/retention/due", p),
     setRetention: (p: RetentionPolicy) => request<Retention>("/admin/retention", { method: "PUT", body: JSON.stringify(p) }),
     applyRetention: () => post<Retention>("/admin/retention/apply", {}),
-    documents: (kb: string, filters?: Filters) => request<DocVersion[]>(`${kbPath(kb)}/documents?${new URLSearchParams(filterParam(filters))}`),
+    documents: (kb: string, filters?: Filters) =>
+        request<DocVersion[]>(`${kbPath(kb)}/documents?${new URLSearchParams(filterParam(filters))}`),
     indexed: (kb: string, filters?: Filters) =>
         request<{ doc: string; chunks: number }[]>(`${kbPath(kb)}/indexed?${new URLSearchParams(filterParam(filters))}`),
     /** Push one document version through the intake, as a DMS does; returns its job (null: the same file again). */
@@ -544,7 +569,8 @@ export const api = {
         return (await response.json()) as { job_id: string | null; unchanged: boolean };
     },
     job: (id: string) => request<IntakeJob>(`/jobs/${encodeURIComponent(id)}`),
-    setVersionInvalid: (v: DocVersion, invalid: boolean) => request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
+    setVersionInvalid: (v: DocVersion, invalid: boolean) =>
+        request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
     /** Index a KB's stale and failed versions again from their stored files; `everything`: all of them. */
     reindex: (kb: string, everything: boolean) => post<{ queued: number }>(`${kbPath(kb)}/reindex`, { everything }),
     deleteVersion: (v: DocVersion) => request<{ deleted_versions: number }>(versionPath(v), { method: "DELETE" }),
@@ -557,7 +583,9 @@ export const api = {
     saveDirectory: (d: Directory) => request<DirectoryOut>("/admin/directory", { method: "PUT", body: JSON.stringify(d) }),
     checkDirectory: (settings: Directory) => post<TestStep[]>("/admin/directory/check", settings),
     startOidcTest: (settings: Directory) => post<{ url: string }>("/admin/directory/oidc-test", settings),
-    oidcTestResult: (state: string) => request<{ done: boolean; steps: TestStep[] }>(`/admin/directory/oidc-test/${encodeURIComponent(state)}`),
+    oidcTestResult: (state: string) =>
+        request<{ done: boolean; steps: TestStep[] }>(`/admin/directory/oidc-test/${encodeURIComponent(state)}`),
     loginMethods: () => request<{ method: "ldap" | "oidc"; local_login: boolean }>("/auth/methods"),
-    testDirectory: (settings: Directory, username: string, password: string) => post<TestStep[]>("/admin/directory/test", { settings, username, password }),
+    testDirectory: (settings: Directory, username: string, password: string) =>
+        post<TestStep[]>("/admin/directory/test", { settings, username, password }),
 };

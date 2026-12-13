@@ -54,8 +54,22 @@ function PerDay({ days }: { days: [string, number][] }) {
                 <span>{t("stats.perDay")}</span>
                 <span className="text-foreground">{hover !== null ? `${formatDate(days[hover][0])}: ${days[hover][1]}` : ""}</span>
             </div>
-            <svg viewBox={`0 0 ${days.length * W} ${H}`} preserveAspectRatio="none" className="h-28 w-full" role="img" aria-label={t("stats.perDay")}>
-                <line x1={0} y1={H} x2={days.length * W} y2={H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            <svg
+                viewBox={`0 0 ${days.length * W} ${H}`}
+                preserveAspectRatio="none"
+                className="h-28 w-full"
+                role="img"
+                aria-label={t("stats.perDay")}
+            >
+                <line
+                    x1={0}
+                    y1={H}
+                    x2={days.length * W}
+                    y2={H}
+                    className="stroke-border"
+                    strokeWidth={1}
+                    vectorEffect="non-scaling-stroke"
+                />
                 {days.map(([day, n], i) => (
                     <g key={day} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                         {/* The hit area is the whole column, wider than the bar. */}
@@ -140,13 +154,22 @@ export default function StatsPage() {
                         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                             <Tile label={t("stats.answers")} value={a.total} />
                             <Tile label={t("stats.users")} value={a.users} />
-                            <Tile label={t("stats.followUps")} value={a.follow_ups} note={t("stats.inConversations", { count: a.in_conversations })} />
+                            <Tile
+                                label={t("stats.followUps")}
+                                value={a.follow_ups}
+                                note={t("stats.inConversations", { count: a.in_conversations })}
+                            />
                             <Tile label={t("stats.agent")} value={share(a.agent)} note={t("stats.agentCount", { count: a.agent })} />
                         </div>
                         <PerDay days={a.per_day} />
                         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                             {["answered", "partial", "insufficient_evidence", "failed", "stopped"].map((st) => (
-                                <Tile key={st} label={t(`stats.status.${st}` as Key)} value={a.status[st] ?? 0} note={share(a.status[st] ?? 0)} />
+                                <Tile
+                                    key={st}
+                                    label={t(`stats.status.${st}` as Key)}
+                                    value={a.status[st] ?? 0}
+                                    note={share(a.status[st] ?? 0)}
+                                />
                             ))}
                         </div>
                         {Object.keys(a.per_kb).length > 0 && (
@@ -154,7 +177,9 @@ export default function StatsPage() {
                                 <tbody className="divide-y divide-border">
                                     {Object.entries(a.per_kb).map(([kb, n]) => (
                                         <tr key={kb}>
-                                            <td className="py-1.5">{title(kb) ?? <span className="font-mono text-muted-foreground">{kb}</span>}</td>
+                                            <td className="py-1.5">
+                                                {title(kb) ?? <span className="font-mono text-muted-foreground">{kb}</span>}
+                                            </td>
                                             <td className="py-1.5 text-right tabular-nums">{n}</td>
                                         </tr>
                                     ))}

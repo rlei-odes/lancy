@@ -104,7 +104,12 @@ export function Composer({
                         locked={kbLocked}
                     />
                     {!followUp && (
-                        <Toggle on={options.agent} onChange={(agent) => onOptions({ ...options, agent })} label={t("chat.agent")} hint={t("chat.agentHint")} />
+                        <Toggle
+                            on={options.agent}
+                            onChange={(agent) => onOptions({ ...options, agent })}
+                            label={t("chat.agent")}
+                            hint={t("chat.agentHint")}
+                        />
                     )}
                     <Toggle
                         on={options.includeSuperseded}

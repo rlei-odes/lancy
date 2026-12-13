@@ -44,7 +44,11 @@ function PassageCard({ p, head }: { p: Passage; head: string }) {
                 <PassageMarkdown text={p.text} quotes={[]} />
             </div>
             {long && (
-                <button type="button" onClick={() => setOpen((v) => !v)} className="self-start text-xs font-medium text-primary hover:underline">
+                <button
+                    type="button"
+                    onClick={() => setOpen((v) => !v)}
+                    className="self-start text-xs font-medium text-primary hover:underline"
+                >
                     {open ? t("docs.showLess") : t("docs.showMore")}
                 </button>
             )}
@@ -78,7 +82,13 @@ function Probe({ kb, filters }: { kb: string; filters: Filters }) {
     return (
         <>
             <form onSubmit={run} className="flex flex-col gap-3">
-                <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("explore.query")} autoFocus />
+                <input
+                    className={input}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t("explore.query")}
+                    autoFocus
+                />
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                     <div className="flex items-center gap-2">
                         {t("explore.topK")}
@@ -132,16 +142,44 @@ function SizeStrip({ sizes, onPick }: { sizes: number[]; onPick: (index: number)
         <div className="flex flex-col gap-1 rounded-xl border border-border bg-card px-4 py-3">
             <div className="flex justify-between text-[12px] text-muted-foreground">
                 <span>{t("explore.sizes")}</span>
-                <span className="text-foreground">{hover !== null ? t("explore.sizeTip", { index: hover, tokens: sizes[hover] }) : ""}</span>
+                <span className="text-foreground">
+                    {hover !== null ? t("explore.sizeTip", { index: hover, tokens: sizes[hover] }) : ""}
+                </span>
             </div>
-            <svg viewBox={`0 0 ${sizes.length * W} ${H}`} preserveAspectRatio="none" className="h-16 w-full" role="img" aria-label={t("explore.sizes")}>
-                <line x1={0} y1={H} x2={sizes.length * W} y2={H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            <svg
+                viewBox={`0 0 ${sizes.length * W} ${H}`}
+                preserveAspectRatio="none"
+                className="h-16 w-full"
+                role="img"
+                aria-label={t("explore.sizes")}
+            >
+                <line
+                    x1={0}
+                    y1={H}
+                    x2={sizes.length * W}
+                    y2={H}
+                    className="stroke-border"
+                    strokeWidth={1}
+                    vectorEffect="non-scaling-stroke"
+                />
                 {sizes.map((n, i) => {
                     const h = Math.max(1.5, (n / max) * H);
                     return (
-                        <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onClick={() => onPick(i)} className="cursor-pointer">
+                        <g
+                            key={i}
+                            onMouseEnter={() => setHover(i)}
+                            onMouseLeave={() => setHover(null)}
+                            onClick={() => onPick(i)}
+                            className="cursor-pointer"
+                        >
                             <rect x={i * W} y={0} width={W} height={H} className="fill-transparent" />
-                            <rect x={i * W + 1} y={H - h} width={W - 2} height={h} className={cn("fill-primary", hover === i && "opacity-75")} />
+                            <rect
+                                x={i * W + 1}
+                                y={H - h}
+                                width={W - 2}
+                                height={h}
+                                className={cn("fill-primary", hover === i && "opacity-75")}
+                            />
                         </g>
                     );
                 })}
@@ -194,7 +232,11 @@ function DocumentChunks({ kb, doc, onBack }: { kb: string; doc: string; onBack: 
     const dir = doc.split("/").slice(0, -1).join("/");
     return (
         <>
-            <button type="button" onClick={onBack} className="flex w-fit items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+            <button
+                type="button"
+                onClick={onBack}
+                className="flex w-fit items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+            >
                 <ArrowLeft className="h-4 w-4" />
                 {t("explore.backToDocuments")}
             </button>
@@ -202,7 +244,12 @@ function DocumentChunks({ kb, doc, onBack }: { kb: string; doc: string; onBack: 
                 <h2 className="break-all text-lg font-semibold">{fileName(doc)}</h2>
                 {dir && <span className="break-all font-mono text-[12px] text-muted-foreground">{dir}</span>}
                 {original && (
-                    <a href={api.fileUrl(kb, doc)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-primary hover:underline">
+                    <a
+                        href={api.fileUrl(kb, doc)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-1 text-sm text-primary hover:underline"
+                    >
                         <ExternalLink className="h-3.5 w-3.5" />
                         {t("explore.openOriginal")}
                     </a>
@@ -295,7 +342,13 @@ function Chunks({ kb, filters }: { kb: string; filters: Filters }) {
         <>
             <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input className={cn(input, "pl-9")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("explore.findDocument")} autoFocus />
+                <input
+                    className={cn(input, "pl-9")}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t("explore.findDocument")}
+                    autoFocus
+                />
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             {found && (
@@ -323,7 +376,11 @@ function Chunks({ kb, filters }: { kb: string; filters: Filters }) {
                                     {found.documents.map((d) => (
                                         <tr key={d.doc} onClick={() => setDoc(d.doc)} className="cursor-pointer hover:bg-muted">
                                             <td className="px-3 py-2">
-                                                <button type="button" className="break-all text-left font-medium hover:underline" onClick={() => setDoc(d.doc)}>
+                                                <button
+                                                    type="button"
+                                                    className="break-all text-left font-medium hover:underline"
+                                                    onClick={() => setDoc(d.doc)}
+                                                >
                                                     {fileName(d.doc)}
                                                 </button>
                                                 {(d.superseded || d.invalid) && (
@@ -379,7 +436,13 @@ export default function ExplorePage() {
                 <Sidebar title={t("explore.title")} action={<BackToChat />} me={me as Me} onLogout={logout} here="explore">
                     <div className="flex flex-1 flex-col gap-0.5">
                         {tabs.map(({ id, key, icon: Icon }) => (
-                            <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined} className={navItem(tab === id)}>
+                            <button
+                                key={id}
+                                type="button"
+                                onClick={() => setTab(id)}
+                                aria-current={tab === id ? "page" : undefined}
+                                className={navItem(tab === id)}
+                            >
                                 <Icon className="h-4 w-4 text-muted-foreground" />
                                 {t(key)}
                             </button>
@@ -389,28 +452,30 @@ export default function ExplorePage() {
             }
         >
             <FrameContent className="max-w-[880px] gap-4">
-                    <PageTitle title={t(current.key)} hint={t(hints[tab])} />
-                    {me.kbs.length === 0 ? (
-                        <p className="text-muted-foreground">{t("chat.noKb")}</p>
-                    ) : (
-                        <>
-                            <Select
-                                className="w-64"
-                                value={kb}
-                                onChange={(next) => {
-                                    setKb(next);
-                                    setFilters({});
-                                }}
-                                label={t("chat.kb")}
-                                options={me.kbs.map((k) => ({ value: k.name, label: k.title }))}
-                            />
-                            {tab !== "stats" && <FilterBar facets={facets} value={filters} onChange={setFilters} />}
-                            {tab !== "stats" && facetsError && <p className="text-sm text-destructive">{t("filter.loadError", { detail: facetsError })}</p>}
-                            {kb && tab === "probe" && <Probe key={kb} kb={kb} filters={filters} />}
-                            {kb && tab === "chunks" && <Chunks key={kb} kb={kb} filters={filters} />}
-                            {kb && tab === "stats" && <KbStatsView kb={kb} />}
-                        </>
-                    )}
+                <PageTitle title={t(current.key)} hint={t(hints[tab])} />
+                {me.kbs.length === 0 ? (
+                    <p className="text-muted-foreground">{t("chat.noKb")}</p>
+                ) : (
+                    <>
+                        <Select
+                            className="w-64"
+                            value={kb}
+                            onChange={(next) => {
+                                setKb(next);
+                                setFilters({});
+                            }}
+                            label={t("chat.kb")}
+                            options={me.kbs.map((k) => ({ value: k.name, label: k.title }))}
+                        />
+                        {tab !== "stats" && <FilterBar facets={facets} value={filters} onChange={setFilters} />}
+                        {tab !== "stats" && facetsError && (
+                            <p className="text-sm text-destructive">{t("filter.loadError", { detail: facetsError })}</p>
+                        )}
+                        {kb && tab === "probe" && <Probe key={kb} kb={kb} filters={filters} />}
+                        {kb && tab === "chunks" && <Chunks key={kb} kb={kb} filters={filters} />}
+                        {kb && tab === "stats" && <KbStatsView kb={kb} />}
+                    </>
+                )}
             </FrameContent>
         </AppFrame>
     );

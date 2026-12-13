@@ -55,7 +55,13 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
         <div className="flex flex-col gap-3">
             {(live.steps.length > 0 || live.searching) && (
                 <Trace
-                    label={searches === 0 ? t("answer.noSearch") : searches === 1 ? t("answer.search") : t("answer.searches", { count: searches })}
+                    label={
+                        searches === 0
+                            ? t("answer.noSearch")
+                            : searches === 1
+                              ? t("answer.search")
+                              : t("answer.searches", { count: searches })
+                    }
                     open={traceOpen}
                     onToggle={() => setTraceOpen((open) => !open)}
                 >

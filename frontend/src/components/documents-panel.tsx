@@ -64,7 +64,11 @@ function Passage({ source, quotes, focused, href }: { source: Source; quotes: st
                 <PassageMarkdown text={source.text} quotes={quotes ?? []} />
             </div>
             {long && (
-                <button type="button" onClick={() => setClamped((v) => !v)} className="self-start text-xs font-medium text-primary hover:underline">
+                <button
+                    type="button"
+                    onClick={() => setClamped((v) => !v)}
+                    className="self-start text-xs font-medium text-primary hover:underline"
+                >
                     {clamped ? t("docs.showMore") : t("docs.showLess")}
                 </button>
             )}
@@ -111,7 +115,8 @@ export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus
                             onClick={() => setTab(k)}
                             className={cn("rounded-md px-3 py-1", tab === k ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}
                         >
-                            {t(k === "all" ? "docs.all" : "docs.cited")} · {k === "all" ? all.length : all.filter((d) => d.cited > 0).length}
+                            {t(k === "all" ? "docs.all" : "docs.cited")} ·{" "}
+                            {k === "all" ? all.length : all.filter((d) => d.cited > 0).length}
                         </button>
                     ))}
                 </div>
@@ -124,14 +129,26 @@ export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus
                     return (
                         <section key={d.doc} className={cn("rounded-xl border bg-card", d.cited ? "border-primary" : "border-border")}>
                             <div className="flex items-start">
-                                <button type="button" onClick={() => toggle(d.doc)} className="flex min-w-0 flex-1 items-start gap-2 py-2.5 pl-3 text-left">
-                                    {open ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />}
+                                <button
+                                    type="button"
+                                    onClick={() => toggle(d.doc)}
+                                    className="flex min-w-0 flex-1 items-start gap-2 py-2.5 pl-3 text-left"
+                                >
+                                    {open ? (
+                                        <ChevronDown className="mt-0.5 h-4 w-4 shrink-0" />
+                                    ) : (
+                                        <ChevronRight className="mt-0.5 h-4 w-4 shrink-0" />
+                                    )}
                                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                                         <span className="break-all text-[14px] font-medium">{fileName(d.doc)}</span>
                                         <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
                                             {first.doc_id && <span>{first.doc_id}</span>}
                                             {first.revision && <span>{t("docs.revision", { revision: first.revision })}</span>}
-                                            <span>{d.passages.length === 1 ? t("docs.passage") : t("docs.passages", { count: d.passages.length })}</span>
+                                            <span>
+                                                {d.passages.length === 1
+                                                    ? t("docs.passage")
+                                                    : t("docs.passages", { count: d.passages.length })}
+                                            </span>
                                             {d.cited > 0 && (
                                                 <span className="font-medium text-primary">
                                                     · {t("docs.cited")} {d.cited}
@@ -144,7 +161,9 @@ export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus
                                             )}
                                         </span>
                                         {alsoIn(d.passages).length > 0 && (
-                                            <span className="text-[12px] text-muted-foreground">{t("docs.alsoIn", { documents: alsoIn(d.passages).join(", ") })}</span>
+                                            <span className="text-[12px] text-muted-foreground">
+                                                {t("docs.alsoIn", { documents: alsoIn(d.passages).join(", ") })}
+                                            </span>
                                         )}
                                     </span>
                                 </button>

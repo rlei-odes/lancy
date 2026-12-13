@@ -254,9 +254,17 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
                     <input className={input} value={version} onChange={(e) => setVersion(e.target.value)} />
                 </Field>
                 {fields.map((f) => (
-                    <Field key={f.field} label={f.required ? `${fieldLabel(f.field)} *` : fieldLabel(f.field)} hint={f.required ? t("documents.requiredField") : undefined}>
+                    <Field
+                        key={f.field}
+                        label={f.required ? `${fieldLabel(f.field)} *` : fieldLabel(f.field)}
+                        hint={f.required ? t("documents.requiredField") : undefined}
+                    >
                         {f.kind === "date" ? (
-                            <DateInput className={input} value={meta[f.field] ?? ""} onChange={(iso) => setMeta((m) => ({ ...m, [f.field]: iso }))} />
+                            <DateInput
+                                className={input}
+                                value={meta[f.field] ?? ""}
+                                onChange={(iso) => setMeta((m) => ({ ...m, [f.field]: iso }))}
+                            />
                         ) : (
                             <input
                                 className={input}
@@ -290,9 +298,7 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
                     {t("chat.cancel")}
                 </Button>
                 {running && (
-                    <LoadingState
-                        text={t("documents.jobState", { state: t(`documents.job.${job.state}` as Key), step: job.step ?? "" })}
-                    />
+                    <LoadingState text={t("documents.jobState", { state: t(`documents.job.${job.state}` as Key), step: job.step ?? "" })} />
                 )}
                 <Notice notice={notice} />
             </div>
@@ -340,7 +346,9 @@ export default function DocumentsPage() {
                         chunks: v.status === "deleted" ? null : (chunks.get(v.doc) ?? v.chunks),
                         state: stateOf(v),
                     })),
-                    ...indexed.filter((d) => !pushed.has(d.doc)).map((d) => ({ version: null, doc: d.doc, chunks: d.chunks, state: "corpus" as State })),
+                    ...indexed
+                        .filter((d) => !pushed.has(d.doc))
+                        .map((d) => ({ version: null, doc: d.doc, chunks: d.chunks, state: "corpus" as State })),
                 ]);
                 setError(null);
             })
@@ -388,12 +396,23 @@ export default function DocumentsPage() {
             </div>
             {kb && <UploadCard key={kb} kb={kb} facets={facets} onDone={load} />}
             {kb && rows && rows.some((r) => r.version) && (
-                <ReindexCard key={`reindex-${kb}`} kb={kb} outdated={rows.filter((r) => r.version?.stale).length} failed={failed} onDone={load} />
+                <ReindexCard
+                    key={`reindex-${kb}`}
+                    kb={kb}
+                    outdated={rows.filter((r) => r.version?.stale).length}
+                    failed={failed}
+                    onDone={load}
+                />
             )}
             <FilterBar facets={facets} value={filters} onChange={setFilters} />
             <div className="flex flex-wrap items-center gap-2">
                 <div className="w-72">
-                    <input className={input} value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("documents.filter")} />
+                    <input
+                        className={input}
+                        value={filter}
+                        onChange={(e) => setFilter(e.target.value)}
+                        placeholder={t("documents.filter")}
+                    />
                 </div>
                 <Select
                     className="w-44"
@@ -436,11 +455,15 @@ export default function DocumentsPage() {
                                     <tr key={r.doc} className="align-top">
                                         <td className="px-3 py-2">
                                             <div className="break-all font-medium">{v?.filename ?? fileName(r.doc)}</div>
-                                            <div className="break-all font-mono text-[12px] text-muted-foreground">{v ? v.doc_id : r.doc}</div>
+                                            <div className="break-all font-mono text-[12px] text-muted-foreground">
+                                                {v ? v.doc_id : r.doc}
+                                            </div>
                                             {v?.error && <div className="mt-1 break-words text-[12px] text-destructive">{v.error}</div>}
                                             {v?.checks && v.status !== "deleted" && <Warnings checks={v.checks} />}
                                         </td>
-                                        <td className="whitespace-nowrap px-3 py-2 text-[13px]">{v ? `${v.revision} / ${v.version}` : "—"}</td>
+                                        <td className="whitespace-nowrap px-3 py-2 text-[13px]">
+                                            {v ? `${v.revision} / ${v.version}` : "—"}
+                                        </td>
                                         <td className="px-3 py-2">
                                             <span className={cn("rounded px-1.5 py-0.5 font-mono text-[12px] font-medium", TONE[r.state])}>
                                                 {t(`documents.state.${r.state}` as Key)}
@@ -470,7 +493,10 @@ export default function DocumentsPage() {
                                             {v && v.status !== "deleted" && v.status !== "pending" && (
                                                 <div className="flex justify-end gap-1.5">
                                                     {(v.status === "indexed" || v.status === "invalid") && (
-                                                        <Button variant="secondary" onClick={() => act(() => api.setVersionInvalid(v, v.status !== "invalid"))}>
+                                                        <Button
+                                                            variant="secondary"
+                                                            onClick={() => act(() => api.setVersionInvalid(v, v.status !== "invalid"))}
+                                                        >
                                                             {t(v.status === "invalid" ? "documents.setValid" : "documents.setInvalid")}
                                                         </Button>
                                                     )}

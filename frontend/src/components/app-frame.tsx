@@ -53,7 +53,8 @@ export function Sidebar({
 }
 
 /** The top action's look: a raised button under the title. */
-export const sidebarAction = "flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm hover:bg-muted";
+export const sidebarAction =
+    "flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-medium shadow-sm hover:bg-muted";
 
 /** The chat's "New chat": raised, lifting on hover with its icon tilting, pressed in on click (as in Lancy 0.x). */
 export const newChatAction =

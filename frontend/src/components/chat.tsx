@@ -119,7 +119,12 @@ export function Chat() {
                 setOptions((o) => ({ ...o, kb: c.kb, filters: c.filters }));
                 const loaded: Turn[] = c.answers.map((answer) =>
                     answer.status === "failed"
-                        ? { id: nextId.current++, question: answer.question, kb: c.kb, error: t("error.failed", { detail: answer.error ?? "" }) }
+                        ? {
+                              id: nextId.current++,
+                              question: answer.question,
+                              kb: c.kb,
+                              error: t("error.failed", { detail: answer.error ?? "" }),
+                          }
                         : {
                               id: nextId.current++,
                               question: answer.question,
@@ -134,7 +139,9 @@ export function Chat() {
             })
             .catch((e) => {
                 if (idRef.current !== routeId) return;
-                setLoadError(e instanceof ApiError && e.status === 404 ? t("chat.notFound") : t("chat.loadError", { detail: errorText(e) }));
+                setLoadError(
+                    e instanceof ApiError && e.status === 404 ? t("chat.notFound") : t("chat.loadError", { detail: errorText(e) }),
+                );
             })
             .finally(() => idRef.current === routeId && setLoading(false));
     }, [routeId, show, t]);
@@ -192,7 +199,9 @@ export function Chat() {
         api.stopAnswer(id).catch((e) => {
             if (idRef.current !== id) return;
             setTurns((prev) =>
-                prev.map((turn) => (turn.live && !turn.answer && !turn.error ? { ...turn, notice: t("chat.stopError", { detail: errorText(e) }) } : turn)),
+                prev.map((turn) =>
+                    turn.live && !turn.answer && !turn.error ? { ...turn, notice: t("chat.stopError", { detail: errorText(e) }) } : turn,
+                ),
             );
         });
     };
@@ -241,7 +250,6 @@ export function Chat() {
                 />
             }
         >
-
             <section className="flex h-full min-w-0 flex-1 flex-col">
                 <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5">
                     <h1 className="min-w-0 flex-1 truncate font-medium">{title}</h1>
@@ -261,9 +269,7 @@ export function Chat() {
                     <div className="mx-auto flex max-w-[760px] flex-col gap-7">
                         {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
                         {loadError && <p className="pt-24 text-center text-muted-foreground">{loadError}</p>}
-                        {loading && (
-                            <LoadingState text={t("chat.loading")} className="justify-center pt-24" />
-                        )}
+                        {loading && <LoadingState text={t("chat.loading")} className="justify-center pt-24" />}
                         {me.kbs.length > 0 && !conversationId && turns.length === 0 && (
                             <p className="pt-24 text-center text-2xl font-medium">{t("chat.welcome")}</p>
                         )}
@@ -332,7 +338,7 @@ export function Chat() {
                 <DocumentsPanel
                     key={panelTurn?.id ?? 0}
                     answer={panelTurn?.answer ?? null}
-                    focus={panel?.turn === panelTurn?.id ? panel?.focus ?? null : null}
+                    focus={panel?.turn === panelTurn?.id ? (panel?.focus ?? null) : null}
                 />
             )}
         </AppFrame>

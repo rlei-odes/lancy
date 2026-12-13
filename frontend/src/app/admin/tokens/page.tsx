@@ -68,14 +68,17 @@ function NewToken({ kbs, scopes, onCreated }: { kbs: AdminKb[]; scopes: { scope:
                 <div className="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning-background px-4 py-3 text-sm text-warning">
                     <span className="font-medium">{t("tokens.once")}</span>
                     <div className="flex items-center gap-2">
-                        <code className="min-w-0 flex-1 break-all rounded bg-card px-2 py-1 font-mono text-[13px] text-foreground">{created}</code>
+                        <code className="min-w-0 flex-1 break-all rounded bg-card px-2 py-1 font-mono text-[13px] text-foreground">
+                            {created}
+                        </code>
                         <Button variant="secondary" onClick={copy} aria-label={t("answer.copy")}>
                             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                         </Button>
                     </div>
                     <span className="text-[12px]">{t("tokens.usage")}</span>
                     <code className="break-all rounded bg-card px-2 py-1 font-mono text-[12px] text-foreground">
-                        curl -H &quot;Authorization: Bearer {created}&quot; {typeof window === "undefined" ? "" : window.location.origin}/api/v1/kbs
+                        curl -H &quot;Authorization: Bearer {created}&quot; {typeof window === "undefined" ? "" : window.location.origin}
+                        /api/v1/kbs
                     </code>
                 </div>
             )}
@@ -102,7 +105,13 @@ function NewToken({ kbs, scopes, onCreated }: { kbs: AdminKb[]; scopes: { scope:
                             { all: false, title: "tokens.someKbs", hint: "tokens.someKbsHint" },
                         ].map((o) => (
                             <label key={o.title} className="flex items-start gap-2">
-                                <input type="radio" name="kb-scope" className="mt-1" checked={allKbs === o.all} onChange={() => setAllKbs(o.all)} />
+                                <input
+                                    type="radio"
+                                    name="kb-scope"
+                                    className="mt-1"
+                                    checked={allKbs === o.all}
+                                    onChange={() => setAllKbs(o.all)}
+                                />
                                 <span>
                                     <span className="block">{t(o.title as Key)}</span>
                                     <span className="block text-[12px] text-muted-foreground">{t(o.hint as Key)}</span>
@@ -128,11 +137,15 @@ function NewToken({ kbs, scopes, onCreated }: { kbs: AdminKb[]; scopes: { scope:
                                     <span className="flex flex-wrap items-center gap-2">
                                         <span className="font-mono text-[13px] font-medium">{scope}</span>
                                         {!available && (
-                                            <span className="rounded-full bg-muted px-2 text-[11px] text-muted-foreground">{t("tokens.planned")}</span>
+                                            <span className="rounded-full bg-muted px-2 text-[11px] text-muted-foreground">
+                                                {t("tokens.planned")}
+                                            </span>
                                         )}
                                     </span>
                                     <span className="block text-[13px] text-muted-foreground">{t(`scope.${scope}` as Key)}</span>
-                                    <span className="block font-mono text-[11px] text-muted-foreground">{(ROUTES[scope] ?? []).join(" · ")}</span>
+                                    <span className="block font-mono text-[11px] text-muted-foreground">
+                                        {(ROUTES[scope] ?? []).join(" · ")}
+                                    </span>
                                 </span>
                             </label>
                         ))}
@@ -230,7 +243,9 @@ export default function TokensPage() {
                                 </div>
                                 <span className="text-[12px] text-muted-foreground">
                                     {t("tokens.created", { when: formatDate(token.created_at) })} ·{" "}
-                                    {token.last_used_at ? t("tokens.lastUsed", { when: formatDateTime(token.last_used_at) }) : t("tokens.neverUsed")}
+                                    {token.last_used_at
+                                        ? t("tokens.lastUsed", { when: formatDateTime(token.last_used_at) })
+                                        : t("tokens.neverUsed")}
                                 </span>
                             </div>
                             {confirm === token.id ? (

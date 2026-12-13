@@ -172,7 +172,9 @@ function Steps({ answer, onOpen }: { answer: Answer; onOpen: (handle: string) =>
                     })}
                 </div>
             )}
-            {answer.agent?.exit_reason === "max_agent_steps" && <div className="text-[12px] text-warning">{t("answer.stoppedAtLimit")}</div>}
+            {answer.agent?.exit_reason === "max_agent_steps" && (
+                <div className="text-[12px] text-warning">{t("answer.stoppedAtLimit")}</div>
+            )}
         </div>
     );
 }
@@ -267,7 +269,9 @@ export function AnswerView({
         <div className="flex flex-col gap-2">
             {answer.claims.length > 0 && <Claims claims={answer.claims} sources={answer.sources} onOpen={onOpen} />}
             {answer.status === "partial" && answer.missing && (
-                <p className="rounded-lg bg-warning-background px-3 py-2 text-[13px] text-warning">{t("answer.partial", { missing: answer.missing })}</p>
+                <p className="rounded-lg bg-warning-background px-3 py-2 text-[13px] text-warning">
+                    {t("answer.partial", { missing: answer.missing })}
+                </p>
             )}
             {answer.status === "stopped" && (
                 <p className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground">{t("answer.stopped")}</p>
@@ -281,14 +285,22 @@ export function AnswerView({
 
             <div className="flex flex-wrap items-center gap-1">
                 {docs.length > 0 && (
-                    <button type="button" onClick={() => onOpen()} className={cn(iconButton, "font-medium", active && "bg-primary/10 text-primary")}>
+                    <button
+                        type="button"
+                        onClick={() => onOpen()}
+                        className={cn(iconButton, "font-medium", active && "bg-primary/10 text-primary")}
+                    >
                         <FileText className="h-4 w-4" />
                         {t("answer.documents", { count: docs.length, cited: docs.filter((d) => d.cited > 0).length })}
                     </button>
                 )}
                 <button type="button" onClick={() => setShowSteps((v) => !v)} className={iconButton}>
                     {showSteps ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    {searches === 0 ? t("answer.noSearch") : searches === 1 ? t("answer.search") : t("answer.searches", { count: searches })}
+                    {searches === 0
+                        ? t("answer.noSearch")
+                        : searches === 1
+                          ? t("answer.search")
+                          : t("answer.searches", { count: searches })}
                 </button>
                 <button type="button" onClick={copy} className={iconButton} aria-label={copied ? t("answer.copied") : t("answer.copy")}>
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}

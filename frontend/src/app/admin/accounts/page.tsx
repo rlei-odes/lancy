@@ -74,9 +74,13 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                         {account.is_admin && <Badge tone="primary">{t("admin.isAdmin")}</Badge>}
                         {account.disabled && <Badge tone="warning">{t("admin.disabled")}</Badge>}
                     </div>
-                    <div className="mt-1 break-all font-mono text-[12px] text-muted-foreground">{account.groups.join(" · ") || t("admin.noGroups")}</div>
+                    <div className="mt-1 break-all font-mono text-[12px] text-muted-foreground">
+                        {account.groups.join(" · ") || t("admin.noGroups")}
+                    </div>
                     <div className="mt-0.5 text-[12px] text-muted-foreground">
-                        {account.last_login_at ? t("admin.lastLogin", { when: formatDateTime(account.last_login_at) }) : t("admin.neverLoggedIn")}
+                        {account.last_login_at
+                            ? t("admin.lastLogin", { when: formatDateTime(account.last_login_at) })
+                            : t("admin.neverLoggedIn")}
                     </div>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -179,7 +183,11 @@ function NewAccount({ onCreated }: { onCreated: () => void }) {
                     <input className={input} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
                 </Field>
                 <Field label={t("admin.displayName")}>
-                    <input className={input} value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
+                    <input
+                        className={input}
+                        value={form.display_name}
+                        onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+                    />
                 </Field>
                 <Field label={t("login.password")}>
                     <input

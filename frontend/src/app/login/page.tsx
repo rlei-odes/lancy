@@ -37,7 +37,8 @@ export default function LoginPage() {
             await api.login(username, password);
             router.replace("/");
         } catch (err) {
-            if (err instanceof ApiError && err.status === 429) setError(t("login.tooMany", { minutes: Math.max(1, Math.ceil((err.retryAfter ?? 60) / 60)) }));
+            if (err instanceof ApiError && err.status === 429)
+                setError(t("login.tooMany", { minutes: Math.max(1, Math.ceil((err.retryAfter ?? 60) / 60)) }));
             else setError(err instanceof ApiError && err.status === 503 ? t("login.unreachable") : t("login.wrong"));
             setBusy(false);
         }
@@ -49,12 +50,19 @@ export default function LoginPage() {
                 <div className="flex items-center gap-2.5">
                     <Logo className="h-10 w-10" />
                     <h1 className="flex-1 text-lg font-semibold">{t("login.title")}</h1>
-                    <button type="button" onClick={() => setLang(lang === "en" ? "de" : "en")} className="text-sm text-muted-foreground hover:text-foreground">
+                    <button
+                        type="button"
+                        onClick={() => setLang(lang === "en" ? "de" : "en")}
+                        className="text-sm text-muted-foreground hover:text-foreground"
+                    >
                         {t("menu.language")}
                     </button>
                 </div>
                 {sso && (
-                    <a href="/api/v1/auth/oidc/login" className="rounded-lg bg-primary px-4 py-2 text-center font-medium text-primary-foreground">
+                    <a
+                        href="/api/v1/auth/oidc/login"
+                        className="rounded-lg bg-primary px-4 py-2 text-center font-medium text-primary-foreground"
+                    >
                         {t("login.sso")}
                     </a>
                 )}

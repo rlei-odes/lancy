@@ -114,8 +114,7 @@
     z-index: -1;
     pointer-events: none;
     background-image:
-        linear-gradient(rgb(191 0 255 / 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgb(191 0 255 / 0.05) 1px, transparent 1px);
+        linear-gradient(rgb(191 0 255 / 0.05) 1px, transparent 1px), linear-gradient(90deg, rgb(191 0 255 / 0.05) 1px, transparent 1px);
     background-size: 50px 50px;
 }
 @media (prefers-reduced-motion: no-preference) {

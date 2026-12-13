@@ -156,9 +156,11 @@ export const de: Record<Key, string> = {
     "explore.probe": "Retrieval-Probe",
     "explore.probeHint": "Was die Suche zu einer Anfrage findet, gerankt wie für die Antwort, mit der Zeit jedes Schritts.",
     "explore.chunks": "Chunks",
-    "explore.chunksHint": "Finden Sie ein Dokument über seinen Dateinamen und sehen Sie die Chunks, in die es zerlegt wurde: Grösse, Überschriften und Text.",
+    "explore.chunksHint":
+        "Finden Sie ein Dokument über seinen Dateinamen und sehen Sie die Chunks, in die es zerlegt wurde: Grösse, Überschriften und Text.",
     "explore.stats": "Statistik",
-    "explore.statsHint": "Wie die Wissensbasis in Chunks zerlegt wurde: ihre Grössen, wie viele jedes Dokument hat, und die Chunks, die zu lang oder zu kurz sind.",
+    "explore.statsHint":
+        "Wie die Wissensbasis in Chunks zerlegt wurde: ihre Grössen, wie viele jedes Dokument hat, und die Chunks, die zu lang oder zu kurz sind.",
     "kbstats.empty": "Diese Wissensbasis hat keine Chunks.",
     "kbstats.documents": "Dokumente",
     "kbstats.chunks": "Chunks",
@@ -225,7 +227,8 @@ export const de: Record<Key, string> = {
     "batch.clear": "Auswahl aufheben",
     "batch.selected": "{count} ausgewählt",
     "batch.questions": "Fragen",
-    "batch.questionsHint": "Eine Sache pro Frage. Eine Antwort bleibt leer, wo das Dokument nichts dazu sagt, und jede kommt mit dem Zitat, das sie stützt.",
+    "batch.questionsHint":
+        "Eine Sache pro Frage. Eine Antwort bleibt leer, wo das Dokument nichts dazu sagt, und jede kommt mit dem Zitat, das sie stützt.",
     "batch.question": "Frage {n}",
     "batch.type": "Antworttyp",
     "batch.type.text": "Text",
@@ -268,9 +271,11 @@ export const de: Record<Key, string> = {
     "batch.save": "Speichern",
     "batch.setSaved": "Gespeichert als {name}",
     "batch.direct": "Direkt",
-    "batch.directHint": "Eine Anweisung, auf jedes ganze Dokument angewendet, etwa eine Überarbeitung oder eine Zusammenfassung. Jede Antwort bleibt als Markdown erhalten, zum Kopieren oder als ZIP-Download.",
+    "batch.directHint":
+        "Eine Anweisung, auf jedes ganze Dokument angewendet, etwa eine Überarbeitung oder eine Zusammenfassung. Jede Antwort bleibt als Markdown erhalten, zum Kopieren oder als ZIP-Download.",
     "batch.instruction": "Anweisung",
-    "batch.instructionPlaceholder": "z. B. Anforderungen werden neu in Form Boost statt in der Word-Vorlage erfasst. Überarbeiten Sie diese Vorschrift entsprechend.",
+    "batch.instructionPlaceholder":
+        "z. B. Anforderungen werden neu in Form Boost statt in der Word-Vorlage erfasst. Überarbeiten Sie diese Vorschrift entsprechend.",
     "batch.directSet": "{name} (direkt)",
     "batch.sizeDirect": "{docs} Dokumente × 1 Anweisung",
     "batch.item.reading": "wird gelesen",
@@ -289,10 +294,12 @@ export const de: Record<Key, string> = {
         "Die Dokumente einer Wissensbasis: übermittelte Versionen mit ihrem Zustand und jene, die das Korpus-Einlesen geladen hat. Laden Sie ein Dokument von Hand hoch, setzen Sie eine Version ungültig oder löschen Sie sie.",
     "documents.summary": "{documents} Dokumente in der Suche · {chunks} Chunks · {failed} fehlgeschlagen",
     "documents.upload": "Dokument hochladen",
-    "documents.uploadHint": "Derselbe Weg, den das Dokumentenmanagementsystem nimmt: Die Datei wird eingereiht, vom Einlese-Worker gelesen und indexiert.",
+    "documents.uploadHint":
+        "Derselbe Weg, den das Dokumentenmanagementsystem nimmt: Die Datei wird eingereiht, vom Einlese-Worker gelesen und indexiert.",
     "documents.file": "Datei",
     "documents.docId": "Dokument-ID",
-    "documents.docIdHint": "Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich. Dieselbe ID mit einer höheren Revision ersetzt die frühere.",
+    "documents.docIdHint":
+        "Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich. Dieselbe ID mit einer höheren Revision ersetzt die frühere.",
     "documents.revision": "Revision",
     "documents.version": "Version",
     "documents.replace": "Frühere Versionen des Dokuments löschen, sobald diese indexiert ist",
@@ -334,7 +341,8 @@ export const de: Record<Key, string> = {
     "documents.reindexQueued": "{count} Versionen eingereiht.",
     "documents.outdated": "veraltet",
     "documents.sameFile": "gleiche Datei",
-    "documents.sameFileHint": "Dieselbe Datei ist auch unter anderen Dokument-IDs übermittelt: {versions}. Jede wird unter ihrem eigenen Namen und ihren Metadaten indexiert; die Suche zeigt ihre Passagen einmal.",
+    "documents.sameFileHint":
+        "Dieselbe Datei ist auch unter anderen Dokument-IDs übermittelt: {versions}. Jede wird unter ihrem eigenen Namen und ihren Metadaten indexiert; die Suche zeigt ihre Passagen einmal.",
     "log.outcome.duplicate_file": "gleiche Datei wie ein anderes Dokument",
     "log.sameFileAs": "gleiche Datei wie {versions}",
     "documents.outdatedHint": "Mit einem früheren Parser, Chunker oder Embedder indexiert als dem aktuellen.",
@@ -411,7 +419,8 @@ export const de: Record<Key, string> = {
     "scope.batch": "Batch-Analyse: Fragen über viele Dokumente, als Aufträge.",
     "scope.openai": "Ein OpenAI-kompatibler Chat-Endpunkt für andere Werkzeuge.",
     "admin.kbs": "Wissensbasen",
-    "admin.kbsHint": "Wer jede Wissensbasis liest und wie ihre Passagen gerankt werden. Skripte und Systeme erhalten Zugriff über API-Tokens.",
+    "admin.kbsHint":
+        "Wer jede Wissensbasis liest und wie ihre Passagen gerankt werden. Skripte und Systeme erhalten Zugriff über API-Tokens.",
     "admin.accounts": "Konten",
     "admin.accountsHint":
         "Verzeichnisbenutzer erscheinen bei ihrer ersten Anmeldung, mit ihren Gruppen zum Zeitpunkt der letzten Anmeldung. Lokale Konten dienen der Entwicklung und der Evaluation.",
@@ -431,7 +440,8 @@ export const de: Record<Key, string> = {
     "admin.groupsFromDirectory": "Vorschläge: die Gruppen des Verzeichnisses sowie jene aus Anmeldungen und Wissensbasen.",
     "admin.kbGroupsHint": "Mitglieder einer dieser Gruppen lesen diese Wissensbasis; ohne Gruppen niemand.",
     "admin.filters": "Filter",
-    "admin.filtersHint": "Metadatenfelder, nach denen im Chat, im Explorer, in der Batch-Analyse und in den Dokumentlisten gefiltert werden kann. Ein Pflichtfeld muss in jeder Übermittlung enthalten sein; Übermittlungen ohne es werden abgelehnt.",
+    "admin.filtersHint":
+        "Metadatenfelder, nach denen im Chat, im Explorer, in der Batch-Analyse und in den Dokumentlisten gefiltert werden kann. Ein Pflichtfeld muss in jeder Übermittlung enthalten sein; Übermittlungen ohne es werden abgelehnt.",
     "admin.filterField": "Feld",
     "admin.filterDocuments": "Dokumente (von {total})",
     "admin.filterOffer": "Anbieten",
@@ -468,7 +478,8 @@ export const de: Record<Key, string> = {
     "admin.lastLogin": "Letzte Anmeldung {when}",
     "admin.neverLoggedIn": "Noch nie angemeldet",
     "admin.newAccount": "Neues lokales Konto",
-    "admin.localHint": "Lokale Konten melden sich nur an, wenn LOCAL_LOGIN eingeschaltet ist. Verzeichnisbenutzer brauchen hier kein Konto.",
+    "admin.localHint":
+        "Lokale Konten melden sich nur an, wenn LOCAL_LOGIN eingeschaltet ist. Verzeichnisbenutzer brauchen hier kein Konto.",
     "admin.displayName": "Anzeigename",
     "log.hint": "Jeder Anmeldeversuch und was aus jedem übermittelten Dokument wurde, die neuesten zuerst.",
     "log.kind": "Art",
@@ -479,13 +490,17 @@ export const de: Record<Key, string> = {
     "general.title": "Allgemein",
     "general.hint": "Einstellungen der ganzen Installation. Jede Änderung gilt ab der nächsten Frage.",
     "general.retrieval": "Suche",
-    "general.retrievalHint": "Eine Frage wird nach Stichwörtern und nach Bedeutung gesucht; die besten Treffer beider gehen an den Reranker, der jeden an der Frage misst; die besten davon sind das, woraus die Antwort geschrieben wird. Mehr Kandidaten können mehr finden und kosten Zeit. Messen Sie eine Änderung an den Golden Sets, bevor Sie sie behalten.",
+    "general.retrievalHint":
+        "Eine Frage wird nach Stichwörtern und nach Bedeutung gesucht; die besten Treffer beider gehen an den Reranker, der jeden an der Frage misst; die besten davon sind das, woraus die Antwort geschrieben wird. Mehr Kandidaten können mehr finden und kosten Zeit. Messen Sie eine Änderung an den Golden Sets, bevor Sie sie behalten.",
     "general.rerankCandidates": "Kandidaten für den Reranker",
-    "general.rerankCandidatesHint": "Gemessen: 20 verloren Belege, die 50 finden; 100 fanden nichts mehr und brauchten doppelt so lange (etwa 2,4 s statt 1,2 s pro Suche).",
+    "general.rerankCandidatesHint":
+        "Gemessen: 20 verloren Belege, die 50 finden; 100 fanden nichts mehr und brauchten doppelt so lange (etwa 2,4 s statt 1,2 s pro Suche).",
     "general.answerPassages": "Passagen für die Antwort",
-    "general.answerPassagesHint": "Die gerankten Passagen, die das Modell für die Antwort liest und die das Dokumentfenster zeigt. Mehr gibt ihm mehr Grundlage und macht Antworten langsamer.",
+    "general.answerPassagesHint":
+        "Die gerankten Passagen, die das Modell für die Antwort liest und die das Dokumentfenster zeigt. Mehr gibt ihm mehr Grundlage und macht Antworten langsamer.",
     "general.agentSearches": "Weitere Suchen mit «Weiter suchen»",
-    "general.agentSearchesHint": "Wie viele Suchen das Modell für Teile hinzufügen darf, die die ersten Passagen nicht abdecken; 0 schaltet sie ab.",
+    "general.agentSearchesHint":
+        "Wie viele Suchen das Modell für Teile hinzufügen darf, die die ersten Passagen nicht abdecken; 0 schaltet sie ab.",
     "general.default": "Standard der Installation: {value}.",
     "general.reset": "Zurück zu den Standardwerten",
     "general.resetDone": "Es gelten wieder die Standardwerte der Installation.",
@@ -502,7 +517,8 @@ export const de: Record<Key, string> = {
     "retention.events": "Protokolleinträge",
     "retention.eventsHint": "Anmeldungen, Einleseergebnisse und Aufbewahrungsläufe. Die Anmeldesperre schaut nur 15 Minuten zurück.",
     "retention.batch": "Batch-Analysen",
-    "retention.batchHint": "Aufträge mit ihren Ergebnissen, nach ihrem Ende (oder Start, falls sie nie endeten). Ein laufender Auftrag bleibt, ebenso die gespeicherten Fragensätze.",
+    "retention.batchHint":
+        "Aufträge mit ihren Ergebnissen, nach ihrem Ende (oder Start, falls sie nie endeten). Ein laufender Auftrag bleibt, ebenso die gespeicherten Fragensätze.",
     "retention.deleteAfter": "Löschen nach",
     "retention.keep": "Unbegrenzt aufbewahrt",
     "retention.months": "Monaten",
@@ -566,12 +582,14 @@ export const de: Record<Key, string> = {
     "directory.oidc": "OpenID Connect",
     "directory.oidcHint": "Benutzer melden sich bei Ihrem Identity Provider an (Keycloak, Entra ID, …) und kommen angemeldet zurück.",
     "directory.settings": "Einstellungen",
-    "directory.settingsHint": "Jedes Feld wird bei der Eingabe geprüft. Geheimnisse bleiben in der Umgebung des Servers und werden nie angezeigt.",
+    "directory.settingsHint":
+        "Jedes Feld wird bei der Eingabe geprüft. Geheimnisse bleiben in der Umgebung des Servers und werden nie angezeigt.",
     "directory.urlHint": "ldaps://host oder ldaps://host:port; unverschlüsseltes ldap:// wird abgelehnt.",
     "directory.userAttributeHint": "sAMAccountName bei Active Directory, uid bei den meisten anderen.",
     "directory.displayNameHint": "displayName bei Active Directory, cn bei lldap.",
     "directory.issuer": "Issuer",
-    "directory.issuerHint": "Die Adresse des Providers, wie sein Discovery-Dokument sie nennt, z. B. https://idp.corp.example/realms/corp (Keycloak).",
+    "directory.issuerHint":
+        "Die Adresse des Providers, wie sein Discovery-Dokument sie nennt, z. B. https://idp.corp.example/realms/corp (Keycloak).",
     "directory.clientId": "Client-ID",
     "directory.clientSecret": "Das Client-Secret kommt aus OIDC_CLIENT_SECRET: {state}.",
     "directory.publicUrl": "Adresse von Lancy",
@@ -583,7 +601,8 @@ export const de: Record<Key, string> = {
     "directory.groupsClaimHint": "Keycloak: dem Client einen Group-Membership-Mapper hinzufügen.",
     "directory.adminGroup": "Admin-Gruppe",
     "directory.optional": "optional",
-    "directory.baseDnHint": "Wo Lancy nach der Anmeldung den Eintrag des Benutzers sucht; mit einem falschen Basis-DN wird kein Benutzer gefunden.",
+    "directory.baseDnHint":
+        "Wo Lancy nach der Anmeldung den Eintrag des Benutzers sucht; mit einem falschen Basis-DN wird kein Benutzer gefunden.",
     "directory.lookupAccount": "Suchkonto",
     "directory.lookupHint":
         "Ein Dienstkonto mit Leserechten. Ohne es wird der Eintrag jedes Benutzers mit seiner eigenen Anmeldung gelesen, was die meisten Verzeichnisse erlauben. Mit ihm werden Benutzer auch gefunden, wo sie das Verzeichnis nicht lesen dürfen, die Prüfung unten kann Basis-DN und Admin-Gruppe ohne Benutzer bestätigen, und beim Vergeben von Zugriffen werden die Gruppen des Verzeichnisses angeboten.",
@@ -616,7 +635,8 @@ export const de: Record<Key, string> = {
     "directory.err.pem": "Ein PEM-Zertifikat (-----BEGIN CERTIFICATE-----)",
     "setup.url": "URL",
     "setup.bindTemplate": "Bind-Name",
-    "setup.bindTemplateHint": "{username} wird ersetzt, z. B. {username}@corp.example (AD) oder uid={username},ou=people,dc=corp,dc=example",
+    "setup.bindTemplateHint":
+        "{username} wird ersetzt, z. B. {username}@corp.example (AD) oder uid={username},ou=people,dc=corp,dc=example",
     "setup.baseDn": "Basis-DN",
     "setup.userAttribute": "Attribut des Benutzernamens",
     "setup.displayNameAttribute": "Attribut des Anzeigenamens",

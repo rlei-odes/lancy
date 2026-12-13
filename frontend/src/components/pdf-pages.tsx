@@ -68,7 +68,11 @@ function Page({
             // Selectable text over the canvas.
             const { TextLayer } = await import("pdfjs-dist");
             text.current.replaceChildren();
-            await new TextLayer({ textContentSource: page.streamTextContent(), container: text.current, viewport: page.getViewport({ scale: 1 }) }).render();
+            await new TextLayer({
+                textContentSource: page.streamTextContent(),
+                container: text.current,
+                viewport: page.getViewport({ scale: 1 }),
+            }).render();
             if (!cancelled) setDrawn(true);
         })();
         return () => {
@@ -258,8 +262,12 @@ export function PdfPages({
         <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4">
             {sizes.map((size, i) => {
                 const n = i + 1;
-                const boxes = regions.flatMap((r) => r.boxes.filter((b) => b.page === n).map((b) => ({ box: b.box, active: r.id === active })));
-                const pageMarks = regions.flatMap((r) => (marks.get(r.id)?.get(n) ?? []).map((rect) => ({ rect, active: r.id === active })));
+                const boxes = regions.flatMap((r) =>
+                    r.boxes.filter((b) => b.page === n).map((b) => ({ box: b.box, active: r.id === active })),
+                );
+                const pageMarks = regions.flatMap((r) =>
+                    (marks.get(r.id)?.get(n) ?? []).map((rect) => ({ rect, active: r.id === active })),
+                );
                 // The active passage's marks drawn last, over the others.
                 pageMarks.sort((a, b) => Number(a.active) - Number(b.active));
                 return (
@@ -276,7 +284,9 @@ export function PdfPages({
                                 else pages.current.delete(n);
                             }}
                         />
-                        <span className="self-center text-[11px] text-muted-foreground">{t("viewer.page", { page: n, pages: sizes.length })}</span>
+                        <span className="self-center text-[11px] text-muted-foreground">
+                            {t("viewer.page", { page: n, pages: sizes.length })}
+                        </span>
                     </div>
                 );
             })}

@@ -23,7 +23,14 @@ describe("documents", () => {
     it("groups passages by document in first-shown order and counts the cited ones", () => {
         const source = (handle: string, doc: string) => ({ handle, doc }) as Answer["sources"][number];
         const answer = {
-            claims: [{ citations: [{ source: "S2", quote: "" }, { source: "S3", quote: "x" }] }],
+            claims: [
+                {
+                    citations: [
+                        { source: "S2", quote: "" },
+                        { source: "S3", quote: "x" },
+                    ],
+                },
+            ],
             sources: [source("S1", "b.pdf"), source("S2", "a.pdf"), source("S3", "b.pdf")],
         } as unknown as Answer;
         expect(documents(answer).map((g) => [g.doc, g.passages.length, g.cited])).toEqual([

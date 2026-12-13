@@ -62,7 +62,11 @@ export default function GeneralPage() {
                 {FIELDS.map((f) => {
                     const bad = !valid(form[f.name], f.min, f.max);
                     return (
-                        <Field key={f.name} label={t(f.label)} hint={`${t(f.hint)} ${t("general.default", { value: data.defaults[f.name] })}`}>
+                        <Field
+                            key={f.name}
+                            label={t(f.label)}
+                            hint={`${t(f.hint)} ${t("general.default", { value: data.defaults[f.name] })}`}
+                        >
                             <span className="w-32">
                                 <input
                                     className={`${input} ${bad ? "!border-destructive" : ""}`}
@@ -71,7 +75,9 @@ export default function GeneralPage() {
                                     onChange={(e) => setForm({ ...form, [f.name]: e.target.value })}
                                 />
                             </span>
-                            {bad && <span className="text-[12px] text-destructive">{t("retention.range", { min: f.min, max: f.max })}</span>}
+                            {bad && (
+                                <span className="text-[12px] text-destructive">{t("retention.range", { min: f.min, max: f.max })}</span>
+                            )}
                         </Field>
                     );
                 })}
@@ -82,12 +88,19 @@ export default function GeneralPage() {
                         busy={busy}
                         onSave={() =>
                             act(
-                                () => api.saveRetrievalSettings(Object.fromEntries(FIELDS.map((f) => [f.name, Number(form[f.name])])) as Retrieval),
+                                () =>
+                                    api.saveRetrievalSettings(
+                                        Object.fromEntries(FIELDS.map((f) => [f.name, Number(form[f.name])])) as Retrieval,
+                                    ),
                                 "admin.saved",
                             )
                         }
                     />
-                    <Button variant="secondary" disabled={busy || !data.saved} onClick={() => act(api.resetRetrievalSettings, "general.resetDone")}>
+                    <Button
+                        variant="secondary"
+                        disabled={busy || !data.saved}
+                        onClick={() => act(api.resetRetrievalSettings, "general.resetDone")}
+                    >
                         {t("general.reset")}
                     </Button>
                     <Notice notice={notice} />

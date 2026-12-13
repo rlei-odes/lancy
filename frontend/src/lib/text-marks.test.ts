@@ -24,7 +24,13 @@ describe("findSpans", () => {
 
 describe("cut", () => {
     it("cuts a text into marked and unmarked pieces, dropping overlaps", () => {
-        expect(cut("abcdefgh", [[4, 6], [1, 3], [2, 5]])).toEqual([
+        expect(
+            cut("abcdefgh", [
+                [4, 6],
+                [1, 3],
+                [2, 5],
+            ]),
+        ).toEqual([
             { text: "a", mark: false },
             { text: "bc", mark: true },
             { text: "d", mark: false },

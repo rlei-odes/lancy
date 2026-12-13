@@ -78,7 +78,10 @@ function NewJob({ kbs, onStarted }: { kbs: Me["kbs"]; onStarted: (job: BatchJob)
                             role="tab"
                             aria-selected={direct === d}
                             onClick={() => setDirect(d)}
-                            className={cn("rounded-lg px-2.5 py-1", direct === d ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}
+                            className={cn(
+                                "rounded-lg px-2.5 py-1",
+                                direct === d ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted",
+                            )}
                         >
                             {t(d ? "batch.direct" : "batch.questions")}
                         </button>
@@ -177,9 +180,14 @@ function Batch() {
                                 type="button"
                                 onClick={() => open(j.id)}
                                 aria-current={selected === j.id ? "page" : undefined}
-                                className={cn("flex flex-col gap-1 rounded-lg px-2.5 py-2 text-left hover:bg-muted", selected === j.id && "bg-muted")}
+                                className={cn(
+                                    "flex flex-col gap-1 rounded-lg px-2.5 py-2 text-left hover:bg-muted",
+                                    selected === j.id && "bg-muted",
+                                )}
                             >
-                                <span className="truncate text-sm font-medium">{j.title || t("batch.untitled", { date: formatDate(j.created_at) })}</span>
+                                <span className="truncate text-sm font-medium">
+                                    {j.title || t("batch.untitled", { date: formatDate(j.created_at) })}
+                                </span>
                                 <Progress job={j} />
                                 <span className="text-[12px] text-muted-foreground">
                                     {t("batch.progress", { done: done(j), total: total(j) })} · {t(`batch.status.${j.status}` as Key)}
@@ -191,25 +199,25 @@ function Batch() {
             }
         >
             <FrameContent className="max-w-[1100px] gap-4">
-                    {selected ? (
-                        <JobView
-                            key={selected}
-                            id={selected}
-                            kbTitle={(kb) => me.kbs.find((k) => k.name === kb)?.title ?? kb}
-                            onChanged={loadJobs}
-                            onDeleted={() => loadJobs().then(() => open(null))}
-                        />
-                    ) : me.kbs.length === 0 ? (
-                        <p className="text-muted-foreground">{t("chat.noKb")}</p>
-                    ) : (
-                        <NewJob
-                            kbs={me.kbs}
-                            onStarted={(job) => {
-                                loadJobs();
-                                open(job.id);
-                            }}
-                        />
-                    )}
+                {selected ? (
+                    <JobView
+                        key={selected}
+                        id={selected}
+                        kbTitle={(kb) => me.kbs.find((k) => k.name === kb)?.title ?? kb}
+                        onChanged={loadJobs}
+                        onDeleted={() => loadJobs().then(() => open(null))}
+                    />
+                ) : me.kbs.length === 0 ? (
+                    <p className="text-muted-foreground">{t("chat.noKb")}</p>
+                ) : (
+                    <NewJob
+                        kbs={me.kbs}
+                        onStarted={(job) => {
+                            loadJobs();
+                            open(job.id);
+                        }}
+                    />
+                )}
             </FrameContent>
         </AppFrame>
     );

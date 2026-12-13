@@ -47,7 +47,9 @@ function PastedDocuments({ kb, selected, onChange }: { kb: string; selected: Set
                     {t("batch.pasteAdd")}
                 </Button>
                 {result && <span className="text-muted-foreground">{t("batch.pasteAdded", { count: result.added })}</span>}
-                {result && result.missing.length > 0 && <span className="text-warning">{t("batch.pasteMissing", { count: result.missing.length })}</span>}
+                {result && result.missing.length > 0 && (
+                    <span className="text-warning">{t("batch.pasteMissing", { count: result.missing.length })}</span>
+                )}
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
@@ -105,7 +107,10 @@ export function DocumentPicker({ kb, selected, onChange }: { kb: string; selecte
                         role="tab"
                         aria-selected={paste === p}
                         onClick={() => setPaste(p)}
-                        className={cn("rounded-lg px-2.5 py-1", paste === p ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}
+                        className={cn(
+                            "rounded-lg px-2.5 py-1",
+                            paste === p ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted",
+                        )}
                     >
                         {t(p ? "batch.paste" : "batch.find")}
                     </button>
@@ -115,7 +120,12 @@ export function DocumentPicker({ kb, selected, onChange }: { kb: string; selecte
                 <PastedDocuments kb={kb} selected={selected} onChange={onChange} />
             ) : (
                 <>
-                    <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("batch.findDocuments")} />
+                    <input
+                        className={input}
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder={t("batch.findDocuments")}
+                    />
                     <FilterBar facets={facets} value={filters} onChange={setFilters} />
                 </>
             )}
@@ -143,7 +153,9 @@ export function DocumentPicker({ kb, selected, onChange }: { kb: string; selecte
                             <label className="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted">
                                 <input type="checkbox" checked={selected.has(d.doc)} onChange={() => toggle(d.doc)} />
                                 <span className="min-w-0 flex-1 truncate">{fileName(d.doc)}</span>
-                                <span className="shrink-0 text-[12px] text-muted-foreground">{t("explore.chunkCount", { count: d.chunks })}</span>
+                                <span className="shrink-0 text-[12px] text-muted-foreground">
+                                    {t("explore.chunkCount", { count: d.chunks })}
+                                </span>
                             </label>
                         </li>
                     ))}

@@ -31,13 +31,26 @@ function problems(d: Directory): Problems {
         if (!d.oidc_username_claim.trim()) out.oidc_username_claim = "directory.err.empty";
         if (!d.oidc_display_name_claim.trim()) out.oidc_display_name_claim = "directory.err.empty";
         if (!d.oidc_groups_claim.trim()) out.oidc_groups_claim = "directory.err.empty";
-        if (!d.public_url || !/^(https:\/\/[^\s/]+|http:\/\/localhost(:\d+)?)\/?$/.test(d.public_url)) out.public_url = "directory.err.publicUrl";
+        if (!d.public_url || !/^(https:\/\/[^\s/]+|http:\/\/localhost(:\d+)?)\/?$/.test(d.public_url))
+            out.public_url = "directory.err.publicUrl";
     }
     if (d.ca_pem && !d.ca_pem.includes("-----BEGIN CERTIFICATE-----")) out.ca_pem = "directory.err.pem";
     return out;
 }
 
-function Field({ label, hint, error, optional, children }: { label: string; hint?: string; error?: Key; optional?: boolean; children: ReactNode }) {
+function Field({
+    label,
+    hint,
+    error,
+    optional,
+    children,
+}: {
+    label: string;
+    hint?: string;
+    error?: Key;
+    optional?: boolean;
+    children: ReactNode;
+}) {
     const { t } = useI18n();
     return (
         <label className="flex flex-col gap-1 text-sm">
@@ -174,7 +187,9 @@ export default function DirectoryPage() {
                                 form.method === id ? "border-primary bg-primary/5" : "border-border hover:bg-muted",
                             )}
                         >
-                            <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", form.method === id ? "text-primary" : "text-muted-foreground")} />
+                            <Icon
+                                className={cn("mt-0.5 h-5 w-5 shrink-0", form.method === id ? "text-primary" : "text-muted-foreground")}
+                            />
                             <span>
                                 <span className="block text-sm font-medium">{t(title)}</span>
                                 <span className="block text-[12px] text-muted-foreground">{t(hint)}</span>
@@ -182,7 +197,9 @@ export default function DirectoryPage() {
                         </button>
                     ))}
                 </div>
-                <p className="text-[12px] text-muted-foreground">{t("setup.localLogin", { state: t(saved.local_login ? "setup.on" : "setup.off") })}</p>
+                <p className="text-[12px] text-muted-foreground">
+                    {t("setup.localLogin", { state: t(saved.local_login ? "setup.on" : "setup.off") })}
+                </p>
             </Stage>
 
             <Stage n={2} title={t("directory.settings")} hint={t("directory.settingsHint")}>
@@ -201,7 +218,11 @@ export default function DirectoryPage() {
                             <Field label={t("setup.userAttribute")} error={errors.user_attribute} hint={t("directory.userAttributeHint")}>
                                 <input {...text("user_attribute")} />
                             </Field>
-                            <Field label={t("setup.displayNameAttribute")} error={errors.display_name_attribute} hint={t("directory.displayNameHint")}>
+                            <Field
+                                label={t("setup.displayNameAttribute")}
+                                error={errors.display_name_attribute}
+                                hint={t("directory.displayNameHint")}
+                            >
                                 <input {...text("display_name_attribute")} />
                             </Field>
                         </div>
@@ -213,7 +234,12 @@ export default function DirectoryPage() {
                         >
                             <input {...text("search_bind_dn", true)} placeholder="cn=lancy,ou=service,dc=corp,dc=example" />
                         </Field>
-                        <Field label={t("directory.adminGroup")} optional error={errors.admin_group} hint={t("directory.adminGroupLdapHint")}>
+                        <Field
+                            label={t("directory.adminGroup")}
+                            optional
+                            error={errors.admin_group}
+                            hint={t("directory.adminGroupLdapHint")}
+                        >
                             <input {...text("admin_group", true)} placeholder="cn=lancy-admins,ou=groups,dc=corp,dc=example" />
                         </Field>
                         <Field label={t("setup.caPem")} optional error={errors.ca_pem} hint={t("setup.caPemHint")}>
@@ -236,7 +262,11 @@ export default function DirectoryPage() {
                         >
                             <input {...text("oidc_client_id")} placeholder="lancy" />
                         </Field>
-                        <Field label={t("directory.publicUrl")} error={errors.public_url} hint={t("directory.publicUrlHint", { uri: redirectUri })}>
+                        <Field
+                            label={t("directory.publicUrl")}
+                            error={errors.public_url}
+                            hint={t("directory.publicUrlHint", { uri: redirectUri })}
+                        >
                             <input {...text("public_url", true)} placeholder="https://lancy.corp.example" />
                         </Field>
                         <Field label={t("directory.scopes")} error={errors.oidc_scopes}>
@@ -249,7 +279,11 @@ export default function DirectoryPage() {
                             <Field label={t("directory.displayNameClaim")} error={errors.oidc_display_name_claim}>
                                 <input {...text("oidc_display_name_claim")} />
                             </Field>
-                            <Field label={t("directory.groupsClaim")} error={errors.oidc_groups_claim} hint={t("directory.groupsClaimHint")}>
+                            <Field
+                                label={t("directory.groupsClaim")}
+                                error={errors.oidc_groups_claim}
+                                hint={t("directory.groupsClaimHint")}
+                            >
                                 <input {...text("oidc_groups_claim")} />
                             </Field>
                         </div>
@@ -267,7 +301,11 @@ export default function DirectoryPage() {
                 )}
             </Stage>
 
-            <Stage n={3} title={t("directory.check")} hint={t(form.method === "ldap" ? "directory.checkLdapHint" : "directory.checkOidcHint")}>
+            <Stage
+                n={3}
+                title={t("directory.check")}
+                hint={t(form.method === "ldap" ? "directory.checkLdapHint" : "directory.checkOidcHint")}
+            >
                 <Button
                     className="w-fit"
                     variant="secondary"
@@ -280,7 +318,11 @@ export default function DirectoryPage() {
                 {checked && <StepList steps={checked} />}
             </Stage>
 
-            <Stage n={4} title={t("directory.tryLogin")} hint={t(form.method === "ldap" ? "directory.tryLdapHint" : "directory.tryOidcHint")}>
+            <Stage
+                n={4}
+                title={t("directory.tryLogin")}
+                hint={t(form.method === "ldap" ? "directory.tryLdapHint" : "directory.tryOidcHint")}
+            >
                 {form.method === "ldap" && (
                     <div className="grid grid-cols-2 gap-4">
                         <Field label={t("setup.testUser")}>

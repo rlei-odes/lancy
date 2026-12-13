@@ -52,8 +52,22 @@ function Histogram({ title, bars, tip, unit }: { title: string; bars: Bar[]; tip
                 </table>
             ) : (
                 <>
-                    <svg viewBox={`0 0 ${bars.length * W} ${H}`} preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label={title}>
-                        <line x1={0} y1={H} x2={bars.length * W} y2={H} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+                    <svg
+                        viewBox={`0 0 ${bars.length * W} ${H}`}
+                        preserveAspectRatio="none"
+                        className="h-32 w-full"
+                        role="img"
+                        aria-label={title}
+                    >
+                        <line
+                            x1={0}
+                            y1={H}
+                            x2={bars.length * W}
+                            y2={H}
+                            className="stroke-border"
+                            strokeWidth={1}
+                            vectorEffect="non-scaling-stroke"
+                        />
                         {bars.map((b, i) => (
                             <g key={b.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                                 {/* The hit area is the whole column, wider than the bar. */}

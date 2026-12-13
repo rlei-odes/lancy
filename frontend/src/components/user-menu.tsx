@@ -93,7 +93,11 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                         })}
                     </div>
                     {theme === "cyber" && (
-                        <div role="radiogroup" aria-label={t("menu.font")} className="mx-1 mb-1 flex items-center gap-1 rounded-md bg-muted p-1">
+                        <div
+                            role="radiogroup"
+                            aria-label={t("menu.font")}
+                            className="mx-1 mb-1 flex items-center gap-1 rounded-md bg-muted p-1"
+                        >
                             <span className="px-1.5 text-[12px] text-muted-foreground">{t("menu.font")}</span>
                             {(["mono", "sans"] as const satisfies readonly CyberFont[]).map((f) => (
                                 <button
@@ -147,7 +151,11 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                     </button>
                 </div>
             )}
-            <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted">
+            <button
+                type="button"
+                onClick={() => setOpen((v) => !v)}
+                className="flex w-full items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted"
+            >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-xs font-semibold">{initials}</span>
                 <span className="min-w-0 flex-1 truncate text-left text-sm font-medium">{me.display_name}</span>
             </button>

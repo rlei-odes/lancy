@@ -29,10 +29,13 @@ function Outcome({ outcome }: { outcome: string }) {
           : ["blocked", "cancelled", "invalid"].includes(outcome)
             ? "bg-warning-background text-warning"
             : "bg-muted text-muted-foreground";
-    return <span className={cn("rounded px-1.5 py-0.5 font-mono text-[12px] font-medium", tone)}>{t(`log.outcome.${outcome}` as Key)}</span>;
+    return (
+        <span className={cn("rounded px-1.5 py-0.5 font-mono text-[12px] font-medium", tone)}>{t(`log.outcome.${outcome}` as Key)}</span>
+    );
 }
 
-const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+const size = (bytes: number) =>
+    bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 /** What the event is about, and its details, in one line each. */
@@ -50,7 +53,12 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
         return [
             e.username ?? "—",
             e.outcome === "kb_deleted"
-                ? [e.kb, t("log.chunks", { count: d.chunks ?? 0 }), t("log.versions", { count: d.versions ?? 0 }), t("retention.count.batch_jobs", { count: d.batch_jobs ?? 0 })].join(" · ")
+                ? [
+                      e.kb,
+                      t("log.chunks", { count: d.chunks ?? 0 }),
+                      t("log.versions", { count: d.versions ?? 0 }),
+                      t("retention.count.batch_jobs", { count: d.batch_jobs ?? 0 }),
+                  ].join(" · ")
                 : (e.subject ?? ""),
         ];
     const what = [e.kb, e.subject, d.filename].filter(Boolean).join(" · ");
@@ -135,7 +143,9 @@ export default function LogPage() {
                         onClick={toggleDebug}
                         className={cn(
                             "flex h-8 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium",
-                            debug ? "border-warning bg-warning-background text-warning" : "border-border text-muted-foreground hover:bg-muted",
+                            debug
+                                ? "border-warning bg-warning-background text-warning"
+                                : "border-border text-muted-foreground hover:bg-muted",
                         )}
                     >
                         <span className={cn("h-2 w-2 rounded-full", debug ? "bg-warning" : "bg-muted-foreground/50")} />
@@ -162,7 +172,10 @@ export default function LogPage() {
                     value={outcome}
                     label={t("log.outcome")}
                     onChange={setOutcome}
-                    options={[{ value: "", label: t("log.allOutcomes") }, ...outcomes.map((o) => ({ value: o, label: t(`log.outcome.${o}` as Key) }))]}
+                    options={[
+                        { value: "", label: t("log.allOutcomes") },
+                        ...outcomes.map((o) => ({ value: o, label: t(`log.outcome.${o}` as Key) })),
+                    ]}
                 />
                 <Select
                     className="w-52"

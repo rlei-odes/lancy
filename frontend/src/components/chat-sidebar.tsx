@@ -72,7 +72,12 @@ function Item({
 
     return (
         <div ref={ref} className={cn("group relative flex items-center rounded-lg", selected ? "bg-muted" : "hover:bg-muted/70")}>
-            <button type="button" onClick={onOpen} aria-current={selected ? "page" : undefined} className="flex min-w-0 flex-1 flex-col px-2.5 py-1.5 text-left">
+            <button
+                type="button"
+                onClick={onOpen}
+                aria-current={selected ? "page" : undefined}
+                className="flex min-w-0 flex-1 flex-col px-2.5 py-1.5 text-left"
+            >
                 <span className={cn("truncate text-sm", selected && "font-medium")}>{conversation.title}</span>
                 <span className="truncate text-xs text-muted-foreground">{[kbTitle, formatWhen(conversation.updated_at)].join(" · ")}</span>
             </button>
@@ -162,7 +167,12 @@ export function ChatSidebar({
     const matching = conversations.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase()));
     const groups = groupByPeriod(
         matching,
-        { today: t("period.today"), yesterday: t("period.yesterday"), previous7Days: t("period.previous7Days"), previous30Days: t("period.previous30Days") },
+        {
+            today: t("period.today"),
+            yesterday: t("period.yesterday"),
+            previous7Days: t("period.previous7Days"),
+            previous30Days: t("period.previous30Days"),
+        },
         locale,
     );
 

@@ -32,7 +32,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             <div className="flex flex-1 flex-col gap-0.5">
                 {me.is_admin &&
                     pages.map(({ href, key, icon: Icon }) => (
-                        <Link key={href} href={href} aria-current={pathname === href ? "page" : undefined} className={navItem(pathname === href)}>
+                        <Link
+                            key={href}
+                            href={href}
+                            aria-current={pathname === href ? "page" : undefined}
+                            className={navItem(pathname === href)}
+                        >
                             <Icon className="h-4 w-4 text-muted-foreground" />
                             {t(key)}
                         </Link>

@@ -30,7 +30,9 @@ function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; 
     // Offered fields no document carries any more stay listed, so they can be removed.
     const rows = [
         ...(fields?.fields ?? []),
-        ...value.filter((f) => !fields?.fields.some((x) => x.field === f.field)).map((f) => ({ field: f.field, kind: "keyword" as const, documents: 0 })),
+        ...value
+            .filter((f) => !fields?.fields.some((x) => x.field === f.field))
+            .map((f) => ({ field: f.field, kind: "keyword" as const, documents: 0 })),
     ];
     const set = (field: string, offer: boolean, required: boolean) =>
         onChange(

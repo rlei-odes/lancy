@@ -23,7 +23,11 @@ const choicesOf = (raw: string) => [
             .filter(Boolean),
     ),
 ];
-export const toQuestion = (r: Row): BatchQuestion => ({ question: r.question.trim(), type: r.type, choices: r.type === "choice" ? choicesOf(r.choices) : [] });
+export const toQuestion = (r: Row): BatchQuestion => ({
+    question: r.question.trim(),
+    type: r.type,
+    choices: r.type === "choice" ? choicesOf(r.choices) : [],
+});
 export const rowValid = (r: Row) => r.question.trim().length > 0 && (r.type !== "choice" || choicesOf(r.choices).length >= 2);
 
 /** Saved sets: load one (a direct set switches to direct mode), delete it, or
@@ -85,7 +89,10 @@ export function SetPicker({ ask, onLoad }: { ask: BatchAsk | null; onLoad: (set:
                             }}
                             options={[
                                 { value: "", label: t("batch.loadSet") },
-                                ...sets.map((s) => ({ value: s.name, label: s.instruction ? t("batch.directSet", { name: s.name }) : s.name })),
+                                ...sets.map((s) => ({
+                                    value: s.name,
+                                    label: s.instruction ? t("batch.directSet", { name: s.name }) : s.name,
+                                })),
                             ]}
                         />
                         {loaded && (
@@ -103,7 +110,12 @@ export function SetPicker({ ask, onLoad }: { ask: BatchAsk | null; onLoad: (set:
                 )}
                 <div className="ml-auto flex items-center gap-2">
                     <div className="w-48">
-                        <input className={input} value={setName} onChange={(e) => setSetName(e.target.value)} placeholder={t("batch.setName")} />
+                        <input
+                            className={input}
+                            value={setName}
+                            onChange={(e) => setSetName(e.target.value)}
+                            placeholder={t("batch.setName")}
+                        />
                     </div>
                     <Button variant="secondary" disabled={!ask || !setName.trim()} onClick={save}>
                         {t("batch.saveSet")}

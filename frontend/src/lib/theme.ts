@@ -16,7 +16,12 @@ export const THEME_SCRIPT = `try{var d=document.documentElement,t=localStorage.g
 
 /** A choice kept in localStorage and mirrored as a data attribute on <html>;
  *  the default is neither stored nor set. */
-function useStoredChoice<T extends string>(key: string, attribute: "theme" | "cyberFont", values: readonly T[], fallback: T): [T, (value: T) => void] {
+function useStoredChoice<T extends string>(
+    key: string,
+    attribute: "theme" | "cyberFont",
+    values: readonly T[],
+    fallback: T,
+): [T, (value: T) => void] {
     const [value, setValueState] = useState<T>(fallback);
 
     useEffect(() => {

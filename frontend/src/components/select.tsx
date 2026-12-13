@@ -115,7 +115,9 @@ export function Select({
             >
                 {icon}
                 <span className="min-w-0 flex-1 truncate">{current?.label ?? ""}</span>
-                {!disabled && <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />}
+                {!disabled && (
+                    <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+                )}
             </button>
             {open && (
                 <ul

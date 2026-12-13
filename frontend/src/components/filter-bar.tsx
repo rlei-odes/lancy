@@ -125,7 +125,12 @@ export function FilterButton({
 
     const count = Object.keys(value).length;
     const unavailable = (loaded && facets.length === 0) || (locked && count === 0);
-    const hint = unavailable ? t(locked ? "filter.noneSet" : "filter.none") : facets.filter((f) => value[f.field]).map((f) => `${fieldLabel(f.field)}: ${summary(f.field, value[f.field])}`).join("\n");
+    const hint = unavailable
+        ? t(locked ? "filter.noneSet" : "filter.none")
+        : facets
+              .filter((f) => value[f.field])
+              .map((f) => `${fieldLabel(f.field)}: ${summary(f.field, value[f.field])}`)
+              .join("\n");
 
     return (
         <div ref={root} className="relative">
@@ -143,7 +148,11 @@ export function FilterButton({
             >
                 <Filter className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 {t("filter.title")}
-                {count > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] font-medium leading-4 text-primary-foreground">{count}</span>}
+                {count > 0 && (
+                    <span className="rounded-full bg-primary px-1.5 text-[11px] font-medium leading-4 text-primary-foreground">
+                        {count}
+                    </span>
+                )}
             </button>
             {open && (
                 <div
@@ -158,14 +167,26 @@ export function FilterButton({
                             {locked ? (
                                 <p className="px-1.5 text-[13px]">{summary(f.field, value[f.field])}</p>
                             ) : f.kind === "keyword" ? (
-                                <ValueChoices facet={f} value={(value[f.field] as string[] | undefined) ?? []} onChange={(v) => onChange(setField(value, f.field, v))} />
+                                <ValueChoices
+                                    facet={f}
+                                    value={(value[f.field] as string[] | undefined) ?? []}
+                                    onChange={(v) => onChange(setField(value, f.field, v))}
+                                />
                             ) : (
-                                <DateChoices facet={f} value={(value[f.field] as DateFilter | undefined) ?? {}} onChange={(v) => onChange(setField(value, f.field, v))} />
+                                <DateChoices
+                                    facet={f}
+                                    value={(value[f.field] as DateFilter | undefined) ?? {}}
+                                    onChange={(v) => onChange(setField(value, f.field, v))}
+                                />
                             )}
                         </section>
                     ))}
                     {!locked && count > 0 && (
-                        <button type="button" onClick={() => onChange({})} className="self-start rounded px-1.5 text-[12px] text-primary hover:underline">
+                        <button
+                            type="button"
+                            onClick={() => onChange({})}
+                            className="self-start rounded px-1.5 text-[12px] text-primary hover:underline"
+                        >
                             {t("filter.clear")}
                         </button>
                     )}
@@ -212,7 +233,11 @@ export function FilterBar({
                 />
             ))}
             {!locked && !isEmpty(value) && (
-                <button type="button" onClick={() => onChange({})} className="rounded px-1.5 text-[12px] text-muted-foreground hover:text-foreground">
+                <button
+                    type="button"
+                    onClick={() => onChange({})}
+                    className="rounded px-1.5 text-[12px] text-muted-foreground hover:text-foreground"
+                >
                     {t("filter.clear")}
                 </button>
             )}
@@ -288,7 +313,15 @@ function Check({ checked, onChange, label, count }: { checked: boolean; onChange
     );
 }
 
-function ValueChoices({ facet, value, onChange }: { facet: Facet & { kind: "keyword" }; value: string[]; onChange: (v: string[]) => void }) {
+function ValueChoices({
+    facet,
+    value,
+    onChange,
+}: {
+    facet: Facet & { kind: "keyword" };
+    value: string[];
+    onChange: (v: string[]) => void;
+}) {
     const { t } = useI18n();
     const valueLabel = useValueLabel();
     const [query, setQuery] = useState("");
@@ -308,7 +341,13 @@ function ValueChoices({ facet, value, onChange }: { facet: Facet & { kind: "keyw
             )}
             <div className="max-h-60 overflow-y-auto">
                 {values.map((v) => (
-                    <Check key={v.value} checked={value.includes(v.value)} onChange={(on) => toggle(v.value, on)} label={valueLabel(facet.field, v.value)} count={v.documents} />
+                    <Check
+                        key={v.value}
+                        checked={value.includes(v.value)}
+                        onChange={(on) => toggle(v.value, on)}
+                        label={valueLabel(facet.field, v.value)}
+                        count={v.documents}
+                    />
                 ))}
                 {values.length === 0 && <p className="px-1.5 py-1 text-[13px] text-muted-foreground">{t("filter.noValues")}</p>}
             </div>
@@ -317,7 +356,15 @@ function ValueChoices({ facet, value, onChange }: { facet: Facet & { kind: "keyw
     );
 }
 
-function DateChoices({ facet, value, onChange }: { facet: Facet & { kind: "date" }; value: DateFilter; onChange: (v: DateFilter) => void }) {
+function DateChoices({
+    facet,
+    value,
+    onChange,
+}: {
+    facet: Facet & { kind: "date" };
+    value: DateFilter;
+    onChange: (v: DateFilter) => void;
+}) {
     const { t } = useI18n();
     const years = value.years ?? [];
     const toggle = (y: number, on: boolean) => onChange({ ...value, years: on ? [...years, y].sort() : years.filter((x) => x !== y) });
@@ -333,7 +380,13 @@ function DateChoices({ facet, value, onChange }: { facet: Facet & { kind: "date"
                 <p className="px-1.5 pb-1 text-[12px] font-medium text-muted-foreground">{t("filter.years")}</p>
                 <div className="grid max-h-48 grid-cols-2 gap-x-1 overflow-y-auto">
                     {[...facet.years].reverse().map((y) => (
-                        <Check key={y.year} checked={years.includes(y.year)} onChange={(on) => toggle(y.year, on)} label={String(y.year)} count={y.documents} />
+                        <Check
+                            key={y.year}
+                            checked={years.includes(y.year)}
+                            onChange={(on) => toggle(y.year, on)}
+                            label={String(y.year)}
+                            count={y.documents}
+                        />
                     ))}
                 </div>
                 {facet.years.length === 0 && <p className="px-1.5 text-[13px] text-muted-foreground">{t("filter.noValues")}</p>}
@@ -349,7 +402,12 @@ function DateChoices({ facet, value, onChange }: { facet: Facet & { kind: "date"
                                 className="h-8 w-full min-w-0 rounded-md border border-border bg-background px-1.5 text-[13px] text-foreground outline-none focus:border-primary"
                             />
                             {value[key] && (
-                                <button type="button" onClick={() => bound(key, "")} aria-label={t("filter.clear")} className="rounded p-0.5 hover:bg-muted">
+                                <button
+                                    type="button"
+                                    onClick={() => bound(key, "")}
+                                    aria-label={t("filter.clear")}
+                                    className="rounded p-0.5 hover:bg-muted"
+                                >
                                     <X className="h-3 w-3" />
                                 </button>
                             )}

@@ -35,13 +35,24 @@ export function Progress({ job }: { job: BatchJob }) {
         <div className="flex h-1.5 w-full gap-px overflow-hidden rounded-full bg-muted">
             {parts.map(([k, tone]) =>
                 job.counts[k] ? (
-                    <svg key={k} viewBox="0 0 1 1" preserveAspectRatio="none" className={cn("h-full", tone)} width={`${((job.counts[k] ?? 0) / t) * 100}%`}>
+                    <svg
+                        key={k}
+                        viewBox="0 0 1 1"
+                        preserveAspectRatio="none"
+                        className={cn("h-full", tone)}
+                        width={`${((job.counts[k] ?? 0) / t) * 100}%`}
+                    >
                         <rect width={1} height={1} className="fill-transparent" />
                     </svg>
                 ) : null,
             )}
             {job.status === "running" && job.current && (
-                <svg viewBox="0 0 1 1" preserveAspectRatio="none" className="h-full animate-pulse bg-primary/40 motion-reduce:animate-none" width={`${100 / t}%`}>
+                <svg
+                    viewBox="0 0 1 1"
+                    preserveAspectRatio="none"
+                    className="h-full animate-pulse bg-primary/40 motion-reduce:animate-none"
+                    width={`${100 / t}%`}
+                >
                     <rect width={1} height={1} className="fill-transparent" />
                 </svg>
             )}
@@ -66,7 +77,9 @@ function ItemStatus({ it, reading }: { it: BatchItem; reading: boolean }) {
             <span className={cn("rounded px-1.5 py-0.5 text-[12px] font-medium", TONE[it.status])} title={it.error ?? undefined}>
                 {t(`batch.item.${it.status}` as Key)}
             </span>
-            {it.ms !== null && it.status !== "pending" && <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{seconds(it.ms)}</span>}
+            {it.ms !== null && it.status !== "pending" && (
+                <span className="font-mono text-[12px] tabular-nums text-muted-foreground">{seconds(it.ms)}</span>
+            )}
         </span>
     );
 }
@@ -158,7 +171,10 @@ function SaveAsSet({ job }: { job: BatchJob }) {
     const save = async () => {
         if (!name?.trim()) return;
         try {
-            await api.saveQuestionSet(name.trim(), job.instruction !== null ? { questions: [], instruction: job.instruction } : { questions: job.questions });
+            await api.saveQuestionSet(
+                name.trim(),
+                job.instruction !== null ? { questions: [], instruction: job.instruction } : { questions: job.questions },
+            );
             setSaved(name.trim());
             setName(null);
             setError(null);
@@ -204,7 +220,17 @@ function SaveAsSet({ job }: { job: BatchJob }) {
     );
 }
 
-export function JobView({ id, kbTitle, onChanged, onDeleted }: { id: string; kbTitle: (kb: string) => string; onChanged: () => void; onDeleted: () => void }) {
+export function JobView({
+    id,
+    kbTitle,
+    onChanged,
+    onDeleted,
+}: {
+    id: string;
+    kbTitle: (kb: string) => string;
+    onChanged: () => void;
+    onDeleted: () => void;
+}) {
     const { t } = useI18n();
     const [job, setJob] = useState<BatchJob | null>(null);
     // When the document under way was started, on this page's clock: set from

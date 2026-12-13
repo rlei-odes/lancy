@@ -29,7 +29,9 @@ export function Trace({ label, open, onToggle, children }: { label: string; open
                 onClick={onToggle}
                 className="-mx-1.5 flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] font-medium text-muted-foreground hover:bg-muted"
             >
-                <ChevronRight className={cn("h-4 w-4 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-90")} />
+                <ChevronRight
+                    className={cn("h-4 w-4 transition-transform duration-200 motion-reduce:transition-none", open && "rotate-90")}
+                />
                 {label}
             </button>
             {/* Folds by animating the grid row from 0fr to 1fr. */}

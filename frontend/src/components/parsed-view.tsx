@@ -49,7 +49,10 @@ function Table({ rows, marks, keyOf }: { rows: ParsedCell[][]; marks: Map<string
                                         key={k}
                                         rowSpan={c.rowspan}
                                         colSpan={c.colspan}
-                                        className={cn("border border-border px-2 py-1 text-left align-top", c.header && "bg-muted font-semibold")}
+                                        className={cn(
+                                            "border border-border px-2 py-1 text-left align-top",
+                                            c.header && "bg-muted font-semibold",
+                                        )}
                                     >
                                         <Marked text={c.text} spans={marks.get(k)} />
                                     </Cell>
@@ -74,7 +77,11 @@ function Block({ block, part, marks }: { block: ParsedBlock; part: string; marks
                 </div>
             );
         case "sheet":
-            return <div className="w-fit rounded-md bg-muted px-2 py-0.5 text-[12px] font-medium">{t("viewer.sheet", { name: block.text })}</div>;
+            return (
+                <div className="w-fit rounded-md bg-muted px-2 py-0.5 text-[12px] font-medium">
+                    {t("viewer.sheet", { name: block.text })}
+                </div>
+            );
         case "list_item":
             return (
                 <div className={cn("flex gap-2", INDENT[Math.min(block.depth, 3)])}>
@@ -169,9 +176,14 @@ export function ParsedView({
             {parts.map((p) => {
                 const part = p.attachment ?? "";
                 return (
-                    <section key={part} className="flex flex-col gap-2 rounded-xl border border-border bg-card px-6 py-5 text-[15px] leading-relaxed">
+                    <section
+                        key={part}
+                        className="flex flex-col gap-2 rounded-xl border border-border bg-card px-6 py-5 text-[15px] leading-relaxed"
+                    >
                         {p.attachment && (
-                            <div className="mb-2 text-[12px] font-medium text-muted-foreground">{t("viewer.attachmentPart", { name: p.attachment })}</div>
+                            <div className="mb-2 text-[12px] font-medium text-muted-foreground">
+                                {t("viewer.attachmentPart", { name: p.attachment })}
+                            </div>
                         )}
                         {p.blocks.map((b) => {
                             const key = blockKey(part, b.ref);

@@ -159,7 +159,8 @@ function Viewer() {
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.defaultPrevented || (e.target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName))) return;
+            if (e.defaultPrevented || (e.target instanceof HTMLElement && ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)))
+                return;
             // Arrow keys inside an open list move in the list, not between passages.
             if (e.target instanceof HTMLElement && e.target.getAttribute("aria-expanded") === "true") return;
             const i = active ? order.indexOf(active) : -1;
@@ -182,7 +183,12 @@ function Viewer() {
         () =>
             (group?.passages ?? [])
                 .filter((s) => !s.attachment)
-                .map((s) => ({ id: s.handle, pageStart: s.page_start, boxes: chunks.get(s.id)?.boxes ?? [], quotes: quotes.get(s.handle) ?? [] })),
+                .map((s) => ({
+                    id: s.handle,
+                    pageStart: s.page_start,
+                    boxes: chunks.get(s.id)?.boxes ?? [],
+                    quotes: quotes.get(s.handle) ?? [],
+                })),
         [group, chunks, quotes],
     );
     const parsedRegions = useMemo<ParsedRegion[]>(
@@ -212,7 +218,15 @@ function Viewer() {
     // The PDF's pages, or the document as parsed (other formats, and PDFs on request), or the passages as indexed.
     const pdfReady = positions !== null && positions.original && /\.pdf$/i.test(doc) && !pdfError;
     const parsedReady = Array.isArray(parsed);
-    const shown = !positions ? null : pdfReady && mode === "original" ? "pdf" : parsedReady ? "parsed" : parsed === null ? null : "passages";
+    const shown = !positions
+        ? null
+        : pdfReady && mode === "original"
+          ? "pdf"
+          : parsedReady
+            ? "parsed"
+            : parsed === null
+              ? null
+              : "passages";
     const notice =
         pdfError && shown !== "pdf"
             ? t("viewer.failed", { error: pdfError })
@@ -236,7 +250,10 @@ function Viewer() {
     return (
         <main className="flex h-dvh flex-col overflow-hidden text-base">
             <header className="flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-2.5">
-                <Link href={back} className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted">
+                <Link
+                    href={back}
+                    className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+                >
                     <ArrowLeft className="h-4 w-4" />
                     {t("admin.backToChat")}
                 </Link>
@@ -258,7 +275,10 @@ function Viewer() {
                         value={doc}
                         label={t("viewer.document")}
                         onChange={(d) => go({ doc: d, cite: null })}
-                        options={groups.map((g) => ({ value: g.doc, label: fileName(g.doc) + (g.cited ? ` · ${t("docs.cited")} ${g.cited}` : "") }))}
+                        options={groups.map((g) => ({
+                            value: g.doc,
+                            label: fileName(g.doc) + (g.cited ? ` · ${t("docs.cited")} ${g.cited}` : ""),
+                        }))}
                     />
                 )}
                 {pdfReady && parsedReady && (
@@ -308,7 +328,9 @@ function Viewer() {
                     </div>
                     {citedCount > 0 && (
                         <section className="flex flex-col gap-1">
-                            <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">{t("viewer.cited")}</h2>
+                            <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                {t("viewer.cited")}
+                            </h2>
                             {entries
                                 .filter((e) => e.claim !== undefined)
                                 .map((e, i) => (
@@ -324,18 +346,29 @@ function Viewer() {
                     )}
                     {entries.length > citedCount && (
                         <section className="flex flex-col gap-1">
-                            <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">{t("viewer.alsoRead")}</h2>
+                            <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                                {t("viewer.alsoRead")}
+                            </h2>
                             {entries
                                 .filter((e) => e.claim === undefined)
                                 .map((e) => (
-                                    <EntryButton key={e.handle} entry={e} active={e.handle === active} onClick={() => go({ cite: e.handle })} />
+                                    <EntryButton
+                                        key={e.handle}
+                                        entry={e}
+                                        active={e.handle === active}
+                                        onClick={() => go({ cite: e.handle })}
+                                    />
                                 ))}
                         </section>
                     )}
                     <p className="mt-auto hidden px-1 text-[11px] text-muted-foreground md:block">{t("viewer.keys")}</p>
                 </aside>
                 <section ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto bg-muted/50 px-4 py-6">
-                    {notice && <p className="mx-auto mb-4 max-w-[880px] rounded-lg bg-warning-background px-3 py-2 text-sm text-warning">{notice}</p>}
+                    {notice && (
+                        <p className="mx-auto mb-4 max-w-[880px] rounded-lg bg-warning-background px-3 py-2 text-sm text-warning">
+                            {notice}
+                        </p>
+                    )}
                     {shown === "pdf" && (
                         <PdfPages
                             // A fresh component per document: its page texts and drawn pages belong to one PDF.
@@ -349,7 +382,13 @@ function Viewer() {
                         />
                     )}
                     {shown === "parsed" && (
-                        <ParsedView parts={parsed as ParsedPart[]} regions={parsedRegions} active={active} scroller={scroller} onLocated={setLocated} />
+                        <ParsedView
+                            parts={parsed as ParsedPart[]}
+                            regions={parsedRegions}
+                            active={active}
+                            scroller={scroller}
+                            onLocated={setLocated}
+                        />
                     )}
                     {shown === "passages" && <Passages entries={entries} active={active} quotes={quotes} />}
                 </section>

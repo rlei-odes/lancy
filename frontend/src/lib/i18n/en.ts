@@ -154,7 +154,8 @@ export const en = {
     "explore.chunks": "Chunks",
     "explore.chunksHint": "Find a document by its file name and see the chunks it was cut into: their sizes, headings and text.",
     "explore.stats": "Statistics",
-    "explore.statsHint": "How the knowledge base was cut into chunks: their sizes, how many each document has, and the chunks that are too long or too short.",
+    "explore.statsHint":
+        "How the knowledge base was cut into chunks: their sizes, how many each document has, and the chunks that are too long or too short.",
     "kbstats.empty": "This knowledge base has no chunks.",
     "kbstats.documents": "Documents",
     "kbstats.chunks": "Chunks",
@@ -221,7 +222,8 @@ export const en = {
     "batch.clear": "Clear the selection",
     "batch.selected": "{count} selected",
     "batch.questions": "Questions",
-    "batch.questionsHint": "One thing per question. An answer stays empty where the document does not say, and each comes with the quote that supports it.",
+    "batch.questionsHint":
+        "One thing per question. An answer stays empty where the document does not say, and each comes with the quote that supports it.",
     "batch.question": "Question {n}",
     "batch.type": "Answer type",
     "batch.type.text": "Text",
@@ -264,9 +266,11 @@ export const en = {
     "batch.save": "Save",
     "batch.setSaved": "Saved as {name}",
     "batch.direct": "Direct",
-    "batch.directHint": "One instruction carried out on each whole document, such as a rewrite or a summary. Each reply is kept as Markdown, to copy or to download as a zip.",
+    "batch.directHint":
+        "One instruction carried out on each whole document, such as a rewrite or a summary. Each reply is kept as Markdown, to copy or to download as a zip.",
     "batch.instruction": "Instruction",
-    "batch.instructionPlaceholder": "e.g. Requirements are now recorded in Form Boost instead of the Word template. Rewrite this regulation accordingly.",
+    "batch.instructionPlaceholder":
+        "e.g. Requirements are now recorded in Form Boost instead of the Word template. Rewrite this regulation accordingly.",
     "batch.directSet": "{name} (direct)",
     "batch.sizeDirect": "{docs} documents × 1 instruction",
     "batch.item.reading": "reading",
@@ -285,7 +289,8 @@ export const en = {
         "The documents of a knowledge base: pushed versions with their state, and those loaded by the corpus ingest. Upload a document by hand, set a version invalid, or delete it.",
     "documents.summary": "{documents} documents in search · {chunks} chunks · {failed} failed",
     "documents.upload": "Upload a document",
-    "documents.uploadHint": "The same path the document management system uses: the file is queued, parsed and indexed by the ingest worker.",
+    "documents.uploadHint":
+        "The same path the document management system uses: the file is queued, parsed and indexed by the ingest worker.",
     "documents.file": "File",
     "documents.docId": "Document ID",
     "documents.docIdHint": "Letters, digits, dot, hyphen, underscore. The same ID with a higher revision supersedes the earlier one.",
@@ -326,11 +331,12 @@ export const en = {
     "documents.reindexAll": "Re-index all",
     "documents.reindexAllConfirm": "Re-index every version",
     "documents.reindexHint":
-        "Indexes pushed versions again from their stored files and metadata: the outdated ones (indexed with an earlier parser, chunker or embedder; {outdated} now) and the failed ones ({failed}). \"Re-index all\" takes every version. Each stays searchable as it was until its job replaces its passages; new pushes go first.",
+        'Indexes pushed versions again from their stored files and metadata: the outdated ones (indexed with an earlier parser, chunker or embedder; {outdated} now) and the failed ones ({failed}). "Re-index all" takes every version. Each stays searchable as it was until its job replaces its passages; new pushes go first.',
     "documents.reindexQueued": "{count} versions queued.",
     "documents.outdated": "outdated",
     "documents.sameFile": "same file",
-    "documents.sameFileHint": "The same file is pushed under other document IDs too: {versions}. Each is indexed under its own name and metadata; search shows their passages once.",
+    "documents.sameFileHint":
+        "The same file is pushed under other document IDs too: {versions}. Each is indexed under its own name and metadata; search shows their passages once.",
     "log.outcome.duplicate_file": "same file as another document",
     "log.sameFileAs": "same file as {versions}",
     "documents.outdatedHint": "Indexed with an earlier parser, chunker or embedder than the current one.",
@@ -344,7 +350,8 @@ export const en = {
     "documents.warning.oversized_chunks": "Chunks over the token limit: {count}",
     "documents.warning.dense_chunks": "Chunks of repeated characters or long numbers: {count}",
     "stats.title": "Statistics",
-    "stats.hint": "How Lancy is used: answers, their speed, logins and ingestion over a period, and what the database and the search index hold. Days in UTC.",
+    "stats.hint":
+        "How Lancy is used: answers, their speed, logins and ingestion over a period, and what the database and the search index hold. Days in UTC.",
     "stats.answers": "Answers",
     "stats.users": "Users who asked",
     "stats.followUps": "Follow-up questions",
@@ -426,7 +433,8 @@ export const en = {
     "admin.groupsFromDirectory": "Suggestions: the directory's groups, and those seen at logins and on knowledge bases.",
     "admin.kbGroupsHint": "Members of any of these groups read this knowledge base; without groups, nobody does.",
     "admin.filters": "Filters",
-    "admin.filtersHint": "Metadata fields users can filter by in the chat, the Explorer, batch analysis and the document lists. A required field must be in every push; pushes without it are refused.",
+    "admin.filtersHint":
+        "Metadata fields users can filter by in the chat, the Explorer, batch analysis and the document lists. A required field must be in every push; pushes without it are refused.",
     "admin.filterField": "Field",
     "admin.filterDocuments": "Documents (of {total})",
     "admin.filterOffer": "Offer",
@@ -474,11 +482,14 @@ export const en = {
     "general.title": "General",
     "general.hint": "Settings of the whole deployment. Each change applies from the next question on.",
     "general.retrieval": "Retrieval",
-    "general.retrievalHint": "A question is searched by keywords and by meaning; the best of both go to the reranker, which reads each against the question; the best of those are what the answer is written from. More candidates can find more, at the cost of time. Measure a change on the golden sets before keeping it.",
+    "general.retrievalHint":
+        "A question is searched by keywords and by meaning; the best of both go to the reranker, which reads each against the question; the best of those are what the answer is written from. More candidates can find more, at the cost of time. Measure a change on the golden sets before keeping it.",
     "general.rerankCandidates": "Candidates for the reranker",
-    "general.rerankCandidatesHint": "Measured: 20 lost evidence that 50 finds; 100 found nothing more and took twice as long (about 2.4 s instead of 1.2 s per search).",
+    "general.rerankCandidatesHint":
+        "Measured: 20 lost evidence that 50 finds; 100 found nothing more and took twice as long (about 2.4 s instead of 1.2 s per search).",
     "general.answerPassages": "Passages for the answer",
-    "general.answerPassagesHint": "The reranked passages the model reads to write the answer, and that the documents panel shows. More gives it more to go on and makes answers slower.",
+    "general.answerPassagesHint":
+        "The reranked passages the model reads to write the answer, and that the documents panel shows. More gives it more to go on and makes answers slower.",
     "general.agentSearches": "Further searches with “Search further”",
     "general.agentSearchesHint": "How many searches the model may add for parts the first passages do not cover; 0 switches them off.",
     "general.default": "Deployment's default: {value}.",
@@ -497,7 +508,8 @@ export const en = {
     "retention.events": "Log entries",
     "retention.eventsHint": "Logins, ingestion results and retention runs. The login limit looks back 15 minutes only.",
     "retention.batch": "Batch analyses",
-    "retention.batchHint": "Jobs with their results, by when they finished (or started, if they never did). A running job stays, and so do the saved question sets.",
+    "retention.batchHint":
+        "Jobs with their results, by when they finished (or started, if they never did). A running job stays, and so do the saved question sets.",
     "retention.deleteAfter": "Delete after",
     "retention.keep": "Kept for good",
     "retention.months": "months",
@@ -565,7 +577,8 @@ export const en = {
     "directory.userAttributeHint": "sAMAccountName on Active Directory, uid on most others.",
     "directory.displayNameHint": "displayName on Active Directory, cn on lldap.",
     "directory.issuer": "Issuer",
-    "directory.issuerHint": "The provider's address as its discovery document names it, e.g. https://idp.corp.example/realms/corp (Keycloak).",
+    "directory.issuerHint":
+        "The provider's address as its discovery document names it, e.g. https://idp.corp.example/realms/corp (Keycloak).",
     "directory.clientId": "Client ID",
     "directory.clientSecret": "The client secret comes from OIDC_CLIENT_SECRET: {state}.",
     "directory.publicUrl": "Lancy's address",
@@ -581,7 +594,8 @@ export const en = {
     "directory.lookupAccount": "Lookup account",
     "directory.lookupHint":
         "A read-only service account. Without it, each user's entry is read with their own login, which most directories allow. With it, users are found even where they may not read the directory, the check below can verify the base DN and admin group without a user, and the directory's groups are offered when granting access.",
-    "directory.adminGroupLdapHint": "The group's DN, as memberOf names it. Its members administer Lancy. Without one, only local accounts are administrators.",
+    "directory.adminGroupLdapHint":
+        "The group's DN, as memberOf names it. Its members administer Lancy. Without one, only local accounts are administrators.",
     "directory.adminGroupOidcHint":
         "The group as the groups claim names it, e.g. /lancy-admins (Keycloak, full path). Its members administer Lancy; without one, only local accounts are administrators.",
     "directory.check": "Check the settings",
@@ -591,7 +605,8 @@ export const en = {
     "directory.checkButton": "Check settings",
     "directory.fixFirst": "Correct the marked fields first.",
     "directory.tryLogin": "Try a login (optional)",
-    "directory.tryLdapHint": "With a real account: proves the bind name template, the user's entry and groups, and admin rights. Nothing is saved.",
+    "directory.tryLdapHint":
+        "With a real account: proves the bind name template, the user's entry and groups, and admin rights. Nothing is saved.",
     "directory.tryOidcHint":
         "Opens the provider's login in a new window; afterwards the user name, groups and admin rights are shown here. No session is created.",
     "directory.tryLdapButton": "Try login",

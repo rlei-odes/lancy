@@ -42,7 +42,9 @@ export function MultiSelect({
     const query = text.trim().toLowerCase();
     const chosen = new Set(value);
     const labelOf = new Map(options.map((o) => [o.value, o.label]));
-    const matches = options.filter((o) => !chosen.has(o.value) && `${o.value} ${o.label ?? ""}`.toLowerCase().includes(query)).slice(0, MAX_SHOWN);
+    const matches = options
+        .filter((o) => !chosen.has(o.value) && `${o.value} ${o.label ?? ""}`.toLowerCase().includes(query))
+        .slice(0, MAX_SHOWN);
 
     const add = (raw: string) => {
         const v = normalize(raw);

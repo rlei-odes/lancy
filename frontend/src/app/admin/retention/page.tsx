@@ -7,7 +7,14 @@ import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 
-type Rule = { field: "answers_months" | "llm_io_days" | "events_months" | "batch_months"; label: Key; hint: Key; unit: Key; max: number; counts: (keyof RetentionCounts)[] };
+type Rule = {
+    field: "answers_months" | "llm_io_days" | "events_months" | "batch_months";
+    label: Key;
+    hint: Key;
+    unit: Key;
+    max: number;
+    counts: (keyof RetentionCounts)[];
+};
 
 const RULES: Rule[] = [
     {
@@ -18,9 +25,30 @@ const RULES: Rule[] = [
         max: 120,
         counts: ["conversations", "answer_records"],
     },
-    { field: "llm_io_days", label: "retention.llmIo", hint: "retention.llmIoHint", unit: "retention.days", max: 365, counts: ["llm_exchanges"] },
-    { field: "events_months", label: "retention.events", hint: "retention.eventsHint", unit: "retention.months", max: 120, counts: ["events"] },
-    { field: "batch_months", label: "retention.batch", hint: "retention.batchHint", unit: "retention.months", max: 120, counts: ["batch_jobs"] },
+    {
+        field: "llm_io_days",
+        label: "retention.llmIo",
+        hint: "retention.llmIoHint",
+        unit: "retention.days",
+        max: 365,
+        counts: ["llm_exchanges"],
+    },
+    {
+        field: "events_months",
+        label: "retention.events",
+        hint: "retention.eventsHint",
+        unit: "retention.months",
+        max: 120,
+        counts: ["events"],
+    },
+    {
+        field: "batch_months",
+        label: "retention.batch",
+        hint: "retention.batchHint",
+        unit: "retention.months",
+        max: 120,
+        counts: ["batch_jobs"],
+    },
 ];
 
 /** The form: each rule on or off with its period as typed, so a field can be empty or invalid while edited. */
@@ -54,7 +82,10 @@ function toPolicy(f: Form): RetentionPolicy {
 
 function useCounts() {
     const { t } = useI18n();
-    return (c: Partial<RetentionCounts>, keys: (keyof RetentionCounts)[] = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"]) =>
+    return (
+        c: Partial<RetentionCounts>,
+        keys: (keyof RetentionCounts)[] = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"],
+    ) =>
         keys
             .filter((k) => c[k])
             .map((k) => t(`retention.count.${k}`, { count: c[k]! }))
@@ -159,7 +190,10 @@ export default function RetentionPage() {
                     const bad = rule.on && !validPeriod(rule.value, r.max);
                     const ruleDue = due && rule.on && !bad ? counts(due, r.counts) : "";
                     return (
-                        <div key={r.field} className="flex flex-col gap-2 border-t border-border pt-4 first-of-type:border-t-0 first-of-type:pt-0">
+                        <div
+                            key={r.field}
+                            className="flex flex-col gap-2 border-t border-border pt-4 first-of-type:border-t-0 first-of-type:pt-0"
+                        >
                             <div className="font-medium">{t(r.label)}</div>
                             <p className="text-[13px] text-muted-foreground">{t(r.hint)}</p>
                             <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -205,7 +239,9 @@ export default function RetentionPage() {
                     />
                     <label htmlFor="retention-auto" className={cn("flex flex-col", !anyRule && "opacity-60")}>
                         <span className="font-medium">{t("retention.auto")}</span>
-                        <span className="text-[13px] text-muted-foreground">{t(anyRule ? "retention.autoHint" : "retention.autoNeedsRule")}</span>
+                        <span className="text-[13px] text-muted-foreground">
+                            {t(anyRule ? "retention.autoHint" : "retention.autoNeedsRule")}
+                        </span>
                     </label>
                 </div>
                 <div className="flex items-center gap-3">
@@ -216,7 +252,9 @@ export default function RetentionPage() {
             <Card>
                 <div>
                     <h2 className="font-semibold">{t("retention.applyTitle")}</h2>
-                    <p className="mt-1 text-[13px] text-muted-foreground">{formDirty ? t("retention.applySaveFirst") : t("retention.applyHint")}</p>
+                    <p className="mt-1 text-[13px] text-muted-foreground">
+                        {formDirty ? t("retention.applySaveFirst") : t("retention.applyHint")}
+                    </p>
                 </div>
                 <p className="text-sm">{dueText ? t("retention.dueNow", { what: dueText }) : t("retention.nothingDue")}</p>
                 {confirm ? (
@@ -230,7 +268,12 @@ export default function RetentionPage() {
                         </Button>
                     </div>
                 ) : (
-                    <Button variant="danger" className="self-start" onClick={() => setConfirm(true)} disabled={busy || formDirty || !dueText}>
+                    <Button
+                        variant="danger"
+                        className="self-start"
+                        onClick={() => setConfirm(true)}
+                        disabled={busy || formDirty || !dueText}
+                    >
                         {t("retention.apply")}
                     </Button>
                 )}
