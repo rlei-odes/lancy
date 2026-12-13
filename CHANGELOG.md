@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.1](https://github.com/rlei-odes/lancy-next/compare/v0.8.0...v0.8.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **backend:** guard chat stream concurrency and duplicate stop requests ([7b65556](https://github.com/rlei-odes/lancy-next/commit/7b65556bb5969a91f42e525155edf3b4f1889f3b))
+* **backend:** verify KB intake folder stays under INTAKE_DIR before deletion ([3157c15](https://github.com/rlei-odes/lancy-next/commit/3157c15b06d813f8fa8e76ee2c1d1d3f580c86cb))
+* **config:** pin release-please-action to a commit SHA ([c5968c9](https://github.com/rlei-odes/lancy-next/commit/c5968c91c247ddf1eca344444edd93e30c6922a9))
+* **deploy:** add security response headers to Caddyfile ([5d57ac8](https://github.com/rlei-odes/lancy-next/commit/5d57ac8d57a150c9cd6c53d622c7b8ac3811b626))
+* **deploy:** align frontend Dockerfile with Node 24 ([9a5befc](https://github.com/rlei-odes/lancy-next/commit/9a5befc5a63b427f23a5e67fa25d281312f178a5))
+* **deploy:** pass repo as argv to python in update-llm.sh ([a7534e9](https://github.com/rlei-odes/lancy-next/commit/a7534e9fe907dd655ed113216002368eddaad00d))
+* **frontend:** disable stop button while stopping an answer ([78896ae](https://github.com/rlei-odes/lancy-next/commit/78896aeea4b3a9d3a22d7785446512f6d2865258))
+* **ingest:** avoid over-counting reindex jobs and preserve delete_previous on retitle ([784c928](https://github.com/rlei-odes/lancy-next/commit/784c928a1ecf12751cb7c626c121e4e55663b5ac))
+* **ingest:** preserve write error when chunk rollback fails ([d5ea635](https://github.com/rlei-odes/lancy-next/commit/d5ea63591eb4576e64b5fb232450c79b3069a1b8))
+* **ingest:** set updated_at explicitly in mark_indexed ([37f8a8e](https://github.com/rlei-odes/lancy-next/commit/37f8a8e33babc1bd142419e4124825a125cbd70c))
+
 ## [0.8.0](https://github.com/rlei-odes/lancy-next/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
