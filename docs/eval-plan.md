@@ -1212,6 +1212,14 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   a sentence or after a colon stays. Applied to the three `dms2-all` Qwen4
   runs and the follow-up run: 56–70 of about 935 claims per run change, every
   metric equal (key facts were never found only in the removed quotes).
+- **Batch answers in the language of the questions** (prompt `analysis-4`):
+  the user message names the questions' language, as the answer path does;
+  the system prompt's rule alone did not hold against a document in another
+  language (English questions over the five 8D reports: 3 of the 4 German
+  reports answered in German before, none after). `golden/batch.yaml`, three
+  runs each: Correct, Null right and Quote 1.00 with `analysis-3` and
+  `analysis-4`, no misses; median per document 8.6–8.8 s against 9.6–9.7 s.
+  Runs: `runs/batch-qwen4-lang-r*.json`.
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).
