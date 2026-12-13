@@ -143,8 +143,10 @@ curl -s localhost:8000/v1/chat/completions -H "$H" -H 'Content-Type: application
 ```
 
 Thinking tokens count against `max_tokens`. The app host's
-`ANSWER_MAX_TOKENS` (16384 by default) leaves room for them; a low limit cuts
-answers off or leaves them empty.
+`ANSWER_MAX_TOKENS` (24576 by default) leaves room for them; a low limit cuts
+answers off or leaves them empty. At Qwen4's speed (about 54 tokens/s) the
+limit is about 455 s of generation, within the app host's `LLM_TIMEOUT_S`
+(600 s).
 
 ## The LLM's flags
 
@@ -305,4 +307,4 @@ docker compose up -d                 # back
 | `less than desired GPU memory utilization` | its share is not free: another process, or the shares exceed the machine |
 | `Maximum concurrency … < 1x` at startup | the KV cache cannot hold one request of `--max-model-len`: raise the share or lower the length |
 | Answers end empty or cut off on the app host | thinking used up `max_tokens`: raise `ANSWER_MAX_TOKENS` there |
-| The app host times out on long rewrites | its `LLM_TIMEOUT_S` (300 s) bounds the wait between streamed chunks; a model loading or overloaded |
+| The app host times out on long rewrites | its `LLM_TIMEOUT_S` (600 s) bounds the wait between streamed chunks; a model loading or overloaded |

@@ -145,7 +145,7 @@ there. `compose.yaml` fixes the ones that name this host's own services
 
 Settings with defaults that fit this layout and need no entry: the index name,
 chunk size, PDF backend (pypdfium2), the table reader on (`TABLE_VLM=true`),
-`ANSWER_MAX_TOKENS=16384` (room for the LLM's thinking), `LLM_TIMEOUT_S=300`,
+`ANSWER_MAX_TOKENS=24576` (room for the LLM's thinking), `LLM_TIMEOUT_S=600`,
 `COOKIE_SECURE=true`.
 
 ### 5. Images

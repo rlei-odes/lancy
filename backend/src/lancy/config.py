@@ -161,11 +161,14 @@ class Settings(BaseSettings):
     # The endpoint's key (vLLM's --api-key), sent as a Bearer token; none when
     # the endpoint checks none.
     llm_api_key: SecretStr | None = None
-    llm_timeout_s: float = 300
+    # The wait for a reply (a non-streamed answer as a whole, between chunks
+    # when streamed): longer than ANSWER_MAX_TOKENS at the LLM's speed.
+    llm_timeout_s: float = 600
     # Reranked passages the answer is written from.
     answer_passages: int = 10
-    # A thinking model's reasoning counts against it.
-    answer_max_tokens: int = 16384
+    # A thinking model's reasoning counts against it; Qwen4 has run past 16384
+    # on a follow-up. About 455 s at its 54 tokens/s.
+    answer_max_tokens: int = 24576
     # Batch analysis (lancy.analysis): a document longer than the model's
     # context is read in parts; one needing more than this many is skipped.
     analysis_max_parts: int = 8
