@@ -457,8 +457,10 @@ export const de: Record<Key, string> = {
     "admin.filterOfferField": "{field} als Filter anbieten",
     "admin.filterRequiredField": "{field} in Übermittlungen verlangen",
     "admin.filterCount": "{count} Filter",
+    "admin.filterOne": "1 Filter",
     "admin.noGroups": "keine Gruppen",
     "admin.groupCount": "{count} Gruppen",
+    "admin.groupOne": "1 Gruppe",
     "admin.ownInstruction": "eigene Ranking-Anweisung",
     "admin.instruction": "Anweisung für das Reranking",
     "admin.instructionHint":

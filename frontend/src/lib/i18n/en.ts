@@ -450,8 +450,10 @@ export const en = {
     "admin.filterOfferField": "Offer {field} as a filter",
     "admin.filterRequiredField": "Require {field} in pushes",
     "admin.filterCount": "{count} filters",
+    "admin.filterOne": "1 filter",
     "admin.noGroups": "no groups",
     "admin.groupCount": "{count} groups",
+    "admin.groupOne": "1 group",
     "admin.ownInstruction": "own ranking instruction",
     "admin.instruction": "Reranker instruction",
     "admin.instructionHint":

@@ -200,9 +200,14 @@ function KbCard({
                     <span className="block truncate font-mono text-[12px] text-muted-foreground">{kb.name}</span>
                 </span>
                 <span className="shrink-0 text-[13px] text-muted-foreground">
-                    {kb.groups.length === 0 ? t("admin.noGroups") : t("admin.groupCount", { count: kb.groups.length })}
+                    {kb.groups.length === 0
+                        ? t("admin.noGroups")
+                        : kb.groups.length === 1
+                          ? t("admin.groupOne")
+                          : t("admin.groupCount", { count: kb.groups.length })}
                     {kb.rerank_instruction && ` · ${t("admin.ownInstruction")}`}
-                    {kb.filters.length > 0 && ` · ${t("admin.filterCount", { count: kb.filters.length })}`}
+                    {kb.filters.length > 0 &&
+                        ` · ${kb.filters.length === 1 ? t("admin.filterOne") : t("admin.filterCount", { count: kb.filters.length })}`}
                 </span>
             </button>
             {open && (
