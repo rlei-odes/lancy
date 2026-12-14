@@ -95,8 +95,15 @@ FOLLOWUP_TEMPLATE = (
 
 # Recorded with each answer, so an answer can be traced to the prompt that
 # produced it.
+# The longest text a claim, a quote or the note on what is missing may have, set in the schema so
+# the grammar closes the string there. Legitimate ones stay far below (longest seen in 18,229
+# claims of the eval runs: 883 characters; quotes 412, notes 684), but now and then the model
+# loops inside a claim's text, writing inline citations ('[S1] [S1] ...') until the token limit,
+# and the whole answer fails; cut off, the answer completes and clean_text removes them.
+MAX_TEXT_CHARS = 2000
+
 PROMPT_VERSION = hashlib.sha256(
-    (SYSTEM_PROMPT + USER_TEMPLATE + SUPERSEDED_NOTE + FOLLOWUP_TEMPLATE).encode()
+    (SYSTEM_PROMPT + USER_TEMPLATE + SUPERSEDED_NOTE + FOLLOWUP_TEMPLATE + str(MAX_TEXT_CHARS)).encode()
 ).hexdigest()[:12]
 
 STATUSES = ["answered", "partial", "insufficient_evidence"]
@@ -117,7 +124,7 @@ def _schema(handles: list[str]) -> dict:
         "required": ["layout", "text", "citations"],
         "properties": {
             "layout": {"enum": LAYOUTS},
-            "text": {"type": "string"},
+            "text": {"type": "string", "maxLength": MAX_TEXT_CHARS},
             "citations": {
                 "type": "array",
                 "minItems": 1,
@@ -125,7 +132,7 @@ def _schema(handles: list[str]) -> dict:
                     "type": "object",
                     "additionalProperties": False,
                     "required": ["source", "quote"],
-                    "properties": {"source": {"enum": handles}, "quote": {"type": "string"}},
+                    "properties": {"source": {"enum": handles}, "quote": {"type": "string", "maxLength": MAX_TEXT_CHARS}},
                 },
             },
         },
@@ -139,7 +146,7 @@ def _schema(handles: list[str]) -> dict:
             "properties": {
                 "status": {"enum": statuses},
                 "claims": {"type": "array", "minItems": min_claims, "items": claim},
-                "missing": {"type": "string"},
+                "missing": {"type": "string", "maxLength": MAX_TEXT_CHARS},
             },
         }
 
