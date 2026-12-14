@@ -48,7 +48,9 @@ def main() -> None:
     # timeout): named in the run and left unscored, so the run goes on.
     failed: dict[str, str] = {}
     conversation_of: dict[str, str] = {}  # question ID → its conversation
-    with httpx.Client(base_url=BASE, headers=HEADERS, timeout=900) as client:
+    # A connection per request: after an answer fails, the server closes the connection, and the
+    # next request on it was reset (a whole run lost).
+    with httpx.Client(base_url=BASE, headers=HEADERS | {"Connection": "close"}, timeout=900) as client:
         for q in golden["questions"]:
             if types and q["type"] not in types:
                 continue
