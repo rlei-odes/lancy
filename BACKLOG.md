@@ -591,12 +591,14 @@ forwards `/api` to the backend. Checked in headless Chromium.
       visit, a complaint, a measurement) with the conversation's
       identifiers: `dmsf-07-2` right in 3 of 3 runs against 1 of 2
       (eval-plan).
-- [ ] Runaway replies: Qwen4 filled the whole `ANSWER_MAX_TOKENS` (24576)
-      with only 1476 thinking tokens on "Why did the KD 40 at Feinkost Wendel
-      dose too much in the early shift?" (`dmsf-05-1`, a follow-up eval run);
-      the Wendel chain also failed once in the demo seed. Reproduce with the
-      LLM-debug switch on to see the reply; if it loops, a repetition
-      penalty or a smaller reply limit apart from the thinking budget.
+- [x] Runaway replies: Qwen4 now and then loops on inline citations inside
+      a claim's text until `ANSWER_MAX_TOKENS` (4 seen, all on English
+      questions, two of them unanswerable). Contained by `MAX_TEXT_CHARS` in
+      the answer schema; on `dms2-all` no failed answer in 300 and the scores
+      unchanged (eval-plan).
+- [ ] Thinking level: `low` measured against the default (eval-plan): same
+      correctness, 38 % faster, somewhat more partial answers. Decide which
+      level the deployment uses.
 - [x] Streaming (`/answer/stream`, server-sent events): the searches as they
       run, then each claim as it is written, then the whole answer.
 - [ ] API types from the OpenAPI schema for every route. In place: the

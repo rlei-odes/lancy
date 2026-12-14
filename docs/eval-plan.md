@@ -1233,6 +1233,40 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   `ANSWER_MAX_TOKENS` (24576) with 1476 thinking tokens, a runaway reply
   (backlog). Runs: `runs/answers-dmsf-base-r3.json`,
   `runs/answers-dmsf-occasion-r*.json`.
+- **Thinking level** (`LLM_REASONING_EFFORT`): Qwen4 at `low` against its
+  default (`high`), prompt `e4be37c1a94d`, agent off for `dms.yaml`:
+
+  | Set | Level | Correct | Abstain | Complete | Quote | Generate median / p95 | Completion tokens median |
+  |---|---|---|---|---|---|---|---|
+  | `dms.yaml` on `dms2-all`, 3 runs | default | 0.99 | 0.80–1.00 | 0.97 | 0.99 | 26.2–26.8 s / 74–77 s | 1410–1457 |
+  | | low | 0.99 | 0.93–1.00 | 0.93–0.95 | 0.99 | 16.4–16.6 s / 46–49 s | 856–894 |
+  | `dms-followups.yaml`, 3 runs | default | 1.00 | 1.00 | 1.00 | 0.99–1.00 | 27–34 s | 1647–2081 |
+  | | low | 1.00 | 1.00 | 0.96–1.00 | 0.98–0.99 | 17–23 s | 1116–1362 |
+  | German (`private`, 83 questions), 1 run | default | 0.94 | 1.00 | 0.94 | 0.99 | 24.3 s | 1326 |
+  | | low | 0.94 | 1.00 | 0.92 | 0.98 | 14.7 s | 774 |
+
+  Batch (`golden/batch.yaml`, 3 runs): Correct, Null right and Quote 1.00 at
+  both levels; per document median 9.6–9.7 s against 5.8–6.0 s. At `low`
+  every answer takes about 38 % less time and tokens, the batch 40 %; the
+  same questions are missed (`dms-021`, `dms-023`, `dms-043`), and somewhat
+  more answers are partial (Complete 0.93–0.95 against 0.97). Language: one
+  Chinese word in 446 German claims at `low` (此前, "previously"), none in
+  489 at the default in this run (2 in 1159 in the December runs).
+  Runs: `runs/answers-dms2-low-r*.json`, `runs/answers-dmsf-low-r*.json`,
+  `runs/batch-low-r*.json`.
+- **Runaway replies**: kept with LLM-debug on, the two of the night (both at
+  the default level, on the unanswerable `dms-147` and `dms-047`) start as
+  correct answers, then loop on inline citations inside the claim's text
+  (`[S1] [S1] [S1] …`, `"2025-01-20" [S2] "2025-01-20" [S3] …`) up to
+  `ANSWER_MAX_TOKENS`. The answer schema now caps a claim's text, a quote and
+  the note on what is missing at 2000 characters (`MAX_TEXT_CHARS`; longest
+  seen: 883, 412, 684), which vLLM's grammar enforces, so such a reply ends
+  and `clean_text` removes the citations; prompt `4f34c72dca46`. With the
+  cap, `dms.yaml` at the default level (2 runs, `runs/answers-dms2-high-r*.json`):
+  no failed answer in 300, longest claim 507 characters, Correct 0.99,
+  Abstain 0.93–1.00, Complete 0.96, generate median 26.0–26.7 s, the same as
+  without it. That the cap ends a looping reply is checked with a 40-character
+  limit on vLLM directly.
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).
