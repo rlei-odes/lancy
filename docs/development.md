@@ -189,7 +189,11 @@ whole document gets the model's reply as Markdown, shown per document with a
 copy button and downloaded as a zip of Markdown files (`export?format=zip`).
 A document is never read in parts here: one whose reply would not fit next to
 it in the context is skipped as too long.
-`POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`);
+`POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`):
+each passage names the sub-queries that found it (`found_by`) and its rank and
+score before reranking (`fused_rank`, `fused_score`); with `explain` it returns
+the reranker's whole pool, each passage also with its score per sub-query
+(`sub_scores`) and the words the keyword search matched (`matched_terms`);
 `GET /api/v1/kbs/{kb}/stats` gives chunk counts and the token distribution of a
 KB.
 

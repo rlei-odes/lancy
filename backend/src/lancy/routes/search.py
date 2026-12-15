@@ -6,9 +6,10 @@ import dataclasses
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
+from haystack import Document
 from pydantic import BaseModel, Field
 
-from lancy import answering, auth, batch, clients, kbs, search, stats
+from lancy import answering, auth, batch, clients, kbs, retrieval_settings, search, stats
 from lancy.config import settings
 from lancy.deps import caller, kb_filter, query_filter, readable_kb
 from lancy.filters import Filters, clauses, facets
@@ -50,11 +51,33 @@ class RetrieveRequest(BaseModel):
     include_superseded: bool = False
     # Metadata filter: only fields the KB offers.
     filters: Filters = {}
+    # The probe's view: the whole reranker pool, ranked (the first top_k are
+    # what an answer would get), each passage with its score per sub-query
+    # and the words the keyword search matched. Costs the search an
+    # explanation per hit.
+    explain: bool = False
 
+
+class SubScore(BaseModel):
+    raw: float  # the sub-query's own score: BM25, or the vector similarity
+    fused: float  # its share as fused: normalized, or RRF's 1/(k+rank)
+
+
+class ProbePassage(answering.Passage):
+    # `score` is the final one: the reranker's when reranked, else the fused.
+    # The sub-queries that found it.
+    found_by: list[Literal["keyword", "vector"]]
+    # Place and score after the hybrid search, before any reranking.
+    fused_rank: int
+    fused_score: float
+    # With `explain`: per sub-query that found it.
+    sub_scores: dict[Literal["keyword", "vector"], SubScore] = {}
+    # With `explain`: the words of its text the keyword search matched.
+    matched_terms: list[str] = []
 
 
 class RetrieveResponse(BaseModel):
-    passages: list[answering.Passage]
+    passages: list[ProbePassage]
     # Wall time per step: embed, search, rerank (0 without reranking).
     timings_ms: dict[str, float]
 
@@ -65,18 +88,30 @@ async def retrieve(request: RetrieveRequest, user: auth.User = Depends(caller("s
     """Retrieval Probe: ranked passages for a query. Also feeds the eval harness."""
     await readable_kb(request.kb, user)
     metadata = await kb_filter(request.kb, request.filters)
+    top_k = request.top_k
+    if request.explain:
+        pool = request.rerank_candidates or (await asyncio.to_thread(retrieval_settings.current)).rerank_candidates
+        top_k = max(top_k, pool)
     documents, timings = await answering.retrieve(
         request.query,
         request.kb,
-        request.top_k,
+        top_k,
         request.rerank,
         request.search_pipeline,
         request.title_boost,
         request.rerank_candidates,
         request.include_superseded,
         metadata,
+        request.explain,
     )
-    return RetrieveResponse(timings_ms=timings, passages=[answering.passage(d) for d in documents])
+    return RetrieveResponse(timings_ms=timings, passages=[_probe_passage(d) for d in documents])
+
+
+def _probe_passage(d: Document) -> ProbePassage:
+    m = d.meta
+    return ProbePassage(**answering.passage(d).model_dump(), found_by=m["found_by"], fused_rank=m["fused_rank"],
+                        fused_score=m["fused_score"], sub_scores=m.get("sub_scores", {}),
+                        matched_terms=m.get("matched_terms", []))
 
 
 class ChunkOut(answering.Passage):

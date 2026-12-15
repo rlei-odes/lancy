@@ -2240,48 +2240,6 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
-        /** Passage */
-        Passage: {
-            /**
-             * Also In
-             * @default []
-             */
-            also_in: components["schemas"]["OtherDocument"][];
-            /** Attachment */
-            attachment: string | null;
-            /** Doc */
-            doc: string;
-            /** Doc Id */
-            doc_id?: string | null;
-            /** External Url */
-            external_url?: string | null;
-            /** Headings */
-            headings: string[];
-            /** Id */
-            id: string;
-            /**
-             * Invalid
-             * @default false
-             */
-            invalid: boolean;
-            /** Page End */
-            page_end: number | null;
-            /** Page Start */
-            page_start: number | null;
-            /** Revision */
-            revision?: string | null;
-            /** Score */
-            score: number;
-            /**
-             * Superseded
-             * @default false
-             */
-            superseded: boolean;
-            /** Text */
-            text: string;
-            /** Version */
-            version?: string | null;
-        };
         /** PasswordRequest */
         PasswordRequest: {
             /** Password */
@@ -2305,6 +2263,66 @@ export interface components {
             events_months?: number | null;
             /** Llm Io Days */
             llm_io_days?: number | null;
+        };
+        /** ProbePassage */
+        ProbePassage: {
+            /**
+             * Also In
+             * @default []
+             */
+            also_in: components["schemas"]["OtherDocument"][];
+            /** Attachment */
+            attachment: string | null;
+            /** Doc */
+            doc: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** External Url */
+            external_url?: string | null;
+            /** Found By */
+            found_by: ("keyword" | "vector")[];
+            /** Fused Rank */
+            fused_rank: number;
+            /** Fused Score */
+            fused_score: number;
+            /** Headings */
+            headings: string[];
+            /** Id */
+            id: string;
+            /**
+             * Invalid
+             * @default false
+             */
+            invalid: boolean;
+            /**
+             * Matched Terms
+             * @default []
+             */
+            matched_terms: string[];
+            /** Page End */
+            page_end: number | null;
+            /** Page Start */
+            page_start: number | null;
+            /** Revision */
+            revision?: string | null;
+            /** Score */
+            score: number;
+            /**
+             * Sub Scores
+             * @default {}
+             */
+            sub_scores: {
+                [key: string]: components["schemas"]["SubScore"];
+            };
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
+            /** Text */
+            text: string;
+            /** Version */
+            version?: string | null;
         };
         /** PushResponse */
         PushResponse: {
@@ -2390,6 +2408,11 @@ export interface components {
         /** RetrieveRequest */
         RetrieveRequest: {
             /**
+             * Explain
+             * @default false
+             */
+            explain: boolean;
+            /**
              * Filters
              * @default {}
              */
@@ -2425,7 +2448,7 @@ export interface components {
         /** RetrieveResponse */
         RetrieveResponse: {
             /** Passages */
-            passages: components["schemas"]["Passage"][];
+            passages: components["schemas"]["ProbePassage"][];
             /** Timings Ms */
             timings_ms: {
                 [key: string]: number;
@@ -2501,6 +2524,8 @@ export interface components {
              * @enum {string}
              */
             by: "question" | "agent" | "conversation";
+            /** Candidates */
+            candidates?: number | null;
             /** Ms */
             ms: number;
             /** New */
@@ -2514,6 +2539,13 @@ export interface components {
         StepRequest: {
             /** Step */
             step: string;
+        };
+        /** SubScore */
+        SubScore: {
+            /** Fused */
+            fused: number;
+            /** Raw */
+            raw: number;
         };
         /** TokenRequest */
         TokenRequest: {

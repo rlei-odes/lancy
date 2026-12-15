@@ -212,6 +212,38 @@ def test_the_filter_holds_in_both_sub_queries(test_index):
 
 
 @pytest.mark.service
+def test_an_explained_search_names_the_sub_queries_with_their_scores(test_index):
+    async def run():
+        from lancy import db
+        await db.init()
+        store, os_client = search.document_store(), search.client()
+        try:
+            await _write(store, os_client)
+            await search.ensure_search_pipelines(os_client)
+            retriever = search.HybridRetriever(os_client, settings().index, "lancy-minmax")
+            documents = (await retriever.run_async(
+                query="Klingenhärte", query_embedding=[1.0] * settings().embed_dim, kbs=[KB], top_k=10, explain=True,
+            ))["documents"]
+            assert documents
+            for d in documents:
+                # Every chunk holds the word and the query's vector.
+                assert d.meta["found_by"] == ["keyword", "vector"]
+                assert d.meta["sub_scores"]["keyword"]["raw"] > 0
+                assert d.meta["sub_scores"]["vector"]["raw"] == pytest.approx(1.0)
+                assert d.meta["matched_terms"] == ["Klingenhärte"]
+            # Without explain: who found it, no more.
+            plain = (await retriever.run_async(
+                query="Klingenhärte", query_embedding=[1.0] * settings().embed_dim, kbs=[KB], top_k=10,
+            ))["documents"]
+            assert plain[0].meta["found_by"] == ["keyword", "vector"] and "sub_scores" not in plain[0].meta
+        finally:
+            await os_client.close()
+            await store.close_async()
+
+    asyncio.run(run())
+
+
+@pytest.mark.service
 def test_extra_keys_filter_in_opensearch_and_list_from_the_app_database(test_index):
     """flat_object keys filter by terms; their values come from the pushed
     metadata, since OpenSearch cannot aggregate them."""

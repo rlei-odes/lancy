@@ -69,11 +69,16 @@ async def retrieve(
     rerank_candidates: int | None = None,
     include_superseded: bool = False,
     metadata: filters.Filters | None = None,
+    explain: bool = False,
 ) -> tuple[list[Document], dict[str, float]]:
     """Hybrid search under the metadata filter (checked by the caller),
     identical passages of different documents collapsed into one
     (`search.collapse`), then the cross-encoder if `rerank`; returns the
-    passages and the wall time per step (embed, search, rerank) in ms."""
+    passages and the wall time per step (embed, search, rerank) in ms. Each
+    passage keeps its place and score from the hybrid search (`fused_rank`,
+    `fused_score`) and how many passages it was ranked among (`candidates`:
+    with `rerank`, the reranker's pool); `explain` adds the search's details
+    (`search.HybridRetriever`)."""
     s = settings()
     t0 = time.perf_counter()
     embedding = (await clients.embedder.run_async(text=query))["embedding"]
@@ -90,10 +95,15 @@ async def retrieve(
             title_boost=s.title_boost if title_boost is None else title_boost,
             include_superseded=include_superseded,
             filters=filters.clauses(metadata or {}),
+            explain=explain,
         )
     )["documents"]
     # One file pushed under several document IDs: its passages once.
     documents = search.collapse(documents)
+    documents = [
+        dataclasses.replace(d, meta=d.meta | {"fused_rank": i, "fused_score": d.score, "candidates": len(documents)})
+        for i, d in enumerate(documents, 1)
+    ]
     t2 = time.perf_counter()
     if rerank and documents:
         instruction = await asyncio.to_thread(kbs.rerank_instruction, kb)
@@ -155,6 +165,9 @@ class StepOut(BaseModel):
     passages: list[str]  # handles in `sources`, best first
     new: int  # passages not found by an earlier step
     ms: float
+    # The passages the search ranked these among: the reranker's pool. None
+    # for the conversation's passages, and in records from before it was kept.
+    candidates: int | None = None
 
 
 class AnswerResponse(BaseModel):
@@ -382,7 +395,7 @@ async def _answer(
         agent_run = None
         steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
                                                                   range(len(documents))],
-                         new=len(documents), ms=sum(timings.values()))]
+                         new=len(documents), ms=sum(timings.values()), candidates=agent.candidates(documents))]
         await report("step", steps[0].model_dump())
     progress.documents, progress.steps, progress.agent_run = documents, steps, agent_run
     await report("sources", {"sources": [Source(handle=answer.handle(i), **passage(d).model_dump()).model_dump()

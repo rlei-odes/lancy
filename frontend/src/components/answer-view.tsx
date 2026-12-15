@@ -247,6 +247,18 @@ export function AnswerView({
     const [copied, setCopied] = useState(false);
     const docs = documents(answer);
     const searches = answer.steps.filter((step) => step.by !== "conversation").length;
+    // The passages the searches ranked theirs among (the reranker's pools); 0 in records from before it was kept.
+    const candidates = answer.steps.reduce((n, step) => n + (step.candidates ?? 0), 0);
+    // Where the time went: finding (embedding and search), reranking, the agent's own turns, writing.
+    const ms = answer.timings_ms;
+    const found = (ms.embed ?? 0) + (ms.search ?? 0);
+    const split = [
+        [t("answer.timeSearch"), found],
+        [t("answer.timeRerank"), ms.rerank ?? 0],
+        [t("answer.timeAgent"), Math.max(0, (ms.agent ?? 0) - found - (ms.rerank ?? 0))],
+        [t("answer.timeWriting"), ms.generate ?? 0],
+    ] as const;
+    const parts = split.filter(([, v]) => v >= 50).map(([label, v]) => `${label} ${(v / 1000).toFixed(1)}`);
     // Copied as Markdown: lists as lists, emphasis kept.
     const text = blocks(answer.claims)
         .map((block) =>
@@ -318,9 +330,11 @@ export function AnswerView({
             <div className="select-none font-mono text-[11px] text-muted-foreground">
                 {[
                     kbTitle,
-                    t("docs.passages", { count: answer.sources.length }),
+                    candidates > 0
+                        ? t("answer.passagesOf", { count: answer.sources.length, candidates })
+                        : t("docs.passages", { count: answer.sources.length }),
                     answer.model,
-                    seconds !== undefined && `${seconds.toFixed(1)} s`,
+                    seconds !== undefined && `${seconds.toFixed(1)} s${parts.length > 1 ? ` (${parts.join(" · ")})` : ""}`,
                     speed !== null && t("answer.speed", { speed }),
                 ]
                     .filter(Boolean)

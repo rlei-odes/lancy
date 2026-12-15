@@ -240,6 +240,9 @@ export type NewAccount = { username: string; password: string; display_name: str
 /** A passage as the retrieval probe returns it (lancy.api Passage). */
 export type Passage = Omit<Source, "handle">;
 export type Chunk = Passage & { chunk_index: number | null; tokens: number | null };
+/** A passage as the probe returns it: how it was found, its scores, its place before reranking. */
+export type ProbePassage = Schemas["ProbePassage"];
+export type ProbeResult = Schemas["RetrieveResponse"];
 export type ChunkPage = { total: number; chunks: Chunk[]; documents: { doc: string; chunks: number }[] };
 
 /** A message of the raw LLM exchange (lancy.debug.messages). */
@@ -499,14 +502,16 @@ export const api = {
         request<{ name: string; chunks: number; versions: number; batch_jobs: number }>(`/admin/kbs/${encodeURIComponent(name)}`, {
             method: "DELETE",
         }),
+    /** The probe's view: the whole reranker pool, the first `topK` being what an answer gets. */
     retrieve: (query: string, kb: string, topK: number, rerank: boolean, includeSuperseded: boolean, filters: Filters) =>
-        post<{ passages: Passage[]; timings_ms: Record<string, number> }>("/retrieve", {
+        post<ProbeResult>("/retrieve", {
             query,
             kb,
             top_k: topK,
             rerank,
             include_superseded: includeSuperseded,
             filters,
+            explain: true,
         }),
     chunkDocuments: (kb: string, name: string, limit = 50, filters?: Filters) =>
         request<{ total: number; documents: ChunkDocument[] }>(

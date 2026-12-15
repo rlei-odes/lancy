@@ -4,7 +4,7 @@ import { Fragment } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Element, ElementContent, Root } from "hast";
-import { marked } from "@/lib/sources";
+import { marked, markedWords } from "@/lib/sources";
 
 /** A claim's text: emphasis and code only, set inline. Raw HTML stays text
  *  (react-markdown's default), as everywhere here. */
@@ -58,9 +58,11 @@ export function DocumentMarkdown({ text }: { text: string }) {
     );
 }
 
-/** A passage as Markdown (tables, lists, emphasis), its cited quotes highlighted. */
-export function PassageMarkdown({ text, quotes }: { text: string; quotes: string[] }) {
-    const source = marked(text.replace(/[]/g, ""), quotes)
+/** A passage as Markdown (tables, lists, emphasis), its cited quotes
+ *  highlighted, or the words a keyword search matched (`words`). */
+export function PassageMarkdown({ text, quotes, words }: { text: string; quotes: string[]; words?: string[] }) {
+    const clean = text.replace(/[]/g, "");
+    const source = (words ? markedWords(clean, words) : marked(clean, quotes))
         .map((part) => (part.quote ? OPEN + part.text + CLOSE : part.text))
         .join("");
     return (

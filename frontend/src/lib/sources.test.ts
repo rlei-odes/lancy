@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Answer } from "@/lib/api";
-import { alsoIn, dmsLinkTarget, dmsUrl, documents, fileName, marked, pages } from "@/lib/sources";
+import { alsoIn, dmsLinkTarget, dmsUrl, documents, fileName, marked, markedWords, pages } from "@/lib/sources";
 
 describe("fileName", () => {
     it("decodes a pushed document's URL-encoded file name", () => {
@@ -76,5 +76,25 @@ describe("alsoIn", () => {
                 {},
             ]),
         ).toEqual(["Zertifikat KM 200", "other_file.pdf"]);
+    });
+});
+
+describe("markedWords", () => {
+    it("marks whole words in any case, not inside other words", () => {
+        expect(markedWords("Flash point: flash-tested, Flashpoint, Härte", ["Flash", "härte"])).toEqual([
+            { text: "Flash", quote: true },
+            { text: " point: ", quote: false },
+            { text: "flash", quote: true },
+            { text: "-tested, Flashpoint, ", quote: false },
+            { text: "Härte", quote: true },
+        ]);
+    });
+    it("leaves the text alone without words, and escapes them", () => {
+        expect(markedWords("a+b", [])).toEqual([{ text: "a+b", quote: false }]);
+        expect(markedWords("x a+b y", ["a+b"])).toEqual([
+            { text: "x ", quote: false },
+            { text: "a+b", quote: true },
+            { text: " y", quote: false },
+        ]);
     });
 });

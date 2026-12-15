@@ -18,6 +18,9 @@
     --color-mark: hsl(50 100% 80%);
     /* The passage a citation link jumps to: wine, apart from the cited ones' primary. */
     --color-focus: hsl(345 65% 33%);
+    /* How a passage was found (the retrieval probe): keyword search and vector search. */
+    --color-keyword: hsl(275 55% 42%);
+    --color-vector: hsl(185 85% 26%);
 
     --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -42,6 +45,8 @@
         --color-warning-background: hsl(35 40% 20%);
         --color-mark: hsl(50 60% 30%);
         --color-focus: hsl(345 60% 62%);
+        --color-keyword: hsl(275 70% 78%);
+        --color-vector: hsl(185 60% 60%);
         color-scheme: dark;
     }
 }
@@ -60,6 +65,8 @@
     --color-warning-background: hsl(35 40% 20%);
     --color-mark: hsl(50 60% 30%);
     --color-focus: hsl(345 60% 62%);
+    --color-keyword: hsl(275 70% 78%);
+    --color-vector: hsl(185 60% 60%);
     color-scheme: dark;
 }
 
@@ -87,6 +94,8 @@
     --color-warning-background: #3a2a08;
     --color-mark: #5a1670;
     --color-focus: #ff4d8d;
+    --color-keyword: #ffb86b;
+    --color-vector: #4de8ff;
     --cyber-glow: rgb(191 0 255 / 0.45);
     --font-heading: var(--font-orbitron), var(--font-sans);
     --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

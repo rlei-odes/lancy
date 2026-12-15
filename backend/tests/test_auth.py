@@ -255,7 +255,7 @@ class _Capture:
         self.body = None
 
     async def search(self, index, body, params):
-        self.body = body
+        self.body, self.params = body, params
         return {"hits": {"hits": []}}
 
 
@@ -269,6 +269,31 @@ def test_kb_filter_is_in_both_sub_queries():
     assert knn["knn"]["embedding"]["filter"]["bool"]["filter"] == [expected]
     with pytest.raises(ValueError):
         asyncio.run(retriever.run_async(query="q", query_embedding=[0.0], kbs=[]))
+
+
+def test_an_explained_search_reads_each_hit_by_sub_query():
+    os_client = _Capture()
+    retriever = search.HybridRetriever(os_client, "i", "lancy-minmax")
+    asyncio.run(retriever.run_async(query="q", query_embedding=[0.0], kbs=["a"], explain=True))
+    bm25, knn = os_client.body["query"]["hybrid"]["queries"]
+    assert (bm25["bool"]["_name"], knn["knn"]["embedding"]["_name"]) == ("keyword", "vector")
+    assert os_client.params == {"search_pipeline": "lancy-minmax-explained", "explain": "true"}
+    assert "highlight" in os_client.body
+    # One explanation detail per sub-query that found the hit, in query order.
+    hit = {"_id": "c", "_score": 0.5, "_source": {"content": "Flash point 23 °C"},
+           "matched_queries": ["vector", "keyword"],
+           "_explanation": {"value": 0.5, "details": [
+               {"value": 0.4, "details": [{"value": 6.5}]}, {"value": 0.6, "details": [{"value": 0.8}]}]},
+           "highlight": {"content": ["⟦hit⟧Flash⟦/hit⟧ ⟦hit⟧point⟦/hit⟧ 23 °C"], "content.en": ["⟦hit⟧Flash⟦/hit⟧ point 23 °C"]}}
+    d = search._with_details(search._documents({"hits": {"hits": [dict(hit)]}})[0], hit)
+    assert d.meta["found_by"] == ["keyword", "vector"]
+    assert d.meta["sub_scores"] == {"keyword": {"raw": 6.5, "fused": 0.4}, "vector": {"raw": 0.8, "fused": 0.6}}
+    assert d.meta["matched_terms"] == ["Flash", "point"]
+    # Found by the vector alone: its one detail is the vector's.
+    alone = {**hit, "matched_queries": ["vector"], "_explanation": {"details": [{"value": 1.0, "details": [{"value": 0.8}]}]}}
+    alone.pop("highlight")
+    d = search._with_details(search._documents({"hits": {"hits": [dict(alone, _source={"content": "x"})]}})[0], alone)
+    assert d.meta["sub_scores"] == {"vector": {"raw": 0.8, "fused": 1.0}} and "matched_terms" not in d.meta
 
 
 # ── Directory settings (the setup page) ──────────────────────────────────────

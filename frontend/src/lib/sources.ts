@@ -78,3 +78,15 @@ export function marked(text: string, quotes: string[]): { text: string; quote: b
     if (pos < text.length) out.push({ text: text.slice(pos), quote: false });
     return out;
 }
+
+/** The text split around every whole-word occurrence of `words`, any case:
+ *  the words the keyword search matched (the probe's `matched_terms`). */
+export function markedWords(text: string, words: string[]): { text: string; quote: boolean }[] {
+    if (words.length === 0) return [{ text, quote: false }];
+    const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])(${escaped.join("|")})(?![\\p{L}\\p{N}_])`, "giu");
+    return text
+        .split(pattern)
+        .map((part, i) => ({ text: part, quote: i % 2 === 1 }))
+        .filter((part) => part.text);
+}

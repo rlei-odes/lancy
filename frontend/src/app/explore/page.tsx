@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BarChart3, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
-import { api, Chunk, ChunkDocument, ChunkPage, Filters, Me, Passage } from "@/lib/api";
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
+import { api, Chunk, ChunkDocument, ChunkPage, Filters, Me, Passage, ProbePassage, ProbeResult } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
@@ -16,16 +16,31 @@ import { KbStatsView } from "@/components/kb-stats";
 
 const PAGE_SIZE = 20;
 
-/** A passage or chunk: where it is from, its text as Markdown (long ones clamped). */
-function PassageCard({ p, head }: { p: Passage; head: string }) {
+/** A passage or chunk: where it is from, its text as Markdown (long ones clamped). The probe adds
+ *  a rank column (`rank`), badges, the words its keyword search matched, and dims the passages past top k. */
+function PassageCard({
+    p,
+    head,
+    rank,
+    badges,
+    words,
+    dimmed = false,
+}: {
+    p: Pick<Passage, "doc" | "attachment" | "page_start" | "page_end" | "headings" | "text" | "superseded" | "invalid">;
+    head?: string;
+    rank?: ReactNode;
+    badges?: ReactNode;
+    words?: string[];
+    dimmed?: boolean;
+}) {
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
     const long = p.text.length > 600;
     const where = [pages(p) && t("docs.pages", { pages: pages(p)! }), p.attachment].filter(Boolean).join(" · ");
-    return (
-        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-card px-4 py-3">
+    const body = (
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex flex-wrap items-baseline gap-2 text-[13px]">
-                <span className="font-mono text-muted-foreground">{head}</span>
+                {head && <span className="font-mono text-muted-foreground">{head}</span>}
                 <span className="break-all font-medium">{fileName(p.doc)}</span>
                 {where && <span className="text-muted-foreground">{where}</span>}
                 {(p.superseded || p.invalid) && (
@@ -35,13 +50,14 @@ function PassageCard({ p, head }: { p: Passage; head: string }) {
                 )}
             </div>
             {p.headings.length > 0 && <div className="text-[12px] text-muted-foreground">{p.headings.join(" › ")}</div>}
+            {badges && <div className="flex flex-wrap gap-1.5 py-0.5">{badges}</div>}
             <div
                 className={cn(
                     "text-[14px] leading-relaxed [overflow-wrap:break-word]",
                     long && !open && "max-h-40 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]",
                 )}
             >
-                <PassageMarkdown text={p.text} quotes={[]} />
+                <PassageMarkdown text={p.text} quotes={[]} words={words} />
             </div>
             {long && (
                 <button
@@ -54,16 +70,182 @@ function PassageCard({ p, head }: { p: Passage; head: string }) {
             )}
         </div>
     );
+    return (
+        <div
+            className={cn(
+                "flex gap-4 rounded-xl border border-border bg-card px-4 py-3 transition-opacity",
+                dimmed && "opacity-55 hover:opacity-100",
+            )}
+        >
+            {rank && <div className="flex w-10 shrink-0 flex-col items-center gap-1 pt-0.5">{rank}</div>}
+            {body}
+        </div>
+    );
 }
 
-/** The retrieval probe: what the search finds for a query under the filter, ranked, with each step's time. */
+const TONES = {
+    keyword: "border-keyword/30 bg-keyword/10 text-keyword",
+    vector: "border-vector/30 bg-vector/10 text-vector",
+    primary: "border-primary/30 bg-primary/10 text-primary",
+    neutral: "border-border bg-muted text-muted-foreground",
+    absent: "border-dashed border-border text-muted-foreground/70",
+};
+
+/** A score as a small labelled chip; its explanation as the tooltip. */
+function Badge({ label, value, tone, title }: { label: string; value?: string; tone: keyof typeof TONES; title: string }) {
+    return (
+        <span
+            title={title}
+            className={cn(
+                "inline-flex items-baseline gap-1.5 rounded-md border px-1.5 py-0.5 font-mono text-[11px] leading-4",
+                TONES[tone],
+            )}
+        >
+            <span className={cn(value !== undefined && "opacity-75")}>{label}</span>
+            {value !== undefined && <span className="font-semibold tabular-nums">{value}</span>}
+        </span>
+    );
+}
+
+/** Scores have no common scale: BM25 runs into the tens, similarities and fused scores stay under 1 (RRF's near 0.01). */
+const score = (v: number) => (Math.abs(v) >= 10 ? v.toFixed(1) : Math.abs(v) >= 0.1 ? v.toFixed(3) : v.toFixed(4));
+
+/** The rank column: the final rank, and with reranking how far the passage moved from its fused rank. */
+function Rank({ p, rank, reranked }: { p: ProbePassage; rank: number; reranked: boolean }) {
+    const { t } = useI18n();
+    const moved = p.fused_rank - rank;
+    return (
+        <>
+            <span className="font-mono text-2xl font-semibold leading-none tabular-nums">{String(rank).padStart(2, "0")}</span>
+            {reranked && (
+                <span
+                    title={t("explore.fusedRank", { rank: p.fused_rank })}
+                    className="flex items-center font-mono text-[11px] tabular-nums text-muted-foreground"
+                >
+                    {moved > 0 && <ArrowUp className="h-3 w-3" aria-hidden />}
+                    {moved < 0 && <ArrowDown className="h-3 w-3" aria-hidden />}
+                    {moved === 0 ? "=" : Math.abs(moved)}
+                </span>
+            )}
+        </>
+    );
+}
+
+/** How the passage was found and scored: one badge per search (dashed where it did not find it), the fused score, the reranker's. */
+function ProbeBadges({ p, reranked }: { p: ProbePassage; reranked: boolean }) {
+    const { t } = useI18n();
+    return (
+        <>
+            {(["keyword", "vector"] as const).map((by) => {
+                const s = p.sub_scores[by];
+                const label = t(by === "keyword" ? "explore.keyword" : "explore.vector");
+                return s ? (
+                    <Badge
+                        key={by}
+                        label={label}
+                        value={score(s.raw)}
+                        tone={by}
+                        title={t(by === "keyword" ? "explore.keywordTip" : "explore.vectorTip", {
+                            raw: score(s.raw),
+                            fused: score(s.fused),
+                        })}
+                    />
+                ) : (
+                    <Badge key={by} label={label} tone="absent" title={t(by === "keyword" ? "explore.noKeyword" : "explore.noVector")} />
+                );
+            })}
+            <Badge
+                label={t("explore.fused")}
+                value={score(p.fused_score)}
+                tone="neutral"
+                title={t("explore.fusedTip", { rank: p.fused_rank })}
+            />
+            {reranked && <Badge label={t("explore.reranker")} value={score(p.score)} tone="primary" title={t("explore.rerankerTip")} />}
+        </>
+    );
+}
+
+/** What the pool holds: how many passages each search found, and the words the keyword search matched, most frequent first. */
+function ProbeSummary({ result }: { result: ProbeResult & { topK: number } }) {
+    const { t } = useI18n();
+    const ps = result.passages;
+    const count = (f: (p: ProbePassage) => boolean) => ps.filter(f).length;
+    const both = count((p) => p.found_by.length === 2);
+    const keyword = count((p) => p.found_by.length === 1 && p.found_by[0] === "keyword");
+    const vector = count((p) => p.found_by.length === 1 && p.found_by[0] === "vector");
+    // Per word in any case: as first seen, and in how many passages.
+    const terms = new Map<string, { word: string; count: number }>();
+    for (const p of ps)
+        for (const key of new Set(p.matched_terms.map((w) => w.toLowerCase()))) {
+            const seen = terms.get(key);
+            const word = seen?.word ?? p.matched_terms.find((w) => w.toLowerCase() === key)!;
+            terms.set(key, { word, count: (seen?.count ?? 0) + 1 });
+        }
+    return (
+        <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/40 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px]">
+                <span className="font-medium">{t("explore.pool", { count: ps.length })}</span>
+                <span className="flex items-center gap-1.5">
+                    <span className="flex gap-0.5" aria-hidden>
+                        <span className="h-2 w-2 rounded-full bg-keyword" />
+                        <span className="h-2 w-2 rounded-full bg-vector" />
+                    </span>
+                    {t("explore.foundBoth", { count: both })}
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-vector" aria-hidden />
+                    {t("explore.foundVector", { count: vector })}
+                </span>
+                <span className="flex items-center gap-1.5">
+                    <span className="h-2 w-2 rounded-full bg-keyword" aria-hidden />
+                    {t("explore.foundKeyword", { count: keyword })}
+                </span>
+                <span className="ml-auto font-mono text-[12px] text-muted-foreground">
+                    {Object.entries(result.timings_ms)
+                        .map(([k, v]) => `${k} ${Math.round(v)} ms`)
+                        .join(" · ")}
+                </span>
+            </div>
+            {terms.size > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5" title={t("explore.termsHint")}>
+                    <span className="text-[12px] text-muted-foreground">{t("explore.terms")}</span>
+                    {[...terms.values()]
+                        .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
+                        .map(({ word, count }) => (
+                            <span key={word} className={cn("rounded-md border px-1.5 font-mono text-[11px] leading-5", TONES.keyword)}>
+                                {word} <span className="opacity-70">×{count}</span>
+                            </span>
+                        ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** Marks the passages past top k: above it what an answer gets, below the rest of the reranker's pool. */
+function Cutoff({ topK }: { topK: number }) {
+    const { t } = useI18n();
+    return (
+        <div className="flex items-center gap-3 py-1" title={t("explore.cutoffHint")}>
+            <div className="h-px flex-1 bg-border" />
+            <span className="font-mono text-[11px] uppercase tracking-widest text-muted-foreground">
+                {t("explore.cutoff", { count: topK })}
+            </span>
+            <div className="h-px flex-1 bg-border" />
+        </div>
+    );
+}
+
+/** The retrieval probe: what the search finds for a query under the filter, ranked, how each passage was found
+ *  and scored, with each step's time; the reranker's whole pool, top k first. */
 function Probe({ kb, filters }: { kb: string; filters: Filters }) {
     const { t } = useI18n();
     const [query, setQuery] = useState("");
     const [topK, setTopK] = useState(10);
     const [rerank, setRerank] = useState(true);
     const [superseded, setSuperseded] = useState(false);
-    const [result, setResult] = useState<{ passages: Passage[]; timings_ms: Record<string, number> } | null>(null);
+    // The settings a result was asked with: the controls may change after the run.
+    const [result, setResult] = useState<(ProbeResult & { topK: number; rerank: boolean }) | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -72,7 +254,7 @@ function Probe({ kb, filters }: { kb: string; filters: Filters }) {
         setBusy(true);
         setError(null);
         try {
-            setResult(await api.retrieve(query.trim(), kb, topK, rerank, superseded, filters));
+            setResult({ ...(await api.retrieve(query.trim(), kb, topK, rerank, superseded, filters)), topK, rerank });
         } catch (err) {
             setError(errorText(err));
         }
@@ -116,14 +298,22 @@ function Probe({ kb, filters }: { kb: string; filters: Filters }) {
             {error && <p className="text-sm text-destructive">{error}</p>}
             {result && (
                 <>
-                    <p className="font-mono text-[12px] text-muted-foreground">
-                        {Object.entries(result.timings_ms)
-                            .map(([k, v]) => `${k} ${Math.round(v)} ms`)
-                            .join(" · ")}
-                    </p>
-                    {result.passages.length === 0 && <p className="text-sm text-muted-foreground">{t("explore.nothing")}</p>}
+                    {result.passages.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">{t("explore.nothing")}</p>
+                    ) : (
+                        <ProbeSummary result={result} />
+                    )}
                     {result.passages.map((p, i) => (
-                        <PassageCard key={p.id} p={p} head={`#${i + 1} · ${p.score.toFixed(4)}`} />
+                        <div key={p.id} className="flex flex-col gap-3">
+                            {i === result.topK && <Cutoff topK={result.topK} />}
+                            <PassageCard
+                                p={p}
+                                rank={<Rank p={p} rank={i + 1} reranked={result.rerank} />}
+                                badges={<ProbeBadges p={p} reranked={result.rerank} />}
+                                words={p.matched_terms}
+                                dimmed={i >= result.topK}
+                            />
+                        </div>
                     ))}
                 </>
             )}

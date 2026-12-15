@@ -63,7 +63,8 @@ class ScriptedLlm:
 def llm(monkeypatch):
     async def retrieve(query, kb, top_k, rerank, *args, include_superseded=False, **kwargs):
         found = [CHUNKS[i] for i in SEARCHES.get(query, [])][:top_k]
-        return [Document(id=d.id, content=d.content, meta=dict(d.meta), score=0.9) for d in found], {"search": 1.0}
+        # Ranked among a pool of 30, as answering.retrieve notes it.
+        return [Document(id=d.id, content=d.content, meta=dict(d.meta, candidates=30), score=0.9) for d in found], {"search": 1.0}
 
     async def by_ids(os_client, index, ids, kbs, include_superseded=False, filters=None):
         by_ids.asked.append(list(ids))
@@ -111,7 +112,7 @@ def test_a_follow_up_starts_from_the_previous_turns_passages(users, llm):
     first = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"},
                         headers=anna).json()
     # The first turn is a plain answer, as outside a conversation.
-    assert [(st["by"], st["passages"]) for st in first["steps"]] == [("question", ["S1", "S2"])]
+    assert [(st["by"], st["passages"], st["candidates"]) for st in first["steps"]] == [("question", ["S1", "S2"], 30)]
     assert first["agent"] is None and len(llm.calls) == 1
 
     llm.searches = ["Freigabe WI-SRV-011 Rev. B"]
@@ -119,8 +120,8 @@ def test_a_follow_up_starts_from_the_previous_turns_passages(users, llm):
                          headers=anna).json()
     # The previous turn's cited passage (S2, "a") first, then the rest; then the agent's search.
     assert llm.by_ids.asked == [["a", "b"]]
-    assert [(st["by"], st["passages"], st["new"]) for st in second["steps"]] == [
-        ("conversation", ["S1", "S2"], 2), ("agent", ["S3"], 1)]
+    assert [(st["by"], st["passages"], st["new"], st["candidates"]) for st in second["steps"]] == [
+        ("conversation", ["S1", "S2"], 2, None), ("agent", ["S3"], 1, 30)]
     assert second["agent"]["exit_reason"] == "done"
     # The carried passages keep their score from the turn that found them.
     assert [s["score"] for s in second["sources"]] == [0.9, 0.9, 0.9]

@@ -6,6 +6,7 @@ requests and fuses client-side with a DocumentJoiner, so the hybrid query is
 issued here directly.
 """
 
+import re
 from dataclasses import replace
 from typing import Any
 from urllib.parse import unquote
@@ -121,6 +122,23 @@ SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
     },
 }
 
+# The same pipelines with each hit's score explained per sub-query, for the
+# Retrieval Probe (`explain`): the response processor reads the search's
+# `explain` and adds nothing without it, but the probe alone asks for it.
+EXPLAINED = "-explained"
+SEARCH_PIPELINES |= {
+    f"{name}{EXPLAINED}": body | {"response_processors": [{"hybrid_score_explanation": {}}]}
+    for name, body in list(SEARCH_PIPELINES.items())
+}
+
+# The hybrid query's sub-queries by name, in their order in the query: a hit
+# lists those that found it (`found_by`).
+SUB_QUERIES = ("keyword", "vector")
+
+# Marks around the words a highlight matched; text no passage holds.
+# (A control character at the very start of a field is dropped.)
+_MARK = ("⟦hit⟧", "⟦/hit⟧")
+
 # Candidates each sub-query contributes before fusion.
 CANDIDATES = 100
 
@@ -181,6 +199,7 @@ class HybridRetriever:
         title_boost: float = 1.0,
         include_superseded: bool = False,
         filters: list[dict] | None = None,
+        explain: bool = False,
     ) -> dict[str, list[Document]]:
         raise NotImplementedError("HybridRetriever is async only; use run_async")
 
@@ -194,7 +213,11 @@ class HybridRetriever:
         title_boost: float = 1.0,
         include_superseded: bool = False,
         filters: list[dict] | None = None,
+        explain: bool = False,
     ) -> dict[str, list[Document]]:
+        """`explain`: each hit also with its score per sub-query and the words
+        the keyword search matched in its text (`search.details`); costs the
+        search an explanation per hit, so the probe alone asks for it."""
         # The KBs the user may read (lancy.kbs), filtered inside both
         # sub-queries: a chunk of any other KB is never a candidate. The
         # metadata filter (lancy.filters) sits beside it.
@@ -225,23 +248,53 @@ class HybridRetriever:
                                     }
                                 },
                                 "filter": [kb_filter],
+                                "_name": SUB_QUERIES[0],
                             }
                         },
                         {
                             "knn": {
                                 # At least as many as asked for, so a reranker pool over
                                 # CANDIDATES still gets its k-NN share.
-                                "embedding": {"vector": query_embedding, "k": max(CANDIDATES, top_k), "filter": kb_filter}
+                                "embedding": {"vector": query_embedding, "k": max(CANDIDATES, top_k), "filter": kb_filter,
+                                              "_name": SUB_QUERIES[1]}
                             }
                         },
                     ]
                 }
             },
         }
-        response = await self.os_client.search(
-            index=self.index, body=body, params={"search_pipeline": self.search_pipeline}
-        )
-        return {"documents": _documents(response)}
+        params = {"search_pipeline": self.search_pipeline}
+        if explain:
+            params = {"search_pipeline": self.search_pipeline + EXPLAINED, "explain": "true"}
+            body["highlight"] = {
+                "fields": {f: {} for f in _fields("content")},
+                "number_of_fragments": 0, "pre_tags": [_MARK[0]], "post_tags": [_MARK[1]],
+            }
+        response = await self.os_client.search(index=self.index, body=body, params=params)
+        return {"documents": [_with_details(d, hit) for d, hit in zip(_documents(response), response["hits"]["hits"])]}
+
+
+def _with_details(d: Document, hit: dict) -> Document:
+    """The document with the sub-queries that found it (`found_by`, always
+    in the response) and, from an explained search, its score per
+    sub-query (`sub_scores`: raw and as fused) and the words the keyword
+    search matched (`matched_terms`)."""
+    found_by = [q for q in SUB_QUERIES if q in hit.get("matched_queries", [])]
+    meta = {"found_by": found_by}
+    if explanation := hit.get("_explanation"):
+        # One detail per sub-query that found the hit, in query order: its
+        # fused share (normalized, or RRF's 1/(k+rank)), and below it the
+        # sub-query's own explanation with its raw score.
+        meta["sub_scores"] = {
+            q: {"raw": detail["details"][0]["value"], "fused": detail["value"]}
+            for q, detail in zip(found_by, explanation["details"])
+        }
+    if highlight := hit.get("highlight"):
+        meta["matched_terms"] = sorted({
+            w for fragments in highlight.values() for f in fragments
+            for w in re.findall(f"{re.escape(_MARK[0])}(.*?){re.escape(_MARK[1])}", f)
+        }, key=str.casefold)
+    return replace(d, meta=d.meta | meta)
 
 
 def _documents(response: dict) -> list[Document]:

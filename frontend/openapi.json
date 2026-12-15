@@ -1672,140 +1672,6 @@
     "title": "ParsedPart",
     "type": "object"
    },
-   "Passage": {
-    "properties": {
-     "also_in": {
-      "default": [],
-      "items": {
-       "$ref": "#/components/schemas/OtherDocument"
-      },
-      "title": "Also In",
-      "type": "array"
-     },
-     "attachment": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Attachment"
-     },
-     "doc": {
-      "title": "Doc",
-      "type": "string"
-     },
-     "doc_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Doc Id"
-     },
-     "external_url": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "External Url"
-     },
-     "headings": {
-      "items": {
-       "type": "string"
-      },
-      "title": "Headings",
-      "type": "array"
-     },
-     "id": {
-      "title": "Id",
-      "type": "string"
-     },
-     "invalid": {
-      "default": false,
-      "title": "Invalid",
-      "type": "boolean"
-     },
-     "page_end": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Page End"
-     },
-     "page_start": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Page Start"
-     },
-     "revision": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Revision"
-     },
-     "score": {
-      "title": "Score",
-      "type": "number"
-     },
-     "superseded": {
-      "default": false,
-      "title": "Superseded",
-      "type": "boolean"
-     },
-     "text": {
-      "title": "Text",
-      "type": "string"
-     },
-     "version": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Version"
-     }
-    },
-    "required": [
-     "id",
-     "doc",
-     "attachment",
-     "page_start",
-     "page_end",
-     "headings",
-     "score",
-     "text"
-    ],
-    "title": "Passage",
-    "type": "object"
-   },
    "PasswordRequest": {
     "properties": {
      "password": {
@@ -1881,6 +1747,184 @@
      }
     },
     "title": "Policy",
+    "type": "object"
+   },
+   "ProbePassage": {
+    "properties": {
+     "also_in": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/OtherDocument"
+      },
+      "title": "Also In",
+      "type": "array"
+     },
+     "attachment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attachment"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "doc_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Id"
+     },
+     "external_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "External Url"
+     },
+     "found_by": {
+      "items": {
+       "enum": [
+        "keyword",
+        "vector"
+       ],
+       "type": "string"
+      },
+      "title": "Found By",
+      "type": "array"
+     },
+     "fused_rank": {
+      "title": "Fused Rank",
+      "type": "integer"
+     },
+     "fused_score": {
+      "title": "Fused Score",
+      "type": "number"
+     },
+     "headings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Headings",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "invalid": {
+      "default": false,
+      "title": "Invalid",
+      "type": "boolean"
+     },
+     "matched_terms": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Matched Terms",
+      "type": "array"
+     },
+     "page_end": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page End"
+     },
+     "page_start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Start"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "sub_scores": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/SubScore"
+      },
+      "default": {},
+      "propertyNames": {
+       "enum": [
+        "keyword",
+        "vector"
+       ]
+      },
+      "title": "Sub Scores",
+      "type": "object"
+     },
+     "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "id",
+     "doc",
+     "attachment",
+     "page_start",
+     "page_end",
+     "headings",
+     "score",
+     "text",
+     "found_by",
+     "fused_rank",
+     "fused_score"
+    ],
+    "title": "ProbePassage",
     "type": "object"
    },
    "PushResponse": {
@@ -2093,6 +2137,11 @@
    },
    "RetrieveRequest": {
     "properties": {
+     "explain": {
+      "default": false,
+      "title": "Explain",
+      "type": "boolean"
+     },
      "filters": {
       "additionalProperties": {
        "anyOf": [
@@ -2189,7 +2238,7 @@
     "properties": {
      "passages": {
       "items": {
-       "$ref": "#/components/schemas/Passage"
+       "$ref": "#/components/schemas/ProbePassage"
       },
       "title": "Passages",
       "type": "array"
@@ -2396,6 +2445,17 @@
       "title": "By",
       "type": "string"
      },
+     "candidates": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Candidates"
+     },
      "ms": {
       "title": "Ms",
       "type": "number"
@@ -2437,6 +2497,24 @@
      "step"
     ],
     "title": "StepRequest",
+    "type": "object"
+   },
+   "SubScore": {
+    "properties": {
+     "fused": {
+      "title": "Fused",
+      "type": "number"
+     },
+     "raw": {
+      "title": "Raw",
+      "type": "number"
+     }
+    },
+    "required": [
+     "raw",
+     "fused"
+    ],
+    "title": "SubScore",
     "type": "object"
    },
    "TokenRequest": {

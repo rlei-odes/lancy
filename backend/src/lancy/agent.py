@@ -111,6 +111,7 @@ class Step:
     passages: list[str]  # handles of every passage the search returned, best first
     new: int  # of them, passages not in the pool before
     ms: float
+    candidates: int | None = None  # the passages the search ranked these among (`candidates`)
 
 
 @dataclass
@@ -152,6 +153,12 @@ class _Pool:
         return "\n\n".join(answer._source_block(self._handles[d.id], d) for d in documents)
 
 
+def candidates(found: list[Document]) -> int:
+    """How many passages a search ranked its results among: the pool size
+    `answering.retrieve` notes on each, or the results alone."""
+    return found[0].meta.get("candidates", len(found)) if found else 0
+
+
 async def _search(
     retrieve: Retrieve, pool: _Pool, query: str, top_k: int, by: str, emit: Emit
 ) -> tuple[Step, list[Document]]:
@@ -159,7 +166,7 @@ async def _search(
     t0 = time.perf_counter()
     found = await retrieve(query, top_k)
     handles, new = pool.add(found)
-    step = Step(query, by, handles, len(new), round((time.perf_counter() - t0) * 1000, 1))
+    step = Step(query, by, handles, len(new), round((time.perf_counter() - t0) * 1000, 1), candidates(found))
     logger.info("search %s: %d passages, %d new, %.0f ms", by, len(handles), len(new), step.ms)
     await emit("step", vars(step))
     return step, new

@@ -131,8 +131,21 @@ leaves many glyphs undecoded on the private corpus: 1,733 U+FFFD against 31).
   puts them beside the KB filter in both sub-queries; the k-NN sub-query
   filters during the search (faiss), so a narrow filter still returns its
   `k` candidates.
+- How each hit was found, for the Retrieval Probe. In place: the hybrid
+  query names its sub-queries (`keyword`, `vector`), and every hit lists those
+  that found it (`matched_queries`), at no cost. With the probe's `explain`,
+  the search runs through the same pipeline plus the
+  `hybrid_score_explanation` response processor (`lancy-minmax-explained`,
+  `lancy-rrf-explained`) and with `explain=true`: per hit, each sub-query's
+  raw score (BM25, vector similarity) and its fused share. The explanation
+  costs the search about 50 ms on a small KB, so only the probe asks for it;
+  naming the sub-queries leaves the ranking as it was (dms and sds golden
+  sets, identical runs with and without reranking).
 - Highlighting: lexical highlighting shows which words matched (Lancy 0.x
-  computes this itself). The semantic highlighter (since 3.0) marks the
+  computes this itself). In place for the probe: the explained search also
+  highlights the content fields, and the marked words are the passage's
+  keyword hits (`matched_terms`), as written in the text, stemmed forms
+  included. The semantic highlighter (since 3.0) marks the
   sentences relevant to a query with a small model. *Verify* on German: the
   model was trained on public extractive-QA data, likely English.
 - Aggregations: facets for the chunk browser and filter widgets, and KB
