@@ -340,7 +340,7 @@ export default function DirectoryPage() {
                     </div>
                 )}
                 <Button
-                    className="flex w-fit items-center gap-2"
+                    className="w-fit"
                     variant="secondary"
                     onClick={tryLogin}
                     disabled={busy || !valid || (form.method === "ldap" && (!testUser || !testPassword))}

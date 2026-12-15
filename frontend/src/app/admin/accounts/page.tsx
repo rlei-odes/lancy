@@ -170,7 +170,7 @@ function NewAccount({ onCreated }: { onCreated: () => void }) {
 
     if (!open)
         return (
-            <Button variant="secondary" className="flex w-fit items-center gap-2" onClick={() => setOpen(true)}>
+            <Button variant="secondary" className="w-fit" onClick={() => setOpen(true)}>
                 <Plus className="h-4 w-4" />
                 {t("admin.newAccount")}
             </Button>

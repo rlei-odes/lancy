@@ -229,7 +229,7 @@ function UploadCard({ kb, facets, onDone }: { kb: string; facets: Facet[]; onDon
 
     if (!open)
         return (
-            <Button variant="secondary" className="flex w-fit items-center gap-2" onClick={() => setOpen(true)}>
+            <Button variant="secondary" className="w-fit" onClick={() => setOpen(true)}>
                 <Upload className="h-4 w-4" />
                 {t("documents.upload")}
             </Button>

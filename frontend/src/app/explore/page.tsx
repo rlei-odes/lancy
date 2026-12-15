@@ -290,7 +290,7 @@ function Probe({ kb, filters }: { kb: string; filters: Filters }) {
                         <input type="checkbox" checked={superseded} onChange={(e) => setSuperseded(e.target.checked)} />
                         {t("chat.superseded")}
                     </label>
-                    <Button type="submit" disabled={busy || !query.trim()} className="ml-auto">
+                    <Button type="submit" busy={busy} disabled={!query.trim()} className="ml-auto">
                         {t("explore.search")}
                     </Button>
                 </div>

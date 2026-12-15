@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import { dmsLinkTarget, dmsUrl, fileName, markedWords, snippet } from "@/lib/sources";
-import { errorText } from "@/components/admin-ui";
+import { Button, errorText } from "@/components/admin-ui";
 import { Options } from "@/components/composer";
 import { Passage } from "@/components/documents-panel";
 import { FilterButton } from "@/components/filter-bar";
@@ -165,13 +165,9 @@ export function SearchBar({
                         aria-label={t("search.placeholder")}
                         className="h-12 min-w-0 flex-1 bg-transparent outline-none"
                     />
-                    <button
-                        type="submit"
-                        disabled={busy || !text.trim() || !options.kb}
-                        className="h-9 shrink-0 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-40"
-                    >
+                    <Button type="submit" busy={busy} disabled={!text.trim() || !options.kb} className="h-9 shrink-0">
                         {t("search.submit")}
-                    </button>
+                    </Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <div className="flex h-8 items-center rounded-lg border border-border px-2 text-[13px]" title={t("chat.kb")}>
