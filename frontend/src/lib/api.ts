@@ -243,6 +243,9 @@ export type Chunk = Passage & { chunk_index: number | null; tokens: number | nul
 /** A passage as the probe returns it: how it was found, its scores, its place before reranking. */
 export type ProbePassage = Schemas["ProbePassage"];
 export type ProbeResult = Schemas["RetrieveResponse"];
+/** A document a search found: its metadata, how it was found, its passages best first (none for a name match). */
+export type DocumentHit = Schemas["DocumentHit"];
+export type DocumentSearch = Schemas["DocumentSearchResponse"];
 export type ChunkPage = { total: number; chunks: Chunk[]; documents: { doc: string; chunks: number }[] };
 
 /** A message of the raw LLM exchange (lancy.debug.messages). */
@@ -502,6 +505,11 @@ export const api = {
         request<{ name: string; chunks: number; versions: number; batch_jobs: number }>(`/admin/kbs/${encodeURIComponent(name)}`, {
             method: "DELETE",
         }),
+    searchDocuments: (query: string, kb: string, includeSuperseded: boolean, filters: Filters) =>
+        post<DocumentSearch>("/search/documents", { query, kb, include_superseded: includeSuperseded, filters }),
+    /** Passages by chunk ID, in the order given: the viewer opened from a search. */
+    passages: (kb: string, ids: string[]) =>
+        request<Passage[]>(`/kbs/${encodeURIComponent(kb)}/passages?${new URLSearchParams(ids.map((id) => ["ids", id]))}`),
     /** The probe's view: the whole reranker pool, the first `topK` being what an answer gets. */
     retrieve: (query: string, kb: string, topK: number, rerank: boolean, includeSuperseded: boolean, filters: Filters) =>
         post<ProbeResult>("/retrieve", {

@@ -1176,6 +1176,145 @@
     "title": "DirectoryTestRequest",
     "type": "object"
    },
+   "DocumentHit": {
+    "properties": {
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "doc_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Id"
+     },
+     "doc_title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Title"
+     },
+     "document_released_at": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Released At"
+     },
+     "document_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Type"
+     },
+     "external_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "External Url"
+     },
+     "found_by": {
+      "default": [],
+      "items": {
+       "enum": [
+        "keyword",
+        "vector"
+       ],
+       "type": "string"
+      },
+      "title": "Found By",
+      "type": "array"
+     },
+     "invalid": {
+      "default": false,
+      "title": "Invalid",
+      "type": "boolean"
+     },
+     "matched_terms": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Matched Terms",
+      "type": "array"
+     },
+     "passages": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ProbePassage"
+      },
+      "title": "Passages",
+      "type": "array"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "doc"
+    ],
+    "title": "DocumentHit",
+    "type": "object"
+   },
    "DocumentPositions": {
     "properties": {
      "chunks": {
@@ -1206,6 +1345,98 @@
      "chunks"
     ],
     "title": "DocumentPositions",
+    "type": "object"
+   },
+   "DocumentSearchRequest": {
+    "properties": {
+     "filters": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "$ref": "#/components/schemas/DateFilter"
+        }
+       ]
+      },
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "include_superseded": {
+      "default": false,
+      "title": "Include Superseded",
+      "type": "boolean"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "pool": {
+      "anyOf": [
+       {
+        "maximum": 200.0,
+        "minimum": 10.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pool"
+     },
+     "query": {
+      "minLength": 1,
+      "title": "Query",
+      "type": "string"
+     }
+    },
+    "required": [
+     "query",
+     "kb"
+    ],
+    "title": "DocumentSearchRequest",
+    "type": "object"
+   },
+   "DocumentSearchResponse": {
+    "properties": {
+     "candidates": {
+      "title": "Candidates",
+      "type": "integer"
+     },
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentHit"
+      },
+      "title": "Documents",
+      "type": "array"
+     },
+     "named": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentHit"
+      },
+      "title": "Named",
+      "type": "array"
+     },
+     "timings_ms": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Timings Ms",
+      "type": "object"
+     }
+    },
+    "required": [
+     "documents",
+     "named",
+     "candidates",
+     "timings_ms"
+    ],
+    "title": "DocumentSearchResponse",
     "type": "object"
    },
    "FailedRequest": {
@@ -1670,6 +1901,140 @@
      "blocks"
     ],
     "title": "ParsedPart",
+    "type": "object"
+   },
+   "Passage": {
+    "properties": {
+     "also_in": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/OtherDocument"
+      },
+      "title": "Also In",
+      "type": "array"
+     },
+     "attachment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Attachment"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "doc_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Doc Id"
+     },
+     "external_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "External Url"
+     },
+     "headings": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Headings",
+      "type": "array"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "invalid": {
+      "default": false,
+      "title": "Invalid",
+      "type": "boolean"
+     },
+     "page_end": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page End"
+     },
+     "page_start": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Start"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Revision"
+     },
+     "score": {
+      "title": "Score",
+      "type": "number"
+     },
+     "superseded": {
+      "default": false,
+      "title": "Superseded",
+      "type": "boolean"
+     },
+     "text": {
+      "title": "Text",
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     }
+    },
+    "required": [
+     "id",
+     "doc",
+     "attachment",
+     "page_start",
+     "page_end",
+     "headings",
+     "score",
+     "text"
+    ],
+    "title": "Passage",
     "type": "object"
    },
    "PasswordRequest": {
@@ -6438,6 +6803,63 @@
     "summary": "Kb Parsed"
    }
   },
+  "/api/v1/kbs/{kb}/passages": {
+   "get": {
+    "description": "Passages by chunk ID, in the order given, superseded ones included:\nthe citation viewer opened from a document search.",
+    "operationId": "kb_passages_api_v1_kbs__kb__passages_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ids",
+      "required": true,
+      "schema": {
+       "items": {
+        "type": "string"
+       },
+       "maxItems": 50,
+       "title": "Ids",
+       "type": "array"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Passage"
+         },
+         "title": "Response Kb Passages Api V1 Kbs  Kb  Passages Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Kb Passages"
+   }
+  },
   "/api/v1/kbs/{kb}/positions": {
    "get": {
     "description": "For the citation viewer: where each chunk of a document sits on its\npages (boxes as fractions of the page, origin top left), and whether the\noriginal can be fetched.",
@@ -6616,6 +7038,45 @@
      }
     },
     "summary": "Retrieve"
+   }
+  },
+  "/api/v1/search/documents": {
+   "post": {
+    "description": "Document search: the hybrid search over a pool of passages, reranked\nand grouped into documents (`lancy.docsearch`), with how each passage\nwas found and the words the keyword search matched; and the documents\nthe query names.",
+    "operationId": "search_documents_api_v1_search_documents_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocumentSearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DocumentSearchResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Search Documents"
    }
   }
  }

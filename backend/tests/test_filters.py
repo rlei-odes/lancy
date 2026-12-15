@@ -244,6 +244,29 @@ def test_an_explained_search_names_the_sub_queries_with_their_scores(test_index)
 
 
 @pytest.mark.service
+def test_documents_named_by_the_query_come_once_each_under_the_filter(test_index):
+    async def run():
+        from lancy import db, docsearch
+        await db.init()
+        store, os_client = search.document_store(), search.client()
+        try:
+            await _write(store, os_client)
+            await store.write_documents_async([Document(
+                content="Klingenhärte Teil 2", embedding=[1.0] * settings().embed_dim,
+                meta={"kb": KB, "doc": "sop.pdf", "part": "", "chunk_index": 1, "document_type": "SOP"})])
+            await os_client.indices.refresh(index=settings().index)
+            named = await docsearch.named(os_client, settings().index, KB, "SOP", False, [])
+            assert [d.meta["doc"] for d in named] == ["sop.pdf"]
+            assert await docsearch.named(os_client, settings().index, KB, "sop", False,
+                                         filters.clauses({"document_type": ["8D-Bericht"]})) == []
+        finally:
+            await os_client.close()
+            await store.close_async()
+
+    asyncio.run(run())
+
+
+@pytest.mark.service
 def test_extra_keys_filter_in_opensearch_and_list_from_the_app_database(test_index):
     """flat_object keys filter by terms; their values come from the pushed
     metadata, since OpenSearch cannot aggregate them."""

@@ -26,6 +26,23 @@
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     /* Page and sidebar titles; its own font only in the cyber theme. */
     --font-heading: var(--font-sans);
+
+    /* The search inquiry: its bar drops in from the top, its results rise in
+       one after another (used with motion-safe:, so reduced motion keeps still). */
+    --animate-drop-in: drop-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    --animate-rise: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    @keyframes drop-in {
+        from {
+            opacity: 0;
+            transform: translateY(-24px);
+        }
+    }
+    @keyframes rise {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+    }
 }
 
 /* Dark: by the system setting unless the user chose light, or chosen

@@ -573,6 +573,21 @@ test with a test user, save). English and German (Swiss spelling). The
 browser never holds the token: login sets the HttpOnly cookie, and Next.js
 forwards `/api` to the backend. Checked in headless Chromium.
 
+- [x] Document search, v1: a new inquiry is a question or a search
+      (`/search`); documents from the reranked pool with their passages,
+      name and DMS-ID matches, the side panel and the viewer on a found
+      document. Measured in `docs/eval-plan.md`.
+- [ ] Document search v2: "Ask about these documents" from one or more
+      found documents, starting a chat restricted to them (a built-in `doc`
+      filter that every KB allows, kept with the conversation).
+- [ ] Document search: longer lists than the pool gives. A keyword-only
+      search after the hybrid one, its further documents appended below
+      the ranked ones, and a count of all documents holding the words.
+- [ ] Document search: searches in the history beside the chats.
+- [ ] Keyword search over the document type: a type is often not in the
+      name ("OQ Plan" for "Wirebonder Jameson"), so "OQ Jameson" finds the
+      plan only through its text. Measure adding `document_type` to the
+      keyword fields; the type filter covers it meanwhile.
 - [ ] Frontend majors as their own migration: React 19 with Next 16 (which
       also ends the PostCSS override in `package.json`: Next 15 bundles a
       PostCSS with known advisories, lifted to 8.5.35), TypeScript 7,

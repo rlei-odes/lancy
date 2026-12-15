@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
 import { usePathname, useRouter } from "next/navigation";
 import { PanelRight, RotateCcw } from "lucide-react";
 import { api, Answer, ApiError, Conversation } from "@/lib/api";
@@ -10,6 +11,7 @@ import { AnswerView } from "@/components/answer-view";
 import { AppFrame } from "@/components/app-frame";
 import { ChatSidebar } from "@/components/chat-sidebar";
 import { Composer, Options } from "@/components/composer";
+import { InquiryChoice, SearchBar, searchHref, SearchPanel, SearchResults, useDocSearch } from "@/components/doc-search";
 import { DocumentsPanel } from "@/components/documents-panel";
 import { useFacets } from "@/components/filter-bar";
 import { applyEvent, emptyLive, Live, LiveAnswer } from "@/components/live-answer";
@@ -53,6 +55,8 @@ export function Chat() {
     const pathname = usePathname();
     const router = useRouter();
     const routeId = pathname.match(/^\/c\/([^/]+)/)?.[1] ?? null;
+    // The kind of inquiry: a chat (/, /c/{id}) or a document search (/search).
+    const mode = pathname === "/search" ? "search" : "chat";
 
     const [conversationId, setConversationId] = useState<string | null>(null);
     const idRef = useRef<string | null>(null);
@@ -72,6 +76,12 @@ export function Chat() {
     const follow = useRef(true);
     const nextId = useRef(1);
     const { facets, loaded: facetsLoaded } = useFacets(options.kb);
+    const search = useDocSearch(mode === "search", (o) => setOptions((current) => ({ ...current, ...o })));
+    // The composer leaves when the search opens: it slides out, then is removed (at once with reduced motion).
+    const [composerGone, setComposerGone] = useState(mode === "search");
+    useEffect(() => {
+        if (mode === "chat") setComposerGone(false);
+    }, [mode]);
     const busy = loading || turns.some((turn) => !turn.answer && !turn.error);
     // An answer is streaming in a conversation that exists, so it can be stopped.
     const writing = !!conversationId && turns.some((turn) => turn.live && !turn.answer && !turn.error);
@@ -238,7 +248,11 @@ export function Chat() {
     };
 
     const panelTurn = turns.find((turn) => turn.id === panel?.turn) ?? [...turns].reverse().find((turn) => turn.answer);
-    const title = list.find((c) => c.id === conversationId)?.title || turns[0]?.question || "";
+    const title =
+        mode === "search"
+            ? search.query || t("search.title")
+            : list.find((c) => c.id === conversationId)?.title || turns[0]?.question || "";
+    const startSearch = (query: string) => router.push(searchHref(query, options));
 
     return (
         <AppFrame
@@ -271,77 +285,133 @@ export function Chat() {
                     </button>
                 </header>
 
-                <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto px-6 py-8">
-                    <div className="mx-auto flex max-w-[760px] flex-col gap-7">
-                        {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
-                        {loadError && <p className="pt-24 text-center text-muted-foreground">{loadError}</p>}
-                        {loading && <LoadingState text={t("chat.loading")} className="justify-center pt-24" />}
-                        {me.kbs.length > 0 && !conversationId && turns.length === 0 && (
-                            <p className="pt-24 text-center text-2xl font-medium">{t("chat.welcome")}</p>
-                        )}
-                        {turns.map((turn) => (
-                            <div key={turn.id} className="flex flex-col gap-4">
-                                <div className="self-end whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 [overflow-wrap:anywhere] max-w-[80%]">
-                                    {turn.question}
-                                </div>
-                                <div className="flex gap-3.5">
-                                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
-                                        L
-                                    </span>
-                                    <div className="min-w-0 flex-1">
-                                        {turn.answer ? (
-                                            <AnswerView
-                                                answer={turn.answer}
-                                                kbTitle={kbTitle(turn.kb)}
-                                                seconds={turn.seconds}
-                                                active={panelOpen && panelTurn?.id === turn.id}
-                                                admin={me.is_admin}
-                                                onOpen={(handle) => open(turn.id, handle ?? null)}
-                                            />
-                                        ) : turn.error ? (
-                                            <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                                                <p className="min-w-0 flex-1">{turn.error}</p>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => ask(turn.question)}
-                                                    disabled={busy}
-                                                    className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 font-medium hover:bg-destructive/10 disabled:opacity-50"
-                                                >
-                                                    <RotateCcw className="h-3.5 w-3.5" />
-                                                    {t("chat.retry")}
-                                                </button>
-                                            </div>
-                                        ) : (
-                                            <>
-                                                <LiveAnswer live={turn.live ?? emptyLive} startedAt={turn.startedAt} />
-                                                {turn.notice && <p className="mt-2 text-sm text-destructive">{turn.notice}</p>}
-                                            </>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-
-                {me.kbs.length > 0 && !loadError && (
-                    <Composer
+                {mode === "search" && me.kbs.length > 0 && (
+                    <SearchBar
                         kbs={me.kbs}
                         facets={facets}
                         facetsLoaded={facetsLoaded}
                         options={options}
                         onOptions={setOptions}
-                        kbLocked={!!conversationId || turns.length > 0}
-                        followUp={turns.some((turn) => turn.answer && turn.answer.status !== "stopped")}
-                        busy={busy}
-                        stopping={stopping}
-                        onSend={ask}
-                        onStop={writing ? stop : null}
+                        initial={search.query}
+                        busy={search.busy}
+                        onSearch={startSearch}
                     />
+                )}
+
+                {mode === "search" ? (
+                    <div className="flex-1 overflow-y-auto px-6 py-6">
+                        <div className="mx-auto flex max-w-[860px] flex-col gap-7">
+                            {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
+                            {me.kbs.length > 0 && !search.query && (
+                                <div className="flex flex-col gap-8 pt-16">
+                                    <p className="text-center text-2xl font-medium">{t("search.welcome")}</p>
+                                    <InquiryChoice mode="search" onAsk={newChat} onSearch={() => {}} />
+                                </div>
+                            )}
+                            <SearchResults
+                                result={search.result}
+                                busy={search.busy}
+                                error={search.error}
+                                selected={search.selected}
+                                onSelect={(doc) => {
+                                    search.select(doc);
+                                    setPanelOpen(true);
+                                }}
+                            />
+                        </div>
+                    </div>
+                ) : (
+                    <div ref={scroller} onScroll={onScroll} className="flex-1 overflow-y-auto px-6 py-8">
+                        <div className="mx-auto flex max-w-[760px] flex-col gap-7">
+                            {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
+                            {loadError && <p className="pt-24 text-center text-muted-foreground">{loadError}</p>}
+                            {loading && <LoadingState text={t("chat.loading")} className="justify-center pt-24" />}
+                            {me.kbs.length > 0 && !conversationId && turns.length === 0 && !loading && (
+                                <div className="flex flex-col gap-8 pt-24">
+                                    <p className="text-center text-2xl font-medium">{t("chat.welcome")}</p>
+                                    <InquiryChoice mode="chat" onAsk={() => {}} onSearch={() => router.push(searchHref("", options))} />
+                                </div>
+                            )}
+                            {turns.map((turn) => (
+                                <div key={turn.id} className="flex flex-col gap-4">
+                                    <div className="self-end whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 [overflow-wrap:anywhere] max-w-[80%]">
+                                        {turn.question}
+                                    </div>
+                                    <div className="flex gap-3.5">
+                                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground">
+                                            L
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            {turn.answer ? (
+                                                <AnswerView
+                                                    answer={turn.answer}
+                                                    kbTitle={kbTitle(turn.kb)}
+                                                    seconds={turn.seconds}
+                                                    active={panelOpen && panelTurn?.id === turn.id}
+                                                    admin={me.is_admin}
+                                                    onOpen={(handle) => open(turn.id, handle ?? null)}
+                                                />
+                                            ) : turn.error ? (
+                                                <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                                                    <p className="min-w-0 flex-1">{turn.error}</p>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => ask(turn.question)}
+                                                        disabled={busy}
+                                                        className="flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 font-medium hover:bg-destructive/10 disabled:opacity-50"
+                                                    >
+                                                        <RotateCcw className="h-3.5 w-3.5" />
+                                                        {t("chat.retry")}
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <>
+                                                    <LiveAnswer live={turn.live ?? emptyLive} startedAt={turn.startedAt} />
+                                                    {turn.notice && <p className="mt-2 text-sm text-destructive">{turn.notice}</p>}
+                                                </>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {me.kbs.length > 0 && !loadError && !composerGone && (
+                    <div
+                        aria-hidden={mode === "search"}
+                        onTransitionEnd={() => mode === "search" && setComposerGone(true)}
+                        className={cn(
+                            "grid transition-[grid-template-rows,opacity,translate] duration-300 ease-in motion-reduce:transition-none",
+                            mode === "search"
+                                ? "pointer-events-none translate-y-10 grid-rows-[0fr] opacity-0 motion-reduce:hidden"
+                                : "grid-rows-[1fr]",
+                        )}
+                    >
+                        <div className="min-h-0 overflow-hidden">
+                            <Composer
+                                kbs={me.kbs}
+                                facets={facets}
+                                facetsLoaded={facetsLoaded}
+                                options={options}
+                                onOptions={setOptions}
+                                kbLocked={!!conversationId || turns.length > 0}
+                                followUp={turns.some((turn) => turn.answer && turn.answer.status !== "stopped")}
+                                busy={busy}
+                                stopping={stopping}
+                                onSend={ask}
+                                onStop={writing ? stop : null}
+                            />
+                        </div>
+                    </div>
                 )}
             </section>
 
-            {panelOpen && (
+            {panelOpen && mode === "search" && (
+                <SearchPanel result={search.result} selected={search.selected} kb={options.kb} query={search.query} back={search.back} />
+            )}
+            {panelOpen && mode === "chat" && (
                 <DocumentsPanel
                     key={panelTurn?.id ?? 0}
                     answer={panelTurn?.answer ?? null}

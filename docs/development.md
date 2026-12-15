@@ -189,6 +189,12 @@ whole document gets the model's reply as Markdown, shown per document with a
 copy button and downloaded as a zip of Markdown files (`export?format=zip`).
 A document is never read in parts here: one whose reply would not fit next to
 it in the context is skipped as too long.
+`POST /api/v1/search/documents` is the document search (the `/search`
+inquiry, and `eval/run_next.py --documents`): the reranked pool grouped into
+documents, each with its metadata and its passages as the probe returns them,
+and the documents the query names; `GET /api/v1/kbs/{kb}/passages?ids=…`
+returns passages by chunk ID for the viewer opened from a search
+(`/view/search`).
 `POST /api/v1/retrieve` is the Retrieval Probe (also used by `eval/run_next.py`):
 each passage names the sub-queries that found it (`found_by`) and its rank and
 score before reranking (`fused_rank`, `fused_score`); with `explain` it returns

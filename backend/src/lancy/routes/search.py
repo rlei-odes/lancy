@@ -3,13 +3,14 @@ Probe, also the eval's), the chunk browser and KB statistics."""
 
 import asyncio
 import dataclasses
+import time
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from haystack import Document
 from pydantic import BaseModel, Field
 
-from lancy import answering, auth, batch, clients, kbs, retrieval_settings, search, stats
+from lancy import answering, auth, batch, clients, docsearch, kbs, retrieval_settings, search, stats
 from lancy.config import settings
 from lancy.deps import caller, kb_filter, query_filter, readable_kb
 from lancy.filters import Filters, clauses, facets
@@ -112,6 +113,105 @@ def _probe_passage(d: Document) -> ProbePassage:
     return ProbePassage(**answering.passage(d).model_dump(), found_by=m["found_by"], fused_rank=m["fused_rank"],
                         fused_score=m["fused_score"], sub_scores=m.get("sub_scores", {}),
                         matched_terms=m.get("matched_terms", []))
+
+
+class DocumentSearchRequest(BaseModel):
+    query: str = Field(min_length=1)
+    kb: str
+    # Also search superseded and invalid versions of pushed documents.
+    include_superseded: bool = False
+    # Metadata filter: only fields the KB offers.
+    filters: Filters = {}
+    # Defaults to docsearch.POOL; the alternative exists for the eval.
+    pool: int | None = Field(default=None, ge=10, le=200)
+
+
+class DocumentHit(BaseModel):
+    doc: str
+    # From the document's metadata, where it has them (pushed documents).
+    doc_title: str | None = None
+    doc_id: str | None = None
+    revision: str | None = None
+    version: str | None = None
+    document_type: str | None = None
+    document_released_at: str | None = None
+    external_url: str | None = None
+    superseded: bool = False
+    invalid: bool = False
+    # The best passage's score (the reranker's); none for a name match.
+    score: float | None = None
+    # The searches that found any of its passages.
+    found_by: list[Literal["keyword", "vector"]] = []
+    # The words of its passages the keyword search matched, as first seen.
+    matched_terms: list[str] = []
+    # Its passages in the pool, best first; none for a name match.
+    passages: list[ProbePassage] = []
+
+
+class DocumentSearchResponse(BaseModel):
+    # Best first, at most docsearch.MAX_DOCUMENTS.
+    documents: list[DocumentHit]
+    # Documents whose name holds every word of the query, or whose DMS ID is
+    # the query, by path; also when among `documents`.
+    named: list[DocumentHit]
+    # The passages ranked (the pool the documents come from).
+    candidates: int
+    # Wall time per step: embed, search, rerank, named.
+    timings_ms: dict[str, float]
+
+
+def _hit(passages: list[Document]) -> DocumentHit:
+    first = passages[0].meta
+    found_by = {q for d in passages for q in d.meta.get("found_by", [])}
+    terms: dict[str, str] = {}
+    for d in passages:
+        for w in d.meta.get("matched_terms", []):
+            terms.setdefault(w.casefold(), w)
+    return DocumentHit(
+        doc=first["doc"],
+        **{f: str(first[f]) for f in docsearch.FIELDS if first.get(f) is not None},
+        superseded=bool(first.get("superseded")),
+        invalid=bool(first.get("invalid")),
+        score=passages[0].score if "fused_rank" in first else None,
+        found_by=[q for q in search.SUB_QUERIES if q in found_by],
+        matched_terms=list(terms.values()),
+        passages=[_probe_passage(d) for d in passages] if "fused_rank" in first else [],
+    )
+
+
+@router.post("/api/v1/search/documents")
+async def search_documents(request: DocumentSearchRequest,
+                           user: auth.User = Depends(caller("search"))) -> DocumentSearchResponse:
+    """Document search: the hybrid search over a pool of passages, reranked
+    and grouped into documents (`lancy.docsearch`), with how each passage
+    was found and the words the keyword search matched; and the documents
+    the query names."""
+    await readable_kb(request.kb, user)
+    metadata = await kb_filter(request.kb, request.filters)
+    passages, timings = await answering.retrieve(
+        request.query, request.kb, request.pool or docsearch.POOL, True, include_superseded=request.include_superseded,
+        metadata=metadata, explain=True,
+    )
+    t0 = time.perf_counter()
+    named = await docsearch.named(clients.os_client, settings().index, request.kb, request.query,
+                                  request.include_superseded, clauses(metadata or {}))
+    timings["named"] = round((time.perf_counter() - t0) * 1000, 1)
+    return DocumentSearchResponse(
+        documents=[_hit(g) for g in docsearch.group(passages)],
+        named=[_hit([d]) for d in named],
+        candidates=len(passages),
+        timings_ms=timings,
+    )
+
+
+@router.get("/api/v1/kbs/{kb}/passages")
+async def kb_passages(kb: str, ids: list[str] = Query(max_length=docsearch.POOL),
+                      user: auth.User = Depends(caller("search"))) -> list[answering.Passage]:
+    """Passages by chunk ID, in the order given, superseded ones included:
+    the citation viewer opened from a document search."""
+    await readable_kb(kb, user)
+    found = await search.by_ids(clients.os_client, settings().index, ids, [kb], include_superseded=True)
+    return [answering.passage(dataclasses.replace(d, score=d.score or 0.0)) for d in found]
 
 
 class ChunkOut(answering.Passage):

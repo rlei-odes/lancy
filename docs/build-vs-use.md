@@ -141,6 +141,14 @@ leaves many glyphs undecoded on the private corpus: 1,733 U+FFFD against 31).
   costs the search about 50 ms on a small KB, so only the probe asks for it;
   naming the sub-queries leaves the ranking as it was (dms and sds golden
   sets, identical runs with and without reranking).
+- Document search (`lancy.docsearch`): the hybrid search's reranked pool
+  grouped into documents in Python, since collapsing does not combine with
+  the hybrid query; a document ranks where its best passage ranks. Documents
+  named by the query come from a plain query with `wildcard` on the path per
+  word and a `term` on `doc_id`, collapsed on `doc` (one chunk per document,
+  for its metadata), which works outside the hybrid query. The hybrid query
+  cannot page deeper than its pool, so the search lists the top of the
+  ranking, not every document that matches.
 - Highlighting: lexical highlighting shows which words matched (Lancy 0.x
   computes this itself). In place for the probe: the explained search also
   highlights the content fields, and the marked words are the passage's

@@ -1,11 +1,15 @@
-import { ReactNode } from "react";
+import { ReactNode, Suspense } from "react";
 import { Chat } from "@/components/chat";
 
-/** / and /c/{id} share the chat, which stays mounted between them. */
+/** /, /c/{id} and /search share the chat, which stays mounted between them,
+ *  so moving from a chat to a search can animate. It reads the search from
+ *  the address (useSearchParams), hence the Suspense boundary. */
 export default function ChatLayout({ children }: { children: ReactNode }) {
     return (
         <>
-            <Chat />
+            <Suspense fallback={null}>
+                <Chat />
+            </Suspense>
             {children}
         </>
     );

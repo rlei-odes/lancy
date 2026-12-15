@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, ExternalLink } from "lucide-react";
-import { AnswerView, api, ApiError, DocumentPositions, ParsedPart, Source } from "@/lib/api";
+import { api, ApiError, Claim, DocumentPositions, ParsedPart, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
@@ -14,6 +14,10 @@ import { InlineMarkdown, PassageMarkdown } from "@/components/markdown";
 import { ParsedRegion, ParsedView } from "@/components/parsed-view";
 import { PdfPages, Region } from "@/components/pdf-pages";
 import { Select } from "@/components/select";
+
+/** What the viewer shows: an answer's passages and claims (/view/{answer ID}), or the passages a document search found
+ *  in one document (/view/search, its query as the question, no claims); Back returns to the chat or the search. */
+type Shown = { kb: string; back: string; question: string; claims: Claim[]; sources: Source[] };
 
 /** One entry of the passage list: a citation (claim and quote) or a passage only read. */
 type Entry = { handle: string; source: Source; claim?: string; quote?: string };
@@ -87,7 +91,7 @@ function Viewer() {
     const params = useSearchParams();
     const router = useRouter();
     const scroller = useRef<HTMLDivElement>(null);
-    const [view, setView] = useState<AnswerView | null>(null);
+    const [view, setView] = useState<Shown | null>(null);
     const [positions, setPositions] = useState<DocumentPositions | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [pdfError, setPdfError] = useState<string | null>(null);
@@ -100,16 +104,42 @@ function Viewer() {
 
     useEffect(() => {
         if (!me) return;
+        if (id === "search") {
+            const kb = params.get("kb") ?? "";
+            const back = params.get("back") ?? "";
+            api.passages(kb, params.getAll("ids"))
+                .then((found) =>
+                    setView({
+                        kb,
+                        back: back.startsWith("/search?") ? back : "/search",
+                        question: params.get("q") ?? "",
+                        claims: [],
+                        sources: found.map((p, i) => ({ ...p, handle: `#${i + 1}` })),
+                    }),
+                )
+                .catch((e) => setError(errorText(e)));
+            return;
+        }
         api.answerView(id)
-            .then(setView)
+            .then((v) =>
+                setView({
+                    kb: v.kb,
+                    back: v.conversation_id ? `/c/${v.conversation_id}` : "/",
+                    question: v.answer.question,
+                    claims: v.answer.claims,
+                    sources: v.answer.sources,
+                }),
+            )
             .catch((e) => setError(errorText(e)));
+        // The search's passages are read once; moving between them changes only `cite`.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, me]);
 
-    const answer = view?.answer;
-    const groups = useMemo(() => (answer ? documents(answer) : []), [answer]);
-    const quotes = useMemo(() => (answer ? citations(answer) : new Map<string, string[]>()), [answer]);
+    const groups = useMemo(() => (view ? documents(view) : []), [view]);
+    const quotes = useMemo(() => (view ? citations(view) : new Map<string, string[]>()), [view]);
     const doc = params.get("doc") ?? groups.find((g) => g.cited > 0)?.doc ?? groups[0]?.doc ?? null;
-    const group = groups.find((g) => g.doc === doc);
+    // A document found by its name alone has no passages: shown all the same.
+    const group = groups.find((g) => g.doc === doc) ?? (doc && view ? { doc, passages: [], cited: 0 } : undefined);
 
     useEffect(() => {
         if (!view || !doc) return;
@@ -128,16 +158,16 @@ function Viewer() {
 
     // Citations in claim order, then the passages only read.
     const entries = useMemo<Entry[]>(() => {
-        if (!answer || !group) return [];
+        if (!view || !group) return [];
         const bySource = new Map(group.passages.map((s) => [s.handle, s]));
-        const cited: Entry[] = answer.claims.flatMap((c) =>
+        const cited: Entry[] = view.claims.flatMap((c) =>
             c.citations
                 .filter((x) => bySource.has(x.source))
                 .map((x) => ({ handle: x.source, source: bySource.get(x.source)!, claim: c.text, quote: x.quote })),
         );
         const citedHandles = new Set(cited.map((e) => e.handle));
         return [...cited, ...group.passages.filter((s) => !citedHandles.has(s.handle)).map((s) => ({ handle: s.handle, source: s }))];
-    }, [answer, group]);
+    }, [view, group]);
     const citedCount = entries.filter((e) => e.claim !== undefined).length;
 
     const order = useMemo(() => [...new Set(entries.map((e) => e.handle))], [entries]);
@@ -145,17 +175,19 @@ function Viewer() {
 
     const go = useCallback(
         (next: { doc?: string; cite?: string | null }) => {
-            const q = new URLSearchParams();
+            // Keeps the rest of the address (a search's KB, query and passages).
+            const q = new URLSearchParams(params);
             const d = next.doc ?? doc;
             if (d) q.set("doc", d);
             const c = next.cite === undefined ? active : next.cite;
             if (c) q.set("cite", c);
+            else q.delete("cite");
             router.replace(`/view/${encodeURIComponent(id)}?${q}`, { scroll: false });
         },
-        [router, id, doc, active],
+        [router, id, doc, active, params],
     );
 
-    const back = view?.conversation_id ? `/c/${view.conversation_id}` : "/";
+    const back = view?.back ?? "/";
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -212,7 +244,7 @@ function Viewer() {
             </main>
         );
     }
-    if (!view || !answer || !group || !doc) return null;
+    if (!view || !group || !doc) return null;
 
     const first = group.passages[0];
     // The PDF's pages, or the document as parsed (other formats, and PDFs on request), or the passages as indexed.
@@ -255,7 +287,7 @@ function Viewer() {
                     className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
                 >
                     <ArrowLeft className="h-4 w-4" />
-                    {t("admin.backToChat")}
+                    {t(id === "search" ? "viewer.backToSearch" : "admin.backToChat")}
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-semibold">{fileName(doc)}</span>
@@ -323,8 +355,8 @@ function Viewer() {
             <div className="flex min-h-0 flex-1 flex-col md:flex-row">
                 <aside className="flex max-h-56 shrink-0 flex-col gap-4 overflow-y-auto border-b border-border bg-card p-3 md:max-h-none md:w-[340px] md:border-b-0 md:border-r">
                     <div className="px-1 text-[13px]">
-                        <div className="text-[12px] text-muted-foreground">{t("viewer.question")}</div>
-                        <div className="font-medium">{answer.question}</div>
+                        <div className="text-[12px] text-muted-foreground">{t(id === "search" ? "search.title" : "viewer.question")}</div>
+                        <div className="font-medium">{view.question}</div>
                     </div>
                     {citedCount > 0 && (
                         <section className="flex flex-col gap-1">
@@ -347,7 +379,7 @@ function Viewer() {
                     {entries.length > citedCount && (
                         <section className="flex flex-col gap-1">
                             <h2 className="px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
-                                {t("viewer.alsoRead")}
+                                {t(id === "search" ? "viewer.foundBySearch" : "viewer.alsoRead")}
                             </h2>
                             {entries
                                 .filter((e) => e.claim === undefined)
@@ -397,7 +429,8 @@ function Viewer() {
     );
 }
 
-/** The citation viewer: one answer's passages in one of its documents, on the document's pages or as Docling parsed it. */
+/** The citation viewer: one answer's passages in one of its documents, or a document search's passages in one document,
+ *  on the document's pages or as Docling parsed it. */
 export default function ViewerPage() {
     return (
         <Suspense>

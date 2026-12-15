@@ -1473,6 +1473,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kbs/{kb}/passages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Kb Passages
+         * @description Passages by chunk ID, in the order given, superseded ones included:
+         *     the citation viewer opened from a document search.
+         */
+        get: operations["kb_passages_api_v1_kbs__kb__passages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kbs/{kb}/positions": {
         parameters: {
             query?: never;
@@ -1554,6 +1575,29 @@ export interface paths {
          * @description Retrieval Probe: ranked passages for a query. Also feeds the eval harness.
          */
         post: operations["retrieve_api_v1_retrieve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Documents
+         * @description Document search: the hybrid search over a pool of passages, reranked
+         *     and grouped into documents (`lancy.docsearch`), with how each passage
+         *     was found and the words the keyword search matched; and the documents
+         *     the query names.
+         */
+        post: operations["search_documents_api_v1_search_documents_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2052,6 +2096,52 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** DocumentHit */
+        DocumentHit: {
+            /** Doc */
+            doc: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** Doc Title */
+            doc_title?: string | null;
+            /** Document Released At */
+            document_released_at?: string | null;
+            /** Document Type */
+            document_type?: string | null;
+            /** External Url */
+            external_url?: string | null;
+            /**
+             * Found By
+             * @default []
+             */
+            found_by: ("keyword" | "vector")[];
+            /**
+             * Invalid
+             * @default false
+             */
+            invalid: boolean;
+            /**
+             * Matched Terms
+             * @default []
+             */
+            matched_terms: string[];
+            /**
+             * Passages
+             * @default []
+             */
+            passages: components["schemas"]["ProbePassage"][];
+            /** Revision */
+            revision?: string | null;
+            /** Score */
+            score?: number | null;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
+            /** Version */
+            version?: string | null;
+        };
         /** DocumentPositions */
         DocumentPositions: {
             /** Chunks */
@@ -2064,6 +2154,40 @@ export interface components {
             filename: string;
             /** Original */
             original: boolean;
+        };
+        /** DocumentSearchRequest */
+        DocumentSearchRequest: {
+            /**
+             * Filters
+             * @default {}
+             */
+            filters: {
+                [key: string]: string[] | components["schemas"]["DateFilter"];
+            };
+            /**
+             * Include Superseded
+             * @default false
+             */
+            include_superseded: boolean;
+            /** Kb */
+            kb: string;
+            /** Pool */
+            pool?: number | null;
+            /** Query */
+            query: string;
+        };
+        /** DocumentSearchResponse */
+        DocumentSearchResponse: {
+            /** Candidates */
+            candidates: number;
+            /** Documents */
+            documents: components["schemas"]["DocumentHit"][];
+            /** Named */
+            named: components["schemas"]["DocumentHit"][];
+            /** Timings Ms */
+            timings_ms: {
+                [key: string]: number;
+            };
         };
         /** FailedRequest */
         FailedRequest: {
@@ -2239,6 +2363,48 @@ export interface components {
             blocks: {
                 [key: string]: unknown;
             }[];
+        };
+        /** Passage */
+        Passage: {
+            /**
+             * Also In
+             * @default []
+             */
+            also_in: components["schemas"]["OtherDocument"][];
+            /** Attachment */
+            attachment: string | null;
+            /** Doc */
+            doc: string;
+            /** Doc Id */
+            doc_id?: string | null;
+            /** External Url */
+            external_url?: string | null;
+            /** Headings */
+            headings: string[];
+            /** Id */
+            id: string;
+            /**
+             * Invalid
+             * @default false
+             */
+            invalid: boolean;
+            /** Page End */
+            page_end: number | null;
+            /** Page Start */
+            page_start: number | null;
+            /** Revision */
+            revision?: string | null;
+            /** Score */
+            score: number;
+            /**
+             * Superseded
+             * @default false
+             */
+            superseded: boolean;
+            /** Text */
+            text: string;
+            /** Version */
+            version?: string | null;
         };
         /** PasswordRequest */
         PasswordRequest: {
@@ -5229,6 +5395,39 @@ export interface operations {
             };
         };
     };
+    kb_passages_api_v1_kbs__kb__passages_get: {
+        parameters: {
+            query: {
+                ids: string[];
+            };
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Passage"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     kb_positions_api_v1_kbs__kb__positions_get: {
         parameters: {
             query: {
@@ -5350,6 +5549,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetrieveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_documents_api_v1_search_documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSearchResponse"];
                 };
             };
             /** @description Validation Error */

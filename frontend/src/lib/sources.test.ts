@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Answer } from "@/lib/api";
-import { alsoIn, dmsLinkTarget, dmsUrl, documents, fileName, marked, markedWords, pages } from "@/lib/sources";
+import { alsoIn, dmsLinkTarget, dmsUrl, documents, fileName, marked, markedWords, pages, snippet } from "@/lib/sources";
 
 describe("fileName", () => {
     it("decodes a pushed document's URL-encoded file name", () => {
@@ -96,5 +96,15 @@ describe("markedWords", () => {
             { text: "a+b", quote: true },
             { text: " y", quote: false },
         ]);
+    });
+});
+
+describe("snippet", () => {
+    it("drops the heading lines it starts with, table rules and marks", () => {
+        const text = "## Arbeitsanweisung KS 350\n3 Ablauf\n| Teil | Neu |\n|---|---|\n| **Riemen** | 3502-2211 |";
+        expect(snippet(text, ["Arbeitsanweisung KS 350", "3 Ablauf"])).toBe("Teil Neu Riemen 3502-2211");
+    });
+    it("keeps a passage that is only its heading", () => {
+        expect(snippet("3 Ablauf", ["3 Ablauf"])).toBe("3 Ablauf");
     });
 });

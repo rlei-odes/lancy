@@ -16,7 +16,20 @@ const CLAMP_CHARS = 420;
 const viewerHref = (answerId: string, doc: string, handle?: string) =>
     `/view/${encodeURIComponent(answerId)}?${new URLSearchParams({ doc, ...(handle ? { cite: handle } : {}) })}`;
 
-function Passage({ source, quotes, focused, href }: { source: Source; quotes: string[] | undefined; focused: boolean; href: string }) {
+/** One passage: where it is, its text (long ones clamped) with its quotes marked, or the words a search matched (`words`). */
+export function Passage({
+    source,
+    quotes,
+    words,
+    focused,
+    href,
+}: {
+    source: Source;
+    quotes: string[] | undefined;
+    words?: string[];
+    focused: boolean;
+    href: string;
+}) {
     const { t } = useI18n();
     const ref = useRef<HTMLDivElement>(null);
     const long = source.text.length > CLAMP_CHARS;
@@ -57,7 +70,7 @@ function Passage({ source, quotes, focused, href }: { source: Source; quotes: st
                     clamped && "max-h-36 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]",
                 )}
             >
-                <PassageMarkdown text={source.text} quotes={quotes ?? []} />
+                <PassageMarkdown text={source.text} quotes={quotes ?? []} words={words} />
             </div>
             {long && (
                 <button

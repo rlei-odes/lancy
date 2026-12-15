@@ -15,7 +15,7 @@ export const pages = (s: Pick<Source, "page_start" | "page_end">): string | null
     s.page_start == null ? null : s.page_end != null && s.page_end !== s.page_start ? `${s.page_start}–${s.page_end}` : `${s.page_start}`;
 
 /** The handles the answer cites, and the quotes cited from each. */
-export function citations(answer: Answer): Map<string, string[]> {
+export function citations(answer: Pick<Answer, "claims">): Map<string, string[]> {
     const out = new Map<string, string[]>();
     for (const claim of answer.claims)
         for (const c of claim.citations) out.set(c.source, [...(out.get(c.source) ?? []), ...(c.quote ? [c.quote] : [])]);
@@ -46,7 +46,7 @@ export function alsoIn(passages: { also_in?: { doc: string; doc_title?: string |
     return [...names.values()];
 }
 
-export function documents(answer: Answer): DocumentGroup[] {
+export function documents(answer: Pick<Answer, "sources" | "claims">): DocumentGroup[] {
     const cited = citations(answer);
     const groups = new Map<string, DocumentGroup>();
     for (const s of answer.sources) {
@@ -90,3 +90,18 @@ export function markedWords(text: string, words: string[]): { text: string; quot
         .map((part, i) => ({ text: part, quote: i % 2 === 1 }))
         .filter((part) => part.text);
 }
+
+/** A passage's text as one line of plain words: the title and heading lines it starts with (the card shows the heading),
+ *  Markdown's table rules, marks and line breaks gone. */
+export const snippet = (text: string, headings: string[]) => {
+    const bare = (line: string) => line.replace(/[#*_`]/g, "").trim();
+    const known = new Set(headings.map(bare));
+    const lines = text.split("\n");
+    while (lines.length > 1 && (!bare(lines[0]) || known.has(bare(lines[0])))) lines.shift();
+    return lines
+        .join("\n")
+        .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, " ")
+        .replace(/[|#*_`>]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+};

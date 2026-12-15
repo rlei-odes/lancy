@@ -443,6 +443,11 @@ async def has_document(os_client: AsyncOpenSearch, index: str, kb: str, doc: str
 FIND_DOCUMENTS = 50
 
 
+def wildcard_escape(text: str) -> str:
+    """The text as a literal inside a wildcard pattern."""
+    return "".join("\\" + c if c in "*?\\" else c for c in text)
+
+
 async def find_documents(os_client: AsyncOpenSearch, index: str, kb: str, name: str, limit: int = FIND_DOCUMENTS,
                          filters: list[dict] | None = None) -> dict:
     """A KB's documents whose path contains `name` (any case; all when empty),
@@ -451,8 +456,7 @@ async def find_documents(os_client: AsyncOpenSearch, index: str, kb: str, name: 
     {total, documents: [{doc, chunks, tokens: {min, median, max}, superseded, invalid}]}."""
     clauses: list[dict] = [{"term": {"kb": kb}}, *(filters or [])]
     if name.strip():
-        pattern = "".join("\\" + c if c in "*?\\" else c for c in name.strip())
-        clauses.append({"wildcard": {"doc": {"value": f"*{pattern}*", "case_insensitive": True}}})
+        clauses.append({"wildcard": {"doc": {"value": f"*{wildcard_escape(name.strip())}*", "case_insensitive": True}}})
     body = {
         "size": 0,
         "query": {"bool": {"filter": clauses}},

@@ -1267,6 +1267,25 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   Abstain 0.93–1.00, Complete 0.96, generate median 26.0–26.7 s, the same as
   without it. That the cap ends a looping reply is checked with a 40-character
   limit on vLLM directly.
+- **Document search** (`POST /api/v1/search/documents`, `run_next.py
+  --documents`): one entry per document, best first, so Doc@k counts
+  documents. Against the probe's ten reranked passages (min-max), on
+  `dms2-all` and `sds-all`:
+
+  | Run | Doc@1 | Doc@3 | Doc@5 | Doc@10 | Documents (median) | Rerank (median) |
+  |---|---|---|---|---|---|---|
+  | dms: probe, top 10 passages | 0.62 | 0.83 | 0.87 | 0.95 | – | – |
+  | dms: documents, pool 50 | 0.71 | 0.91 | 0.94 | 0.97 | 23 | 1.5 s |
+  | dms: documents, pool 100 | 0.71 | 0.92 | 0.95 | 0.97 | 30 | 2.8 s |
+  | sds: probe, top 10 passages | 0.65 | 0.88 | 0.94 | 1.00 | – | – |
+  | sds: documents, pool 50 | 0.76 | 0.94 | 1.00 | 1.00 | 14 | 0.6 s |
+  | sds: documents, pool 100 | 0.76 | 0.94 | 1.00 | 1.00 | 17 | 1.0 s |
+
+  Grouping puts an evidence document first more often than the first
+  passage does (dms 0.62 to 0.71). A pool of 100 ranks the same documents
+  first and only lengthens the tail, at twice the reranking time, so the pool
+  is 50. Runs: `runs/next-{dms,sds}-documents-pool{50,100}.json`,
+  `runs/next-{dms,sds}-minmax-rerank-k10.json`.
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).

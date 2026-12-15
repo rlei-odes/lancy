@@ -63,6 +63,10 @@ GPUs, and nothing leaves the network.
   supplies.
 - Superseded and invalid revisions stay out of answers unless asked for, and are marked when
   they appear.
+- Document search beside the chat: a new inquiry is a question or a search. The search lists the
+  matching documents with their type, DMS ID, release date and the best passage, documents
+  named by the search words first; a click shows the passages found in a document, and the
+  viewer opens it at them.
 
 ### Documents in
 
