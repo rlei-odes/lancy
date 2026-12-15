@@ -5,12 +5,17 @@ retrieval and the chunk lookup."""
 import asyncio
 import json
 
+import httpx
+import httpx2
+import openai
+import opensearchpy
 import pytest
 from fastapi.testclient import TestClient
 from haystack import Document, component
 from haystack.dataclasses import ChatMessage, StreamingChunk, ToolCall
 
 from lancy import answer, answering, api, auth, clients, db, search, usage
+from lancy.config import settings
 
 PASSWORD = "correct horse battery"
 
@@ -278,6 +283,32 @@ def test_a_failed_streamed_turn_ends_with_an_error_event(users, llm, monkeypatch
     assert "secret detail" not in json.dumps(client.get(f"/api/v1/answers/{failed['answer_id']}", headers=anna).json())
     assert [c["id"] for c in client.get("/api/v1/conversations", headers=anna).json()] == [cid]
     assert usage.usage(30)["answers"]["status"] == {"failed": 1}
+
+
+def test_a_failed_turn_names_the_service_it_could_not_reach(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    embeddings = httpx2.Request("POST", settings().embed_base_url + "/embeddings")
+
+    async def unreachable(*args, **kwargs):
+        raise openai.APIConnectionError(request=embeddings)
+
+    monkeypatch.setattr(answering, "retrieve", unreachable)
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Warum riss er?"},
+                                 headers=anna))
+    reason = "the embedding model cannot be reached (EMBED_BASE_URL)"
+    assert events[-1] == ("error", {"detail": reason})
+    assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["answers"][0]["error"] == reason
+
+
+def test_a_failure_names_the_reranker_and_the_search_index():
+    rerank = httpx.ConnectError("refused", request=httpx.Request("POST", settings().rerank_url))
+    assert answering.failure(rerank) == "the reranker cannot be reached (RERANK_URL)"
+    assert answering.failure(opensearchpy.ConnectionError("N/A", "refused", None)) == (
+        "the search index cannot be reached (OPENSEARCH_URL)")
+    # Any other address, and an error without one, keep the exception's class.
+    assert answering.failure(httpx.ConnectError("refused", request=httpx.Request("GET", "http://elsewhere"))) == "ConnectError"
+    assert answering.failure(httpx.ConnectError("refused")) == "ConnectError"
 
 
 def test_a_follow_up_skips_a_failed_turn(users, llm, monkeypatch):

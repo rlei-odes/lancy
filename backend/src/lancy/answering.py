@@ -9,6 +9,9 @@ import logging
 import time
 from typing import Literal
 
+import httpx
+import openai
+import opensearchpy
 from haystack import Document
 from pydantic import BaseModel
 
@@ -182,7 +185,8 @@ class AnswerResponse(BaseModel):
     timings_ms: dict[str, float]
     usage: dict[str, int]
     created_at: str | None = None
-    # A failed turn: the class of the exception that ended it.
+    # A failed turn: the service that could not be reached, or the class of
+    # the exception that ended it.
     error: str | None = None
 
 
@@ -279,12 +283,42 @@ async def _record_stopped(
     logger.info("answer %s stopped, recorded", answer_id)
 
 
+# The services an answer calls, by setting, with the name a user is shown.
+_SERVICES = {
+    "llm_base_url": "the language model",
+    "embed_base_url": "the embedding model",
+    "rerank_url": "the reranker",
+    "opensearch_url": "the search index",
+}
+
+
+def failure(exc: Exception) -> str:
+    """Why an answer failed, without the exception's message: which service
+    could not be reached, and the setting with its address; otherwise the
+    exception's class."""
+    s = settings()
+    url = None
+    match exc:
+        case openai.APIConnectionError() | httpx.TransportError():
+            try:
+                url = str(exc.request.url)
+            except RuntimeError:  # an httpx error raised without its request
+                pass
+        case opensearchpy.ConnectionError():
+            url = s.opensearch_url
+    if url:
+        for setting, name in _SERVICES.items():
+            if url.startswith(getattr(s, setting).rstrip("/")):
+                return f"{name} cannot be reached ({setting.upper()})"
+    return type(exc).__name__
+
+
 async def _record_failure(
     user: auth.User, kb: str, question: str, include_superseded: bool, conversation_id: str | None,
     earlier: list[dict], metadata: filters.Filters | None, exc: Exception, t_start: float,
 ) -> None:
     """The record of a failed answer: question, KB, conversation, filter and
-    the exception's class, no claims or sources; a reply that was not valid
+    why it failed (`failure`), no claims or sources; a reply that was not valid
     JSON, or that reached the token limit, with its prompt. A record that cannot be written is logged; the
     answer's own exception propagates either way."""
     lang = _language(question, earlier)
@@ -296,12 +330,12 @@ async def _record_failure(
             user.id, kb, question, answer.Answer("failed", [], "", {}, lang), settings().llm_model,
             answer.PROMPT_VERSION, {"total": round((time.perf_counter() - t_start) * 1000, 1)}, {}, [], None,
             conversation_id, include_superseded, llm_io, filters.dump(metadata) if metadata else None,
-            type(exc).__name__,
+            failure(exc),
         )
     except Exception:
         logger.exception("the record of a failed answer could not be written")
         return
-    logger.warning("answer %s failed (%s), recorded", answer_id, type(exc).__name__)
+    logger.warning("answer %s failed (%s), recorded", answer_id, failure(exc))
 
 
 async def _answer(
