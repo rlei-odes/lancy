@@ -31,15 +31,22 @@ the feature, light, at twice the pixel density (`out/features/<name>.png`).
 | Several knowledge bases | Everyone | Each user sees the knowledge bases their directory groups may read, and picks one per conversation. | `kb-picker` | The picker with *Machine documentation* and *Safety data sheets*. |
 | Conversation history | Everyone | Conversations by period, searchable, renamed or deleted; each at its own address. | `history` | The sidebar with Anna's conversations. |
 
-## 2. Explorer: search made visible
+## 2. Document search
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|
-| Retrieval probe | Admins, quality engineers | What the search finds for a query, ranked as an answer would get it, with each step's time; no answer written. | `probe` | A probe for the belt tension, the ranked passages. |
+| Document search | Everyone | A new inquiry is a question or a search. The search lists the documents that match, best first, with their type, DMS ID, release date and best passage, the search words marked; a click shows the passages found in a document, and the viewer opens it at them. Documents whose name or DMS ID the search names come first. | `search` (website) | The documents found for the belt tension, the change notice ECN-2026-016 selected and its passages beside the results. |
+| Ask about chosen documents | Quality engineers | Up to ten documents checked in the search, or one from an answer's documents, become a chat answered from them alone: read in full when they fit, else searched, and the answer says which. | `search-choose`, `ask-documents` | Two documents checked and the bar that asks about them; the composer of the new inquiry about them, its scope and the note that they will be read in full. |
+
+## 3. Explorer: search made visible
+
+| Feature | Who benefits | What it gives them | Screenshot | Shows |
+|---|---|---|---|---|
+| Retrieval probe | Admins, quality engineers | What the search finds for a query, ranked as an answer would get it: which search found each passage (keyword, vector) and with what score, how far reranking moved it, the keyword hits marked, the reranker's whole pool below the cut; each step's time; no answer written. | `probe` | A probe for the belt tension, the ranked passages with their badges. |
 | Chunk browser | Admins | A document's chunks as indexed: sizes, headings, text. | `chunks` | The chunks of one 8D report. |
 | Knowledge base statistics | Admins | Chunk sizes, chunks per document, the chunks too long or too short. | `kb-stats` | The statistics of *Machine documentation*. |
 
-## 3. Batch analysis
+## 4. Batch analysis
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|
@@ -47,7 +54,7 @@ the feature, light, at twice the pixel density (`out/features/<name>.png`).
 | Question sets | Quality engineers | Questions saved under a name and used again. | `question-sets` | A new analysis with the saved set "8D review". |
 | Direct mode | Quality engineers | One instruction applied to each document, such as a summary; the results downloaded as Markdown. | `batch-direct` | Three SOPs summarised for the weekly quality meeting. |
 
-## 4. Administration
+## 5. Administration
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|
@@ -61,7 +68,7 @@ the feature, light, at twice the pixel density (`out/features/<name>.png`).
 | Data retention | Admins | How long chats, answer records and log entries are kept. | `admin-retention` | The retention page. |
 | Login | Admins | The company directory over LDAP or OpenID Connect, checked before it is saved. | `admin-login` | The LDAP settings of the demo directory. |
 
-## 5. For everyone
+## 6. For everyone
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|

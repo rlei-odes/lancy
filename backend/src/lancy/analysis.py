@@ -170,7 +170,7 @@ class Analysis:
     llm_io: list[dict] | None = None  # the raw exchanges, while LLM debug is on
 
 
-async def _count(messages: list[dict]) -> tuple[int, int]:
+async def count_tokens(messages: list[dict]) -> tuple[int, int]:
     """The prompt's length and the model's context length, from vLLM."""
     s = settings()
     url = s.llm_base_url.rstrip("/").removesuffix("/v1") + "/tokenize"
@@ -200,7 +200,7 @@ def _user(doc: str, chunks: list[str], questions: list[Question], part: tuple[in
 
 
 async def _fits(doc: str, chunks: list[str], questions: list[Question], limit: int) -> bool:
-    count, _ = await _count([{"role": "system", "content": SYSTEM_PROMPT},
+    count, _ = await count_tokens([{"role": "system", "content": SYSTEM_PROMPT},
                              {"role": "user", "content": _user(doc, chunks, questions, (99, 99))}])
     return count <= limit
 
@@ -256,7 +256,7 @@ async def analyze(
         return Analysis("not_found")
     max_tokens = _REPLY_BASE + _REPLY_PER_QUESTION * len(questions) + REASONING_TOKENS
     user = _user(name, chunks, questions)
-    count, context = await _count([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}])
+    count, context = await count_tokens([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}])
     limit = context - max_tokens
     parts = [chunks] if count <= limit else await _split(name, chunks, questions, count, len(user), limit)
     if len(parts) > settings().analysis_max_parts:
@@ -326,7 +326,7 @@ async def direct(llm: OpenAIChatGenerator, os_client: AsyncOpenSearch, kb: str, 
     if not chunks:
         return Analysis("not_found")
     messages = [ChatMessage.from_system(DIRECT_PROMPT), ChatMessage.from_user(_direct_user(name, chunks, instruction))]
-    count, context = await _count([{"role": "system", "content": messages[0].text},
+    count, context = await count_tokens([{"role": "system", "content": messages[0].text},
                                    {"role": "user", "content": messages[1].text}])
     room = context - count
     # A reply as long as the document, and the reasoning before it.

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, ExternalLink, Maximize2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Maximize2, MessageSquarePlus } from "lucide-react";
 import { Answer, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -85,8 +85,9 @@ export function Passage({
     );
 }
 
-/** Every passage the model was shown for one answer, by document; the cited ones marked, their quotes highlighted. */
-export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus: string | null }) {
+/** Every passage the model was shown for one answer, by document; the cited ones marked, their quotes highlighted.
+ *  `onAsk`: a new inquiry about one of the documents (a document scope). */
+export function DocumentsPanel({ answer, focus, onAsk }: { answer: Answer | null; focus: string | null; onAsk?: (doc: string) => void }) {
     const { t } = useI18n();
     const [tab, setTab] = useState<"all" | "cited">("all");
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -176,6 +177,17 @@ export function DocumentsPanel({ answer, focus }: { answer: Answer | null; focus
                                         )}
                                     </span>
                                 </button>
+                                {onAsk && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onAsk(d.doc)}
+                                        title={t("scope.askOne")}
+                                        aria-label={t("scope.askOne")}
+                                        className="my-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-primary"
+                                    >
+                                        <MessageSquarePlus className="h-4 w-4" />
+                                    </button>
+                                )}
                                 {dmsUrl(first) && (
                                     <a
                                         href={dmsUrl(first)!}

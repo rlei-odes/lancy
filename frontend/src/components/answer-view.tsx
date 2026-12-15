@@ -122,15 +122,27 @@ export function StepLine({ step, icon, className }: { step: Step; icon?: ReactNo
         <li className={cn("flex items-baseline gap-2", className)}>
             {icon ?? <Search className="h-3.5 w-3.5 shrink-0 translate-y-0.5 text-muted-foreground" />}
             <span className="shrink-0 text-muted-foreground">
-                {t(step.by === "question" ? "answer.stepQuestion" : step.by === "agent" ? "answer.stepAgent" : "answer.stepConversation")}
+                {t(
+                    step.by === "question"
+                        ? "answer.stepQuestion"
+                        : step.by === "agent"
+                          ? "answer.stepAgent"
+                          : step.by === "documents"
+                            ? "answer.stepDocuments"
+                            : "answer.stepConversation",
+                )}
             </span>
             <span className="min-w-0 flex-1 font-medium">
-                {step.by === "conversation" ? t("answer.stepCarried", { count: step.passages.length }) : step.query}
+                {step.by === "conversation"
+                    ? t("answer.stepCarried", { count: step.passages.length })
+                    : step.by === "documents"
+                      ? t("answer.stepRead", { count: step.passages.length })
+                      : step.query}
             </span>
             <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                 {step.by === "agent" && step.passages.length === 0
                     ? t("answer.stepRepeat")
-                    : step.by === "conversation"
+                    : step.by === "conversation" || step.by === "documents"
                       ? ""
                       : t("answer.stepNew", { count: step.new })}
             </span>
@@ -246,7 +258,7 @@ export function AnswerView({
             : null;
     const [copied, setCopied] = useState(false);
     const docs = documents(answer);
-    const searches = answer.steps.filter((step) => step.by !== "conversation").length;
+    const searches = answer.steps.filter((step) => step.by !== "conversation" && step.by !== "documents").length;
     // The passages the searches ranked theirs among (the reranker's pools); 0 in records from before it was kept.
     const candidates = answer.steps.reduce((n, step) => n + (step.candidates ?? 0), 0);
     // Where the time went: finding (embedding and search), reranking, the agent's own turns, writing.
@@ -255,6 +267,7 @@ export function AnswerView({
     const split = [
         [t("answer.timeSearch"), found],
         [t("answer.timeRerank"), ms.rerank ?? 0],
+        [t("answer.timeRead"), ms.read ?? 0],
         [t("answer.timeAgent"), Math.max(0, (ms.agent ?? 0) - found - (ms.rerank ?? 0))],
         [t("answer.timeWriting"), ms.generate ?? 0],
     ] as const;
@@ -279,6 +292,7 @@ export function AnswerView({
 
     return (
         <div className="flex flex-col gap-2">
+            {answer.reading === "passages" && <p className="text-[13px] text-warning">{t("answer.scopeTooLong")}</p>}
             {answer.claims.length > 0 && <Claims claims={answer.claims} sources={answer.sources} onOpen={onOpen} />}
             {answer.status === "partial" && answer.missing && (
                 <p className="rounded-lg bg-warning-background px-3 py-2 text-[13px] text-warning">
@@ -308,11 +322,13 @@ export function AnswerView({
                 )}
                 <button type="button" onClick={() => setShowSteps((v) => !v)} className={iconButton}>
                     {showSteps ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                    {searches === 0
-                        ? t("answer.noSearch")
-                        : searches === 1
-                          ? t("answer.search")
-                          : t("answer.searches", { count: searches })}
+                    {answer.reading === "full"
+                        ? t("answer.stepDocuments")
+                        : searches === 0
+                          ? t("answer.noSearch")
+                          : searches === 1
+                            ? t("answer.search")
+                            : t("answer.searches", { count: searches })}
                 </button>
                 <button type="button" onClick={copy} className={iconButton} aria-label={copied ? t("answer.copied") : t("answer.copy")}>
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -330,9 +346,14 @@ export function AnswerView({
             <div className="select-none font-mono text-[11px] text-muted-foreground">
                 {[
                     kbTitle,
-                    candidates > 0
-                        ? t("answer.passagesOf", { count: answer.sources.length, candidates })
-                        : t("docs.passages", { count: answer.sources.length }),
+                    answer.reading === "full"
+                        ? t(docs.length === 1 ? "answer.readInFullOne" : "answer.readInFull", {
+                              count: docs.length,
+                              tokens: Math.max(1, Math.round((answer.usage.prompt_tokens ?? 0) / 1000)),
+                          })
+                        : candidates > 0
+                          ? t("answer.passagesOf", { count: answer.sources.length, candidates })
+                          : t("docs.passages", { count: answer.sources.length }),
                     answer.model,
                     seconds !== undefined && `${seconds.toFixed(1)} s${parts.length > 1 ? ` (${parts.join(" · ")})` : ""}`,
                     speed !== null && t("answer.speed", { speed }),

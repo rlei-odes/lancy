@@ -63,6 +63,8 @@ GPUs, and nothing leaves the network.
   supplies.
 - Superseded and invalid revisions stay out of answers unless asked for, and are marked when
   they appear.
+- Questions about chosen documents: up to ten documents found in the search, or named in an
+  answer, read in full when they fit, else searched alone; the answer says which.
 - Document search beside the chat: a new inquiry is a question or a search. The search lists the
   matching documents with their type, DMS ID, release date and the best passage, documents
   named by the search words first; a click shows the passages found in a document, and the

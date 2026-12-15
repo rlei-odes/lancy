@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from haystack import Document, component
 from haystack.dataclasses import ChatMessage, StreamingChunk, ToolCall
 
-from lancy import answer, answering, api, auth, clients, db, search, usage
+from lancy import analysis, answer, answering, api, auth, clients, db, scope, search, usage
 from lancy.config import settings
 
 PASSWORD = "correct horse battery"
@@ -515,3 +515,96 @@ def test_a_failed_stop_record_does_not_replay_an_earlier_stopped_turn(users, llm
     second = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream",
                                  json={"question": "Warum riss der Zahnriemen?"}, headers=anna))
     assert second[-1] == ("error", {"detail": "the answer was stopped"})
+
+
+# ── Document scope (lancy.scope) ─────────────────────────────────────────────
+
+
+def _scoped(client, headers, monkeypatch, documents=("sop.pdf", "8d.pdf")) -> str:
+    async def has_document(os_client, index, kb, doc):
+        return doc in ("sop.pdf", "8d.pdf")
+
+    monkeypatch.setattr(search, "has_document", has_document)
+    r = client.post("/api/v1/conversations", json={"kb": "a", "documents": list(documents)}, headers=headers)
+    assert r.status_code == 201, r.text
+    assert r.json()["documents"] == list(documents)
+    return r.json()["id"]
+
+
+def test_a_scope_names_documents_of_the_kb_and_no_filter(users, monkeypatch):
+    client, _, anna, _, _ = users
+
+    async def has_document(os_client, index, kb, doc):
+        return doc == "sop.pdf"
+
+    monkeypatch.setattr(search, "has_document", has_document)
+    r = client.post("/api/v1/conversations", json={"kb": "a", "documents": ["sop.pdf", "gone.pdf"]}, headers=anna)
+    assert r.status_code == 422 and "gone.pdf" in r.json()["detail"]
+    too_many = [f"{i}.pdf" for i in range(scope.MAX_DOCUMENTS + 1)]
+    assert client.post("/api/v1/conversations", json={"kb": "a", "documents": too_many}, headers=anna).status_code == 422
+    cid = client.post("/api/v1/conversations", json={"kb": "a", "documents": ["sop.pdf"]}, headers=anna).json()["id"]
+    assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["documents"] == ["sop.pdf"]
+
+
+def test_a_scope_that_fits_is_read_whole_with_its_own_answer_room(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = _scoped(client, anna, monkeypatch)
+    whole = [Document(id=f"w{i}", content=f"Teil {i}", meta={"doc": d, "doc_title": d}, score=0.0)
+             for i, d in enumerate(["sop.pdf", "sop.pdf", "8d.pdf"])]
+    asked = {}
+
+    async def chunks(os_client, index, kb, documents):
+        asked["documents"] = documents
+        return whole
+
+    async def count_tokens(messages):
+        return 5_000, 262_144
+
+    async def no_search(*args, **kwargs):
+        raise AssertionError("a scope read in full is not searched")
+
+    monkeypatch.setattr(scope, "chunks", chunks)
+    monkeypatch.setattr(analysis, "count_tokens", count_tokens)
+    monkeypatch.setattr(answering, "retrieve", no_search)
+    sent = []
+    real = llm.run_async
+
+    async def recording(messages, tools=None, **kwargs):
+        sent.append(kwargs.get("generation_kwargs") or {})
+        return await real(messages, tools, **kwargs)
+
+    monkeypatch.setattr(llm, "run_async", recording)
+    body = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Was steht drin?", "agent": True},
+                       headers=anna).json()
+    assert asked["documents"] == ["sop.pdf", "8d.pdf"]
+    assert body["reading"] == "full" and [s["id"] for s in body["sources"]] == ["w0", "w1", "w2"]
+    assert [(st["by"], st["passages"]) for st in body["steps"]] == [("documents", ["S1", "S2", "S3"])]
+    # No agent turn, and the answer has its own room.
+    assert body["agent"] is None and sent[-1]["max_tokens"] == settings().document_answer_max_tokens
+    stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()
+    assert stored["answers"][0]["reading"] == "full"
+
+
+def test_a_scope_too_long_to_read_is_searched_alone(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = _scoped(client, anna, monkeypatch)
+
+    async def chunks(os_client, index, kb, documents):
+        return [Document(id="w0", content="x", meta={"doc": "sop.pdf"}, score=0.0)]
+
+    async def count_tokens(messages):
+        return 500_000, 262_144
+
+    searched = {}
+
+    async def retrieve(query, kb, top_k, rerank, *args, **kwargs):
+        searched.update(documents=kwargs.get("documents"), include_superseded=kwargs.get("include_superseded"))
+        return [Document(id="a", content=CHUNKS["a"].content, meta=dict(CHUNKS["a"].meta), score=0.9)], {"search": 1.0}
+
+    monkeypatch.setattr(scope, "chunks", chunks)
+    monkeypatch.setattr(analysis, "count_tokens", count_tokens)
+    monkeypatch.setattr(answering, "retrieve", retrieve)
+    body = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Was steht drin?"}, headers=anna).json()
+    # The scope's documents are searched, whatever their status: they were chosen by name.
+    assert searched == {"documents": ["sop.pdf", "8d.pdf"], "include_superseded": True}
+    assert body["reading"] == "passages" and [s["id"] for s in body["sources"]] == ["a"]

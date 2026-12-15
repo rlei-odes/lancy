@@ -917,7 +917,9 @@ export interface paths {
         put?: never;
         /**
          * Create Conversation
-         * @description A new conversation on one KB and under one metadata filter, both fixed for all its turns.
+         * @description A new conversation on one KB, under one metadata filter or scoped to
+         *     chosen documents of the KB, fixed for all its turns. 422 for a scope with
+         *     a filter, or naming a document the KB does not have.
          */
         post: operations["create_conversation_api_v1_conversations_post"];
         delete?: never;
@@ -1541,6 +1543,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/kbs/{kb}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Scope Size
+         * @description A document scope's size before its first question, estimated from the
+         *     chunks' stored token counts, so the composer can say whether it will be
+         *     read in full (lancy.scope). The turn counts exactly.
+         */
+        post: operations["scope_size_api_v1_kbs__kb__scope_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kbs/{kb}/stats": {
         parameters: {
             query?: never;
@@ -1683,6 +1707,8 @@ export interface components {
             prompt_version: string;
             /** Question */
             question: string;
+            /** Reading */
+            reading?: ("full" | "passages") | null;
             /** Sources */
             sources: components["schemas"]["Source"][];
             /**
@@ -1853,6 +1879,11 @@ export interface components {
             /** Created At */
             created_at: string;
             /**
+             * Documents
+             * @default []
+             */
+            documents: string[];
+            /**
              * Filters
              * @default {}
              */
@@ -1873,6 +1904,11 @@ export interface components {
         /** ConversationRequest */
         ConversationRequest: {
             /**
+             * Documents
+             * @default []
+             */
+            documents: string[];
+            /**
              * Filters
              * @default {}
              */
@@ -1888,6 +1924,11 @@ export interface components {
             answers: components["schemas"]["AnswerResponse"][];
             /** Created At */
             created_at: string;
+            /**
+             * Documents
+             * @default []
+             */
+            documents: string[];
             /**
              * Filters
              * @default {}
@@ -2620,6 +2661,31 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** ScopeDocument */
+        ScopeDocument: {
+            /** Chunks */
+            chunks: number;
+            /** Doc */
+            doc: string;
+            /** Tokens */
+            tokens: number;
+        };
+        /** ScopeRequest */
+        ScopeRequest: {
+            /** Documents */
+            documents: string[];
+        };
+        /** ScopeSize */
+        ScopeSize: {
+            /** Budget */
+            budget: number;
+            /** Documents */
+            documents: components["schemas"]["ScopeDocument"][];
+            /** Fits */
+            fits: boolean;
+            /** Tokens */
+            tokens: number;
+        };
         /** SizeFlags */
         SizeFlags: {
             /** Over Chunk Limit */
@@ -2682,14 +2748,15 @@ export interface components {
          * StepOut
          * @description One search of the answer: the question's own, or one the agent issued;
          *     in a follow-up, first the previous turn's passages (`by` "conversation",
-         *     no query).
+         *     no query); in a document scope read in full, its documents' chunks
+         *     (`by` "documents", no query, no search).
          */
         StepOut: {
             /**
              * By
              * @enum {string}
              */
-            by: "question" | "agent" | "conversation";
+            by: "question" | "agent" | "conversation" | "documents";
             /** Candidates */
             candidates?: number | null;
             /** Ms */
@@ -5485,6 +5552,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scope_size_api_v1_kbs__kb__scope_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScopeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeSize"];
                 };
             };
             /** @description Validation Error */

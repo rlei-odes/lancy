@@ -212,7 +212,7 @@ def test_a_long_document_is_read_in_parts_and_the_answers_combined(monkeypatch):
             return {"replies": [ChatMessage.from_assistant(json.dumps(reply), meta={"finish_reason": "stop", "usage": {"prompt_tokens": 10}})]}
 
     monkeypatch.setattr(analysis, "document_text", document_text)
-    monkeypatch.setattr(analysis, "_count", count)
+    monkeypatch.setattr(analysis, "count_tokens", count)
     monkeypatch.setattr(analysis.debug, "enabled", lambda: False)
     a = asyncio.run(analysis.analyze(Llm(), None, "a", "d.pdf", [Question(question="Welche Maschine?")]))
     assert a.status == "ok" and a.parts > 1 and len(calls) == a.parts + 1
@@ -263,7 +263,7 @@ def test_direct_mode_reads_the_whole_document_and_keeps_the_markdown(monkeypatch
                                                            meta={"finish_reason": self.finish, "usage": {"prompt_tokens": 10}})]}
 
     monkeypatch.setattr(analysis, "document_text", document_text)
-    monkeypatch.setattr(analysis, "_count", count)
+    monkeypatch.setattr(analysis, "count_tokens", count)
     monkeypatch.setattr(analysis.debug, "enabled", lambda: False)
     instruction = "Use Form Boost instead of the Word template."
     a = asyncio.run(analysis.direct(Llm(), None, "a", "v12.docx", instruction))

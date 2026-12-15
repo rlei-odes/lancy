@@ -35,6 +35,14 @@ turns (questions and claims) and starts from the previous turn's passages,
 and the agent loop decides whether they suffice or searches for what they
 lack. Rename (`PATCH`) and delete (`DELETE`, which hides the conversation;
 its answer records stay). `POST /api/v1/answer` stays outside conversations.
+A conversation created with `"documents": [doc, …]` (at most 10 of its KB,
+not with `filters`) is scoped to them: each turn reads them whole when the
+answer's prompt stays within `DOCUMENT_READ_TOKENS` (counted with vLLM's
+`/tokenize`; the answer then has `DOCUMENT_ANSWER_MAX_TOKENS`), else searches
+them alone; the answer's `reading` says which (`full` or `passages`), and a
+step `by` "documents" lists the chunks read. `POST /api/v1/kbs/{kb}/scope`
+estimates a scope's size before the first question, from the chunks' stored
+token counts with a margin ([ADR 0001](adr/0001-ask-about-documents.md)).
 `POST /api/v1/conversations/{id}/answer/stream` answers the same way as
 server-sent events: each search as it starts and returns, the passages, each
 claim as it is written, then the whole answer. Each claim carries a `layout`

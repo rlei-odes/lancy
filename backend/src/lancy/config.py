@@ -176,6 +176,15 @@ class Settings(BaseSettings):
     # Batch analysis (lancy.analysis): a document longer than the model's
     # context is read in parts; one needing more than this many is skipped.
     analysis_max_parts: int = 8
+    # A conversation scoped to chosen documents (lancy.scope) reads them whole
+    # when the answer's prompt stays within this many tokens (and the model's
+    # context leaves room for the answer); else it searches them. Below the
+    # model's context: a long prompt holds much of the KV cache and waits
+    # long before the first claim (docs/adr/0001-ask-about-documents.md).
+    document_read_tokens: int = 100_000
+    # The answer's room when the documents are read whole: a summary or a
+    # comparison of whole documents runs longer than an answer from passages.
+    document_answer_max_tokens: int = 32_768
     # Agent loop (lancy.agent): searches the LLM may add to the first one, and
     # reranked passages each of them returns.
     agent_searches: int = 3

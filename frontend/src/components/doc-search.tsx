@@ -3,8 +3,8 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Database, ExternalLink, FileSearch, FileText, Maximize2, MessageSquare, Search } from "lucide-react";
-import { api, DocumentHit, DocumentSearch, Facet, Filters, Kb } from "@/lib/api";
+import { Database, ExternalLink, FileSearch, FileText, Maximize2, MessageSquare, MessageSquarePlus, Search, X } from "lucide-react";
+import { api, DocumentHit, DocumentSearch, Facet, Filters, Kb, MAX_SCOPE_DOCUMENTS } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
@@ -47,12 +47,15 @@ export function useDocSearch(active: boolean, onOptions: (o: Pick<Options, "kb" 
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
+    // The documents checked to ask about, at most MAX_SCOPE_DOCUMENTS; a new search starts with none.
+    const [checked, setChecked] = useState<string[]>([]);
     const latest = useRef("");
 
     useEffect(() => {
         const search = active ? asked(new URLSearchParams(key)) : null;
         latest.current = key;
         setSelected(null);
+        setChecked([]);
         setError(null);
         if (!search) {
             setResult(null);
@@ -74,12 +77,35 @@ export function useDocSearch(active: boolean, onOptions: (o: Pick<Options, "kb" 
     }, [key, active]);
 
     const query = asked(new URLSearchParams(key))?.query ?? "";
-    return { query, result: result?.key === key ? result.data : null, busy, error, selected, select: setSelected, back: `/search?${key}` };
+    const check = (doc: string, on: boolean) =>
+        setChecked((c) => (on ? (c.includes(doc) || c.length >= MAX_SCOPE_DOCUMENTS ? c : [...c, doc]) : c.filter((d) => d !== doc)));
+    return {
+        query,
+        result: result?.key === key ? result.data : null,
+        busy,
+        error,
+        selected,
+        select: setSelected,
+        checked,
+        check,
+        back: `/search?${key}`,
+    };
 }
 
 /** The two kinds of inquiry, offered while the new one is still empty. */
-export function InquiryChoice({ mode, onAsk, onSearch }: { mode: "chat" | "search"; onAsk: () => void; onSearch: () => void }) {
+export function InquiryChoice({
+    mode,
+    hidden = false,
+    onAsk,
+    onSearch,
+}: {
+    mode: "chat" | "search";
+    hidden?: boolean;
+    onAsk: () => void;
+    onSearch: () => void;
+}) {
     const { t } = useI18n();
+    if (hidden) return null;
     const choices = [
         { id: "chat", icon: MessageSquare, label: t("inquiry.ask"), hint: t("inquiry.askHint"), onClick: onAsk },
         { id: "search", icon: FileSearch, label: t("inquiry.search"), hint: t("inquiry.searchHint"), onClick: onSearch },
@@ -273,7 +299,23 @@ const DELAYS = [
 ];
 
 /** One found document: its name and facts, the best passage's heading and words, how many passages; a click selects it. */
-function ResultCard({ hit, index, selected, onSelect }: { hit: DocumentHit; index: number; selected: boolean; onSelect: () => void }) {
+function ResultCard({
+    hit,
+    index,
+    selected,
+    onSelect,
+    checked,
+    checkable,
+    onCheck,
+}: {
+    hit: DocumentHit;
+    index: number;
+    selected: boolean;
+    onSelect: () => void;
+    checked: boolean;
+    checkable: boolean;
+    onCheck: (on: boolean) => void;
+}) {
     const { t } = useI18n();
     const { title, file } = names(hit);
     const best = hit.passages[0];
@@ -289,7 +331,8 @@ function ResultCard({ hit, index, selected, onSelect }: { hit: DocumentHit; inde
         >
             <button type="button" onClick={onSelect} aria-pressed={selected} className="flex w-full flex-col gap-1.5 text-left">
                 <span className="flex items-start gap-2.5 pr-8">
-                    <FileText className="mt-0.5 h-[18px] w-[18px] shrink-0 text-muted-foreground" />
+                    {/* Room for the checkbox, which sits outside this button. */}
+                    <span className="h-[18px] w-[18px] shrink-0" aria-hidden />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                         <span className="break-words font-medium leading-snug">{title}</span>
                         {file && <span className="break-all text-[12px] text-muted-foreground">{file}</span>}
@@ -317,6 +360,15 @@ function ResultCard({ hit, index, selected, onSelect }: { hit: DocumentHit; inde
                     {hit.passages.length === 1 ? t("docs.passage") : t("docs.passages", { count: hit.passages.length })}
                 </span>
             </button>
+            <input
+                type="checkbox"
+                checked={checked}
+                disabled={!checked && !checkable}
+                onChange={(e) => onCheck(e.target.checked)}
+                aria-label={t("scope.check", { name: names(hit).title })}
+                title={!checked && !checkable ? t("scope.max", { count: MAX_SCOPE_DOCUMENTS }) : t("scope.checkHint")}
+                className="absolute left-4 top-[15px] h-[18px] w-[18px] cursor-pointer accent-primary disabled:cursor-not-allowed"
+            />
             {url && (
                 <a
                     href={url}
@@ -339,12 +391,18 @@ export function SearchResults({
     error,
     selected,
     onSelect,
+    checked,
+    onCheck,
+    onAsk,
 }: {
     result: DocumentSearch | null;
     busy: boolean;
     error: string | null;
     selected: string | null;
     onSelect: (doc: string) => void;
+    checked: string[];
+    onCheck: (doc: string, on: boolean) => void;
+    onAsk: (documents: string[]) => void;
 }) {
     const { t } = useI18n();
     if (error) return <p className="text-sm text-destructive">{error}</p>;
@@ -382,8 +440,37 @@ export function SearchResults({
             )}
             {result.documents.length === 0 && <p className="pt-10 text-center text-muted-foreground">{t("search.nothing")}</p>}
             {result.documents.map((hit, i) => (
-                <ResultCard key={hit.doc} hit={hit} index={i} selected={selected === hit.doc} onSelect={() => onSelect(hit.doc)} />
+                <ResultCard
+                    key={hit.doc}
+                    hit={hit}
+                    index={i}
+                    selected={selected === hit.doc}
+                    onSelect={() => onSelect(hit.doc)}
+                    checked={checked.includes(hit.doc)}
+                    checkable={checked.length < MAX_SCOPE_DOCUMENTS}
+                    onCheck={(on) => onCheck(hit.doc, on)}
+                />
             ))}
+            {checked.length > 0 && (
+                <div className="sticky bottom-4 z-10 mx-auto flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-lg motion-safe:animate-rise">
+                    <span className="text-[13px] text-muted-foreground">
+                        {t("scope.chosen", { count: checked.length, max: MAX_SCOPE_DOCUMENTS })}
+                    </span>
+                    <Button onClick={() => onAsk(checked)}>
+                        <MessageSquarePlus className="h-4 w-4" aria-hidden />
+                        {checked.length === 1 ? t("scope.askOne") : t("scope.ask")}
+                    </Button>
+                    <button
+                        type="button"
+                        onClick={() => checked.forEach((doc) => onCheck(doc, false))}
+                        title={t("scope.clear")}
+                        aria-label={t("scope.clear")}
+                        className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+            )}
         </div>
     );
 }
@@ -403,12 +490,14 @@ export function SearchPanel({
     kb,
     query,
     back,
+    onAsk,
 }: {
     result: DocumentSearch | null;
     selected: string | null;
     kb: string;
     query: string;
     back: string;
+    onAsk: (doc: string) => void;
 }) {
     const { t } = useI18n();
     const hit = result?.documents.find((d) => d.doc === selected) ?? result?.named.find((d) => d.doc === selected);
@@ -426,6 +515,15 @@ export function SearchPanel({
             <header key={hit.doc} className="flex flex-col gap-2 border-b border-border px-5 py-4 motion-safe:animate-rise">
                 <div className="flex items-start gap-2">
                     <h2 className="min-w-0 flex-1 break-words font-semibold leading-snug">{title}</h2>
+                    <button
+                        type="button"
+                        onClick={() => onAsk(hit.doc)}
+                        title={t("scope.askOne")}
+                        aria-label={t("scope.askOne")}
+                        className="-my-1 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-primary"
+                    >
+                        <MessageSquarePlus className="h-4 w-4" />
+                    </button>
                     {url && (
                         <a
                             href={url}

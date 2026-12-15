@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { usePathname, useRouter } from "next/navigation";
 import { PanelRight, RotateCcw } from "lucide-react";
-import { api, Answer, ApiError, Conversation } from "@/lib/api";
+import { api, Answer, ApiError, Conversation, ScopeSize } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { AnswerView } from "@/components/answer-view";
@@ -68,7 +68,7 @@ export function Chat() {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [list, setList] = useState<Conversation[]>([]);
     const [listError, setListError] = useState<string | null>(null);
-    const [options, setOptions] = useState<Options>({ kb: "", agent: false, includeSuperseded: false, filters: {} });
+    const [options, setOptions] = useState<Options>({ kb: "", agent: false, includeSuperseded: false, filters: {}, documents: [] });
     const [panel, setPanel] = useState<{ turn: number; focus: string | null } | null>(null);
     const [panelOpen, setPanelOpen] = useState(true);
     const scroller = useRef<HTMLDivElement>(null);
@@ -142,7 +142,7 @@ export function Chat() {
         api.conversation(routeId)
             .then((c) => {
                 if (idRef.current !== c.id) return;
-                setOptions((o) => ({ ...o, kb: c.kb, filters: c.filters }));
+                setOptions((o) => ({ ...o, kb: c.kb, filters: c.filters, documents: c.documents ?? [] }));
                 const loaded: Turn[] = c.answers.map((answer) =>
                     answer.status === "failed"
                         ? {
@@ -183,6 +183,22 @@ export function Chat() {
         if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
     };
 
+    // The scope's estimated size, for the composer: whether it will be read in full.
+    const [scopeSize, setScopeSize] = useState<ScopeSize | null>(null);
+    const scopeKey = options.documents.length ? `${options.kb}\n${options.documents.join("\n")}` : "";
+    useEffect(() => {
+        setScopeSize(null);
+        if (!scopeKey) return;
+        const [kb, ...documents] = scopeKey.split("\n");
+        let current = true;
+        api.scopeSize(kb, documents)
+            .then((size) => current && setScopeSize(size))
+            .catch(() => current && setScopeSize(null)); // the estimate is a hint; the turn decides
+        return () => {
+            current = false;
+        };
+    }, [scopeKey]);
+
     if (!me) return null;
 
     const kbTitle = (name: string) => me.kbs.find((kb) => kb.name === name)?.title ?? name;
@@ -197,7 +213,7 @@ export function Chat() {
         let conversation = idRef.current;
         try {
             if (!conversation) {
-                conversation = (await api.createConversation(kb, options.filters)).id;
+                conversation = (await api.createConversation(kb, options.filters, options.documents)).id;
                 if (viewRef.current !== view) return; // the user moved to another or a new chat meanwhile
                 idRef.current = conversation;
                 setConversationId(conversation);
@@ -238,6 +254,14 @@ export function Chat() {
 
     const newChat = () => {
         show(null);
+        setOptions((o) => ({ ...o, documents: [] }));
+        router.push("/");
+    };
+
+    // A new inquiry about chosen documents of a KB (a document scope): from the search or an answer's documents.
+    const askAbout = (kb: string, documents: string[]) => {
+        show(null);
+        setOptions((o) => ({ ...o, kb, documents, filters: {}, agent: false }));
         router.push("/");
     };
 
@@ -292,10 +316,15 @@ export function Chat() {
                         <div className="pointer-events-none absolute inset-x-0 top-[16.75rem] z-10 px-6">
                             <div className="pointer-events-auto flex flex-col gap-8">
                                 <p className="text-center text-2xl font-medium">
-                                    {t(mode === "search" ? "search.welcome" : "chat.welcome")}
+                                    {mode === "chat" && options.documents.length > 0
+                                        ? options.documents.length === 1
+                                            ? t("scope.welcomeOne")
+                                            : t("scope.welcome", { count: options.documents.length })
+                                        : t(mode === "search" ? "search.welcome" : "chat.welcome")}
                                 </p>
                                 <InquiryChoice
                                     mode={mode}
+                                    hidden={mode === "chat" && options.documents.length > 0}
                                     onAsk={mode === "search" ? newChat : () => {}}
                                     onSearch={mode === "search" ? () => {} : () => router.push(searchHref("", options))}
                                 />
@@ -344,6 +373,9 @@ export function Chat() {
                                     search.select(doc);
                                     setPanelOpen(true);
                                 }}
+                                checked={search.checked}
+                                onCheck={search.check}
+                                onAsk={(documents) => askAbout(options.kb, documents)}
                             />
                         </div>
                     </div>
@@ -419,13 +451,14 @@ export function Chat() {
                                 facetsLoaded={facetsLoaded}
                                 options={options}
                                 onOptions={setOptions}
-                                kbLocked={!!conversationId || turns.length > 0}
+                                kbLocked={!!conversationId || turns.length > 0 || options.documents.length > 0}
                                 followUp={turns.some((turn) => turn.answer && turn.answer.status !== "stopped")}
                                 busy={busy}
                                 stopping={stopping}
                                 onSend={ask}
                                 onStop={writing ? stop : null}
                                 inputRef={questionBox}
+                                scope={scopeSize}
                             />
                         </div>
                     </div>
@@ -433,13 +466,21 @@ export function Chat() {
             </section>
 
             {panelOpen && mode === "search" && (
-                <SearchPanel result={search.result} selected={search.selected} kb={options.kb} query={search.query} back={search.back} />
+                <SearchPanel
+                    result={search.result}
+                    selected={search.selected}
+                    kb={options.kb}
+                    query={search.query}
+                    back={search.back}
+                    onAsk={(doc) => askAbout(options.kb, [doc])}
+                />
             )}
             {panelOpen && mode === "chat" && (
                 <DocumentsPanel
                     key={panelTurn?.id ?? 0}
                     answer={panelTurn?.answer ?? null}
                     focus={panel?.turn === panelTurn?.id ? (panel?.focus ?? null) : null}
+                    onAsk={panelTurn ? (doc) => askAbout(panelTurn.kb, [doc]) : undefined}
                 />
             )}
         </AppFrame>

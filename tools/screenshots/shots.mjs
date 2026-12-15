@@ -39,6 +39,23 @@ const turns = (page) => column(page).locator('div.max-w-\\[760px\\] > div')
 const chips = (page) => column(page).locator('button.bg-primary\\/10')
 const tab = (page, name) => page.getByRole('tab', { name }).or(page.getByRole('button', { name, exact: true })).first().click()
 
+// A document search run from the search box, its results shown.
+async function searchFor(page, query) {
+  const box = page.getByPlaceholder('Search words, a question or a document number')
+  await box.fill(query)
+  await box.press('Enter')
+  await page.getByText(/documents? from/).waitFor({ timeout: 60_000 })
+  await page.waitForTimeout(800)
+}
+
+// The change notice and the work instruction's revision B checked in the results.
+async function chooseTwo(page) {
+  for (const name of [/ECN-2026-016/, /WI-SRV-011.*RevB/]) {
+    await column(page).locator('article').filter({ hasText: name }).first().locator('input[type=checkbox]').check()
+  }
+  await page.waitForTimeout(400)
+}
+
 // A conversation's answers are loaded and rendered.
 async function answers(page) {
   await chips(page).first().waitFor({ timeout: 30_000 })
@@ -164,6 +181,47 @@ const shots = [
     path: conversation('belt-grossmann'),
     prepare: answers,
     crop: (page) => nav(page),
+  },
+  // Document search
+  {
+    name: 'search',
+    website: true,
+    user: ANNA,
+    path: '/search',
+    // The documents found for the belt tension, the change notice selected: its passages in the panel.
+    prepare: async (page) => {
+      await searchFor(page, 'toothed belt tension frequency KS 350')
+      await column(page).getByRole('button', { name: /ECN-2026-016/ }).first().click()
+      await page.waitForTimeout(800)
+    },
+    crop: (page) => [column(page), panel(page)],
+  },
+  {
+    name: 'search-choose',
+    user: ANNA,
+    path: '/search',
+    // Two documents checked to ask about: the bar that starts the question.
+    prepare: async (page) => {
+      await searchFor(page, 'toothed belt tension frequency KS 350')
+      await chooseTwo(page)
+    },
+    crop: (page) => column(page),
+    maxHeight: 900,
+  },
+  {
+    name: 'ask-documents',
+    user: ANNA,
+    path: '/search',
+    // The new inquiry about the two documents, before its question: the scope and whether it is read in full.
+    prepare: async (page) => {
+      await searchFor(page, 'toothed belt tension frequency KS 350')
+      await chooseTwo(page)
+      await page.getByRole('button', { name: 'Ask about these documents' }).click()
+      await page.waitForURL((url) => url.pathname === '/')
+      await page.getByText(/read in full|Too long to read/).waitFor({ timeout: 30_000 })
+      await page.waitForTimeout(500)
+    },
+    crop: (page) => composer(page),
   },
   // Explorer
   {

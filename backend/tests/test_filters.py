@@ -267,6 +267,38 @@ def test_documents_named_by_the_query_come_once_each_under_the_filter(test_index
 
 
 @pytest.mark.service
+def test_a_scope_reads_its_documents_in_order_and_estimates_their_size(test_index, monkeypatch):
+    async def run():
+        import httpx
+
+        from lancy import clients, db, scope
+        await db.init()
+        store, os_client = search.document_store(), search.client()
+        # The API's client for vLLM's /tokenize, which the estimate calls.
+        monkeypatch.setattr(clients, "http", httpx.AsyncClient(timeout=60))
+        try:
+            await store.write_documents_async([
+                Document(content=f"Abschnitt {i}", embedding=[1.0] * settings().embed_dim,
+                         meta={"kb": KB, "doc": doc, "part": "", "chunk_index": i, "tokens": 100})
+                for doc, i in (("b.pdf", 1), ("a.pdf", 0), ("b.pdf", 0), ("other.pdf", 0))
+            ])
+            await os_client.indices.refresh(index=settings().index)
+            read = await scope.chunks(os_client, settings().index, KB, ["b.pdf", "a.pdf"])
+            assert [(d.meta["doc"], d.meta["chunk_index"]) for d in read] == [("b.pdf", 0), ("b.pdf", 1), ("a.pdf", 0)]
+            size = await scope.estimate(os_client, settings().index, KB, ["b.pdf", "a.pdf"])
+            assert [(d["doc"], d["tokens"], d["chunks"]) for d in size["documents"]] == [("b.pdf", 200, 2), ("a.pdf", 100, 1)]
+            # The chunks with the margin, and the prompt around them.
+            assert size["tokens"] > round((300 + 3 * scope.SOURCE_OVERHEAD) * scope.ESTIMATE_MARGIN) and size["fits"]
+            assert size["budget"] <= settings().document_read_tokens
+        finally:
+            await clients.http.aclose()
+            await os_client.close()
+            await store.close_async()
+
+    asyncio.run(run())
+
+
+@pytest.mark.service
 def test_extra_keys_filter_in_opensearch_and_list_from_the_app_database(test_index):
     """flat_object keys filter by terms; their values come from the pushed
     metadata, since OpenSearch cannot aggregate them."""

@@ -421,24 +421,19 @@ def generator() -> OpenAIChatGenerator:
     )
 
 
-async def answer(
-    llm: OpenAIChatGenerator, question: str, documents: list[Document], conversation: str | None = None,
-    previous_language: str | None = None, on_claim: Callable[[dict], Awaitable[None]] | None = None,
-) -> Answer:
-    """Answer `question` from `documents` (ranked, best first). A follow-up
-    passes the earlier turns' `conversation_block`, and the language of the
-    previous turn for a question too short to tell its own (detected as one
-    no prompt names). With `on_claim` the answer is streamed, and each claim
-    is passed to it as generated (layout, text, sources and quotes; the
-    quote check follows with the whole answer)."""
-    sources = {handle(i): d for i, d in enumerate(documents, start=1)}
+def answer_language(question: str, previous_language: str | None = None) -> str:
+    """The language an answer is written in: the question's, or the previous
+    turn's for a question too short to tell its own."""
     lang = language.detect(question)
-    if previous_language and not language.named(lang):
-        lang = previous_language
-    if not sources:
-        return Answer("insufficient_evidence", [], "No passages were retrieved for the question.", {}, lang)
-    blocks = "\n\n".join(_source_block(h, d) for h, d in sources.items())
-    messages = [
+    return previous_language if previous_language and not language.named(lang) else lang
+
+
+def prompt(question: str, documents: list[Document], conversation: str | None, lang: str) -> list[ChatMessage]:
+    """The answer's messages: the system prompt, then the sources, the
+    conversation (a follow-up) and the question. The sources come first, so
+    turns over the same sources share a prefix that vLLM's prefix cache keeps."""
+    blocks = "\n\n".join(_source_block(handle(i), d) for i, d in enumerate(documents, start=1))
+    return [
         ChatMessage.from_system(SYSTEM_PROMPT),
         ChatMessage.from_user(
             (USER_TEMPLATE.format(sources=blocks, question=question, language=language.name(lang))
@@ -448,14 +443,35 @@ async def answer(
             + (SUPERSEDED_NOTE if any(_hidden(d) for d in documents) else "")
         ),
     ]
+
+
+async def answer(
+    llm: OpenAIChatGenerator, question: str, documents: list[Document], conversation: str | None = None,
+    previous_language: str | None = None, on_claim: Callable[[dict], Awaitable[None]] | None = None,
+    max_tokens: int | None = None,
+) -> Answer:
+    """Answer `question` from `documents` (ranked, best first). A follow-up
+    passes the earlier turns' `conversation_block`, and the language of the
+    previous turn for a question too short to tell its own (detected as one
+    no prompt names). With `on_claim` the answer is streamed, and each claim
+    is passed to it as generated (layout, text, sources and quotes; the
+    quote check follows with the whole answer)."""
+    sources = {handle(i): d for i, d in enumerate(documents, start=1)}
+    lang = answer_language(question, previous_language)
+    if not sources:
+        return Answer("insufficient_evidence", [], "No passages were retrieved for the question.", {}, lang)
+    messages = prompt(question, documents, conversation, lang)
     response_format = {
         "type": "json_schema",
         "json_schema": {"name": "answer", "schema": _schema(list(sources)), "strict": True},
     }
-    limit = f"answer generation reached the token limit ({settings().answer_max_tokens})"
+    # The generator's own limit (ANSWER_MAX_TOKENS), unless the caller gives one (a document scope read in full).
+    lengths = {"max_tokens": max_tokens} if max_tokens else {}
+    limit = f"answer generation reached the token limit ({max_tokens or settings().answer_max_tokens})"
     if on_claim is None:
         try:
-            reply = (await llm.run_async(messages=messages, generation_kwargs={"response_format": response_format}))[
+            reply = (await llm.run_async(messages=messages,
+                                         generation_kwargs={"response_format": response_format} | lengths))[
                 "replies"
             ][0]
         except LengthFinishReasonError as exc:
@@ -470,7 +486,7 @@ async def answer(
 
         reply = (await llm.run_async(
             messages=messages, streaming_callback=on_chunk,
-            generation_kwargs={"response_format": response_format, "stream_options": {"include_usage": True}},
+            generation_kwargs={"response_format": response_format, "stream_options": {"include_usage": True}} | lengths,
         ))["replies"][0]
     if reply.meta.get("finish_reason") == "length":
         raise TokenLimitReached(limit, reply.text or "", messages)

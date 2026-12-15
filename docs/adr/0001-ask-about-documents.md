@@ -1,7 +1,7 @@
 # ADR 0001: Ask about chosen documents
 
-Status: proposed (15.12.2026). The document search v2 item in
-[BACKLOG.md](../../BACKLOG.md).
+Status: accepted, first iteration built (15.12.2026). The document search v2
+item in [BACKLOG.md](../../BACKLOG.md).
 
 ## Context
 
@@ -47,7 +47,8 @@ budget had at first blocked the question.
 ### A conversation can be scoped to documents
 
 A conversation can start with a **document scope**: chosen documents of its
-KB, at most `MAX_SCOPE_DOCUMENTS`. The scope is fixed with the conversation,
+KB, at most 10 (`MAX_SCOPE_DOCUMENTS`). More documents than that are a batch
+analysis, not a chat. The scope is fixed with the conversation,
 as its KB and filter are, and every turn of it, follow-ups included, is
 answered from those documents only. It is stored as the documents' `doc`
 values in a new conversation column (`documents`, JSON), next to `filters`.
@@ -89,6 +90,13 @@ from all of their text.
 A document is never truncated to fit, for the reason batch analysis gives: an
 answer from part of a document reads as an answer from all of it.
 
+Both ways give the same answer: claims with citations, each quote checked
+against its chunk, laid out as sentences, paragraphs, lists or steps as
+today. The answer is not rewritten by a second call into free prose: that
+would detach the claims from the chunks they cite, lose the quote check, and
+add a generation to the wait. What differs between the two is how much the
+model has read, and the answer says so.
+
 The chat does not read in parts and combine. A chat answer waits on its
 reading: with each part a call of its own, a combining call after them and
 the answer at the end, a long scope would take minutes before the first claim
@@ -103,7 +111,11 @@ The reading budget is counted, not estimated: the assembled prompt (system
 prompt, documents, conversation, question) is measured with `/tokenize`, as
 `lancy.analysis` does. The scope is read in full when the prompt stays within
 
-    min(DOCUMENT_READ_TOKENS, model context − ANSWER_MAX_TOKENS)
+    min(DOCUMENT_READ_TOKENS, model context − DOCUMENT_ANSWER_MAX_TOKENS)
+
+A full reading has its own room for the answer, `DOCUMENT_ANSWER_MAX_TOKENS`:
+an answer over whole documents (a summary, a comparison) runs longer than one
+over ten passages.
 
 `DOCUMENT_READ_TOKENS` is a setting below the model's context, because one
 request near the full context holds about a fourteenth of the KV cache, and
@@ -113,8 +125,10 @@ other model settings it is configuration only: a larger LLM host raises it,
 with no other code path.
 
 For the composer, before the first question, the size is estimated from the
-chunks' stored token counts (`tokens`, counted at ingest), so the person sees
-whether the scope will be read in full. The turn itself counts exactly.
+chunks' stored token counts (`tokens`, counted at ingest with the embedder's
+tokenizer, not the LLM's) with a margin of 10 % and the prompt around the
+documents, so the person sees whether the scope will be read in full. The
+turn itself counts exactly.
 
 ### Follow-ups reuse the read documents
 
@@ -132,6 +146,9 @@ scope.
   Dokumenten").
 - In the search's side panel, the selected document offers "Ask about this
   document".
+- In an answer's documents panel, each document offers it too, as an icon
+  beside the DMS and viewer links in the document's header: the passages
+  below it keep their density.
 - Either starts a new Ask inquiry with the scope. The composer shows it as a
   locked chip ("3 documents", listing them on click) in place of the filter
   button, the estimate below it ("read in full, ~41k tokens" or "too long to
@@ -171,32 +188,31 @@ and the follow-up's time with the prefix cache.
 
 ## Open questions
 
-1. **`DOCUMENT_READ_TOKENS`.** Prefill speed and answer quality of Qwen4 at
-   25k to 200k tokens on the Spark are not measured. They decide the default,
-   and whether the composer should warn about waiting times above some size.
+To be answered by measuring the first iteration:
+
+1. **`DOCUMENT_READ_TOKENS`** (default 100,000). Prefill on the Spark is
+   measured: about 4,200 tokens per second, linear from 23k to 100k tokens
+   (5.8 s to 23.4 s before the first token), 0.3 to 0.5 s with the prefix
+   cached, so a follow-up over the same documents starts at once. Answer
+   quality at 50k to 200k tokens is not measured yet; the golden sets' scopes
+   are a few thousand tokens. Together they decide the default, and whether
+   the composer should warn about the wait above some size.
 2. **Concurrency.** Several people reading 100k-token scopes at once share 8
    request slots and one KV cache with every other answer. Is a per-user
    limit on concurrent full readings needed, or a lower budget while the
    server is busy?
-3. **`MAX_SCOPE_DOCUMENTS`.** 20 is a guess. A larger scope rarely fits in
-   full, so it mostly becomes a scoped search; is there a reason to allow
-   more (a whole folder or result list)?
-4. **Mixed scopes.** One long document among short ones turns the whole scope
+3. **Mixed scopes.** One long document among short ones turns the whole scope
    into a search. Reading the short ones in full and searching the long one
    is possible, but harder to explain and to cite. Worth it?
-5. **Reading everything when it does not fit.** "Summarise all of it" or
-   "list every deviation" over a scope that does not fit gets the best
-   passages, not everything. Point people to batch analysis (direct mode or
-   typed questions) for that, or add a parts mode to the chat after all?
-6. **Following revisions.** A scope pins versions. Should a conversation
-   offer to move to the current version when a newer revision of a chosen
-   document arrives?
-7. **Entry points beyond the search.** "Ask about this document" from an
-   answer's documents panel, from the viewer, or from the Explorer's chunk
-   browser?
-8. **Estimate accuracy.** The stored `tokens` are counted by the chunker's
-   tokenizer (the embedder's), not the LLM's. How far apart they are on German
-   tables decides whether the composer's estimate needs a margin.
-9. **Answer length.** A summary of a 100k-token document may need more output
-   than a passage answer. Is `ANSWER_MAX_TOKENS` enough, or does a full
-   reading need its own limit?
+
+Settled, for later:
+
+- **The first iteration does not** show its waiting time, warn before a long
+  read, or offer a superseded document's current version.
+
+- **Revisions:** a scope pins versions and does not follow new revisions. A
+  superseded document chosen (only possible with "Include superseded") could
+  get a hint offering its current version; rare, not in the first iteration.
+- **Reading everything of a scope that does not fit**, and more than 10
+  documents, go to batch analysis: "Analyse these documents" from the search,
+  in direct mode by default (BACKLOG.md).

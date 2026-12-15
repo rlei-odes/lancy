@@ -47,10 +47,12 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
             : t("live.searchingFor", { query: live.searching.query })
         : live.sources.length
           ? t("live.writing")
-          : live.steps.length
-            ? t("live.checking")
-            : t("chat.thinking");
-    const searches = live.steps.filter((step) => step.by !== "conversation").length + (live.searching ? 1 : 0);
+          : live.steps.some((step) => step.by === "documents")
+            ? t("live.reading")
+            : live.steps.length
+              ? t("live.checking")
+              : t("chat.thinking");
+    const searches = live.steps.filter((step) => step.by !== "conversation" && step.by !== "documents").length + (live.searching ? 1 : 0);
     return (
         <div className="flex flex-col gap-3">
             {(live.steps.length > 0 || live.searching) && (

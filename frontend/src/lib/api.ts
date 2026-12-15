@@ -58,6 +58,8 @@ export type Answer = {
     missing: string;
     sources: Source[];
     steps: Step[];
+    /** In a document scope: its documents read whole ("full") or searched ("passages"). */
+    reading?: "full" | "passages" | null;
     agent: AgentRun | null;
     model: string;
     prompt_version: string;
@@ -164,6 +166,8 @@ export type Conversation = {
     updated_at: string;
     turns: number;
     filters: Filters;
+    /** The document scope: every turn answered from these documents (`doc`) alone; empty: the whole KB. */
+    documents: string[];
 };
 export type ConversationTurns = Conversation & { answers: Answer[] };
 
@@ -246,6 +250,9 @@ export type ProbeResult = Schemas["RetrieveResponse"];
 /** A document a search found: its metadata, how it was found, its passages best first (none for a name match). */
 export type DocumentHit = Schemas["DocumentHit"];
 export type DocumentSearch = Schemas["DocumentSearchResponse"];
+export type ScopeSize = Schemas["ScopeSize"];
+/** Documents in one scope, at most (lancy.scope.MAX_DOCUMENTS); more are a batch analysis. */
+export const MAX_SCOPE_DOCUMENTS = 10;
 export type ChunkPage = { total: number; chunks: Chunk[]; documents: { doc: string; chunks: number }[] };
 
 /** A message of the raw LLM exchange (lancy.debug.messages). */
@@ -458,7 +465,10 @@ export const api = {
     conversations: () => request<Conversation[]>("/conversations"),
     conversation: (id: string) => request<ConversationTurns>(conversationPath(id)),
     /** A new conversation; its KB and filter hold for every turn. */
-    createConversation: (kb: string, filters: Filters) => post<Conversation>("/conversations", { kb, filters }),
+    createConversation: (kb: string, filters: Filters, documents: string[] = []) =>
+        post<Conversation>("/conversations", { kb, filters, documents }),
+    /** A document scope's size before its first question, and whether it will be read in full. */
+    scopeSize: (kb: string, documents: string[]) => post<ScopeSize>(`/kbs/${encodeURIComponent(kb)}/scope`, { documents }),
     kbFilters: (kb: string) => request<Facet[]>(`${kbPath(kb)}/filters`),
     adminKbFields: (kb: string) => request<{ documents: number; fields: KbField[] }>(`/admin${kbPath(kb)}/fields`),
     saveKbFilters: (kb: string, filters: KbFilter[]) =>

@@ -15,7 +15,20 @@ import opensearchpy
 from haystack import Document
 from pydantic import BaseModel
 
-from lancy import agent, answer, auth, clients, debug, filters, kbs, language, records, retrieval_settings, search
+from lancy import (
+    agent,
+    answer,
+    auth,
+    clients,
+    debug,
+    filters,
+    kbs,
+    language,
+    records,
+    retrieval_settings,
+    scope,
+    search,
+)
 from lancy.config import settings
 
 logger = logging.getLogger("lancy.answering")
@@ -70,6 +83,7 @@ async def retrieve(
     include_superseded: bool = False,
     metadata: filters.Filters | None = None,
     explain: bool = False,
+    documents: list[str] | None = None,
 ) -> tuple[list[Document], dict[str, float]]:
     """Hybrid search under the metadata filter (checked by the caller),
     identical passages of different documents collapsed into one
@@ -78,7 +92,7 @@ async def retrieve(
     passage keeps its place and score from the hybrid search (`fused_rank`,
     `fused_score`) and how many passages it was ranked among (`candidates`:
     with `rerank`, the reranker's pool); `explain` adds the search's details
-    (`search.HybridRetriever`)."""
+    (`search.HybridRetriever`). `documents`: a document scope, searched alone."""
     s = settings()
     t0 = time.perf_counter()
     embedding = (await clients.embedder.run_async(text=query))["embedding"]
@@ -94,7 +108,7 @@ async def retrieve(
             top_k=max(top_k, pool) if rerank else top_k,
             title_boost=s.title_boost if title_boost is None else title_boost,
             include_superseded=include_superseded,
-            filters=filters.clauses(metadata or {}),
+            filters=filters.clauses(metadata or {}) + ([scope.clause(documents)] if documents else []),
             explain=explain,
         )
     )["documents"]
@@ -159,9 +173,10 @@ class ClaimOut(BaseModel):
 class StepOut(BaseModel):
     """One search of the answer: the question's own, or one the agent issued;
     in a follow-up, first the previous turn's passages (`by` "conversation",
-    no query)."""
+    no query); in a document scope read in full, its documents' chunks
+    (`by` "documents", no query, no search)."""
     query: str
-    by: Literal["question", "agent", "conversation"]
+    by: Literal["question", "agent", "conversation", "documents"]
     passages: list[str]  # handles in `sources`, best first
     new: int  # passages not found by an earlier step
     ms: float
@@ -186,6 +201,9 @@ class AnswerResponse(BaseModel):
     sources: list[Source]
     # The searches behind the sources; one without the agent.
     steps: list[StepOut]
+    # In a document scope: its documents read whole ("full") or searched
+    # ("passages"); null outside a scope.
+    reading: Literal["full", "passages"] | None = None
     # With the agent: why it stopped (exit_reason "done" or
     # "max_agent_steps"), its LLM turns, calls per tool, the tokens of its
     # turns (also counted in `usage`), and its closing check of the question's
@@ -223,7 +241,7 @@ async def carried(previous: dict, kb: str, include_superseded: bool, metadata: f
 async def run(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
-    metadata: filters.Filters | None = None,
+    metadata: filters.Filters | None = None, documents: list[str] | None = None,
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
@@ -234,13 +252,14 @@ async def run(
     generated ("claim"). An answer that fails is recorded with status
     "failed" before the exception propagates; one that is cancelled (stopped)
     with status "stopped" and what it had so far before the cancellation
-    propagates."""
+    propagates. `documents`: the conversation's document scope (lancy.scope),
+    read whole or searched alone."""
     earlier = [r for r in earlier or [] if r["status"] not in ("failed", "stopped")]
     t_start = time.perf_counter()
     progress = _Progress()
     try:
         return await _answer(user, kb, question, use_agent, include_superseded, conversation_id, earlier, emit,
-                             metadata, t_start, progress)
+                             metadata, t_start, progress, documents or [])
     except asyncio.CancelledError:
         try:
             await _record_stopped(user, kb, question, include_superseded, conversation_id, earlier, metadata,
@@ -262,6 +281,7 @@ class _Progress:
     agent_run: dict | None = None
     timings: dict[str, float] = dataclasses.field(default_factory=dict)
     claims: list[dict] = dataclasses.field(default_factory=list)  # as streamed, before the quote check
+    reading: str | None = None  # a document scope: "full" or "passages"
 
 
 def _language(question: str, earlier: list[dict]) -> str:
@@ -292,6 +312,7 @@ async def _record_stopped(
         user.id, kb, question, answer.Answer("stopped", claims, "", sources, _language(question, earlier)),
         settings().llm_model, answer.PROMPT_VERSION, timings, {}, [st.model_dump() for st in progress.steps],
         progress.agent_run, conversation_id, include_superseded, None, filters.dump(metadata) if metadata else None,
+        reading=progress.reading,
     )
     logger.info("answer %s stopped, recorded", answer_id)
 
@@ -354,7 +375,7 @@ async def _record_failure(
 async def _answer(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None, earlier: list[dict], emit: agent.Emit | None,
-    metadata: filters.Filters | None, t_start: float, progress: _Progress,
+    metadata: filters.Filters | None, t_start: float, progress: _Progress, documents: list[str],
 ) -> AnswerResponse:
     report = emit or agent._no_emit
     keep_io = await asyncio.to_thread(debug.enabled)
@@ -368,11 +389,28 @@ async def _answer(
             answer.Turn(r["question"], [c["text"] for c in r["claims"]], r["missing"])
             for r in earlier[-FOLLOWUP_TURNS:]
         ])
-    if use_agent or conversation:
+    # A document scope is read whole when it fits, else searched alone; the
+    # documents were chosen by name, so their status does not keep them out.
+    reading = None
+    if documents:
+        include_superseded = True
+        t0 = time.perf_counter()
+        whole = await scope.chunks(clients.os_client, s.index, kb, documents)
+        fits, prompt_tokens = await scope.fits(question, whole, conversation, _language(question, earlier))
+        timings["read"] = round((time.perf_counter() - t0) * 1000, 1)
+        reading = progress.reading = "full" if fits else "passages"
+        logger.info("document scope of %d: %d chunks, %d tokens, %s", len(documents), len(whole), prompt_tokens, reading)
+    if reading == "full":
+        documents_read = whole
+        agent_run = None
+        steps = [StepOut(query="", by="documents", passages=[answer.handle(i + 1) for i in range(len(whole))],
+                         new=len(whole), ms=timings["read"])]
+        await report("step", steps[0].model_dump())
+    elif use_agent or conversation:
         async def search_kb(query: str, top_k: int) -> list[Document]:
-            # The agent's searches are bound to the request's filter.
+            # The agent's searches are bound to the request's filter and scope.
             found, t = await retrieve(query, kb, top_k, rerank=True, include_superseded=include_superseded,
-                                      metadata=metadata)
+                                      metadata=metadata, documents=documents or None)
             for k, v in t.items():
                 timings[k] = round(timings.get(k, 0) + v, 1)
             return found
@@ -383,31 +421,33 @@ async def _answer(
                                       tuning.answer_passages, tuning.agent_searches)
         if keep_io:
             agent_messages = debug.messages(gathered.messages)
-        documents, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
+        documents_read, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
         agent_run = {"exit_reason": gathered.exit_reason, "llm_steps": gathered.llm_steps,
                      "tool_calls": gathered.tool_calls, "token_usage": gathered.token_usage, "parts": gathered.parts}
         timings["agent"] = gathered.agent_ms  # the LLM's turns, with the searches it issued
     else:
         await report("search", {"query": question, "by": "question"})
-        documents, found_timings = await retrieve(question, kb, tuning.answer_passages, rerank=True,
-                                                  include_superseded=include_superseded, metadata=metadata)
+        documents_read, found_timings = await retrieve(question, kb, tuning.answer_passages, rerank=True,
+                                                       include_superseded=include_superseded, metadata=metadata,
+                                                       documents=documents or None)
         timings.update(found_timings)
         agent_run = None
         steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
-                                                                  range(len(documents))],
-                         new=len(documents), ms=sum(timings.values()), candidates=agent.candidates(documents))]
+                                                                  range(len(documents_read))],
+                         new=len(documents_read), ms=sum(timings.values()), candidates=agent.candidates(documents_read))]
         await report("step", steps[0].model_dump())
-    progress.documents, progress.steps, progress.agent_run = documents, steps, agent_run
+    progress.documents, progress.steps, progress.agent_run = documents_read, steps, agent_run
     await report("sources", {"sources": [Source(handle=answer.handle(i), **passage(d).model_dump()).model_dump()
-                                         for i, d in enumerate(documents, start=1)]})
+                                         for i, d in enumerate(documents_read, start=1)]})
 
     async def on_claim(claim: dict) -> None:
         progress.claims.append(claim)
         await report("claim", claim | {"text": answer.clean_text(claim["text"], [x["quote"] for x in claim.get("citations", [])])})
 
     t0 = time.perf_counter()
-    result = await answer.answer(clients.llm, question, documents, conversation,
-                                 earlier[-1]["language"] if earlier else None, on_claim if emit else None)
+    result = await answer.answer(clients.llm, question, documents_read, conversation,
+                                 earlier[-1]["language"] if earlier else None, on_claim if emit else None,
+                                 max_tokens=s.document_answer_max_tokens if reading == "full" else None)
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     timings["total"] = round((time.perf_counter() - t_start) * 1000, 1)
     usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
@@ -420,7 +460,7 @@ async def _answer(
     answer_id = await records.write(
         user.id, kb, question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
         [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded, llm_io,
-        filters.dump(metadata) if metadata else None,
+        filters.dump(metadata) if metadata else None, reading=reading,
     )
     return AnswerResponse(
         answer_id=answer_id,
@@ -445,6 +485,7 @@ async def _answer(
         missing=result.missing,
         sources=[Source(handle=h, **passage(d).model_dump()) for h, d in result.sources.items()],
         steps=steps,
+        reading=reading,
         agent=agent_run,
         model=s.llm_model,
         prompt_version=answer.PROMPT_VERSION,
@@ -480,6 +521,7 @@ def from_record(r: dict) -> AnswerResponse:
             for x in r["sources"]
         ],
         steps=[StepOut(**st) for st in r["steps"] or []],
+        reading=r.get("reading"),
         agent=r["agent"],
         model=r["model"],
         prompt_version=r["prompt_version"],

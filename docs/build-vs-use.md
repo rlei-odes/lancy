@@ -199,7 +199,11 @@ security (see Permissions).
   an enum of the handles issued for that answer, so an invalid citation cannot
   be generated.
 - Automatic prefix caching: contextual blurbs for all chunks of a document share
-  the document as prefix and are cheap. Prompts put static content first.
+  the document as prefix and are cheap. Prompts put static content first. In
+  place for chats scoped to documents read whole: the documents come first
+  in the answer's prompt, so a follow-up reuses them. Measured on the Spark:
+  Qwen4 reads about 4,200 tokens per second (23k tokens in 5.8 s, 100k in
+  23.4 s before the first token); with the prefix cached, 0.3 to 0.5 s.
 - Pooling models on the Threadripper GPU: embeddings via `/v1/embeddings`,
   reranking via `/v1/rerank` (Cohere/Jina-compatible) for Qwen3-Reranker in its
   sequence-classification form. One serving stack for every model.

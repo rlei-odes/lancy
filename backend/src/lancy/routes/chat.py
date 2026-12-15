@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
-from lancy import answering, auth, conversations, filters, kbs, records
+from lancy import answering, auth, clients, conversations, filters, kbs, records, scope, search
 from lancy.answer import TokenLimitReached
+from lancy.config import settings
 from lancy.deps import caller, current_user, kb_filter, readable_kb
 from lancy.filters import Filters
 
@@ -48,6 +49,9 @@ class ConversationRequest(BaseModel):
     kb: str
     # Metadata filter of every turn, fixed with the conversation.
     filters: Filters = {}
+    # Document scope: every turn answered from these documents (`doc`) alone,
+    # read whole when they fit, else searched (lancy.scope). Not with `filters`.
+    documents: list[str] = Field(default=[], max_length=scope.MAX_DOCUMENTS)
 
 
 class ConversationOut(BaseModel):
@@ -58,6 +62,7 @@ class ConversationOut(BaseModel):
     updated_at: str  # the last turn
     turns: int
     filters: dict = {}  # the metadata filter of every turn
+    documents: list[str] = []  # the document scope; empty: the whole KB
 
 
 class ConversationTurns(ConversationOut):
@@ -95,11 +100,19 @@ async def list_conversations(user: auth.User = Depends(current_user)) -> list[Co
 
 @router.post("/api/v1/conversations", status_code=201)
 async def create_conversation(request: ConversationRequest, user: auth.User = Depends(current_user)) -> ConversationOut:
-    """A new conversation on one KB and under one metadata filter, both fixed for all its turns."""
+    """A new conversation on one KB, under one metadata filter or scoped to
+    chosen documents of the KB, fixed for all its turns. 422 for a scope with
+    a filter, or naming a document the KB does not have."""
     await readable_kb(request.kb, user)
     metadata = await kb_filter(request.kb, request.filters)
+    documents = list(dict.fromkeys(request.documents))
+    if documents and metadata:
+        raise HTTPException(status_code=422, detail="a conversation has a document scope or a filter, not both")
+    for doc in documents:
+        if not await search.has_document(clients.os_client, settings().index, request.kb, doc):
+            raise HTTPException(status_code=422, detail=f"the knowledge base has no document {doc!r}")
     return ConversationOut(**await asyncio.to_thread(conversations.create, user.id, request.kb,
-                                                     filters.dump(metadata) or None))
+                                                     filters.dump(metadata) or None, documents))
 
 
 @router.get("/api/v1/conversations/{conversation_id}")
@@ -140,7 +153,8 @@ async def answer_in_conversation(
     earlier = await records.for_conversation(conversation_id)
     try:
         return await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
-                                   conversation_id, earlier, metadata=filters.load(c["filters"]))
+                                   conversation_id, earlier, metadata=filters.load(c["filters"]),
+                                   documents=c["documents"])
     finally:
         # A failed turn is recorded as well, and counts as one.
         await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
@@ -191,7 +205,7 @@ async def _start_stream(
             try:
                 result = await answering.run(user, c["kb"], request.question, request.agent,
                                              request.include_superseded, conversation_id, earlier, emit,
-                                             filters.load(c["filters"]))
+                                             filters.load(c["filters"]), documents=c["documents"])
             finally:
                 # A failed turn is recorded as well, and counts as one.
                 await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)

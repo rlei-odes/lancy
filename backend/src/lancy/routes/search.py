@@ -10,9 +10,9 @@ from fastapi import APIRouter, Depends, Query
 from haystack import Document
 from pydantic import BaseModel, Field
 
-from lancy import answering, auth, batch, clients, docsearch, kbs, retrieval_settings, search, stats
+from lancy import answering, auth, batch, clients, docsearch, kbs, retrieval_settings, scope, search, stats
 from lancy.config import settings
-from lancy.deps import caller, kb_filter, query_filter, readable_kb
+from lancy.deps import caller, current_user, kb_filter, query_filter, readable_kb
 from lancy.filters import Filters, clauses, facets
 
 router = APIRouter()
@@ -202,6 +202,35 @@ async def search_documents(request: DocumentSearchRequest,
         candidates=len(passages),
         timings_ms=timings,
     )
+
+
+class ScopeRequest(BaseModel):
+    documents: list[str] = Field(min_length=1, max_length=scope.MAX_DOCUMENTS)
+
+
+class ScopeDocument(BaseModel):
+    doc: str
+    tokens: int  # its chunks' stored token counts (the embedder's tokenizer)
+    chunks: int
+
+
+class ScopeSize(BaseModel):
+    documents: list[ScopeDocument]
+    # The answer's prompt with every chunk, estimated with a margin.
+    tokens: int
+    # The longest prompt read in full (DOCUMENT_READ_TOKENS, or the model's context less the answer's room).
+    budget: int
+    # Whether the documents would be read whole; else they are searched.
+    fits: bool
+
+
+@router.post("/api/v1/kbs/{kb}/scope")
+async def scope_size(kb: str, request: ScopeRequest, user: auth.User = Depends(current_user)) -> ScopeSize:
+    """A document scope's size before its first question, estimated from the
+    chunks' stored token counts, so the composer can say whether it will be
+    read in full (lancy.scope). The turn counts exactly."""
+    await readable_kb(kb, user)
+    return ScopeSize(**await scope.estimate(clients.os_client, settings().index, kb, list(dict.fromkeys(request.documents))))
 
 
 @router.get("/api/v1/kbs/{kb}/passages")

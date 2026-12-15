@@ -40,7 +40,8 @@ _SCHEMA = [
         include_superseded INTEGER,        -- superseded and invalid versions searched; NULL on records from before
         llm_io TEXT,                       -- JSON: {agent, answer, reply} raw LLM exchange; while LLM debug is on, and on a failed answer whose reply was not valid JSON
         filters TEXT,                      -- JSON: the metadata filter searched under (lancy.filters); NULL: none
-        error TEXT                         -- status "failed": the exception's class; NULL otherwise
+        error TEXT,                        -- status "failed": the exception's class; NULL otherwise
+        reading TEXT                       -- a scoped turn: "full" (its documents read whole) or "passages"; NULL otherwise
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # Usage and retention select by age alone, across KBs.
@@ -55,7 +56,8 @@ _SCHEMA = [
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,          -- the last turn
         deleted_at TEXT,
-        filters TEXT                       -- JSON: the metadata filter of every turn (lancy.filters); NULL: none
+        filters TEXT,                      -- JSON: the metadata filter of every turn (lancy.filters); NULL: none
+        documents TEXT                     -- JSON: the document scope, `doc` values; NULL: the whole KB
     )""",
     "CREATE INDEX IF NOT EXISTS conversation_user ON conversation (user_id, deleted_at, updated_at)",
     # One row per pushed document version; deleted ones stay as tombstones.
@@ -246,8 +248,10 @@ _ADDED_COLUMNS = [
     ("answer_record", "llm_io", "TEXT"),  # only while LLM debug is on
     ("kb", "filters", "TEXT"),  # NULL: no filters
     ("conversation", "filters", "TEXT"),  # NULL: no filter
+    ("conversation", "documents", "TEXT"),  # NULL: the whole KB
     ("answer_record", "filters", "TEXT"),  # NULL: no filter
     ("answer_record", "error", "TEXT"),  # status "failed" only
+    ("answer_record", "reading", "TEXT"),  # scoped turns only
     ("batch_job", "instruction", "TEXT"),  # direct mode: the instruction (questions empty); NULL: the questions
     ("batch_job", "current_started_at", "TEXT"),  # when the document under way was started
     ("batch_question_set", "instruction", "TEXT"),  # as on batch_job

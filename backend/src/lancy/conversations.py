@@ -4,7 +4,9 @@ A conversation belongs to the user who started it; every lookup names the
 user, so another user's conversation looks like one that does not exist, also
 to an admin. Its KB is fixed when it is created; a conversation whose KB the
 user may no longer read is left out the same way, since its turns hold that
-KB's passages. Its metadata filter (lancy.filters) is fixed with it. Deleting a conversation hides it; its answer records stay as
+KB's passages. Its metadata filter (lancy.filters) is fixed with it, and so is
+its document scope (`documents`: chosen documents, every turn answered from
+them alone; docs/adr/0001-ask-about-documents.md). Deleting a conversation hides it; its answer records stay as
 the audit trail. The table is defined in `lancy.db`.
 """
 
@@ -14,7 +16,7 @@ from datetime import UTC, datetime
 
 from lancy import db
 
-_COLUMNS = ["id", "kb", "title", "created_at", "updated_at", "filters"]
+_COLUMNS = ["id", "kb", "title", "created_at", "updated_at", "filters", "documents"]
 
 # The first question names the conversation, up to this length.
 TITLE_CHARS = 200
@@ -27,15 +29,19 @@ def _now() -> str:
 def _conversation(row) -> dict:
     c = dict(zip(_COLUMNS, row))
     c["filters"] = json.loads(c["filters"]) if c["filters"] else {}
+    c["documents"] = json.loads(c["documents"]) if c["documents"] else []
     return c
 
 
-def create(user_id: str, kb: str, filters: dict | None = None) -> dict:
-    """A new, empty conversation; `filters` as `lancy.filters.dump` gives it. Blocking."""
+def create(user_id: str, kb: str, filters: dict | None = None, documents: list[str] | None = None) -> dict:
+    """A new, empty conversation; `filters` as `lancy.filters.dump` gives it,
+    `documents` its scope (checked by the caller). Blocking."""
     now = _now()
-    row = (uuid.uuid4().hex, kb, "", now, now, json.dumps(filters, ensure_ascii=False) if filters else None)
+    row = (uuid.uuid4().hex, kb, "", now, now, json.dumps(filters, ensure_ascii=False) if filters else None,
+           json.dumps(documents, ensure_ascii=False) if documents else None)
     db.run(lambda con: con.execute(
-        "INSERT INTO conversation (id, user_id, kb, title, created_at, updated_at, filters) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO conversation (id, user_id, kb, title, created_at, updated_at, filters, documents)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (row[0], user_id, *row[1:])))
     return _conversation(row) | {"turns": 0}
 

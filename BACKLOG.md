@@ -577,13 +577,45 @@ forwards `/api` to the backend. Checked in headless Chromium.
       (`/search`); documents from the reranked pool with their passages,
       name and DMS-ID matches, the side panel and the viewer on a found
       document. Measured in `docs/eval-plan.md`.
-- [ ] Document search v2: "Ask about these documents" from one or more
-      found documents, starting a chat restricted to them. Design and open
-      questions: [ADR 0001](docs/adr/0001-ask-about-documents.md).
+- [x] Document search v2, first iteration: "Ask about these documents"
+      from the search or an answer's documents, a chat scoped to them, read
+      whole when they fit, else searched ([ADR 0001](docs/adr/0001-ask-about-documents.md)).
+- [ ] Document scope, open: answer quality at 50k to 200k tokens, several
+      full readings at once, and mixed scopes (ADR 0001, open questions).
+- [ ] Document scope read in full: a free-form answer instead of claims
+      with citations. Over whole documents the model writes many claims,
+      each a structured object with its citations and quotes; a summary or
+      a comparison may need 15 or more, which runs into the output limit and
+      the claim-length cap (a first full reading looped on inline quotes
+      into one 2000-character claim, a known runaway). Measure on the scoped
+      golden runs: claims per answer, output tokens, answers that hit a
+      limit; then try free Markdown with citations by handle only (no
+      quote per citation), checked after the fact, against the claims.
 - [ ] Document search: longer lists than the pool gives. A keyword-only
       search after the hybrid one, its further documents appended below
       the ranked ones, and a count of all documents holding the words.
-- [ ] Document search: searches in the history beside the chats.
+- [ ] Document search: searches in the history beside the chats. Needed
+      once a search branches off (a chat or a batch analysis over its
+      checked documents): going back to the search should find it, its
+      checked documents still checked.
+- [ ] Document search: "Analyse these documents" from the checked results,
+      opening batch analysis with them chosen, in direct mode by default;
+      the path for more documents than a chat's scope (10), and for reading
+      everything of a scope too long to read in full.
+- [ ] Suggested questions under an answer, as Lancy 0.x had them (its
+      answer JSON carried `follow_up_questions`, shown as "Suggested
+      follow-up"): two or three follow-ups the sources can answer, a click
+      asks one. Generated with the answer (one more schema field) or by a
+      small call after it; measure what it costs the answer's time.
+- [ ] Memory per user: what a person asks about (machines, document types,
+      their role), kept with their account, shown to them and deletable;
+      it shapes the suggested questions. Decide what is kept and for how
+      long under the data retention rules.
+- [ ] Agentic follow-ups that act on an answer: "summarise this as a
+      Markdown file to download", "compare @doc1 with @doc2". Needs
+      @-mentions in the composer, offering the documents of the
+      conversation's cited and found sources, and tools beyond search (write
+      a file, read named documents whole, as a document scope does).
 - [ ] Keyword search over the document type: a type is often not in the
       name ("OQ Plan" for "Wirebonder Jameson"), so "OQ Jameson" finds the
       plan only through its text. Measure adding `document_type` to the

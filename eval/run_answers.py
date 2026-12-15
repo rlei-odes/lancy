@@ -2,12 +2,16 @@
 
     python run_answers.py --golden golden/dms.yaml --kb dms --out runs/answers-dms.json
     python run_answers.py --golden golden/dms-followups.yaml --kb dms --conversations --out runs/answers-dmsf.json
+    python run_answers.py --golden golden/sds.yaml --kb sds --scope --out runs/answers-sds-scope.json
 
 Talks to the backend's answer endpoint (LANCY_NEXT_URL, default
 http://localhost:8090), logged in with LANCY_TOKEN. Writes every response
 whole; `score_answers.py` reads the file. With --conversations every question
 is a turn of a conversation, as in the chat: a question with `follows` in the
-conversation of the question it names, any other in a new one.
+conversation of the question it names, any other in a new one. With --scope
+every question is asked in a conversation scoped to the documents its
+evidence names (at most 10; lancy.scope), read whole or searched as the
+backend decides; a question without evidence (`must_abstain`) is skipped.
 """
 
 import argparse
@@ -35,6 +39,8 @@ def main() -> None:
     ap.add_argument("--agent", action="store_true", help="the LLM may search again (agent loop)")
     ap.add_argument("--conversations", action="store_true",
                     help="ask as conversation turns; a question with `follows` continues that question's conversation")
+    ap.add_argument("--scope", action="store_true",
+                    help="ask each question scoped to the documents its evidence names (a document scope)")
     ap.add_argument("--manifest", help="map pushed documents back to corpus paths by file name (a KB from push_dms.py)")
     args = ap.parse_args()
 
@@ -55,7 +61,14 @@ def main() -> None:
             if types and q["type"] not in types:
                 continue
             body = {"question": q["question"], "include_superseded": args.include_superseded, "agent": args.agent}
-            if args.conversations:
+            if args.scope:
+                documents = list(dict.fromkeys(d["doc"] for group in q.get("evidence") or [] for d in group["any_of"]))[:10]
+                if not documents:
+                    continue
+                conversation = client.post("/conversations", json={"kb": args.kb, "documents": documents}
+                                           ).raise_for_status().json()["id"]
+                r = client.post(f"/conversations/{conversation}/answer", json=body)
+            elif args.conversations:
                 conversation = conversation_of.get(q["follows"]) if "follows" in q else None
                 if "follows" in q and conversation is None:
                     sys.exit(f"{q['id']} follows {q['follows']}, which was not asked before it")
@@ -75,14 +88,15 @@ def main() -> None:
                 source["doc"] = by_name.get(Path(source["doc"]).name, source["doc"])
             results[q["id"]] = resp
             print(f"{q['id']}: {resp['status']}, {len(resp['claims'])} claims, {len(resp['steps']) - 1} agent searches, "
-                  f"{resp['timings_ms']['generate'] / 1000:.1f}s", flush=True)
+                  f"{resp['timings_ms']['generate'] / 1000:.1f}s{', read ' + resp['reading'] if resp.get('reading') else ''}",
+                  flush=True)
 
     first = next(iter(results.values()))
     out = {
         "system": f"lancy-answer{'-' + args.label if args.label else ''}",
         "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"],
                    "include_superseded": args.include_superseded, "agent": args.agent,
-                   "conversations": args.conversations},
+                   "conversations": args.conversations, "scope": args.scope},
         "results": results,
         "failed": failed,
     }

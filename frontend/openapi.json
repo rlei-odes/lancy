@@ -186,6 +186,21 @@
       "title": "Question",
       "type": "string"
      },
+     "reading": {
+      "anyOf": [
+       {
+        "enum": [
+         "full",
+         "passages"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reading"
+     },
      "sources": {
       "items": {
        "$ref": "#/components/schemas/Source"
@@ -646,6 +661,14 @@
       "title": "Created At",
       "type": "string"
      },
+     "documents": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Documents",
+      "type": "array"
+     },
      "filters": {
       "additionalProperties": true,
       "default": {},
@@ -686,6 +709,15 @@
    },
    "ConversationRequest": {
     "properties": {
+     "documents": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Documents",
+      "type": "array"
+     },
      "filters": {
       "additionalProperties": {
        "anyOf": [
@@ -727,6 +759,14 @@
      "created_at": {
       "title": "Created At",
       "type": "string"
+     },
+     "documents": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Documents",
+      "type": "array"
      },
      "filters": {
       "additionalProperties": true,
@@ -2623,6 +2663,78 @@
     "title": "RetrieveResponse",
     "type": "object"
    },
+   "ScopeDocument": {
+    "properties": {
+     "chunks": {
+      "title": "Chunks",
+      "type": "integer"
+     },
+     "doc": {
+      "title": "Doc",
+      "type": "string"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "doc",
+     "tokens",
+     "chunks"
+    ],
+    "title": "ScopeDocument",
+    "type": "object"
+   },
+   "ScopeRequest": {
+    "properties": {
+     "documents": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Documents",
+      "type": "array"
+     }
+    },
+    "required": [
+     "documents"
+    ],
+    "title": "ScopeRequest",
+    "type": "object"
+   },
+   "ScopeSize": {
+    "properties": {
+     "budget": {
+      "title": "Budget",
+      "type": "integer"
+     },
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/ScopeDocument"
+      },
+      "title": "Documents",
+      "type": "array"
+     },
+     "fits": {
+      "title": "Fits",
+      "type": "boolean"
+     },
+     "tokens": {
+      "title": "Tokens",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "documents",
+     "tokens",
+     "budget",
+     "fits"
+    ],
+    "title": "ScopeSize",
+    "type": "object"
+   },
    "SizeFlags": {
     "properties": {
      "over_chunk_limit": {
@@ -2799,13 +2911,14 @@
     "type": "object"
    },
    "StepOut": {
-    "description": "One search of the answer: the question's own, or one the agent issued;\nin a follow-up, first the previous turn's passages (`by` \"conversation\",\nno query).",
+    "description": "One search of the answer: the question's own, or one the agent issued;\nin a follow-up, first the previous turn's passages (`by` \"conversation\",\nno query); in a document scope read in full, its documents' chunks\n(`by` \"documents\", no query, no search).",
     "properties": {
      "by": {
       "enum": [
        "question",
        "agent",
-       "conversation"
+       "conversation",
+       "documents"
       ],
       "title": "By",
       "type": "string"
@@ -5028,7 +5141,7 @@
     "summary": "List Conversations"
    },
    "post": {
-    "description": "A new conversation on one KB and under one metadata filter, both fixed for all its turns.",
+    "description": "A new conversation on one KB, under one metadata filter or scoped to\nchosen documents of the KB, fixed for all its turns. 422 for a scope with\na filter, or naming a document the KB does not have.",
     "operationId": "create_conversation_api_v1_conversations_post",
     "requestBody": {
      "content": {
@@ -6959,6 +7072,56 @@
      }
     },
     "summary": "Reindex"
+   }
+  },
+  "/api/v1/kbs/{kb}/scope": {
+   "post": {
+    "description": "A document scope's size before its first question, estimated from the\nchunks' stored token counts, so the composer can say whether it will be\nread in full (lancy.scope). The turn counts exactly.",
+    "operationId": "scope_size_api_v1_kbs__kb__scope_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ScopeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ScopeSize"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Scope Size"
    }
   },
   "/api/v1/kbs/{kb}/stats": {
