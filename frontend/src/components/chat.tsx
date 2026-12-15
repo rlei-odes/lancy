@@ -270,7 +270,24 @@ export function Chat() {
                 />
             }
         >
-            <section className="flex h-full min-w-0 flex-1 flex-col">
+            <section className="relative flex h-full min-w-0 flex-1 flex-col">
+                {/* A new inquiry's choice, at one place in both modes (below the header and the search bar), so it stays put
+                    while the search bar drops in and the composer leaves. */}
+                {me.kbs.length > 0 &&
+                    (mode === "search" ? !search.query : !conversationId && turns.length === 0 && !loading && !loadError) && (
+                        <div className="pointer-events-none absolute inset-x-0 top-[16.75rem] z-10 px-6">
+                            <div className="pointer-events-auto flex flex-col gap-8">
+                                <p className="text-center text-2xl font-medium">
+                                    {t(mode === "search" ? "search.welcome" : "chat.welcome")}
+                                </p>
+                                <InquiryChoice
+                                    mode={mode}
+                                    onAsk={mode === "search" ? newChat : () => {}}
+                                    onSearch={mode === "search" ? () => {} : () => router.push(searchHref("", options))}
+                                />
+                            </div>
+                        </div>
+                    )}
                 <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-5">
                     <h1 className="min-w-0 flex-1 truncate font-medium">{title}</h1>
                     <button
@@ -302,12 +319,6 @@ export function Chat() {
                     <div className="flex-1 overflow-y-auto px-6 py-6">
                         <div className="mx-auto flex max-w-[860px] flex-col gap-7">
                             {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
-                            {me.kbs.length > 0 && !search.query && (
-                                <div className="flex flex-col gap-8 pt-16">
-                                    <p className="text-center text-2xl font-medium">{t("search.welcome")}</p>
-                                    <InquiryChoice mode="search" onAsk={newChat} onSearch={() => {}} />
-                                </div>
-                            )}
                             <SearchResults
                                 result={search.result}
                                 busy={search.busy}
@@ -326,12 +337,6 @@ export function Chat() {
                             {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
                             {loadError && <p className="pt-24 text-center text-muted-foreground">{loadError}</p>}
                             {loading && <LoadingState text={t("chat.loading")} className="justify-center pt-24" />}
-                            {me.kbs.length > 0 && !conversationId && turns.length === 0 && !loading && (
-                                <div className="flex flex-col gap-8 pt-24">
-                                    <p className="text-center text-2xl font-medium">{t("chat.welcome")}</p>
-                                    <InquiryChoice mode="chat" onAsk={() => {}} onSearch={() => router.push(searchHref("", options))} />
-                                </div>
-                            )}
                             {turns.map((turn) => (
                                 <div key={turn.id} className="flex flex-col gap-4">
                                     <div className="self-end whitespace-pre-wrap rounded-2xl bg-muted px-4 py-2.5 [overflow-wrap:anywhere] max-w-[80%]">
