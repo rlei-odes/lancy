@@ -120,8 +120,16 @@ export function FilterButton({
     const summary = useSummary();
     const root = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
+    // Upward (from the composer at the bottom) unless there is more room below (the search bar at the top).
+    const [up, setUp] = useState(true);
     const close = useCallback(() => setOpen(false), []);
     useDismiss(root, open, close);
+
+    const toggle = () => {
+        const rect = root.current?.getBoundingClientRect();
+        if (rect) setUp(rect.top > window.innerHeight - rect.bottom);
+        setOpen((o) => !o);
+    };
 
     const count = Object.keys(value).length;
     const unavailable = (loaded && facets.length === 0) || (locked && count === 0);
@@ -137,7 +145,7 @@ export function FilterButton({
             <button
                 type="button"
                 disabled={unavailable || !loaded}
-                onClick={() => setOpen((o) => !o)}
+                onClick={toggle}
                 aria-expanded={open}
                 aria-haspopup="dialog"
                 title={hint || undefined}
@@ -158,7 +166,10 @@ export function FilterButton({
                 <div
                     role="dialog"
                     aria-label={t("filter.title")}
-                    className="absolute bottom-full left-0 z-30 mb-1 flex max-h-[70vh] w-80 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-card p-3 text-sm shadow-lg"
+                    className={cn(
+                        "absolute left-0 z-30 flex max-h-[70vh] w-80 flex-col gap-3 overflow-y-auto rounded-lg border border-border bg-card p-3 text-sm shadow-lg",
+                        up ? "bottom-full mb-1" : "top-full mt-1",
+                    )}
                 >
                     {locked && <p className="px-1.5 text-[12px] text-muted-foreground">{t("filter.locked")}</p>}
                     {(locked ? facets.filter((f) => value[f.field]) : facets).map((f) => (

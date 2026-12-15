@@ -140,7 +140,8 @@ export function SearchBar({
     };
 
     return (
-        <form onSubmit={submit} className="shrink-0 border-b border-border px-6 py-4 motion-safe:animate-drop-in">
+        // Its own layer above the results (its animation and the cards' each make one), so its menus open over the cards.
+        <form onSubmit={submit} className="relative z-20 shrink-0 border-b border-border px-6 py-4 motion-safe:animate-drop-in">
             <div className="mx-auto flex max-w-[860px] flex-col gap-2.5">
                 <div className="flex items-center gap-2 rounded-2xl border border-border bg-card px-4 shadow-sm focus-within:border-primary">
                     <Search className="h-5 w-5 shrink-0 text-muted-foreground" />

@@ -389,7 +389,7 @@ export function Chat() {
                                 : "grid-rows-[1fr]",
                         )}
                     >
-                        <div className="min-h-0 overflow-hidden">
+                        <div className={cn("min-h-0", mode === "search" && "overflow-hidden")}>
                             <Composer
                                 kbs={me.kbs}
                                 facets={facets}
