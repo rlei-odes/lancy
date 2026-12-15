@@ -77,11 +77,19 @@ export function Chat() {
     const nextId = useRef(1);
     const { facets, loaded: facetsLoaded } = useFacets(options.kb);
     const search = useDocSearch(mode === "search", (o) => setOptions((current) => ({ ...current, ...o })));
-    // The composer leaves when the search opens: it slides out, then is removed (at once with reduced motion).
+    // The composer leaves when the search opens: it slides out, then is removed (at once with reduced motion). Back to a
+    // question, the same in reverse: the search bar lifts out (`barLeaving`) and the composer slides up (`composerEntering`).
     const [composerGone, setComposerGone] = useState(mode === "search");
-    useEffect(() => {
+    const [barLeaving, setBarLeaving] = useState(false);
+    const [composerEntering, setComposerEntering] = useState(false);
+    const [shownMode, setShownMode] = useState(mode);
+    if (shownMode !== mode) {
+        // Set while rendering the new mode, so neither the bar nor the composer misses a frame.
+        setShownMode(mode);
+        setBarLeaving(mode === "chat");
+        setComposerEntering(mode === "chat" && composerGone);
         if (mode === "chat") setComposerGone(false);
-    }, [mode]);
+    }
     const busy = loading || turns.some((turn) => !turn.answer && !turn.error);
     // An answer is streaming in a conversation that exists, so it can be stopped.
     const writing = !!conversationId && turns.some((turn) => turn.live && !turn.answer && !turn.error);
@@ -302,8 +310,10 @@ export function Chat() {
                     </button>
                 </header>
 
-                {mode === "search" && me.kbs.length > 0 && (
+                {(mode === "search" || barLeaving) && me.kbs.length > 0 && (
                     <SearchBar
+                        leaving={mode !== "search"}
+                        onLeft={() => setBarLeaving(false)}
                         kbs={me.kbs}
                         facets={facets}
                         facetsLoaded={facetsLoaded}
@@ -387,11 +397,13 @@ export function Chat() {
                     <div
                         aria-hidden={mode === "search"}
                         onTransitionEnd={() => mode === "search" && setComposerGone(true)}
+                        onAnimationEnd={(e) => e.target === e.currentTarget && setComposerEntering(false)}
                         className={cn(
                             "grid transition-[grid-template-rows,opacity,translate] duration-300 ease-in motion-reduce:transition-none",
                             mode === "search"
                                 ? "pointer-events-none translate-y-10 grid-rows-[0fr] opacity-0 motion-reduce:hidden"
                                 : "grid-rows-[1fr]",
+                            composerEntering && "motion-safe:animate-slide-up",
                         )}
                     >
                         <div className={cn("min-h-0", mode === "search" && "overflow-hidden")}>
