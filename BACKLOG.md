@@ -578,8 +578,8 @@ forwards `/api` to the backend. Checked in headless Chromium.
       name and DMS-ID matches, the side panel and the viewer on a found
       document. Measured in `docs/eval-plan.md`.
 - [ ] Document search v2: "Ask about these documents" from one or more
-      found documents, starting a chat restricted to them (a built-in `doc`
-      filter that every KB allows, kept with the conversation).
+      found documents, starting a chat restricted to them. Design and open
+      questions: [ADR 0001](docs/adr/0001-ask-about-documents.md).
 - [ ] Document search: longer lists than the pool gives. A keyword-only
       search after the hybrid one, its further documents appended below
       the ranked ones, and a count of all documents holding the words.
