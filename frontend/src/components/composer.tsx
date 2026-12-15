@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyboardEvent, useState } from "react";
+import { KeyboardEvent, Ref, useState } from "react";
 import { ArrowUp, Database, Square } from "lucide-react";
 import { Facet, Filters, Kb } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
@@ -44,6 +44,7 @@ export function Composer({
     stopping,
     onSend,
     onStop,
+    inputRef,
 }: {
     kbs: Kb[];
     facets: Facet[];
@@ -56,6 +57,8 @@ export function Composer({
     stopping: boolean;
     onSend: (question: string) => void;
     onStop: (() => void) | null;
+    // The question box, for the chat to focus.
+    inputRef?: Ref<HTMLTextAreaElement>;
 }) {
     const { t } = useI18n();
     const [text, setText] = useState("");
@@ -78,6 +81,7 @@ export function Composer({
         <div className="px-6 pb-5">
             <div className="mx-auto flex max-w-[760px] flex-col gap-2 rounded-2xl border border-border bg-card px-4 py-3 shadow-sm focus-within:border-primary">
                 <textarea
+                    ref={inputRef}
                     rows={2}
                     value={text}
                     onChange={(e) => setText(e.target.value)}

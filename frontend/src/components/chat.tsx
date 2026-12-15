@@ -80,6 +80,12 @@ export function Chat() {
     // The composer leaves when the search opens: it slides out, then is removed (at once with reduced motion). Back to a
     // question, the same in reverse: the search bar lifts out (`barLeaving`) and the composer slides up (`composerEntering`).
     const [composerGone, setComposerGone] = useState(mode === "search");
+    const questionBox = useRef<HTMLTextAreaElement>(null);
+    // A question is typed where the view opens: the first page, back from a search, a new inquiry, another conversation.
+    const signedIn = !!me;
+    useEffect(() => {
+        if (mode === "chat") questionBox.current?.focus();
+    }, [mode, conversationId, signedIn]);
     const [barLeaving, setBarLeaving] = useState(false);
     const [composerEntering, setComposerEntering] = useState(false);
     const [shownMode, setShownMode] = useState(mode);
@@ -419,6 +425,7 @@ export function Chat() {
                                 stopping={stopping}
                                 onSend={ask}
                                 onStop={writing ? stop : null}
+                                inputRef={questionBox}
                             />
                         </div>
                     </div>
