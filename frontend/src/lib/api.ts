@@ -64,6 +64,11 @@ export type Answer = {
     thinking?: string | null;
     /** Superseded and invalid versions were searched too. */
     include_superseded?: boolean;
+    /** "open": an open follow-up, written freely as Markdown (`markdown`, citing sources as [S3]), no claims, no quote
+     *  check; `removed_handles`: citations to sources it was not given, taken out. */
+    form?: "claims" | "open";
+    markdown?: string | null;
+    removed_handles?: number;
     agent: AgentRun | null;
     model: string;
     prompt_version: string;
@@ -438,6 +443,8 @@ export type AnswerEvent =
     | { event: "parts"; data: { parts: AgentRun["parts"] } }
     | { event: "sources"; data: { sources: Source[] } }
     | { event: "claim"; data: LiveClaim }
+    /** An open follow-up's Markdown as it is written, piece by piece. */
+    | { event: "text"; data: { text: string } }
     /** The model's phase once it has the passages: thinking (with its tokens so far) or writing the answer. */
     | { event: "phase"; data: { phase: "thinking" | "writing"; tokens: number } }
     | { event: "answer"; data: Answer }
@@ -496,18 +503,19 @@ export const api = {
         request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
     deleteConversation: (id: string) => request<void>(conversationPath(id), { method: "DELETE" }),
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
-    /** `thinking`: a thinking level chosen for the answer; null: the deployment's. */
+    /** `thinking`: a thinking level chosen for the answer; null: the deployment's. `open`: an open follow-up. */
     turn: (
         id: string,
         question: string,
         agent: boolean,
         includeSuperseded: boolean,
         thinking: string | null,
+        open: boolean,
         onEvent: (e: AnswerEvent) => void,
     ) =>
         streamAnswer(
             `${conversationPath(id)}/answer/stream`,
-            { question, agent, include_superseded: includeSuperseded, ...(thinking ? { thinking } : {}) },
+            { question, agent, include_superseded: includeSuperseded, ...(thinking ? { thinking } : {}), ...(open ? { open } : {}) },
             onEvent,
         ),
     /** Stop the answer being written in a conversation; its stream then ends with the stopped turn. */

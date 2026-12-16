@@ -105,6 +105,48 @@ MAX_TEXT_CHARS = 2000
 
 # While the model thinks, its progress is reported this often (s).
 THINKING_REPORT_S = 1.5
+# vLLM's continuous usage stats: every streamed piece carries the tokens generated so far.
+STREAM_USAGE = {"include_usage": True, "continuous_usage_stats": True}
+
+
+class Phases:
+    """A streamed reply's phases, fed each piece as it comes: the model reading
+    the prompt (until its first token), thinking (until its first answer
+    token, reported to `on_phase` as it goes with its tokens so far), writing."""
+
+    def __init__(self, on_phase: Callable[[dict], Awaitable[None]] | None):
+        self.on_phase = on_phase
+        self.sent = time.perf_counter()
+        self.marks: dict[str, float] = {}
+        self.tokens = 0
+        self.reported = 0.0
+
+    async def feed(self, chunk: StreamingChunk) -> None:
+        now = time.perf_counter()
+        # The tokens so far as vLLM counts them (continuous usage stats); a piece can hold several.
+        count = ((chunk.meta or {}).get("usage") or {}).get("completion_tokens")
+        if chunk.reasoning and chunk.reasoning.reasoning_text:
+            self.tokens = count if isinstance(count, int) else self.tokens + 1
+            self.marks.setdefault("first", now)
+            # Thinking reported as it goes, so the wait shows progress (and the stream is not silent for minutes).
+            if self.on_phase and now - self.reported >= THINKING_REPORT_S:
+                self.reported = now
+                await self.on_phase({"phase": "thinking", "tokens": self.tokens})
+        if chunk.content:
+            self.marks.setdefault("first", now)
+            if "content" not in self.marks:
+                self.marks["content"] = now
+                if self.on_phase:
+                    await self.on_phase({"phase": "writing", "tokens": self.tokens})
+
+    def ms(self) -> dict:
+        """The phases in ms (`prompt`, `thinking`, `writing`); empty when nothing was streamed."""
+        if "first" not in self.marks:
+            return {}
+        end = time.perf_counter()
+        content = self.marks.get("content", end)
+        spans = {"prompt": self.marks["first"] - self.sent, "thinking": content - self.marks["first"], "writing": end - content}
+        return {k: round(v * 1000, 1) for k, v in spans.items()}
 
 PROMPT_VERSION = hashlib.sha256(
     (SYSTEM_PROMPT + USER_TEMPLATE + SUPERSEDED_NOTE + FOLLOWUP_TEMPLATE + str(MAX_TEXT_CHARS)).encode()
@@ -360,6 +402,12 @@ class Answer:
     # A streamed answer's phases, in ms: the model reading the prompt (until
     # its first token), thinking (until its first answer token), writing.
     phases: dict = field(default_factory=dict)
+    # An open follow-up (lancy.open_answer): written as Markdown, no claims;
+    # the handles it cites, and those it named that the prompt did not issue.
+    form: str = "claims"
+    markdown: str = ""
+    cited: list[str] = field(default_factory=list)
+    removed_handles: int = 0
 
 
 class ClaimStream:
@@ -515,9 +563,7 @@ async def answer(
     if thinking:
         overrides["extra_body"] = {"chat_template_kwargs": {"reasoning_effort": thinking}}
     limit = f"answer generation reached the token limit ({max_tokens or settings().answer_max_tokens})"
-    # Streamed: when the first token came (the prompt read) and the first answer token (thinking over).
-    t_sent = time.perf_counter()
-    marks: dict[str, float] = {}
+    phases = Phases(on_phase)
     if on_claim is None:
         try:
             reply = (await llm.run_async(messages=messages,
@@ -529,41 +575,17 @@ async def answer(
             raise TokenLimitReached(limit, exc.completion.choices[0].message.content or "", messages) from exc
     else:
         stream = ClaimStream()
-        thought = {"tokens": 0, "reported": 0.0}
 
         async def on_chunk(chunk: StreamingChunk) -> None:
-            now = time.perf_counter()
-            reasoning = bool(chunk.reasoning and chunk.reasoning.reasoning_text)
-            # The tokens so far as vLLM counts them (continuous usage stats); a piece can hold several.
-            count = ((chunk.meta or {}).get("usage") or {}).get("completion_tokens")
-            if reasoning:
-                thought["tokens"] = count if isinstance(count, int) else thought["tokens"] + 1
-                marks.setdefault("first", now)
-                # Thinking reported as it goes, so the wait shows progress (and the stream is not silent for minutes).
-                if on_phase and now - thought["reported"] >= THINKING_REPORT_S:
-                    thought["reported"] = now
-                    await on_phase({"phase": "thinking", "tokens": thought["tokens"]})
-            if chunk.content:
-                marks.setdefault("first", now)
-                if "content" not in marks:
-                    marks["content"] = now
-                    if on_phase:
-                        await on_phase({"phase": "writing", "tokens": thought["tokens"]})
+            await phases.feed(chunk)
             for claim in stream.feed(chunk.content or ""):
                 await on_claim(claim)
 
         reply = (await llm.run_async(
             messages=messages, streaming_callback=on_chunk,
             # vLLM's continuous usage stats: every piece carries the tokens generated so far.
-            generation_kwargs={"response_format": response_format,
-                               "stream_options": {"include_usage": True, "continuous_usage_stats": True}} | overrides,
+            generation_kwargs={"response_format": response_format, "stream_options": STREAM_USAGE} | overrides,
         ))["replies"][0]
-    phases = {}
-    if "first" in marks:
-        end = time.perf_counter()
-        content = marks.get("content", end)
-        phases = {"prompt": marks["first"] - t_sent, "thinking": content - marks["first"], "writing": end - content}
-        phases = {k: round(v * 1000, 1) for k, v in phases.items()}
     if reply.meta.get("finish_reason") == "length":
         raise TokenLimitReached(limit, reply.text or "", messages)
     if reply.meta.get("finish_reason") != "stop":
@@ -585,4 +607,4 @@ async def answer(
         for c in data["claims"]
     ]
     return Answer(data["status"], claims, data["missing"], sources, lang, usage=reply.meta.get("usage") or {},
-                  prompt=messages, reply=reply.text, phases=phases)
+                  prompt=messages, reply=reply.text, phases=phases.ms())

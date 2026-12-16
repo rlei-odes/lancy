@@ -6,7 +6,8 @@ whether it was cited, and the text as shown, since chunk IDs change when a KB
 is re-indexed), the searches behind them (the agent's included) and, with
 the agent, why it stopped, its tool calls and its check of the question's
 parts; the conversation it belongs to and the metadata filter, and in a document
-scope how its documents were read; the model and prompt version, timings
+scope how its documents were read; an open follow-up's Markdown in place of
+claims; the model and prompt version, timings
 and token counts; while LLM debug is on, the raw exchange with the LLM. An answer whose record
 cannot be written is not returned.
 
@@ -32,7 +33,7 @@ def _row(
     llm_io: dict | None, filters: dict | None, error: str | None, reading: str | None = None,
     thinking: str | None = None,
 ) -> tuple:
-    cited = {x.source for c in a.claims for x in c.citations}
+    cited = {x.source for c in a.claims for x in c.citations} | set(a.cited)
     sources = [
         {
             "handle": h,
@@ -82,13 +83,16 @@ def _row(
         error,
         reading,
         thinking,
+        a.form if a.form != "claims" else None,
+        a.markdown or None,
+        a.removed_handles if a.form != "claims" else None,
     )
 
 
 _COLUMNS = [
     "id", "created_at", "kb", "question", "language", "status", "claims", "missing",
     "sources", "model", "prompt_version", "timings_ms", "usage", "user_id", "steps", "agent", "conversation_id",
-    "include_superseded", "llm_io", "filters", "error", "reading", "thinking",
+    "include_superseded", "llm_io", "filters", "error", "reading", "thinking", "form", "markdown", "removed_handles",
 ]
 
 

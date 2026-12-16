@@ -1012,7 +1012,8 @@ export interface paths {
          *     (a search starts: query, by), "step" (it returned: as in `steps`),
          *     "parts" (the agent's check), "sources" (the passages the answer is
          *     written from, by handle), "phase" (the model thinking, with its tokens
-         *     so far, every 1.5 s, then writing), "claim" (each claim as generated: layout, text,
+         *     so far, every 1.5 s, then writing), "text" (an open follow-up's Markdown
+         *     as written, piece by piece), "claim" (each claim as generated: layout, text,
          *     citations without the quote check), then "answer" (the whole response,
          *     as the JSON route returns it), "stopped" (the turn as recorded when
          *     stopped: `/answer/stop`) or "error" (detail; the turn is recorded as
@@ -1776,12 +1777,20 @@ export interface components {
             /** Error */
             error?: string | null;
             /**
+             * Form
+             * @default claims
+             * @enum {string}
+             */
+            form: "claims" | "open";
+            /**
              * Include Superseded
              * @default false
              */
             include_superseded: boolean;
             /** Language */
             language: string;
+            /** Markdown */
+            markdown?: string | null;
             /** Missing */
             missing: string;
             /** Model */
@@ -1792,6 +1801,11 @@ export interface components {
             question: string;
             /** Reading */
             reading?: ("full" | "passages") | null;
+            /**
+             * Removed Handles
+             * @default 0
+             */
+            removed_handles: number;
             /** Sources */
             sources: components["schemas"]["Source"][];
             /**
@@ -2991,6 +3005,11 @@ export interface components {
              * @default false
              */
             include_superseded: boolean;
+            /**
+             * Open
+             * @default false
+             */
+            open: boolean;
             /** Question */
             question: string;
             /** Thinking */

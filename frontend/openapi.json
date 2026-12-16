@@ -177,6 +177,15 @@
       ],
       "title": "Error"
      },
+     "form": {
+      "default": "claims",
+      "enum": [
+       "claims",
+       "open"
+      ],
+      "title": "Form",
+      "type": "string"
+     },
      "include_superseded": {
       "default": false,
       "title": "Include Superseded",
@@ -185,6 +194,17 @@
      "language": {
       "title": "Language",
       "type": "string"
+     },
+     "markdown": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Markdown"
      },
      "missing": {
       "title": "Missing",
@@ -216,6 +236,11 @@
        }
       ],
       "title": "Reading"
+     },
+     "removed_handles": {
+      "default": 0,
+      "title": "Removed Handles",
+      "type": "integer"
      },
      "sources": {
       "items": {
@@ -3291,6 +3316,11 @@
       "title": "Include Superseded",
       "type": "boolean"
      },
+     "open": {
+      "default": false,
+      "title": "Open",
+      "type": "boolean"
+     },
      "question": {
       "minLength": 1,
       "title": "Question",
@@ -5592,7 +5622,7 @@
   },
   "/api/v1/conversations/{conversation_id}/answer/stream": {
    "post": {
-    "description": "The next turn, as server-sent events while it is answered: \"search\"\n(a search starts: query, by), \"step\" (it returned: as in `steps`),\n\"parts\" (the agent's check), \"sources\" (the passages the answer is\nwritten from, by handle), \"phase\" (the model thinking, with its tokens\nso far, every 1.5 s, then writing), \"claim\" (each claim as generated: layout, text,\ncitations without the quote check), then \"answer\" (the whole response,\nas the JSON route returns it), \"stopped\" (the turn as recorded when\nstopped: `/answer/stop`) or \"error\" (detail; the turn is recorded as\nfailed). The answer runs to the end and is recorded even if the client\nleaves. The conversation is checked by a dependency, so a refusal comes\nbefore the stream starts; 409 while another answer is being written in\nit.",
+    "description": "The next turn, as server-sent events while it is answered: \"search\"\n(a search starts: query, by), \"step\" (it returned: as in `steps`),\n\"parts\" (the agent's check), \"sources\" (the passages the answer is\nwritten from, by handle), \"phase\" (the model thinking, with its tokens\nso far, every 1.5 s, then writing), \"text\" (an open follow-up's Markdown\nas written, piece by piece), \"claim\" (each claim as generated: layout, text,\ncitations without the quote check), then \"answer\" (the whole response,\nas the JSON route returns it), \"stopped\" (the turn as recorded when\nstopped: `/answer/stop`) or \"error\" (detail; the turn is recorded as\nfailed). The answer runs to the end and is recorded even if the client\nleaves. The conversation is checked by a dependency, so a refusal comes\nbefore the stream starts; 409 while another answer is being written in\nit.",
     "operationId": "stream_in_conversation_api_v1_conversations__conversation_id__answer_stream_post",
     "parameters": [
      {

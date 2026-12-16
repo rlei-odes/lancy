@@ -15,11 +15,33 @@ export const pages = (s: Pick<Source, "page_start" | "page_end">): string | null
     s.page_start == null ? null : s.page_end != null && s.page_end !== s.page_start ? `${s.page_start}–${s.page_end}` : `${s.page_start}`;
 
 /** The handles the answer cites, and the quotes cited from each. */
-export function citations(answer: Pick<Answer, "claims">): Map<string, string[]> {
+export function citations(answer: Pick<Answer, "claims"> & { markdown?: string | null }): Map<string, string[]> {
     const out = new Map<string, string[]>();
     for (const claim of answer.claims)
         for (const c of claim.citations) out.set(c.source, [...(out.get(c.source) ?? []), ...(c.quote ? [c.quote] : [])]);
+    // An open answer cites by handle in its text, without quotes.
+    for (const handle of citedHandles(answer.markdown ?? "")) if (!out.has(handle)) out.set(handle, []);
     return out;
+}
+
+// Square brackets that hold source handles only: [S3], [S1, S4] (as lancy.open_answer reads them).
+const HANDLES = /\[(S\d+(?:\s*[,;]\s*S\d+)*)\]/g;
+
+/** The handles an open answer's Markdown cites, in order, each once. */
+export function citedHandles(markdown: string): string[] {
+    const out: string[] = [];
+    for (const m of markdown.matchAll(HANDLES)) for (const h of m[1].split(/\s*[,;]\s*/)) if (!out.includes(h)) out.push(h);
+    return out;
+}
+
+/** An open answer's Markdown with each cited handle as a link to `#cite-S3`, which the renderer turns into a chip. */
+export function linkHandles(markdown: string): string {
+    return markdown.replace(HANDLES, (_, group: string) =>
+        group
+            .split(/\s*[,;]\s*/)
+            .map((h) => `[${h}](#cite-${h})`)
+            .join(" "),
+    );
 }
 
 export type DocumentGroup = { doc: string; passages: Source[]; cited: number };
@@ -46,7 +68,7 @@ export function alsoIn(passages: { also_in?: { doc: string; doc_title?: string |
     return [...names.values()];
 }
 
-export function documents(answer: Pick<Answer, "sources" | "claims">): DocumentGroup[] {
+export function documents(answer: Pick<Answer, "sources" | "claims"> & { markdown?: string | null }): DocumentGroup[] {
     const cited = citations(answer);
     const groups = new Map<string, DocumentGroup>();
     for (const s of answer.sources) {

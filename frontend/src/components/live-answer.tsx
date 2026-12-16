@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AgentRun, AnswerEvent, LiveClaim, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { Claims, StepLine } from "@/components/answer-view";
+import { Claims, OpenMarkdown, StepLine } from "@/components/answer-view";
 import { LoadingState } from "@/components/loading-state";
 import { Trace, TraceCheck, TraceSpinner } from "@/components/thinking-trace";
 
@@ -17,9 +17,11 @@ export type Live = {
     claims: LiveClaim[];
     // Once the model has the passages: none yet (it reads the prompt), thinking, or writing.
     phase: { phase: "thinking" | "writing"; tokens: number } | null;
+    // An open follow-up's Markdown so far.
+    text: string;
 };
 
-export const emptyLive: Live = { steps: [], searching: null, parts: null, sources: [], claims: [], phase: null };
+export const emptyLive: Live = { steps: [], searching: null, parts: null, sources: [], claims: [], phase: null, text: "" };
 
 export function applyEvent(live: Live, e: AnswerEvent): Live {
     switch (e.event) {
@@ -35,6 +37,8 @@ export function applyEvent(live: Live, e: AnswerEvent): Live {
             return { ...live, claims: [...live.claims, e.data] };
         case "phase":
             return { ...live, phase: e.data };
+        case "text":
+            return { ...live, text: live.text + e.data.text };
         default:
             return live;
     }
@@ -73,7 +77,7 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
                     className={cn(
                         "grid transition-[grid-template-rows,opacity,margin] duration-500 ease-out motion-reduce:transition-none",
                         // Folded, it also takes back the gap the column puts after it.
-                        live.claims.length > 0 ? "-mb-3 grid-rows-[0fr] opacity-0" : "mb-0 grid-rows-[1fr] opacity-100",
+                        live.claims.length > 0 || live.text ? "-mb-3 grid-rows-[0fr] opacity-0" : "mb-0 grid-rows-[1fr] opacity-100",
                     )}
                 >
                     <div className="min-h-0 overflow-hidden">
@@ -107,6 +111,7 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
                 </div>
             )}
             {live.claims.length > 0 && <Claims claims={live.claims} sources={live.sources} onOpen={() => undefined} />}
+            {live.text && <OpenMarkdown text={live.text} sources={live.sources} onOpen={() => undefined} />}
             <LoadingState text={activity} startedAt={startedAt} />
         </div>
     );

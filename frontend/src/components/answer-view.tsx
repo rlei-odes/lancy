@@ -1,11 +1,13 @@
 "use client";
 
 import { Fragment, ReactNode, useEffect, useState } from "react";
-import { AlertTriangle, Bug, Check, ChevronDown, ChevronRight, Copy, FileText, Search } from "lucide-react";
+import { AlertTriangle, Bug, Check, ChevronDown, ChevronRight, Copy, Download, FileText, Search } from "lucide-react";
 import { Answer, api, Layout, LlmIo, LlmMessage, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { documents, fileName } from "@/lib/sources";
+import { documents, fileName, linkHandles } from "@/lib/sources";
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { InlineMarkdown } from "@/components/markdown";
 
 const iconButton = "flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground";
@@ -110,6 +112,33 @@ export function Claims({ claims, sources, onOpen }: { claims: ClaimLike[]; sourc
                     </List>
                 );
             })}
+        </div>
+    );
+}
+
+/** An open follow-up's Markdown: tables, lists, headings; its handles ([S3]) as citation chips that open the passage,
+ *  one it was not given (already taken out by the server) shown as plain text. Raw HTML stays text. */
+export function OpenMarkdown({ text, sources, onOpen }: { text: string; sources: Source[]; onOpen: (handle: string) => void }) {
+    const byHandle = new Map(sources.map((s) => [s.handle, s]));
+    return (
+        <div className="markdown leading-relaxed">
+            <Markdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                    a: ({ href, children }) => {
+                        const source = href?.startsWith("#cite-") ? byHandle.get(href.slice("#cite-".length)) : undefined;
+                        if (source) return <CitationChip source={source} onOpen={() => onOpen(source.handle)} />;
+                        if (href?.startsWith("#cite-")) return <>{children}</>;
+                        return (
+                            <a href={href} target="_blank" rel="noopener noreferrer">
+                                {children}
+                            </a>
+                        );
+                    },
+                }}
+            >
+                {linkHandles(text)}
+            </Markdown>
         </div>
     );
 }
@@ -276,13 +305,31 @@ export function AnswerView({
     ] as const;
     const parts = split.filter(([, v]) => v >= 50).map(([label, v]) => `${label} ${(v / 1000).toFixed(1)}`);
     // Copied as Markdown: lists as lists, emphasis kept.
-    const text = blocks(answer.claims)
-        .map((block) =>
-            block.kind === "p"
-                ? block.claims.map((c) => c.text.trim()).join(" ")
-                : block.claims.map((c, i) => `${block.kind === "ul" ? "-" : `${i + 1}.`} ${c.text.trim()}`).join("\n"),
-        )
-        .join("\n\n");
+    const open = answer.form === "open";
+    // Copied as Markdown: lists as lists, emphasis kept; an open answer as written.
+    const text = open
+        ? (answer.markdown ?? "")
+        : blocks(answer.claims)
+              .map((block) =>
+                  block.kind === "p"
+                      ? block.claims.map((c) => c.text.trim()).join(" ")
+                      : block.claims.map((c, i) => `${block.kind === "ul" ? "-" : `${i + 1}.`} ${c.text.trim()}`).join("\n"),
+              )
+              .join("\n\n");
+    // An open answer downloaded as a Markdown file, named after its question.
+    const download = () => {
+        const name =
+            answer.question
+                .replace(/[^\p{L}\p{N}]+/gu, "-")
+                .replace(/^-|-$/g, "")
+                .slice(0, 60) || "answer";
+        const url = URL.createObjectURL(new Blob([text + "\n"], { type: "text/markdown;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${name}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+    };
 
     const copy = () =>
         navigator.clipboard
@@ -296,6 +343,14 @@ export function AnswerView({
     return (
         <div className="flex flex-col gap-2">
             {answer.reading === "passages" && <p className="text-[13px] text-warning">{t("answer.scopeTooLong")}</p>}
+            {open && (
+                <p className="flex flex-wrap items-baseline gap-x-2 text-[12px] text-muted-foreground">
+                    <span className="rounded-md bg-muted px-1.5 py-px font-medium text-foreground/80">{t("open.label")}</span>
+                    {t("open.note")}
+                    {!!answer.removed_handles && <span>{t("open.removed", { count: answer.removed_handles })}</span>}
+                </p>
+            )}
+            {open && answer.markdown && <OpenMarkdown text={answer.markdown} sources={answer.sources} onOpen={onOpen} />}
             {answer.claims.length > 0 && <Claims claims={answer.claims} sources={answer.sources} onOpen={onOpen} />}
             {answer.status === "partial" && answer.missing && (
                 <p className="rounded-lg bg-warning-background px-3 py-2 text-[13px] text-warning">
@@ -336,6 +391,17 @@ export function AnswerView({
                 <button type="button" onClick={copy} className={iconButton} aria-label={copied ? t("answer.copied") : t("answer.copy")}>
                     {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 </button>
+                {open && (
+                    <button
+                        type="button"
+                        onClick={download}
+                        className={iconButton}
+                        title={t("open.download")}
+                        aria-label={t("open.download")}
+                    >
+                        <Download className="h-4 w-4" />
+                    </button>
+                )}
                 {admin && (
                     <button type="button" onClick={() => setShowExchange((v) => !v)} className={iconButton}>
                         <Bug className="h-4 w-4" />

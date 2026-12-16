@@ -1,6 +1,7 @@
 # ADR 0002: Open follow-ups
 
-Status: proposed (16.12.2026). Not built.
+Status: accepted, first iteration built (16.12.2026); the measurement below
+is still to be done.
 
 ## Context
 
@@ -82,10 +83,14 @@ conversation reads on.
 
 ### Limits
 
-An open answer has its own output room, `OPEN_ANSWER_MAX_TOKENS`: a rewrite
-of a long answer, or a document scope read in full, runs longer than claims
-over ten passages. A reply cut off at the limit is kept with a note that it
-is incomplete, not discarded.
+An open answer has its own output room, `OPEN_ANSWER_MAX_TOKENS` (32,768,
+thinking included): a rewrite of a long answer, or a document scope read in
+full, runs longer than claims over ten passages. A reply cut off at the limit
+is kept with a note that it is incomplete (status `partial`), not discarded.
+
+In a document scope that fits, an open follow-up reads the scope's documents
+in full, as the scope's other turns do, so it shares their cached prefix;
+otherwise it reads the previous turn's passages.
 
 ### Measured before it ships
 

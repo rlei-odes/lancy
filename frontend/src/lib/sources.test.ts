@@ -1,6 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { Answer } from "@/lib/api";
-import { alsoIn, dmsLinkTarget, dmsUrl, documents, fileName, marked, markedWords, pages, snippet } from "@/lib/sources";
+import {
+    alsoIn,
+    citations,
+    citedHandles,
+    dmsLinkTarget,
+    dmsUrl,
+    documents,
+    fileName,
+    linkHandles,
+    marked,
+    markedWords,
+    pages,
+    snippet,
+} from "@/lib/sources";
 
 describe("fileName", () => {
     it("decodes a pushed document's URL-encoded file name", () => {
@@ -106,5 +119,22 @@ describe("snippet", () => {
     });
     it("keeps a passage that is only its heading", () => {
         expect(snippet("3 Ablauf", ["3 Ablauf"])).toBe("3 Ablauf");
+    });
+});
+
+describe("open answer handles", () => {
+    it("finds the cited handles once each, in order", () => {
+        expect(citedHandles("Neu [S2]. Alt [S1, S2]; [Rev. B] [S10]")).toEqual(["S2", "S1", "S10"]);
+    });
+    it("links each handle for the renderer, other brackets untouched", () => {
+        expect(linkHandles("85 Hz [S2]. Beide [S1, S3]. [Rev. B]")).toBe(
+            "85 Hz [S2](#cite-S2). Beide [S1](#cite-S1) [S3](#cite-S3). [Rev. B]",
+        );
+    });
+    it("counts an open answer's handles as citations, without quotes", () => {
+        expect([...citations({ claims: [], markdown: "a [S2] b [S1]" }).entries()]).toEqual([
+            ["S2", []],
+            ["S1", []],
+        ]);
     });
 });

@@ -602,11 +602,15 @@ forwards `/api` to the backend. Checked in headless Chromium.
       opening batch analysis with them chosen, in direct mode by default;
       the path for more documents than a chat's scope (10), and for reading
       everything of a scope too long to read in full.
-- [ ] Open follow-ups: from turn 2, a follow-up answered freely in
-      Markdown from the previous answer and its sources, citing by handle,
-      no quote check, marked as open; for tables, emails, simpler wording, a
-      file to download. Design and open questions:
-      [ADR 0002](docs/adr/0002-open-follow-ups.md).
+- [x] Open follow-ups, first iteration: from turn 2, "Open" answers the
+      next question freely in Markdown from the previous answer and its
+      sources, citing by handle, no quote check, marked as open; copied or
+      downloaded as Markdown ([ADR 0002](docs/adr/0002-open-follow-ups.md)).
+- [ ] Open follow-ups, measured: a golden set of transformations (table,
+      email, simplification, translation, summary) over first turns of
+      `dms-followups.yaml`: key facts kept, figures that occur in no source,
+      handles removed, language, time; the same requests as ordinary
+      follow-ups for comparison (ADR 0002). Then the open questions there.
 - [ ] Suggested questions under an answer, as Lancy 0.x had them (its
       answer JSON carried `follow_up_questions`, shown as "Suggested
       follow-up"): two or three follow-ups the sources can answer, a click

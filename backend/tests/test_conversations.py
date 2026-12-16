@@ -678,3 +678,57 @@ def test_a_model_without_thinking_levels_offers_none(users, monkeypatch):
     assert (me["thinking_levels"], me["thinking_default"]) == ([], None)
     r = client.post("/api/v1/answer", json={"question": "x", "kb": "a", "thinking": "low"}, headers=anna)
     assert r.status_code == 422 and "no thinking levels" in r.json()["detail"]
+
+
+# ── Open follow-ups (lancy.open_answer) ──────────────────────────────────────
+
+
+def test_open_citations_keep_the_issued_handles_only():
+    from lancy import open_answer
+    text, cited, removed = open_answer.citations("Neu 85 Hz [S2]. Alt [S1, S7]. Erfunden [S9].\n| a | b [S2] |", {"S1", "S2"})
+    assert text == "Neu 85 Hz [S2]. Alt [S1]. Erfunden.\n| a | b [S2] |"
+    assert (cited, removed) == (["S2", "S1"], 2)
+    # Brackets that are not citations stay.
+    assert open_answer.citations("[Rev. B] und [1]", {"S1"}) == ("[Rev. B] und [1]", [], 0)
+
+
+def test_an_open_follow_up_writes_markdown_from_the_previous_turns_passages(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    # Nothing to work from yet.
+    r = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Als Tabelle", "open": True}, headers=anna)
+    assert r.status_code == 422
+    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"}, headers=anna)
+
+    class Writer:
+        """Streams a Markdown table citing S1 and a handle it was not given."""
+
+        def __init__(self):
+            self.messages = None
+
+        async def run_async(self, messages, streaming_callback=None, generation_kwargs=None, tools=None):
+            self.messages = messages
+            text = "| Ursache | Quelle |\n|---|---|\n| 120 Hz [S1] | [S9] |"
+            for i in range(0, len(text), 9):
+                await streaming_callback(StreamingChunk(content=text[i:i + 9]))
+            return {"replies": [ChatMessage.from_assistant(text, meta={"finish_reason": "stop"})]}
+
+    writer = Writer()
+    monkeypatch.setattr(clients, "llm", writer)
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream",
+                                 json={"question": "Als Tabelle, bitte", "open": True}, headers=anna))
+    kinds = [e for e, _ in events]
+    assert kinds[0] == "step" and "search" not in kinds and kinds.count("text") > 1 and kinds[-1] == "answer"
+    final = events[-1][1]
+    assert (final["form"], final["claims"], final["removed_handles"]) == ("open", [], 1)
+    assert final["markdown"] == "| Ursache | Quelle |\n|---|---|\n| 120 Hz [S1] |  |"
+    # The previous turn's passages, all of them, the cited one first; nothing searched.
+    assert [s["id"] for s in final["sources"]] == ["b", "a"] and final["steps"][0]["by"] == "conversation"
+    assert "Als Tabelle, bitte" in writer.messages[-1].text and "<conversation>" in writer.messages[-1].text
+    stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["answers"][-1]
+    assert (stored["form"], stored["markdown"], stored["prompt_version"][:5]) == ("open", final["markdown"], "open-")
+
+    # The next follow-up sees the open answer as the previous turn's text.
+    monkeypatch.setattr(clients, "llm", llm)
+    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und dann?"}, headers=anna)
+    assert "120 Hz [S1]" in llm.calls[-1][-1].text

@@ -42,7 +42,10 @@ _SCHEMA = [
         filters TEXT,                      -- JSON: the metadata filter searched under (lancy.filters); NULL: none
         error TEXT,                        -- status "failed": the exception's class; NULL otherwise
         reading TEXT,                      -- a scoped turn: "full" (its documents read whole) or "passages"; NULL otherwise
-        thinking TEXT                      -- the thinking level chosen for the answer; NULL: the deployment's default
+        thinking TEXT,                     -- the thinking level chosen for the answer; NULL: the deployment's default
+        form TEXT,                         -- "open": an open follow-up, written as Markdown (lancy.open_answer); NULL: claims
+        markdown TEXT,                     -- an open follow-up's text; NULL otherwise
+        removed_handles INTEGER            -- an open follow-up's citations to handles it was not given, removed
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # Usage and retention select by age alone, across KBs.
@@ -272,6 +275,9 @@ _ADDED_COLUMNS = [
     ("answer_record", "error", "TEXT"),  # status "failed" only
     ("answer_record", "reading", "TEXT"),  # scoped turns only
     ("answer_record", "thinking", "TEXT"),  # NULL: the deployment's default
+    ("answer_record", "form", "TEXT"),  # NULL: claims
+    ("answer_record", "markdown", "TEXT"),  # open follow-ups only
+    ("answer_record", "removed_handles", "INTEGER"),  # open follow-ups only
     ("batch_job", "instruction", "TEXT"),  # direct mode: the instruction (questions empty); NULL: the questions
     ("batch_job", "current_started_at", "TEXT"),  # when the document under way was started
     ("batch_question_set", "instruction", "TEXT"),  # as on batch_job

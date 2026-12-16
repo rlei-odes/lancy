@@ -24,6 +24,7 @@ from lancy import (
     filters,
     kbs,
     language,
+    open_answer,
     records,
     retrieval_settings,
     scope,
@@ -208,6 +209,12 @@ class AnswerResponse(BaseModel):
     thinking: str | None = None
     # Superseded and invalid versions were searched too (always in a document scope).
     include_superseded: bool = False
+    # "open": an open follow-up (lancy.open_answer), its text in `markdown`
+    # (citing sources by handle), no claims, no quote check; with the handles
+    # it named that it was not given, removed.
+    form: Literal["claims", "open"] = "claims"
+    markdown: str | None = None
+    removed_handles: int = 0
     # With the agent: why it stopped (exit_reason "done" or
     # "max_agent_steps"), its LLM turns, calls per tool, the tokens of its
     # turns (also counted in `usage`), and its closing check of the question's
@@ -246,6 +253,7 @@ async def run(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
     metadata: filters.Filters | None = None, documents: list[str] | None = None, thinking: str | None = None,
+    open_followup: bool = False,
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
@@ -258,13 +266,16 @@ async def run(
     with status "stopped" and what it had so far before the cancellation
     propagates. `documents`: the conversation's document scope (lancy.scope),
     read whole or searched alone. `thinking`: the answer's thinking level (one
-    of `answer.thinking_levels`), else the deployment's."""
+    of `answer.thinking_levels`), else the deployment's. `open_followup`: an
+    open follow-up (lancy.open_answer), written from the previous turn's
+    sources (or the scope read in full) without a search; the caller checks
+    there is a previous turn."""
     earlier = [r for r in earlier or [] if r["status"] not in ("failed", "stopped")]
     t_start = time.perf_counter()
     progress = _Progress()
     try:
         return await _answer(user, kb, question, use_agent, include_superseded, conversation_id, earlier, emit,
-                             metadata, t_start, progress, documents or [], thinking)
+                             metadata, t_start, progress, documents or [], thinking, open_followup)
     except asyncio.CancelledError:
         try:
             await _record_stopped(user, kb, question, include_superseded, conversation_id, earlier, metadata,
@@ -381,7 +392,7 @@ async def _answer(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None, earlier: list[dict], emit: agent.Emit | None,
     metadata: filters.Filters | None, t_start: float, progress: _Progress, documents: list[str],
-    thinking: str | None = None,
+    thinking: str | None = None, open_followup: bool = False,
 ) -> AnswerResponse:
     report = emit or agent._no_emit
     keep_io = await asyncio.to_thread(debug.enabled)
@@ -392,7 +403,8 @@ async def _answer(
     conversation = None
     if earlier:
         conversation = answer.conversation_block([
-            answer.Turn(r["question"], [c["text"] for c in r["claims"]], r["missing"])
+            answer.Turn(r["question"], [c["text"] for c in r["claims"]] or ([r["markdown"]] if r.get("markdown") else []),
+                        r["missing"])
             for r in earlier[-FOLLOWUP_TURNS:]
         ])
     # A document scope is read whole when it fits, else searched alone; the
@@ -406,7 +418,21 @@ async def _answer(
         timings["read"] = round((time.perf_counter() - t0) * 1000, 1)
         reading = progress.reading = "full" if fits else "passages"
         logger.info("document scope of %d: %d chunks, %d tokens, %s", len(documents), len(whole), prompt_tokens, reading)
-    if reading == "full":
+    if open_followup:
+        # The previous turn's passages, all it was shown, as they are in the index now; a scope read in full instead.
+        previous = earlier[-1]
+        t0 = time.perf_counter()
+        if reading == "full":
+            documents_read = whole
+        else:
+            documents_read = await carried(previous, kb, include_superseded, metadata or {}, len(previous["sources"]))
+        timings["read"] = timings.get("read", 0) + round((time.perf_counter() - t0) * 1000, 1)
+        agent_run = None
+        steps = [StepOut(query="", by="documents" if reading == "full" else "conversation",
+                         passages=[answer.handle(i + 1) for i in range(len(documents_read))],
+                         new=len(documents_read), ms=timings["read"])]
+        await report("step", steps[0].model_dump())
+    elif reading == "full":
         documents_read = whole
         agent_run = None
         steps = [StepOut(query="", by="documents", passages=[answer.handle(i + 1) for i in range(len(whole))],
@@ -453,11 +479,27 @@ async def _answer(
     async def on_phase(phase: dict) -> None:
         await report("phase", phase)
 
+    async def on_text(text: str) -> None:
+        await report("text", {"text": text})
+
     t0 = time.perf_counter()
-    result = await answer.answer(clients.llm, question, documents_read, conversation,
-                                 earlier[-1]["language"] if earlier else None, on_claim if emit else None,
-                                 max_tokens=s.document_answer_max_tokens if reading == "full" else None,
-                                 on_phase=on_phase if emit else None, thinking=thinking)
+    if open_followup:
+        lang = _language(question, earlier)
+        written = await open_answer.write(clients.llm, question, documents_read, conversation or "", lang,
+                                          on_text if emit else None, on_phase if emit else None, thinking)
+        result = answer.Answer(
+            "partial" if written.cut_off else "answered", [],
+            "The answer reached its output limit and ends there." if written.cut_off else "",
+            {answer.handle(i): d for i, d in enumerate(documents_read, start=1)}, lang, usage=written.usage,
+            prompt=written.prompt, reply=written.reply, phases=written.phases, form="open", markdown=written.markdown,
+            cited=written.cited, removed_handles=written.removed)
+        prompt_version = open_answer.PROMPT_VERSION
+    else:
+        result = await answer.answer(clients.llm, question, documents_read, conversation,
+                                     earlier[-1]["language"] if earlier else None, on_claim if emit else None,
+                                     max_tokens=s.document_answer_max_tokens if reading == "full" else None,
+                                     on_phase=on_phase if emit else None, thinking=thinking)
+        prompt_version = answer.PROMPT_VERSION
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     # Within it, for a streamed answer: the model reading the prompt and thinking (the rest is writing).
     if result.phases:
@@ -471,7 +513,7 @@ async def _answer(
             usage[k] = usage.get(k, 0) + v
     llm_io = {"agent": agent_messages, "answer": debug.messages(result.prompt), "reply": result.reply} if keep_io else None
     answer_id = await records.write(
-        user.id, kb, question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
+        user.id, kb, question, result, s.llm_model, prompt_version, timings, usage,
         [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded, llm_io,
         filters.dump(metadata) if metadata else None, reading=reading, thinking=thinking,
     )
@@ -501,9 +543,12 @@ async def _answer(
         reading=reading,
         thinking=thinking,
         include_superseded=include_superseded,
+        form="open" if open_followup else "claims",
+        markdown=result.markdown if open_followup else None,
+        removed_handles=result.removed_handles,
         agent=agent_run,
         model=s.llm_model,
-        prompt_version=answer.PROMPT_VERSION,
+        prompt_version=prompt_version,
         timings_ms=timings,
         usage=usage,
     )
@@ -539,6 +584,9 @@ def from_record(r: dict) -> AnswerResponse:
         reading=r.get("reading"),
         thinking=r.get("thinking"),
         include_superseded=bool(r.get("include_superseded")),
+        form=r.get("form") or "claims",
+        markdown=r.get("markdown"),
+        removed_handles=r.get("removed_handles") or 0,
         agent=r["agent"],
         model=r["model"],
         prompt_version=r["prompt_version"],

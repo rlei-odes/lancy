@@ -1,7 +1,7 @@
 "use client";
 
 import { KeyboardEvent, ReactNode, Ref, useCallback, useRef, useState } from "react";
-import { ArrowUp, Database, FileText, SlidersHorizontal, Square } from "lucide-react";
+import { ArrowUp, Database, FileText, PenLine, SlidersHorizontal, Square } from "lucide-react";
 import { Facet, Filters, Kb, ScopeSize } from "@/lib/api";
 import { fileName } from "@/lib/sources";
 import { useDismiss } from "@/lib/use-dismiss";
@@ -230,6 +230,8 @@ export function Composer({
     scope,
     thinkingLevels,
     thinkingDefault,
+    openNext,
+    onOpenNext,
 }: {
     kbs: Kb[];
     facets: Facet[];
@@ -249,6 +251,9 @@ export function Composer({
     // The thinking levels the model offers (none: no choice), and the default.
     thinkingLevels: string[];
     thinkingDefault: string | null;
+    // The next question as an open follow-up: offered from the second question on.
+    openNext: boolean;
+    onOpenNext: (on: boolean) => void;
 }) {
     const { t } = useI18n();
     const [text, setText] = useState("");
@@ -276,7 +281,7 @@ export function Composer({
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={onKey}
-                    placeholder={t("chat.placeholder")}
+                    placeholder={t(openNext ? "open.placeholder" : "chat.placeholder")}
                     className="max-h-48 min-h-12 resize-none bg-transparent outline-none"
                 />
                 <div className="flex flex-wrap items-center gap-2">
@@ -311,6 +316,24 @@ export function Composer({
                         thinkingLevels={thinkingLevels}
                         thinkingDefault={thinkingDefault}
                     />
+                    {followUp && (
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={openNext}
+                            title={t("open.hint")}
+                            onClick={() => onOpenNext(!openNext)}
+                            className={cn(
+                                "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] transition-colors",
+                                openNext
+                                    ? "border-primary bg-primary/10 text-primary"
+                                    : "border-border text-muted-foreground hover:bg-muted",
+                            )}
+                        >
+                            <PenLine className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                            {t("open.title")}
+                        </button>
+                    )}
                     {onStop ? (
                         <button
                             type="button"

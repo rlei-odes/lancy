@@ -69,6 +69,8 @@ export function Chat() {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [list, setList] = useState<Conversation[]>([]);
     const [searchList, setSearchList] = useState<SearchSummary[]>([]);
+    // The next question as an open follow-up (docs/adr/0002-open-follow-ups.md).
+    const [openNext, setOpenNext] = useState(false);
     const [listError, setListError] = useState<string | null>(null);
     // Searching further (the agent loop) is on unless turned off; the thinking level is the deployment's unless chosen.
     const [options, setOptions] = useState<Options>({
@@ -130,6 +132,7 @@ export function Chat() {
         idRef.current = id;
         setConversationId(id);
         setTurns([]);
+        setOpenNext(false);
         setPanel(null);
         setLoadError(null);
         setLoading(false);
@@ -236,6 +239,9 @@ export function Chat() {
     const ask = async (question: string) => {
         const id = nextId.current++;
         const kb = options.kb;
+        // An open follow-up is chosen per question: the next one is checked again unless chosen anew.
+        const open = openNext && turns.some((turn) => turn.answer && turn.answer.status !== "stopped");
+        setOpenNext(false);
         const t0 = performance.now();
         const view = viewRef.current;
         follow.current = true;
@@ -250,7 +256,7 @@ export function Chat() {
                 window.history.replaceState(null, "", `/c/${conversation}`);
             }
             keepOptions({ agent: options.agent, includeSuperseded: options.includeSuperseded, thinking: options.thinking });
-            const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded, options.thinking, (e) => {
+            const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded, options.thinking, open, (e) => {
                 if (viewRef.current !== view) return;
                 setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, live: applyEvent(turn.live ?? emptyLive, e) } : turn)));
             });
@@ -499,6 +505,8 @@ export function Chat() {
                                 onStop={writing ? stop : null}
                                 inputRef={questionBox}
                                 scope={scopeSize}
+                                openNext={openNext}
+                                onOpenNext={setOpenNext}
                                 thinkingLevels={me.thinking_levels ?? []}
                                 thinkingDefault={me.thinking_default ?? null}
                             />

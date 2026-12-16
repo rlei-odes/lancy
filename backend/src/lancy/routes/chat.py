@@ -92,6 +92,17 @@ class TurnRequest(BaseModel):
     agent: bool = False
     # The answer's thinking level, one of LLM_THINKING_LEVELS; none: the deployment's default.
     thinking: str | None = None
+    # An open follow-up (docs/adr/0002-open-follow-ups.md): written freely as
+    # Markdown from the previous answer and its sources, without a search;
+    # only after an answered turn.
+    open: bool = False
+
+
+async def _open_allowed(conversation_id: str, request: TurnRequest) -> None:
+    """An open follow-up needs an earlier answer to work from; 422 without one."""
+    if request.open and not [r for r in await records.for_conversation(conversation_id)
+                             if r["status"] not in ("failed", "stopped")]:
+        raise HTTPException(status_code=422, detail="an open follow-up needs an earlier answer to work from")
 
 
 async def _conversation(conversation_id: str, user: auth.User) -> dict:
@@ -163,11 +174,12 @@ async def answer_in_conversation(
     c = await _conversation(conversation_id, user)
     _not_running(conversation_id)
     _thinking(request.thinking)
+    await _open_allowed(conversation_id, request)
     earlier = await records.for_conversation(conversation_id)
     try:
         return await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
                                    conversation_id, earlier, metadata=filters.load(c["filters"]),
-                                   documents=c["documents"], thinking=request.thinking)
+                                   documents=c["documents"], thinking=request.thinking, open_followup=request.open)
     finally:
         # A failed turn is recorded as well, and counts as one.
         await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
@@ -206,6 +218,7 @@ async def _start_stream(
     c = await _conversation(conversation_id, user)
     _not_running(conversation_id)
     _thinking(request.thinking)
+    await _open_allowed(conversation_id, request)
     queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
 
     async def emit(event: str, data: dict) -> None:
@@ -220,7 +233,7 @@ async def _start_stream(
                 result = await answering.run(user, c["kb"], request.question, request.agent,
                                              request.include_superseded, conversation_id, earlier, emit,
                                              filters.load(c["filters"]), documents=c["documents"],
-                                             thinking=request.thinking)
+                                             thinking=request.thinking, open_followup=request.open)
             finally:
                 # A failed turn is recorded as well, and counts as one.
                 await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
@@ -261,7 +274,8 @@ async def stream_in_conversation(
     (a search starts: query, by), "step" (it returned: as in `steps`),
     "parts" (the agent's check), "sources" (the passages the answer is
     written from, by handle), "phase" (the model thinking, with its tokens
-    so far, every 1.5 s, then writing), "claim" (each claim as generated: layout, text,
+    so far, every 1.5 s, then writing), "text" (an open follow-up's Markdown
+    as written, piece by piece), "claim" (each claim as generated: layout, text,
     citations without the quote check), then "answer" (the whole response,
     as the JSON route returns it), "stopped" (the turn as recorded when
     stopped: `/answer/stop`) or "error" (detail; the turn is recorded as

@@ -194,6 +194,9 @@ class Settings(BaseSettings):
     # The answer's room when the documents are read whole: a summary or a
     # comparison of whole documents runs longer than an answer from passages.
     document_answer_max_tokens: int = 32_768
+    # An open follow-up's room (docs/adr/0002-open-follow-ups.md): a rewrite
+    # of a long answer, or of a document scope read in full, runs long.
+    open_answer_max_tokens: int = 32_768
     # Agent loop (lancy.agent): searches the LLM may add to the first one, and
     # reranked passages each of them returns.
     agent_searches: int = 3
