@@ -175,13 +175,15 @@ async def _search(
 async def gather(
     llm: OpenAIChatGenerator, question: str, retrieve: Retrieve, conversation: str | None = None,
     carried: list[Document] | None = None, emit: Emit = _no_emit, answer_passages: int | None = None,
-    agent_searches: int | None = None,
+    agent_searches: int | None = None, thinking: str | None = None,
 ) -> Gathered:
     """The evidence pool for `question`: the first search, then the agent's.
     For a follow-up, `conversation` is the earlier turns' block and `carried`
     the previous turn's passages, which take the first search's place. `emit`
     reports each search as it starts and ends, and the closing check.
-    `answer_passages` and `agent_searches` default to the deployment's."""
+    `answer_passages` and `agent_searches` default to the deployment's;
+    `thinking` is the level the agent's turns think at, as the answer's
+    (the deployment's without)."""
     s = settings()
     answer_passages = answer_passages or s.answer_passages
     agent_searches = s.agent_searches if agent_searches is None else agent_searches
@@ -250,7 +252,8 @@ async def gather(
     t0 = time.perf_counter()
     result = await loop.run_async(
         messages=[ChatMessage.from_user(message)],
-        generation_kwargs={"tool_choice": "required"},
+        generation_kwargs={"tool_choice": "required"} | (
+            {"extra_body": {"chat_template_kwargs": {"reasoning_effort": thinking}}} if thinking else {}),
     )
     gathered.messages = list(result["messages"])
     gathered.exit_reason = result.get("exit_reason")

@@ -459,7 +459,7 @@ def generator() -> OpenAIChatGenerator:
         generation_kwargs={"temperature": 0, "max_tokens": s.answer_max_tokens} | (
             # vLLM takes chat template arguments beside the OpenAI parameters.
             {"extra_body": {"chat_template_kwargs": {"reasoning_effort": s.llm_reasoning_effort}}}
-            if s.llm_reasoning_effort else {}
+            if s.llm_reasoning_effort and thinking_levels() else {}
         ),
     )
 

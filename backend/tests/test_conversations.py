@@ -643,7 +643,7 @@ def test_a_streamed_answer_reports_thinking_then_writing(monkeypatch):
 def test_a_chosen_thinking_level_reaches_the_model_and_the_record(users, llm, monkeypatch):
     client, _, anna, _, _ = users
     me = client.get("/api/v1/auth/me", headers=anna).json()
-    assert (me["thinking_levels"], me["thinking_default"]) == (["off", "low", "high"], "high")
+    assert (me["thinking_levels"], me["thinking_default"]) == (["off", "low", "high"], "low")
     sent = []
     real = llm.run_async
 
@@ -661,6 +661,10 @@ def test_a_chosen_thinking_level_reaches_the_model_and_the_record(users, llm, mo
     # Without a choice the deployment's level stands: nothing is sent for it.
     client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und dann?"}, headers=anna)
     assert "extra_body" not in sent[-1]
+    # A follow-up goes through the agent loop: its turns think at the chosen level too.
+    sent.clear()
+    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und wer?", "thinking": "high"}, headers=anna)
+    assert len(sent) >= 2 and all(k["extra_body"]["chat_template_kwargs"]["reasoning_effort"] == "high" for k in sent)
     # A level the model does not offer is refused before anything is asked.
     r = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "x", "thinking": "max"}, headers=anna)
     assert r.status_code == 422 and "low" in r.json()["detail"]

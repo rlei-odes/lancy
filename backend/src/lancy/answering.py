@@ -422,7 +422,7 @@ async def _answer(
         previous = (await carried(earlier[-1], kb, include_superseded, metadata or {}, tuning.answer_passages)
                     if earlier else None)
         gathered = await agent.gather(clients.llm, question, search_kb, conversation, previous, report,
-                                      tuning.answer_passages, tuning.agent_searches)
+                                      tuning.answer_passages, tuning.agent_searches, thinking)
         if keep_io:
             agent_messages = debug.messages(gathered.messages)
         documents_read, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]

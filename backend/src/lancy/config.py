@@ -167,7 +167,11 @@ class Settings(BaseSettings):
     # The thinking level, passed to the model's chat template as
     # `reasoning_effort` (Qwen4: xhigh, high, low or off); unset, the model's
     # own default (Qwen4: high), and nothing is sent.
-    llm_reasoning_effort: str | None = None
+    # The thinking level answers and the agent's turns think at unless one is
+    # chosen. Low: as correct as the model's default (high) on the golden
+    # sets, at about 38 % less time and tokens (docs/eval-plan.md). Empty:
+    # the model's own default. Not sent to a model without thinking levels.
+    llm_reasoning_effort: str | None = "low"
     # The thinking levels a person may choose per answer, comma-separated, as
     # the model's chat template names them (Qwen4: off, low, high; also
     # xhigh); empty for a model without thinking levels (Gemma 4), which hides
