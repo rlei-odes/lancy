@@ -4,12 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import { usePathname, useRouter } from "next/navigation";
 import { PanelRight, RotateCcw } from "lucide-react";
-import { api, Answer, ApiError, Conversation, ScopeSize } from "@/lib/api";
+import { api, Answer, ApiError, Conversation, ScopeSize, SearchSummary } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { AnswerView } from "@/components/answer-view";
 import { AppFrame } from "@/components/app-frame";
-import { ChatSidebar } from "@/components/chat-sidebar";
+import { ChatSidebar, HistoryItem } from "@/components/chat-sidebar";
 import { Composer, Options } from "@/components/composer";
 import { InquiryChoice, SearchBar, searchHref, SearchPanel, SearchResults, useDocSearch } from "@/components/doc-search";
 import { DocumentsPanel } from "@/components/documents-panel";
@@ -55,8 +55,8 @@ export function Chat() {
     const pathname = usePathname();
     const router = useRouter();
     const routeId = pathname.match(/^\/c\/([^/]+)/)?.[1] ?? null;
-    // The kind of inquiry: a chat (/, /c/{id}) or a document search (/search).
-    const mode = pathname === "/search" ? "search" : "chat";
+    // The kind of inquiry: a chat (/, /c/{id}) or a document search (/search, a saved one at /search/{id}).
+    const mode = pathname === "/search" || pathname.startsWith("/search/") ? "search" : "chat";
 
     const [conversationId, setConversationId] = useState<string | null>(null);
     const idRef = useRef<string | null>(null);
@@ -67,6 +67,7 @@ export function Chat() {
     const [stopping, setStopping] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [list, setList] = useState<Conversation[]>([]);
+    const [searchList, setSearchList] = useState<SearchSummary[]>([]);
     const [listError, setListError] = useState<string | null>(null);
     const [options, setOptions] = useState<Options>({ kb: "", agent: false, includeSuperseded: false, filters: {}, documents: [] });
     const [panel, setPanel] = useState<{ turn: number; focus: string | null } | null>(null);
@@ -76,7 +77,7 @@ export function Chat() {
     const follow = useRef(true);
     const nextId = useRef(1);
     const { facets, loaded: facetsLoaded } = useFacets(options.kb);
-    const search = useDocSearch(mode === "search", (o) => setOptions((current) => ({ ...current, ...o })));
+
     // The composer leaves when the search opens: it slides out, then is removed (at once with reduced motion). Back to a
     // question, the same in reverse: the search bar lifts out (`barLeaving`) and the composer slides up (`composerEntering`).
     const [composerGone, setComposerGone] = useState(mode === "search");
@@ -100,17 +101,20 @@ export function Chat() {
     // An answer is streaming in a conversation that exists, so it can be stopped.
     const writing = !!conversationId && turns.some((turn) => turn.live && !turn.answer && !turn.error);
 
+    // The history: the user's conversations and saved searches.
     const refreshList = useCallback(
         () =>
-            api
-                .conversations()
-                .then((items) => {
+            Promise.all([api.conversations(), api.searches()])
+                .then(([items, searches]) => {
                     setList(items);
+                    setSearchList(searches);
                     setListError(null);
                 })
                 .catch((e) => setListError(errorText(e))),
         [],
     );
+
+    const search = useDocSearch(mode === "search", (o) => setOptions((current) => ({ ...current, ...o })), refreshList);
 
     const show = useCallback((id: string | null) => {
         viewRef.current += 1;
@@ -265,16 +269,16 @@ export function Chat() {
         router.push("/");
     };
 
-    const rename = (id: string, title: string) => {
-        api.renameConversation(id, title)
+    const rename = (item: HistoryItem, title: string) => {
+        (item.kind === "search" ? api.updateSearch(item.id, { title }) : api.renameConversation(item.id, title))
             .then(refreshList)
             .catch((e) => setListError(errorText(e)));
     };
 
-    const remove = (id: string) => {
-        api.deleteConversation(id)
+    const remove = (item: HistoryItem) => {
+        (item.kind === "search" ? api.deleteSearch(item.id) : api.deleteConversation(item.id))
             .then(() => {
-                if (id === idRef.current) newChat();
+                if (item.id === (item.kind === "search" ? search.id : idRef.current)) newChat();
                 return refreshList();
             })
             .catch((e) => setListError(errorText(e)));
@@ -288,9 +292,9 @@ export function Chat() {
     const panelTurn = turns.find((turn) => turn.id === panel?.turn) ?? [...turns].reverse().find((turn) => turn.answer);
     const title =
         mode === "search"
-            ? search.query || t("search.title")
+            ? searchList.find((s) => s.id === search.id)?.title || search.query || t("search.title")
             : list.find((c) => c.id === conversationId)?.title || turns[0]?.question || "";
-    const startSearch = (query: string) => router.push(searchHref(query, options));
+    const startSearch = (query: string) => search.run(query, options);
 
     return (
         <AppFrame
@@ -298,10 +302,15 @@ export function Chat() {
                 <ChatSidebar
                     me={me}
                     conversations={list}
+                    searches={searchList}
                     error={listError}
-                    current={conversationId}
+                    current={mode === "search" ? search.id : conversationId}
                     onNew={newChat}
-                    onOpen={(id) => id !== idRef.current && router.push(`/c/${id}`)}
+                    onOpen={(item) =>
+                        item.kind === "search"
+                            ? item.id !== search.id && router.push(`/search/${item.id}`)
+                            : item.id !== idRef.current && router.push(`/c/${item.id}`)
+                    }
                     onRename={rename}
                     onDelete={remove}
                     onLogout={logout}
@@ -312,7 +321,9 @@ export function Chat() {
                 {/* A new inquiry's choice, at one place in both modes (below the header and the search bar), so it stays put
                     while the search bar drops in and the composer leaves. */}
                 {me.kbs.length > 0 &&
-                    (mode === "search" ? !search.query : !conversationId && turns.length === 0 && !loading && !loadError) && (
+                    (mode === "search"
+                        ? !search.opened && !search.busy
+                        : !conversationId && turns.length === 0 && !loading && !loadError) && (
                         <div className="pointer-events-none absolute inset-x-0 top-[16.75rem] z-10 px-6">
                             <div className="pointer-events-auto flex flex-col gap-8">
                                 <p className="text-center text-2xl font-medium">
@@ -376,6 +387,8 @@ export function Chat() {
                                 checked={search.checked}
                                 onCheck={search.check}
                                 onAsk={(documents) => askAbout(options.kb, documents)}
+                                searchedAt={search.searchedAt}
+                                onAgain={search.again}
                             />
                         </div>
                     </div>

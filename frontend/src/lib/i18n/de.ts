@@ -17,7 +17,11 @@ export const de: Record<Key, string> = {
     "login.providerFailed": "Die Anmeldung über Ihr Firmenkonto wurde nicht abgeschlossen. Bitte versuchen Sie es erneut.",
     "login.disabled": "Dieses Konto ist gesperrt. Bitte wenden Sie sich an Ihre Administration.",
     "chat.new": "Neue Anfrage",
-    "chat.searchChats": "Chats durchsuchen",
+    "chat.searchChats": "Verlauf durchsuchen",
+    "chat.savedSearch": "Gespeicherte Suche",
+    "search.searchedAt": "gesucht {when}",
+    "search.again": "Erneut suchen",
+    "search.againHint": "Das Ergebnis von damals; die Dokumente können sich seither geändert haben",
     "chat.conversationMenu": "Chat-Optionen",
     "chat.rename": "Umbenennen",
     "chat.delete": "Löschen",
@@ -587,9 +591,9 @@ export const de: Record<Key, string> = {
     "retention.hint":
         "Wie lange Chats, Antwortprotokolle, LLM-Austausche, Protokolleinträge und Batch-Analysen aufbewahrt werden. Ist eine Regel aus, bleibt alles, was sie betrifft. Gelöschte Daten lassen sich nicht wiederherstellen, und die Statistik über einen gelöschten Zeitraum zählt nur, was übrig ist.",
     "retention.rules": "Regeln",
-    "retention.answers": "Chats und Antwortprotokolle",
+    "retention.answers": "Chats, Suchen und Antwortprotokolle",
     "retention.answersHint":
-        "Ein Chat wird ganz gelöscht, sobald seine letzte Frage älter ist, auch einer, den sein Benutzer gelöscht hat (das blendet ihn nur aus). Antworten über die API gelten nach ihrem eigenen Alter. Die Antwortprotokolle belegen, was Lancy aus welchen Quellen geantwortet hat.",
+        "Ein Chat wird ganz gelöscht, sobald seine letzte Frage älter ist, auch einer, den sein Benutzer gelöscht hat (das blendet ihn nur aus). Gespeicherte Suchen gelten nach ihrer letzten Suche. Antworten über die API gelten nach ihrem eigenen Alter. Die Antwortprotokolle belegen, was Lancy aus welchen Quellen geantwortet hat.",
     "retention.llmIo": "LLM-Austausche",
     "retention.llmIoHint":
         "Der Rohaustausch, der bei eingeschaltetem LLM-Debug gespeichert wird (Prompts mit Passagen, Antworten). Er macht den Grossteil eines Protokolls aus; das Antwortprotokoll selbst bleibt.",
@@ -618,6 +622,7 @@ export const de: Record<Key, string> = {
     "retention.neverRun": "Noch nie ausgeführt.",
     "retention.automatic": "automatischer Lauf",
     "retention.count.conversations": "Chats: {count}",
+    "retention.count.searches": "Suchen: {count}",
     "retention.count.answer_records": "Antwortprotokolle: {count}",
     "retention.count.llm_exchanges": "LLM-Austausche: {count}",
     "retention.count.events": "Protokolleinträge: {count}",

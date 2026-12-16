@@ -6,11 +6,24 @@ import dataclasses
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from haystack import Document
 from pydantic import BaseModel, Field
 
-from lancy import answering, auth, batch, clients, docsearch, kbs, retrieval_settings, scope, search, stats
+from lancy import (
+    answering,
+    auth,
+    batch,
+    clients,
+    docsearch,
+    filters,
+    kbs,
+    retrieval_settings,
+    scope,
+    search,
+    searches,
+    stats,
+)
 from lancy.config import settings
 from lancy.deps import caller, current_user, kb_filter, query_filter, readable_kb
 from lancy.filters import Filters, clauses, facets
@@ -185,8 +198,13 @@ async def search_documents(request: DocumentSearchRequest,
     """Document search: the hybrid search over a pool of passages, reranked
     and grouped into documents (`lancy.docsearch`), with how each passage
     was found and the words the keyword search matched; and the documents
-    the query names."""
+    the query names. Not saved: the app's searches are (`/api/v1/searches`)."""
     await readable_kb(request.kb, user)
+    return await _search_documents(request)
+
+
+async def _search_documents(request: DocumentSearchRequest) -> DocumentSearchResponse:
+    """The document search, the KB checked by the caller."""
     metadata = await kb_filter(request.kb, request.filters)
     passages, timings = await answering.retrieve(
         request.query, request.kb, request.pool or docsearch.POOL, True, include_superseded=request.include_superseded,
@@ -231,6 +249,94 @@ async def scope_size(kb: str, request: ScopeRequest, user: auth.User = Depends(c
     read in full (lancy.scope). The turn counts exactly."""
     await readable_kb(kb, user)
     return ScopeSize(**await scope.estimate(clients.os_client, settings().index, kb, list(dict.fromkeys(request.documents))))
+
+
+class SearchSummary(BaseModel):
+    id: str
+    kb: str
+    title: str  # the query until renamed
+    query: str
+    filters: dict = {}
+    include_superseded: bool = False
+    checked: list[str] = []  # the documents checked to ask about
+    created_at: str
+    updated_at: str  # when it was last searched
+
+
+class SavedSearch(SearchSummary):
+    result: DocumentSearchResponse  # as found when last searched
+
+
+class SearchUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=searches.TITLE_CHARS)
+    checked: list[str] | None = Field(default=None, max_length=scope.MAX_DOCUMENTS)
+
+
+async def _saved(search_id: str, user: auth.User) -> dict:
+    """The user's own search on a KB they may read; 404 for any other."""
+    readable = {kb["name"] for kb in await asyncio.to_thread(kbs.readable, user)}
+    found = await asyncio.to_thread(searches.get, user.id, search_id, readable)
+    if found is None:
+        raise HTTPException(status_code=404, detail="no such search")
+    return found
+
+
+@router.post("/api/v1/searches", status_code=201)
+async def save_search(request: DocumentSearchRequest, user: auth.User = Depends(current_user)) -> SavedSearch:
+    """A document search, run and saved with its result: the history shows
+    it, and opening it shows the result as found. The same search again
+    (query, KB, options) updates the saved one, its checked documents kept."""
+    await readable_kb(request.kb, user)
+    result = await _search_documents(request)
+    metadata = await kb_filter(request.kb, request.filters)
+    saved = await asyncio.to_thread(searches.save, user.id, request.kb, request.query, filters.dump(metadata) or None,
+                                    request.include_superseded, result.model_dump())
+    return SavedSearch(**saved)
+
+
+@router.get("/api/v1/searches")
+async def list_searches(user: auth.User = Depends(current_user)) -> list[SearchSummary]:
+    """The user's saved searches, the most recent first, without their results."""
+    readable = {kb["name"] for kb in await asyncio.to_thread(kbs.readable, user)}
+    return [SearchSummary(**s) for s in await asyncio.to_thread(searches.list_for, user.id, readable)]
+
+
+@router.get("/api/v1/searches/{search_id}")
+async def get_search(search_id: str, user: auth.User = Depends(current_user)) -> SavedSearch:
+    """A saved search with its result as found when it was last searched."""
+    return SavedSearch(**await _saved(search_id, user))
+
+
+@router.post("/api/v1/searches/{search_id}/run")
+async def search_again(search_id: str, user: auth.User = Depends(current_user)) -> SavedSearch:
+    """Search again with the same query and options; the new result replaces
+    the saved one, the checked documents stay."""
+    s = await _saved(search_id, user)
+    result = await _search_documents(DocumentSearchRequest(query=s["query"], kb=s["kb"], filters=s["filters"],
+                                                           include_superseded=s["include_superseded"]))
+    await asyncio.to_thread(searches.searched, search_id, result.model_dump())
+    return SavedSearch(**await _saved(search_id, user))
+
+
+@router.patch("/api/v1/searches/{search_id}")
+async def update_search(search_id: str, request: SearchUpdate, user: auth.User = Depends(current_user)) -> SearchSummary:
+    """Rename a saved search, or set the documents checked in it."""
+    await _saved(search_id, user)
+    if request.title is not None:
+        title = " ".join(request.title.split())
+        if not title:
+            raise HTTPException(status_code=422, detail="the title is empty")
+        await asyncio.to_thread(searches.rename, search_id, title)
+    if request.checked is not None:
+        await asyncio.to_thread(searches.set_checked, search_id, list(dict.fromkeys(request.checked)))
+    return SearchSummary(**await _saved(search_id, user))
+
+
+@router.delete("/api/v1/searches/{search_id}", status_code=204)
+async def delete_search(search_id: str, user: auth.User = Depends(current_user)) -> None:
+    """Hide the saved search."""
+    await _saved(search_id, user)
+    await asyncio.to_thread(searches.delete, search_id)
 
 
 @router.get("/api/v1/kbs/{kb}/passages")

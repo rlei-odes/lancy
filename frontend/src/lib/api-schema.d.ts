@@ -1619,9 +1619,83 @@ export interface paths {
          * @description Document search: the hybrid search over a pool of passages, reranked
          *     and grouped into documents (`lancy.docsearch`), with how each passage
          *     was found and the words the keyword search matched; and the documents
-         *     the query names.
+         *     the query names. Not saved: the app's searches are (`/api/v1/searches`).
          */
         post: operations["search_documents_api_v1_search_documents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Searches
+         * @description The user's saved searches, the most recent first, without their results.
+         */
+        get: operations["list_searches_api_v1_searches_get"];
+        put?: never;
+        /**
+         * Save Search
+         * @description A document search, run and saved with its result: the history shows
+         *     it, and opening it shows the result as found.
+         */
+        post: operations["save_search_api_v1_searches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/searches/{search_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Search
+         * @description A saved search with its result as found when it was last searched.
+         */
+        get: operations["get_search_api_v1_searches__search_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Search
+         * @description Hide the saved search.
+         */
+        delete: operations["delete_search_api_v1_searches__search_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Search
+         * @description Rename a saved search, or set the documents checked in it.
+         */
+        patch: operations["update_search_api_v1_searches__search_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/searches/{search_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Again
+         * @description Search again with the same query and options; the new result replaces
+         *     the saved one, the checked documents stay.
+         */
+        post: operations["search_again_api_v1_searches__search_id__run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2661,6 +2735,39 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** SavedSearch */
+        SavedSearch: {
+            /**
+             * Checked
+             * @default []
+             */
+            checked: string[];
+            /** Created At */
+            created_at: string;
+            /**
+             * Filters
+             * @default {}
+             */
+            filters: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /**
+             * Include Superseded
+             * @default false
+             */
+            include_superseded: boolean;
+            /** Kb */
+            kb: string;
+            /** Query */
+            query: string;
+            result: components["schemas"]["DocumentSearchResponse"];
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at: string;
+        };
         /** ScopeDocument */
         ScopeDocument: {
             /** Chunks */
@@ -2685,6 +2792,45 @@ export interface components {
             fits: boolean;
             /** Tokens */
             tokens: number;
+        };
+        /** SearchSummary */
+        SearchSummary: {
+            /**
+             * Checked
+             * @default []
+             */
+            checked: string[];
+            /** Created At */
+            created_at: string;
+            /**
+             * Filters
+             * @default {}
+             */
+            filters: {
+                [key: string]: unknown;
+            };
+            /** Id */
+            id: string;
+            /**
+             * Include Superseded
+             * @default false
+             */
+            include_superseded: boolean;
+            /** Kb */
+            kb: string;
+            /** Query */
+            query: string;
+            /** Title */
+            title: string;
+            /** Updated At */
+            updated_at: string;
+        };
+        /** SearchUpdate */
+        SearchUpdate: {
+            /** Checked */
+            checked?: string[] | null;
+            /** Title */
+            title?: string | null;
         };
         /** SizeFlags */
         SizeFlags: {
@@ -5684,6 +5830,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentSearchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_searches_api_v1_searches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSummary"][];
+                };
+            };
+        };
+    };
+    save_search_api_v1_searches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_search_api_v1_searches__search_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_search_api_v1_searches__search_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_search_api_v1_searches__search_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_again_api_v1_searches__search_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                search_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedSearch"];
                 };
             };
             /** @description Validation Error */

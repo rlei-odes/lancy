@@ -60,6 +60,24 @@ _SCHEMA = [
         documents TEXT                     -- JSON: the document scope, `doc` values; NULL: the whole KB
     )""",
     "CREATE INDEX IF NOT EXISTS conversation_user ON conversation (user_id, deleted_at, updated_at)",
+    # A user's document search (lancy.searches): the query and options, the
+    # result as found, and the documents checked to ask about. Deleting one
+    # hides it.
+    """CREATE TABLE IF NOT EXISTS search (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        kb TEXT NOT NULL,
+        title TEXT NOT NULL,               -- the query until renamed
+        query TEXT NOT NULL,
+        filters TEXT,                      -- JSON: the metadata filter (lancy.filters); NULL: none
+        include_superseded INTEGER NOT NULL,
+        result TEXT NOT NULL,              -- JSON: the search's response as it was (routes.search.DocumentSearchResponse)
+        checked TEXT,                      -- JSON: the documents checked to ask about; NULL: none
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,          -- the last time it was searched
+        deleted_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS search_user ON search (user_id, deleted_at, updated_at)",
     # One row per pushed document version; deleted ones stay as tombstones.
     """CREATE TABLE IF NOT EXISTS document_version (
         kb TEXT NOT NULL,

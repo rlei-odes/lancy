@@ -251,6 +251,9 @@ export type ProbeResult = Schemas["RetrieveResponse"];
 export type DocumentHit = Schemas["DocumentHit"];
 export type DocumentSearch = Schemas["DocumentSearchResponse"];
 export type ScopeSize = Schemas["ScopeSize"];
+/** A saved document search: its query and options, the documents checked, and (opened) its result as found. */
+export type SearchSummary = Schemas["SearchSummary"];
+export type SavedSearch = Schemas["SavedSearch"];
 /** Documents in one scope, at most (lancy.scope.MAX_DOCUMENTS); more are a batch analysis. */
 export const MAX_SCOPE_DOCUMENTS = 10;
 export type ChunkPage = { total: number; chunks: Chunk[]; documents: { doc: string; chunks: number }[] };
@@ -361,7 +364,14 @@ export type LogEvent = {
     } & Partial<RetentionCounts>;
 };
 /** What a retention run removes (llm_exchanges: records that lose their raw LLM exchange). */
-export type RetentionCounts = { conversations: number; answer_records: number; llm_exchanges: number; events: number; batch_jobs: number };
+export type RetentionCounts = {
+    conversations: number;
+    searches: number;
+    answer_records: number;
+    llm_exchanges: number;
+    events: number;
+    batch_jobs: number;
+};
 /** null: kept for good. */
 export type RetentionPolicy = {
     auto: boolean;
@@ -517,6 +527,14 @@ export const api = {
         }),
     searchDocuments: (query: string, kb: string, includeSuperseded: boolean, filters: Filters) =>
         post<DocumentSearch>("/search/documents", { query, kb, include_superseded: includeSuperseded, filters }),
+    saveSearch: (query: string, kb: string, includeSuperseded: boolean, filters: Filters) =>
+        post<SavedSearch>("/searches", { query, kb, include_superseded: includeSuperseded, filters }),
+    searches: () => request<SearchSummary[]>("/searches"),
+    search: (id: string) => request<SavedSearch>(`/searches/${encodeURIComponent(id)}`),
+    searchAgain: (id: string) => post<SavedSearch>(`/searches/${encodeURIComponent(id)}/run`, {}),
+    updateSearch: (id: string, change: { title?: string; checked?: string[] }) =>
+        request<SearchSummary>(`/searches/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
+    deleteSearch: (id: string) => request<void>(`/searches/${encodeURIComponent(id)}`, { method: "DELETE" }),
     /** Passages by chunk ID, in the order given: the viewer opened from a search. */
     passages: (kb: string, ids: string[]) =>
         request<Passage[]>(`/kbs/${encodeURIComponent(kb)}/passages?${new URLSearchParams(ids.map((id) => ["ids", id]))}`),

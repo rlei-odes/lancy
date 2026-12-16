@@ -2663,6 +2663,67 @@
     "title": "RetrieveResponse",
     "type": "object"
    },
+   "SavedSearch": {
+    "properties": {
+     "checked": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Checked",
+      "type": "array"
+     },
+     "created_at": {
+      "title": "Created At",
+      "type": "string"
+     },
+     "filters": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "include_superseded": {
+      "default": false,
+      "title": "Include Superseded",
+      "type": "boolean"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "query": {
+      "title": "Query",
+      "type": "string"
+     },
+     "result": {
+      "$ref": "#/components/schemas/DocumentSearchResponse"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kb",
+     "title",
+     "query",
+     "created_at",
+     "updated_at",
+     "result"
+    ],
+    "title": "SavedSearch",
+    "type": "object"
+   },
    "ScopeDocument": {
     "properties": {
      "chunks": {
@@ -2733,6 +2794,97 @@
      "fits"
     ],
     "title": "ScopeSize",
+    "type": "object"
+   },
+   "SearchSummary": {
+    "properties": {
+     "checked": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Checked",
+      "type": "array"
+     },
+     "created_at": {
+      "title": "Created At",
+      "type": "string"
+     },
+     "filters": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Filters",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "include_superseded": {
+      "default": false,
+      "title": "Include Superseded",
+      "type": "boolean"
+     },
+     "kb": {
+      "title": "Kb",
+      "type": "string"
+     },
+     "query": {
+      "title": "Query",
+      "type": "string"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     },
+     "updated_at": {
+      "title": "Updated At",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kb",
+     "title",
+     "query",
+     "created_at",
+     "updated_at"
+    ],
+    "title": "SearchSummary",
+    "type": "object"
+   },
+   "SearchUpdate": {
+    "properties": {
+     "checked": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 10,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checked"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     }
+    },
+    "title": "SearchUpdate",
     "type": "object"
    },
    "SizeFlags": {
@@ -7205,7 +7357,7 @@
   },
   "/api/v1/search/documents": {
    "post": {
-    "description": "Document search: the hybrid search over a pool of passages, reranked\nand grouped into documents (`lancy.docsearch`), with how each passage\nwas found and the words the keyword search matched; and the documents\nthe query names.",
+    "description": "Document search: the hybrid search over a pool of passages, reranked\nand grouped into documents (`lancy.docsearch`), with how each passage\nwas found and the words the keyword search matched; and the documents\nthe query names. Not saved: the app's searches are (`/api/v1/searches`).",
     "operationId": "search_documents_api_v1_search_documents_post",
     "requestBody": {
      "content": {
@@ -7240,6 +7392,225 @@
      }
     },
     "summary": "Search Documents"
+   }
+  },
+  "/api/v1/searches": {
+   "get": {
+    "description": "The user's saved searches, the most recent first, without their results.",
+    "operationId": "list_searches_api_v1_searches_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/SearchSummary"
+         },
+         "title": "Response List Searches Api V1 Searches Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Searches"
+   },
+   "post": {
+    "description": "A document search, run and saved with its result: the history shows\nit, and opening it shows the result as found.",
+    "operationId": "save_search_api_v1_searches_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DocumentSearchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SavedSearch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save Search"
+   }
+  },
+  "/api/v1/searches/{search_id}": {
+   "delete": {
+    "description": "Hide the saved search.",
+    "operationId": "delete_search_api_v1_searches__search_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "search_id",
+      "required": true,
+      "schema": {
+       "title": "Search Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Search"
+   },
+   "get": {
+    "description": "A saved search with its result as found when it was last searched.",
+    "operationId": "get_search_api_v1_searches__search_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "search_id",
+      "required": true,
+      "schema": {
+       "title": "Search Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SavedSearch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Search"
+   },
+   "patch": {
+    "description": "Rename a saved search, or set the documents checked in it.",
+    "operationId": "update_search_api_v1_searches__search_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "search_id",
+      "required": true,
+      "schema": {
+       "title": "Search Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SearchSummary"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Update Search"
+   }
+  },
+  "/api/v1/searches/{search_id}/run": {
+   "post": {
+    "description": "Search again with the same query and options; the new result replaces\nthe saved one, the checked documents stay.",
+    "operationId": "search_again_api_v1_searches__search_id__run_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "search_id",
+      "required": true,
+      "schema": {
+       "title": "Search Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SavedSearch"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Search Again"
    }
   }
  }

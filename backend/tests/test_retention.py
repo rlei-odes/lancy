@@ -30,6 +30,12 @@ def _record(rid: str, days: int, conversation_id: str | None = None, llm_io: str
         (rid, _ago(days), conversation_id, llm_io)))
 
 
+def _search(sid: str, days: int) -> None:
+    db.run(lambda con: con.execute(
+        "INSERT INTO search (id, user_id, kb, title, query, include_superseded, result, created_at, updated_at)"
+        " VALUES (?, 'u', 'a', 'q', 'q', 0, '{}', ?, ?)", (sid, _ago(days + 30), _ago(days))))
+
+
 def _event(days: int) -> None:
     db.run(lambda con: con.execute(
         "INSERT INTO event_log (created_at, kind, outcome) VALUES (?, 'login', 'success')", (_ago(days),)))
@@ -55,7 +61,8 @@ def data(app_db):
     user; answers outside a conversation 400 and 10 days old; LLM exchanges on
     records 60 and 10 days old; events 400 and 10 days old; batch jobs
     finished 400 and 10 days ago, stopped and never finished since 400 days,
-    and running since 400 days."""
+    and running since 400 days; saved searches last searched 400 and 10 days
+    ago."""
     _conversation("old", 400)
     _record("old-1", 430, "old")
     _record("old-2", 400, "old")
@@ -66,6 +73,8 @@ def data(app_db):
     _record("hidden-1", 400, "hidden")
     _record("api-old", 400)
     _record("api-new", 60, llm_io="{}")
+    _search("search-old", 400)
+    _search("search-new", 10)
     _event(400)
     _event(10)
     _batch("batch-old", "done", 401, 400)
@@ -77,18 +86,20 @@ def data(app_db):
 def test_off_by_default_and_nothing_due(data):
     p = retention.policy()
     assert p == retention.Policy() and not p.auto
-    assert retention.due(p) == {"conversations": 0, "answer_records": 0, "llm_exchanges": 0, "events": 0,
-                                "batch_jobs": 0}
+    assert retention.due(p) == {"conversations": 0, "searches": 0, "answer_records": 0, "llm_exchanges": 0,
+                                "events": 0, "batch_jobs": 0}
 
 
 def test_each_rule_removes_only_what_is_older(data):
     p = retention.Policy(answers_months=12, llm_io_days=30, events_months=12, batch_months=12)
     due = retention.due(p)
-    assert due == {"conversations": 2, "answer_records": 4, "llm_exchanges": 1, "events": 1, "batch_jobs": 2}
+    assert due == {"conversations": 2, "searches": 1, "answer_records": 4, "llm_exchanges": 1, "events": 1,
+                   "batch_jobs": 2}
 
     assert retention.apply(p, "admin-id", "admin") == due
     # A conversation goes whole by its last turn: "recent" keeps its 400-day-old first turn.
     assert _ids("conversation") == {"recent"}
+    assert _ids("search") == {"search-new"}
     assert _ids("answer_record") == {"recent-1", "recent-2", "api-new"}
     io = dict(db.run(lambda con: con.execute("SELECT id, llm_io FROM answer_record").fetchall()))
     assert io["api-new"] is None and io["recent-2"] == "{}"  # the record stays, its exchange goes
@@ -96,8 +107,8 @@ def test_each_rule_removes_only_what_is_older(data):
     assert _ids("batch_job") == {"batch-new", "batch-running"}
     items = {r[0] for r in db.run(lambda con: con.execute("SELECT job_id FROM batch_item").fetchall())}
     assert items == {"batch-new", "batch-running"}
-    assert retention.due(p) == {"conversations": 0, "answer_records": 0, "llm_exchanges": 0, "events": 0,
-                                "batch_jobs": 0}
+    assert retention.due(p) == {"conversations": 0, "searches": 0, "answer_records": 0, "llm_exchanges": 0,
+                                "events": 0, "batch_jobs": 0}
 
     # The run itself is logged, after the delete.
     logged = events.query(kind="retention")

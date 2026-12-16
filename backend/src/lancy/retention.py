@@ -4,7 +4,8 @@ Four rules, each off (kept for good) or a period:
 - conversations and answer records, by age: a conversation goes whole once
   its last turn is older than the period (with its answer records, also of a
   conversation its user deleted, which only hides it); an answer outside a
-  conversation (API `/answer`) by its own age;
+  conversation (API `/answer`) by its own age; saved document searches with
+  them, by when they were last searched;
 - the raw LLM exchanges kept while LLM debug is on, by the record's age (the
   record itself stays);
 - the event log, by the event's age;
@@ -109,6 +110,8 @@ _OLD_CONVERSATIONS = "SELECT id FROM conversation WHERE updated_at < ?"
 _OLD_BATCH_JOBS = "SELECT id FROM batch_job WHERE status != 'running' AND COALESCE(finished_at, created_at) < ?"
 _COUNTS = {
     "conversations": ("answers", "SELECT COUNT(*) FROM conversation WHERE updated_at < ?"),
+    # Saved searches go with the conversations, by when they were last searched.
+    "searches": ("answers", "SELECT COUNT(*) FROM search WHERE updated_at < ?"),
     "answer_records": ("answers", "SELECT COUNT(*) FROM answer_record WHERE"
                                   f" conversation_id IN ({_OLD_CONVERSATIONS})"
                                   " OR (conversation_id IS NULL AND created_at < ?)"),
@@ -144,6 +147,7 @@ def apply(p: Policy, user_id: str | None = None, username: str | None = None) ->
             con.execute(f"DELETE FROM answer_record WHERE conversation_id IN ({_OLD_CONVERSATIONS})"
                         " OR (conversation_id IS NULL AND created_at < ?)", (c, c))
             con.execute("DELETE FROM conversation WHERE updated_at < ?", (c,))
+            con.execute("DELETE FROM search WHERE updated_at < ?", (c,))
         if c := cut["llm_io"]:
             con.execute("UPDATE answer_record SET llm_io = NULL WHERE llm_io IS NOT NULL AND created_at < ?", (c,))
         if c := cut["events"]:

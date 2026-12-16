@@ -594,14 +594,19 @@ forwards `/api` to the backend. Checked in headless Chromium.
 - [ ] Document search: longer lists than the pool gives. A keyword-only
       search after the hybrid one, its further documents appended below
       the ranked ones, and a count of all documents holding the words.
-- [ ] Document search: searches in the history beside the chats. Needed
-      once a search branches off (a chat or a batch analysis over its
-      checked documents): going back to the search should find it, its
-      checked documents still checked.
+- [x] Document search: searches in the history beside the chats
+      (`lancy.searches`): saved with their result when they run, opened
+      again without searching, the checked documents kept, searched again
+      on request; the same search run again updates the saved one.
 - [ ] Document search: "Analyse these documents" from the checked results,
       opening batch analysis with them chosen, in direct mode by default;
       the path for more documents than a chat's scope (10), and for reading
       everything of a scope too long to read in full.
+- [ ] Open follow-ups: from turn 2, a follow-up answered freely in
+      Markdown from the previous answer and its sources, citing by handle,
+      no quote check, marked as open; for tables, emails, simpler wording, a
+      file to download. Design and open questions:
+      [ADR 0002](docs/adr/0002-open-follow-ups.md).
 - [ ] Suggested questions under an answer, as Lancy 0.x had them (its
       answer JSON carried `follow_up_questions`, shown as "Suggested
       follow-up"): two or three follow-ups the sources can answer, a click

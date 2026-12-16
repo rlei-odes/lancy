@@ -2,12 +2,23 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Database, ExternalLink, FileSearch, FileText, Maximize2, MessageSquare, MessageSquarePlus, Search, X } from "lucide-react";
-import { api, DocumentHit, DocumentSearch, Facet, Filters, Kb, MAX_SCOPE_DOCUMENTS } from "@/lib/api";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+    Database,
+    ExternalLink,
+    FileSearch,
+    FileText,
+    Maximize2,
+    MessageSquare,
+    MessageSquarePlus,
+    RotateCcw,
+    Search,
+    X,
+} from "lucide-react";
+import { api, DocumentHit, DocumentSearch, Facet, Filters, Kb, MAX_SCOPE_DOCUMENTS, SavedSearch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { formatDate } from "@/lib/dates";
+import { formatDate, formatDateTime } from "@/lib/dates";
 import { dmsLinkTarget, dmsUrl, fileName, markedWords, snippet } from "@/lib/sources";
 import { Button, errorText } from "@/components/admin-ui";
 import { Options } from "@/components/composer";
@@ -16,7 +27,8 @@ import { FilterButton } from "@/components/filter-bar";
 import { LoadingState } from "@/components/loading-state";
 import { Select } from "@/components/select";
 
-/** A search inquiry's address: the query and its options, so Back, reload and a shared link show the same search. */
+/** A new search inquiry's address: empty on a KB, or (with `query`) a link that runs the search, saves it and moves to
+ *  its own address (/search/{id}). */
 export function searchHref(query: string, options: Options): string {
     const q = new URLSearchParams({ kb: options.kb });
     if (query) q.set("q", query);
@@ -25,8 +37,10 @@ export function searchHref(query: string, options: Options): string {
     return `/search?${q}`;
 }
 
-/** The search the address names; null without a query. */
-function asked(params: URLSearchParams): { query: string; kb: string; filters: Filters; includeSuperseded: boolean } | null {
+type SearchOptions = Pick<Options, "kb" | "filters" | "includeSuperseded">;
+
+/** The search a link names (`searchHref` with a query); null without one. */
+function asked(params: URLSearchParams): ({ query: string } & SearchOptions) | null {
     const query = params.get("q")?.trim();
     const kb = params.get("kb");
     if (!query || !kb) return null;
@@ -39,56 +53,130 @@ function asked(params: URLSearchParams): { query: string; kb: string; filters: F
     return { query, kb, filters, includeSuperseded: params.get("old") === "1" };
 }
 
-/** The search inquiry's state: it runs the search its address names, and keeps which document is selected. */
-export function useDocSearch(active: boolean, onOptions: (o: Pick<Options, "kb" | "filters" | "includeSuperseded">) => void) {
+/** The search inquiry's state. A search is saved when it runs (lancy.searches) and shown at its own address
+ *  (/search/{id}); opening that address shows the result as found, without searching. Searching again replaces it;
+ *  the documents checked to ask about are saved with it. `onSaved`: the history changed. */
+export function useDocSearch(active: boolean, onOptions: (o: SearchOptions) => void, onSaved: () => void) {
+    const pathname = usePathname();
     const params = useSearchParams();
-    const key = active ? params.toString() : "";
-    const [result, setResult] = useState<{ key: string; query: string; data: DocumentSearch } | null>(null);
+    const router = useRouter();
+    const id = active ? (pathname.match(/^\/search\/([^/]+)/)?.[1] ?? null) : null;
+    const linked = active && !id ? asked(params) : null;
+    const linkedKey = linked ? params.toString() : "";
+    const [saved, setSaved] = useState<SavedSearch | null>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
-    // The documents checked to ask about, at most MAX_SCOPE_DOCUMENTS; a new search starts with none.
+    // The documents checked to ask about, at most MAX_SCOPE_DOCUMENTS.
     const [checked, setChecked] = useState<string[]>([]);
+    // What is being loaded or run; an answer for anything else arrives too late and is dropped.
     const latest = useRef("");
 
-    useEffect(() => {
-        const search = active ? asked(new URLSearchParams(key)) : null;
-        latest.current = key;
-        setSelected(null);
-        setChecked([]);
+    const show = (s: SavedSearch) => {
+        latest.current = s.id;
+        setSaved(s);
+        setChecked(s.checked);
+        setSelected(s.result.documents[0]?.doc ?? s.result.named[0]?.doc ?? null);
+        onOptions({ kb: s.kb, filters: s.filters as Filters, includeSuperseded: s.include_superseded });
+    };
+
+    const run = async (query: string, o: SearchOptions, replace = false) => {
+        const token = `run ${Date.now()}`;
+        latest.current = token;
+        setSaved(null);
         setError(null);
-        if (!search) {
-            setResult(null);
+        setBusy(true);
+        try {
+            const s = await api.saveSearch(query, o.kb, o.includeSuperseded, o.filters);
+            if (latest.current !== token) return; // another search or page since
+            show(s);
             setBusy(false);
+            onSaved();
+            if (replace) router.replace(`/search/${s.id}`);
+            else router.push(`/search/${s.id}`);
+        } catch (e) {
+            if (latest.current === token) {
+                setError(errorText(e));
+                setBusy(false);
+            }
+        }
+    };
+
+    // A saved search opened: its result as found (none to load when it was just run or searched again).
+    useEffect(() => {
+        if (!active) return;
+        if (!id) {
+            if (!linked) {
+                latest.current = "";
+                setSaved(null);
+                setError(null);
+                setBusy(false);
+            }
             return;
         }
-        onOptions({ kb: search.kb, filters: search.filters, includeSuperseded: search.includeSuperseded });
+        if (latest.current === id) return;
+        latest.current = id;
+        setSaved(null);
+        setError(null);
         setBusy(true);
-        api.searchDocuments(search.query, search.kb, search.includeSuperseded, search.filters)
-            .then((data) => {
-                if (latest.current !== key) return;
-                setResult({ key, query: search.query, data });
-                setSelected(data.documents[0]?.doc ?? data.named[0]?.doc ?? null);
-            })
-            .catch((e) => latest.current === key && setError(errorText(e)))
-            .finally(() => latest.current === key && setBusy(false));
-        // onOptions is the chat's setter, stable; the search follows the address alone.
+        api.search(id)
+            .then((s) => latest.current === id && show(s))
+            .catch((e) => latest.current === id && setError(errorText(e)))
+            .finally(() => latest.current === id && setBusy(false));
+        // show and onOptions only set state; the search follows the address.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [key, active]);
+    }, [id, active]);
 
-    const query = asked(new URLSearchParams(key))?.query ?? "";
-    const check = (doc: string, on: boolean) =>
-        setChecked((c) => (on ? (c.includes(doc) || c.length >= MAX_SCOPE_DOCUMENTS ? c : [...c, doc]) : c.filter((d) => d !== doc)));
+    // A link naming a search: run and save it, then show it at its own address.
+    useEffect(() => {
+        if (linked) run(linked.query, linked, true);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [linkedKey]);
+
+    const again = async () => {
+        if (!saved) return;
+        const sid = saved.id;
+        setBusy(true);
+        setError(null);
+        try {
+            const s = await api.searchAgain(sid);
+            if (latest.current === sid) show(s);
+            onSaved();
+        } catch (e) {
+            if (latest.current === sid) setError(errorText(e));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const check = (doc: string, on: boolean) => {
+        const next = on
+            ? checked.includes(doc) || checked.length >= MAX_SCOPE_DOCUMENTS
+                ? checked
+                : [...checked, doc]
+            : checked.filter((d) => d !== doc);
+        setChecked(next);
+        // The choice is kept for when the search is opened again; losing it is not worth interrupting the search for.
+        if (saved) api.updateSearch(saved.id, { checked: next }).catch(() => undefined);
+    };
+
     return {
-        query,
-        result: result?.key === key ? result.data : null,
+        // A search shown or on its way (an address with one), so the inquiry is not an empty one.
+        opened: !!id || !!linked,
+        query: saved?.query ?? linked?.query ?? "",
+        result: saved?.result ?? null,
+        searchedAt: saved?.updated_at ?? null,
         busy,
         error,
         selected,
         select: setSelected,
         checked,
         check,
-        back: `/search?${key}`,
+        run,
+        again,
+        // The search shown; none outside the search inquiry (the one last shown stays loaded for coming back).
+        id: active ? (saved?.id ?? id) : null,
+        back: id ? `/search/${id}` : "/search",
     };
 }
 
@@ -394,6 +482,8 @@ export function SearchResults({
     checked,
     onCheck,
     onAsk,
+    searchedAt,
+    onAgain,
 }: {
     result: DocumentSearch | null;
     busy: boolean;
@@ -403,6 +493,9 @@ export function SearchResults({
     checked: string[];
     onCheck: (doc: string, on: boolean) => void;
     onAsk: (documents: string[]) => void;
+    // When the result was found (a saved search), and searching again.
+    searchedAt: string | null;
+    onAgain: () => void;
 }) {
     const { t } = useI18n();
     if (error) return <p className="text-sm text-destructive">{error}</p>;
@@ -411,13 +504,26 @@ export function SearchResults({
     const seconds = Object.values(result.timings_ms).reduce((a, b) => a + b, 0) / 1000;
     return (
         <div className="flex flex-col gap-3">
-            <p className="font-mono text-[12px] text-muted-foreground motion-safe:animate-rise">
-                {t(result.documents.length === 1 ? "search.summaryOne" : "search.summary", {
-                    count: result.documents.length,
-                    candidates: result.candidates,
-                })}{" "}
-                · {seconds.toFixed(1)} s
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 motion-safe:animate-rise">
+                <p className="font-mono text-[12px] text-muted-foreground">
+                    {t(result.documents.length === 1 ? "search.summaryOne" : "search.summary", {
+                        count: result.documents.length,
+                        candidates: result.candidates,
+                    })}{" "}
+                    · {seconds.toFixed(1)} s{searchedAt && ` · ${t("search.searchedAt", { when: formatDateTime(searchedAt) })}`}
+                </p>
+                {searchedAt && (
+                    <button
+                        type="button"
+                        onClick={onAgain}
+                        title={t("search.againHint")}
+                        className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-primary hover:bg-primary/10"
+                    >
+                        <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                        {t("search.again")}
+                    </button>
+                )}
+            </div>
             {result.named.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 motion-safe:animate-rise" title={t("search.namedHint")}>
                     <span className="text-[12px] text-muted-foreground">{t("search.named")}</span>

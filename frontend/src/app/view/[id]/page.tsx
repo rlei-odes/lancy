@@ -111,7 +111,7 @@ function Viewer() {
                 .then((found) =>
                     setView({
                         kb,
-                        back: back.startsWith("/search?") ? back : "/search",
+                        back: back === "/search" || back.startsWith("/search/") || back.startsWith("/search?") ? back : "/search",
                         question: params.get("q") ?? "",
                         claims: [],
                         sources: found.map((p, i) => ({ ...p, handle: `#${i + 1}` })),

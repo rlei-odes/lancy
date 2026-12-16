@@ -23,7 +23,7 @@ const RULES: Rule[] = [
         hint: "retention.answersHint",
         unit: "retention.months",
         max: 120,
-        counts: ["conversations", "answer_records"],
+        counts: ["conversations", "searches", "answer_records"],
     },
     {
         field: "llm_io_days",
@@ -84,7 +84,7 @@ function useCounts() {
     const { t } = useI18n();
     return (
         c: Partial<RetentionCounts>,
-        keys: (keyof RetentionCounts)[] = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"],
+        keys: (keyof RetentionCounts)[] = ["conversations", "searches", "answer_records", "llm_exchanges", "events", "batch_jobs"],
     ) =>
         keys
             .filter((k) => c[k])

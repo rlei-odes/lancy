@@ -1,18 +1,16 @@
-import { Conversation } from "@/lib/api";
-
 export type PeriodLabels = { today: string; yesterday: string; previous7Days: string; previous30Days: string };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Groups conversations by their last turn into today, yesterday, the
+/** Groups conversations (and saved searches) by their last use into today, yesterday, the
  *  previous 7 and 30 days, then months of this year, then years; newest
  *  group first, empty groups left out. Days are calendar days in local time. */
-export function groupByPeriod(
-    conversations: Conversation[],
+export function groupByPeriod<T extends { updated_at: string }>(
+    conversations: T[],
     labels: PeriodLabels,
     locale: string,
     now: Date = new Date(),
-): { label: string; conversations: Conversation[] }[] {
+): { label: string; conversations: T[] }[] {
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const monthName = new Intl.DateTimeFormat(locale, { month: "long" });
 
@@ -27,7 +25,7 @@ export function groupByPeriod(
         return String(date.getFullYear());
     };
 
-    const groups = new Map<string, Conversation[]>();
+    const groups = new Map<string, T[]>();
     for (const c of [...conversations].sort((a, b) => b.updated_at.localeCompare(a.updated_at))) {
         const label = periodOf(new Date(c.updated_at));
         groups.set(label, [...(groups.get(label) ?? []), c]);

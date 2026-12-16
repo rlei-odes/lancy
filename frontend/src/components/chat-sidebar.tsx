@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { MoreHorizontal, Pencil, Search, SquarePen, Trash } from "lucide-react";
-import { Conversation, Me } from "@/lib/api";
+import { Conversation, Me, SearchSummary } from "@/lib/api";
 import { groupByPeriod } from "@/lib/conversations";
 import { formatWhen } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
@@ -11,7 +11,10 @@ import { Sidebar, newChatAction } from "@/components/app-frame";
 
 const menuItem = "flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted";
 
-/** One conversation: title, KB and time; a menu to rename (in place) or delete (after a confirmation). */
+/** An entry of the history: a conversation or a saved document search. */
+export type HistoryItem = { id: string; kb: string; title: string; updated_at: string; kind: "chat" | "search" };
+
+/** One conversation or saved search: title, KB and time; a menu to rename (in place) or delete (after a confirmation). */
 function Item({
     conversation,
     kbTitle,
@@ -20,7 +23,7 @@ function Item({
     onRename,
     onDelete,
 }: {
-    conversation: Conversation;
+    conversation: HistoryItem;
     kbTitle: string;
     selected: boolean;
     onOpen: () => void;
@@ -78,7 +81,12 @@ function Item({
                 aria-current={selected ? "page" : undefined}
                 className="flex min-w-0 flex-1 flex-col px-2.5 py-1.5 text-left"
             >
-                <span className={cn("truncate text-sm", selected && "font-medium")}>{conversation.title}</span>
+                <span className={cn("flex min-w-0 items-center gap-1.5 text-sm", selected && "font-medium")}>
+                    {conversation.kind === "search" && (
+                        <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t("chat.savedSearch")} />
+                    )}
+                    <span className="truncate">{conversation.title}</span>
+                </span>
                 <span className="truncate text-xs text-muted-foreground">{[kbTitle, formatWhen(conversation.updated_at)].join(" · ")}</span>
             </button>
             <button
@@ -139,10 +147,12 @@ function Item({
     );
 }
 
-/** The user's conversations by period, with a filter on their titles; new chat on top, the user menu below. */
+/** The user's conversations and saved searches by period, with a filter on their titles; new inquiry on top, the user
+ *  menu below. */
 export function ChatSidebar({
     me,
     conversations,
+    searches,
     error,
     current,
     onNew,
@@ -153,18 +163,23 @@ export function ChatSidebar({
 }: {
     me: Me;
     conversations: Conversation[];
+    searches: SearchSummary[];
     error: string | null;
     current: string | null;
     onNew: () => void;
-    onOpen: (id: string) => void;
-    onRename: (id: string, title: string) => void;
-    onDelete: (id: string) => void;
+    onOpen: (item: HistoryItem) => void;
+    onRename: (item: HistoryItem, title: string) => void;
+    onDelete: (item: HistoryItem) => void;
     onLogout: () => void;
 }) {
     const { t, locale } = useI18n();
     const [query, setQuery] = useState("");
     const kbTitle = (name: string) => me.kbs.find((kb) => kb.name === name)?.title ?? name;
-    const matching = conversations.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase()));
+    const items: HistoryItem[] = [
+        ...conversations.map((c) => ({ id: c.id, kb: c.kb, title: c.title, updated_at: c.updated_at, kind: "chat" as const })),
+        ...searches.map((s) => ({ id: s.id, kb: s.kb, title: s.title, updated_at: s.updated_at, kind: "search" as const })),
+    ];
+    const matching = items.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase()));
     const groups = groupByPeriod(
         matching,
         {
@@ -189,7 +204,7 @@ export function ChatSidebar({
             onLogout={onLogout}
             here="chat"
         >
-            {conversations.length > 0 && (
+            {items.length > 0 && (
                 <label className="flex h-9 items-center gap-2 rounded-lg px-2.5 text-muted-foreground focus-within:bg-card">
                     <Search className="h-4 w-4 shrink-0" />
                     <input
@@ -209,13 +224,13 @@ export function ChatSidebar({
                         <div className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{group.label}</div>
                         {group.conversations.map((c) => (
                             <Item
-                                key={c.id}
+                                key={`${c.kind}-${c.id}`}
                                 conversation={c}
                                 kbTitle={kbTitle(c.kb)}
                                 selected={c.id === current}
-                                onOpen={() => onOpen(c.id)}
-                                onRename={(title) => onRename(c.id, title)}
-                                onDelete={() => onDelete(c.id)}
+                                onOpen={() => onOpen(c)}
+                                onRename={(title) => onRename(c, title)}
+                                onDelete={() => onDelete(c)}
                             />
                         ))}
                     </div>

@@ -14,7 +14,11 @@ export const en = {
     "login.providerFailed": "The login through your company account did not complete. Please try again.",
     "login.disabled": "This account is disabled. Please ask your administrator.",
     "chat.new": "New inquiry",
-    "chat.searchChats": "Search chats",
+    "chat.searchChats": "Search the history",
+    "chat.savedSearch": "Saved search",
+    "search.searchedAt": "searched {when}",
+    "search.again": "Search again",
+    "search.againHint": "The result as found then; the documents may have changed since",
     "chat.conversationMenu": "Chat options",
     "chat.rename": "Rename",
     "chat.delete": "Delete",
@@ -576,9 +580,9 @@ export const en = {
     "retention.hint":
         "How long chats, answer records, LLM exchanges, log entries and batch analyses are kept. Off, a rule keeps everything it covers. Deleted data cannot be restored, and statistics over a deleted period count only what is left.",
     "retention.rules": "Rules",
-    "retention.answers": "Chats and answer records",
+    "retention.answers": "Chats, searches and answer records",
     "retention.answersHint":
-        "A chat is deleted whole once its last turn is older, also one its user deleted (which only hides it). Answers through the API go by their own age. Answer records are the audit trail of what Lancy answered from which sources.",
+        "A chat is deleted whole once its last turn is older, also one its user deleted (which only hides it). Saved searches go by when they were last searched. Answers through the API go by their own age. Answer records are the audit trail of what Lancy answered from which sources.",
     "retention.llmIo": "LLM exchanges",
     "retention.llmIoHint":
         "The raw exchange kept while LLM debug is on (prompts with passages, replies). It is the bulk of a record; the answer record itself stays.",
@@ -607,6 +611,7 @@ export const en = {
     "retention.neverRun": "Not run yet.",
     "retention.automatic": "automatic run",
     "retention.count.conversations": "chats: {count}",
+    "retention.count.searches": "searches: {count}",
     "retention.count.answer_records": "answer records: {count}",
     "retention.count.llm_exchanges": "LLM exchanges: {count}",
     "retention.count.events": "log entries: {count}",

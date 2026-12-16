@@ -8,7 +8,8 @@
 // out/features/<name>.png, light, at twice the pixel density. A shot marked `website` is also
 // saved whole, as a browser in light and in dark colour scheme shows it, into
 // out/website/<name>-light.png and -dark.png. Nothing is saved in the app, apart from what
-// running a probe or opening a page records anyway.
+// running a probe or opening a page records anyway, and the document searches the search shots run
+// (saved in Anna's history; the same search again updates the saved one).
 
 import { mkdir, readFile } from 'node:fs/promises'
 import { chromium } from 'playwright'

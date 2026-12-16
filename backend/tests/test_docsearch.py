@@ -83,3 +83,50 @@ def test_the_route_returns_documents_with_their_passages_and_the_named_ones(app_
     assert body["candidates"] == 3 and set(body["timings_ms"]) == {"embed", "search", "rerank", "named"}
     # A KB the user does not read looks like one that does not exist.
     assert client.post("/api/v1/search/documents", json={"query": "x", "kb": "b"}, headers=admin).status_code == 404
+
+
+def test_a_saved_search_shows_its_result_again_without_searching(app_db, monkeypatch):
+    client = TestClient(api.app)
+    auth.create_local_user("admin", PASSWORD, "Admin", ["qm"], is_admin=True)
+    admin = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'username': 'admin', 'password': PASSWORD}).json()['token']}"}
+    client.cookies.clear()
+    client.put("/api/v1/admin/kbs/a", json={"title": "A"}, headers=admin)
+    client.put("/api/v1/admin/kbs/a/groups", json={"groups": ["qm"]}, headers=admin)
+    client.post("/api/v1/admin/users", json={"username": "ben", "password": PASSWORD, "groups": ["qm"]}, headers=admin)
+    ben = {"Authorization": f"Bearer {client.post('/api/v1/auth/login', json={'username': 'ben', 'password': PASSWORD}).json()['token']}"}
+    client.cookies.clear()
+
+    searched = []
+
+    async def retrieve(query, kb, top_k, rerank, **kwargs):
+        searched.append(query)
+        return [_passage(str(len(searched)), "sop.pdf", 1, 0.9)], {"embed": 1.0, "search": 2.0, "rerank": 3.0}
+
+    async def named(*args):
+        return []
+
+    monkeypatch.setattr(answering, "retrieve", retrieve)
+    monkeypatch.setattr(docsearch, "named", named)
+    r = client.post("/api/v1/searches", json={"query": "Riemen  Spannung", "kb": "a"}, headers=admin)
+    assert r.status_code == 201, r.text
+    saved = r.json()
+    assert (saved["title"], saved["result"]["documents"][0]["passages"][0]["id"]) == ("Riemen Spannung", "1")
+    assert [s["id"] for s in client.get("/api/v1/searches", headers=admin).json()] == [saved["id"]]
+    # Opening it reads the saved result; nothing is searched.
+    opened = client.get(f"/api/v1/searches/{saved['id']}", headers=admin).json()
+    assert opened["result"] == saved["result"] and searched == ["Riemen  Spannung"]
+    # The checked documents stay with it, also through a new search.
+    assert client.patch(f"/api/v1/searches/{saved['id']}", json={"checked": ["sop.pdf"]}, headers=admin).json()["checked"] == ["sop.pdf"]
+    again = client.post(f"/api/v1/searches/{saved['id']}/run", headers=admin).json()
+    assert again["result"]["documents"][0]["passages"][0]["id"] == "2" and again["checked"] == ["sop.pdf"]
+    assert again["updated_at"] >= saved["updated_at"]
+    # The same search run again updates the saved one; another query is a search of its own.
+    same = client.post("/api/v1/searches", json={"query": "Riemen Spannung", "kb": "a"}, headers=admin).json()
+    assert (same["id"], same["checked"]) == (saved["id"], ["sop.pdf"])
+    other = client.post("/api/v1/searches", json={"query": "Riemen", "kb": "a"}, headers=admin).json()
+    assert other["id"] != saved["id"] and len(client.get("/api/v1/searches", headers=admin).json()) == 2
+    # Another user's search does not exist for them; a deleted one is gone.
+    assert client.get(f"/api/v1/searches/{saved['id']}", headers=ben).status_code == 404
+    assert client.get("/api/v1/searches", headers=ben).json() == []
+    assert client.delete(f"/api/v1/searches/{saved['id']}", headers=admin).status_code == 204
+    assert client.get(f"/api/v1/searches/{saved['id']}", headers=admin).status_code == 404
