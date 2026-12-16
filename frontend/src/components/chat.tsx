@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
+import { conversationOptions, keepOptions, lastOptions } from "@/lib/answer-options";
 import { usePathname, useRouter } from "next/navigation";
 import { PanelRight, RotateCcw } from "lucide-react";
 import { api, Answer, ApiError, Conversation, ScopeSize, SearchSummary } from "@/lib/api";
@@ -140,8 +141,16 @@ export function Chat() {
         if (me) refreshList();
     }, [me, refreshList]);
 
+    // A thinking level kept or recorded is used only while the model offers it (else the default); the default
+    // itself is null, as the Options set it.
+    const allowed = (o: Options): Options => ({
+        ...o,
+        thinking: o.thinking && me?.thinking_levels?.includes(o.thinking) && o.thinking !== me.thinking_default ? o.thinking : null,
+    });
+
     useEffect(() => {
-        if (me && !options.kb && me.kbs.length) setOptions((o) => ({ ...o, kb: me.kbs[0].name }));
+        // The first page: the first KB, and the options of the last question asked in this browser.
+        if (me && !options.kb && me.kbs.length) setOptions((o) => allowed({ ...o, kb: me.kbs[0].name, ...lastOptions() }));
     }, [me, options.kb]);
 
     // The address names the conversation; after the first answer this
@@ -154,7 +163,16 @@ export function Chat() {
         api.conversation(routeId)
             .then((c) => {
                 if (idRef.current !== c.id) return;
-                setOptions((o) => ({ ...o, kb: c.kb, filters: c.filters, documents: c.documents ?? [] }));
+                // The options it ran with, so the next question asks as the earlier ones did.
+                setOptions((o) =>
+                    allowed({
+                        ...o,
+                        kb: c.kb,
+                        filters: c.filters,
+                        documents: c.documents ?? [],
+                        ...conversationOptions(c.answers, (c.documents ?? []).length > 0),
+                    }),
+                );
                 const loaded: Turn[] = c.answers.map((answer) =>
                     answer.status === "failed"
                         ? {
@@ -231,6 +249,7 @@ export function Chat() {
                 setConversationId(conversation);
                 window.history.replaceState(null, "", `/c/${conversation}`);
             }
+            keepOptions({ agent: options.agent, includeSuperseded: options.includeSuperseded, thinking: options.thinking });
             const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded, options.thinking, (e) => {
                 if (viewRef.current !== view) return;
                 setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, live: applyEvent(turn.live ?? emptyLive, e) } : turn)));
@@ -266,14 +285,14 @@ export function Chat() {
 
     const newChat = () => {
         show(null);
-        setOptions((o) => ({ ...o, documents: [] }));
+        setOptions((o) => allowed({ ...o, documents: [], ...lastOptions() }));
         router.push("/");
     };
 
     // A new inquiry about chosen documents of a KB (a document scope): from the search or an answer's documents.
     const askAbout = (kb: string, documents: string[]) => {
         show(null);
-        setOptions((o) => ({ ...o, kb, documents, filters: {} }));
+        setOptions((o) => allowed({ ...o, kb, documents, filters: {}, ...lastOptions() }));
         router.push("/");
     };
 

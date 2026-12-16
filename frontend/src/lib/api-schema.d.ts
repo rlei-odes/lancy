@@ -1775,6 +1775,11 @@ export interface components {
             created_at?: string | null;
             /** Error */
             error?: string | null;
+            /**
+             * Include Superseded
+             * @default false
+             */
+            include_superseded: boolean;
             /** Language */
             language: string;
             /** Missing */

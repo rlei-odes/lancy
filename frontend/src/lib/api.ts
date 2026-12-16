@@ -62,6 +62,8 @@ export type Answer = {
     reading?: "full" | "passages" | null;
     /** The thinking level chosen for the answer; null: the deployment's. */
     thinking?: string | null;
+    /** Superseded and invalid versions were searched too. */
+    include_superseded?: boolean;
     agent: AgentRun | null;
     model: string;
     prompt_version: string;

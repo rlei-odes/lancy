@@ -206,6 +206,8 @@ class AnswerResponse(BaseModel):
     reading: Literal["full", "passages"] | None = None
     # The thinking level chosen for the answer; null: the deployment's default.
     thinking: str | None = None
+    # Superseded and invalid versions were searched too (always in a document scope).
+    include_superseded: bool = False
     # With the agent: why it stopped (exit_reason "done" or
     # "max_agent_steps"), its LLM turns, calls per tool, the tokens of its
     # turns (also counted in `usage`), and its closing check of the question's
@@ -498,6 +500,7 @@ async def _answer(
         steps=steps,
         reading=reading,
         thinking=thinking,
+        include_superseded=include_superseded,
         agent=agent_run,
         model=s.llm_model,
         prompt_version=answer.PROMPT_VERSION,
@@ -535,6 +538,7 @@ def from_record(r: dict) -> AnswerResponse:
         steps=[StepOut(**st) for st in r["steps"] or []],
         reading=r.get("reading"),
         thinking=r.get("thinking"),
+        include_superseded=bool(r.get("include_superseded")),
         agent=r["agent"],
         model=r["model"],
         prompt_version=r["prompt_version"],

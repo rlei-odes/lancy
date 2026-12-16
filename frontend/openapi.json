@@ -177,6 +177,11 @@
       ],
       "title": "Error"
      },
+     "include_superseded": {
+      "default": false,
+      "title": "Include Superseded",
+      "type": "boolean"
+     },
      "language": {
       "title": "Language",
       "type": "string"
