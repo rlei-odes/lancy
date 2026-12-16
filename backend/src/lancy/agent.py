@@ -25,6 +25,7 @@ passages it returned, time); logs show counts and times, not the query text.
 """
 
 import logging
+import threading
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -197,13 +198,21 @@ async def gather(
         first = Step("", "conversation", handles, len(handles), 0)
         await emit("step", vars(first))
     gathered = Gathered(pool.documents, [first])
+    # Searches taken, counted when they start: the LLM may ask for several in
+    # one turn, and Haystack runs those calls in parallel, so a count of the
+    # finished ones would let all of them through. Taken under a lock, which
+    # holds whether the calls run as tasks or in threads.
+    taken = {"searches": 0}
+    taking = threading.Lock()
 
     async def search(query: str) -> str:
-        if sum(st.by == "agent" for st in gathered.steps) >= agent_searches:
-            return "No searches left. Call done."
         if searched(query):
             # The loop stops after this turn (`stop_on_repeat`); not a step.
             return "You searched for this already."
+        with taking:
+            if taken["searches"] >= agent_searches:
+                return "No searches left. Call done."
+            taken["searches"] += 1
         step, new = await _search(retrieve, pool, query, s.agent_search_passages, "agent", emit)
         gathered.steps.append(step)
         seen = [h for h in step.passages if h not in {pool._handles[d.id] for d in new}]

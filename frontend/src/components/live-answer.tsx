@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AgentRun, AnswerEvent, LiveClaim, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
 import { Claims, StepLine } from "@/components/answer-view";
 import { LoadingState } from "@/components/loading-state";
 import { Trace, TraceCheck, TraceSpinner } from "@/components/thinking-trace";
@@ -66,32 +67,44 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
     return (
         <div className="flex flex-col gap-3">
             {(live.steps.length > 0 || live.searching) && (
-                <Trace
-                    label={
-                        searches === 0
-                            ? t("answer.noSearch")
-                            : searches === 1
-                              ? t("answer.search")
-                              : t("answer.searches", { count: searches })
-                    }
-                    open={traceOpen}
-                    onToggle={() => setTraceOpen((open) => !open)}
+                // Folds away once the answer is being written, so the finished answer (its searches in its footer)
+                // takes the place without the text jumping up.
+                <div
+                    className={cn(
+                        "grid transition-[grid-template-rows,opacity,margin] duration-500 ease-out motion-reduce:transition-none",
+                        // Folded, it also takes back the gap the column puts after it.
+                        live.claims.length > 0 ? "-mb-3 grid-rows-[0fr] opacity-0" : "mb-0 grid-rows-[1fr] opacity-100",
+                    )}
                 >
-                    <ol className="flex flex-col gap-1.5 text-[13px]">
-                        {live.steps.map((step, i) => (
-                            <StepLine key={i} step={step} icon={<TraceCheck />} className="trace-row" />
-                        ))}
-                        {live.searching && (
-                            <li className="trace-row flex items-baseline gap-2">
-                                <TraceSpinner />
-                                <span className="shrink-0 text-muted-foreground">
-                                    {t(live.searching.by === "question" ? "answer.stepQuestion" : "answer.stepAgent")}
-                                </span>
-                                <span className="min-w-0 flex-1 font-medium">{live.searching.query}</span>
-                            </li>
-                        )}
-                    </ol>
-                </Trace>
+                    <div className="min-h-0 overflow-hidden">
+                        <Trace
+                            label={
+                                searches === 0
+                                    ? t("answer.noSearch")
+                                    : searches === 1
+                                      ? t("answer.search")
+                                      : t("answer.searches", { count: searches })
+                            }
+                            open={traceOpen}
+                            onToggle={() => setTraceOpen((open) => !open)}
+                        >
+                            <ol className="flex flex-col gap-1.5 text-[13px]">
+                                {live.steps.map((step, i) => (
+                                    <StepLine key={i} step={step} icon={<TraceCheck />} className="trace-row" />
+                                ))}
+                                {live.searching && (
+                                    <li className="trace-row flex items-baseline gap-2">
+                                        <TraceSpinner />
+                                        <span className="shrink-0 text-muted-foreground">
+                                            {t(live.searching.by === "question" ? "answer.stepQuestion" : "answer.stepAgent")}
+                                        </span>
+                                        <span className="min-w-0 flex-1 font-medium">{live.searching.query}</span>
+                                    </li>
+                                )}
+                            </ol>
+                        </Trace>
+                    </div>
+                </div>
             )}
             {live.claims.length > 0 && <Claims claims={live.claims} sources={live.sources} onOpen={() => undefined} />}
             <LoadingState text={activity} startedAt={startedAt} />

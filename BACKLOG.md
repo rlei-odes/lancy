@@ -625,6 +625,13 @@ forwards `/api` to the backend. Checked in headless Chromium.
       name ("OQ Plan" for "Wirebonder Jameson"), so "OQ Jameson" finds the
       plan only through its text. Measure adding `document_type` to the
       keyword fields; the type filter covers it meanwhile.
+- [ ] Low priority: back in a chat whose answer is still being written. Today
+      the answer is finished and recorded on the server, but the chat shows
+      only the earlier turns and refuses a new question (409) until it is
+      done and the page is loaded again. First step: the conversation says
+      an answer is under way, the chat shows it as being written and loads
+      it when recorded. Then: reconnect to the stream (the events kept per
+      running answer, replayed to a new client) for live progress.
 - [ ] Frontend majors as their own migration: React 19 with Next 16 (which
       also ends the PostCSS override in `package.json`: Next 15 bundles a
       PostCSS with known advisories, lifted to 8.5.35), TypeScript 7,

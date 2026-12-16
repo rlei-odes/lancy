@@ -85,3 +85,36 @@ def test_a_repeated_query_ends_the_loop():
     assert [(st.by, st.passages) for st in gathered.steps][1:] == [("agent", ["S3", "S1"])]
     assert gathered.exit_reason == "repeated_search" and gathered.llm_steps == 2
     assert llm.queries == ["x", "y"]
+
+
+@component
+class ParallelLlm:
+    """Asks for four searches in one turn, then calls done."""
+
+    def __init__(self):
+        self.turns = 0
+
+    @component.output_types(replies=list[ChatMessage])
+    def run(self, messages: list[ChatMessage], tools=None, **kwargs):
+        raise NotImplementedError
+
+    @component.output_types(replies=list[ChatMessage])
+    async def run_async(self, messages: list[ChatMessage], tools=None, **kwargs):
+        self.turns += 1
+        if self.turns == 1:
+            calls = [ToolCall(tool_name="search", arguments={"query": q}) for q in ("p1", "p2", "p3", "p4")]
+            return {"replies": [ChatMessage.from_assistant(tool_calls=calls)]}
+        call = ToolCall(tool_name="done", arguments={"parts": [{"part": "all", "source": "S1"}]})
+        return {"replies": [ChatMessage.from_assistant(tool_calls=[call])]}
+
+
+def test_searches_asked_for_in_one_turn_keep_to_the_budget():
+    async def slow_retrieve(query: str, top_k: int) -> list[Document]:
+        await asyncio.sleep(0.05)  # the parallel calls overlap, as real searches do
+        return [Document(id=query, content=query, meta={"doc_title": query})] if query != "nothing" else []
+
+    async def first_found(query: str, top_k: int) -> list[Document]:
+        return PASSAGES["Warum riss der Zahnriemen?"] if query == "Warum riss der Zahnriemen?" else await slow_retrieve(query, top_k)
+
+    gathered = asyncio.run(agent.gather(ParallelLlm(), "Warum riss der Zahnriemen?", first_found, agent_searches=3))
+    assert sum(st.by == "agent" for st in gathered.steps) == 3
