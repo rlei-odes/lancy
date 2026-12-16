@@ -48,6 +48,10 @@ about 4.6 GB of it were in use by other processes when it was checked.
 
 Built and described in [docs/intake-api.md](docs/intake-api.md). Open:
 
+- [ ] Originals fetched from the DMS when needed instead of kept on the
+      Lancy host: the push brings the DMS's key of the file, one configured
+      request fetches it, checked against its hash, a bounded cache. Design
+      and open questions: [ADR 0003](docs/adr/0003-originals-from-the-dms.md).
 - [ ] One worker indexes one version at a time, in push order (one queue
       across all KBs): a first load of thousands of documents takes hours.
       Options: several workers claiming jobs (the claim is one transaction
