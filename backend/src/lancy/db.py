@@ -41,7 +41,8 @@ _SCHEMA = [
         llm_io TEXT,                       -- JSON: {agent, answer, reply} raw LLM exchange; while LLM debug is on, and on a failed answer whose reply was not valid JSON
         filters TEXT,                      -- JSON: the metadata filter searched under (lancy.filters); NULL: none
         error TEXT,                        -- status "failed": the exception's class; NULL otherwise
-        reading TEXT                       -- a scoped turn: "full" (its documents read whole) or "passages"; NULL otherwise
+        reading TEXT,                      -- a scoped turn: "full" (its documents read whole) or "passages"; NULL otherwise
+        thinking TEXT                      -- the thinking level chosen for the answer; NULL: the deployment's default
     )""",
     "CREATE INDEX IF NOT EXISTS answer_record_kb_created ON answer_record (kb, created_at)",
     # Usage and retention select by age alone, across KBs.
@@ -270,6 +271,7 @@ _ADDED_COLUMNS = [
     ("answer_record", "filters", "TEXT"),  # NULL: no filter
     ("answer_record", "error", "TEXT"),  # status "failed" only
     ("answer_record", "reading", "TEXT"),  # scoped turns only
+    ("answer_record", "thinking", "TEXT"),  # NULL: the deployment's default
     ("batch_job", "instruction", "TEXT"),  # direct mode: the instruction (questions empty); NULL: the questions
     ("batch_job", "current_started_at", "TEXT"),  # when the document under way was started
     ("batch_question_set", "instruction", "TEXT"),  # as on batch_job

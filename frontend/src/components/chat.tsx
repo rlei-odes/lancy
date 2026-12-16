@@ -69,7 +69,15 @@ export function Chat() {
     const [list, setList] = useState<Conversation[]>([]);
     const [searchList, setSearchList] = useState<SearchSummary[]>([]);
     const [listError, setListError] = useState<string | null>(null);
-    const [options, setOptions] = useState<Options>({ kb: "", agent: false, includeSuperseded: false, filters: {}, documents: [] });
+    // Searching further (the agent loop) is on unless turned off; the thinking level is the deployment's unless chosen.
+    const [options, setOptions] = useState<Options>({
+        kb: "",
+        agent: true,
+        includeSuperseded: false,
+        filters: {},
+        documents: [],
+        thinking: null,
+    });
     const [panel, setPanel] = useState<{ turn: number; focus: string | null } | null>(null);
     const [panelOpen, setPanelOpen] = useState(true);
     const scroller = useRef<HTMLDivElement>(null);
@@ -223,7 +231,7 @@ export function Chat() {
                 setConversationId(conversation);
                 window.history.replaceState(null, "", `/c/${conversation}`);
             }
-            const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded, (e) => {
+            const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded, options.thinking, (e) => {
                 if (viewRef.current !== view) return;
                 setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, live: applyEvent(turn.live ?? emptyLive, e) } : turn)));
             });
@@ -265,7 +273,7 @@ export function Chat() {
     // A new inquiry about chosen documents of a KB (a document scope): from the search or an answer's documents.
     const askAbout = (kb: string, documents: string[]) => {
         show(null);
-        setOptions((o) => ({ ...o, kb, documents, filters: {}, agent: false }));
+        setOptions((o) => ({ ...o, kb, documents, filters: {} }));
         router.push("/");
     };
 
@@ -472,6 +480,8 @@ export function Chat() {
                                 onStop={writing ? stop : null}
                                 inputRef={questionBox}
                                 scope={scopeSize}
+                                thinkingLevels={me.thinking_levels ?? []}
+                                thinkingDefault={me.thinking_default ?? null}
                             />
                         </div>
                     </div>

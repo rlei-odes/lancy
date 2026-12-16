@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
-from lancy import answering, auth, clients, conversations, filters, kbs, records, scope, search
+from lancy import answer, answering, auth, clients, conversations, filters, kbs, records, scope, search
 from lancy.answer import TokenLimitReached
 from lancy.config import settings
 from lancy.deps import caller, current_user, kb_filter, readable_kb
@@ -31,6 +31,8 @@ class AnswerRequest(BaseModel):
     agent: bool = False
     # Metadata filter: only fields the KB offers (GET /api/v1/kbs/{kb}/filters).
     filters: Filters = {}
+    # The answer's thinking level, one of LLM_THINKING_LEVELS; none: the deployment's default.
+    thinking: str | None = None
 
 
 
@@ -40,9 +42,17 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(call
     claims, each cited by source handle and verbatim quote. Stateless: the
     answer is not part of a conversation."""
     await readable_kb(request.kb, user)
+    _thinking(request.thinking)
     metadata = await kb_filter(request.kb, request.filters)
     return await answering.run(user, request.kb, request.question, request.agent, request.include_superseded,
-                               metadata=metadata)
+                               metadata=metadata, thinking=request.thinking)
+
+
+def _thinking(level: str | None) -> None:
+    """A chosen thinking level must be one the model offers; 422 for any other."""
+    if level is not None and level not in answer.thinking_levels():
+        offered = ", ".join(answer.thinking_levels()) or "none (the model has no thinking levels)"
+        raise HTTPException(status_code=422, detail=f"no thinking level {level!r}; offered: {offered}")
 
 
 class ConversationRequest(BaseModel):
@@ -80,6 +90,8 @@ class TurnRequest(BaseModel):
     # lack. A follow-up always goes through the agent loop, which decides
     # whether the previous turn's passages suffice.
     agent: bool = False
+    # The answer's thinking level, one of LLM_THINKING_LEVELS; none: the deployment's default.
+    thinking: str | None = None
 
 
 async def _conversation(conversation_id: str, user: auth.User) -> dict:
@@ -150,11 +162,12 @@ async def answer_in_conversation(
     earlier turns and starts from the previous turn's passages."""
     c = await _conversation(conversation_id, user)
     _not_running(conversation_id)
+    _thinking(request.thinking)
     earlier = await records.for_conversation(conversation_id)
     try:
         return await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
                                    conversation_id, earlier, metadata=filters.load(c["filters"]),
-                                   documents=c["documents"])
+                                   documents=c["documents"], thinking=request.thinking)
     finally:
         # A failed turn is recorded as well, and counts as one.
         await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
@@ -192,6 +205,7 @@ async def _start_stream(
     cannot both start a turn."""
     c = await _conversation(conversation_id, user)
     _not_running(conversation_id)
+    _thinking(request.thinking)
     queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
 
     async def emit(event: str, data: dict) -> None:
@@ -205,7 +219,8 @@ async def _start_stream(
             try:
                 result = await answering.run(user, c["kb"], request.question, request.agent,
                                              request.include_superseded, conversation_id, earlier, emit,
-                                             filters.load(c["filters"]), documents=c["documents"])
+                                             filters.load(c["filters"]), documents=c["documents"],
+                                             thinking=request.thinking)
             finally:
                 # A failed turn is recorded as well, and counts as one.
                 await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)

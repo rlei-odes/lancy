@@ -638,3 +638,39 @@ def test_a_streamed_answer_reports_thinking_then_writing(monkeypatch):
     result = asyncio.run(answer.answer(Thinking(), "Warum?", [CHUNKS["a"]], on_claim=on_claim, on_phase=on_phase))
     assert phases == [{"phase": "thinking", "tokens": n} for n in (1, 2, 3)] + [{"phase": "writing", "tokens": 3}]
     assert set(result.phases) == {"prompt", "thinking", "writing"} and result.status == "answered"
+
+
+def test_a_chosen_thinking_level_reaches_the_model_and_the_record(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    me = client.get("/api/v1/auth/me", headers=anna).json()
+    assert (me["thinking_levels"], me["thinking_default"]) == (["off", "low", "high"], "high")
+    sent = []
+    real = llm.run_async
+
+    async def recording(messages, tools=None, **kwargs):
+        sent.append(kwargs.get("generation_kwargs") or {})
+        return await real(messages, tools, **kwargs)
+
+    monkeypatch.setattr(llm, "run_async", recording)
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    body = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?",
+                                                                     "thinking": "low"}, headers=anna).json()
+    assert sent[-1]["extra_body"] == {"chat_template_kwargs": {"reasoning_effort": "low"}}
+    assert body["thinking"] == "low"
+    assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["answers"][0]["thinking"] == "low"
+    # Without a choice the deployment's level stands: nothing is sent for it.
+    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und dann?"}, headers=anna)
+    assert "extra_body" not in sent[-1]
+    # A level the model does not offer is refused before anything is asked.
+    r = client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "x", "thinking": "max"}, headers=anna)
+    assert r.status_code == 422 and "low" in r.json()["detail"]
+
+
+def test_a_model_without_thinking_levels_offers_none(users, monkeypatch):
+    client, _, anna, _, _ = users
+    monkeypatch.setenv("LLM_THINKING_LEVELS", "")
+    settings.cache_clear()
+    me = client.get("/api/v1/auth/me", headers=anna).json()
+    assert (me["thinking_levels"], me["thinking_default"]) == ([], None)
+    r = client.post("/api/v1/answer", json={"question": "x", "kb": "a", "thinking": "low"}, headers=anna)
+    assert r.status_code == 422 and "no thinking levels" in r.json()["detail"]

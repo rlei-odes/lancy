@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel
 
-from lancy import auth, directory, events, kbs, oidc
+from lancy import answer, auth, directory, events, kbs, oidc
 from lancy.config import settings
 from lancy.deps import SESSION_COOKIE, current_user, token_of
 
@@ -40,11 +40,15 @@ class Me(BaseModel):
     is_admin: bool
     groups: list[str]
     kbs: list[KbOut]
+    # The thinking levels an answer may be given (LLM_THINKING_LEVELS; empty for a model without), and the default.
+    thinking_levels: list[str] = []
+    thinking_default: str | None = None
 
 
 async def _me(user: auth.User) -> Me:
     return Me(id=user.id, username=user.username, display_name=user.display_name, source=user.source,
-              is_admin=user.is_admin, groups=sorted(user.groups), kbs=await asyncio.to_thread(kbs.readable, user))
+              is_admin=user.is_admin, groups=sorted(user.groups), kbs=await asyncio.to_thread(kbs.readable, user),
+              thinking_levels=answer.thinking_levels(), thinking_default=answer.thinking_default())
 
 
 @router.post("/api/v1/auth/login")

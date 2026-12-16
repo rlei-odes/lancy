@@ -1,7 +1,7 @@
 "use client";
 
-import { KeyboardEvent, Ref, useCallback, useRef, useState } from "react";
-import { ArrowUp, Database, FileText, Square } from "lucide-react";
+import { KeyboardEvent, ReactNode, Ref, useCallback, useRef, useState } from "react";
+import { ArrowUp, Database, FileText, SlidersHorizontal, Square } from "lucide-react";
 import { Facet, Filters, Kb, ScopeSize } from "@/lib/api";
 import { fileName } from "@/lib/sources";
 import { useDismiss } from "@/lib/use-dismiss";
@@ -10,8 +10,16 @@ import { FilterButton } from "@/components/filter-bar";
 import { Select } from "@/components/select";
 import { cn } from "@/lib/cn";
 
-/** `documents`: a document scope (every answer from these documents alone), in place of `filters`. */
-export type Options = { kb: string; agent: boolean; includeSuperseded: boolean; filters: Filters; documents: string[] };
+/** `documents`: a document scope (every answer from these documents alone), in place of `filters`; `thinking`: a
+ *  thinking level chosen for the answers (null: the deployment's default). */
+export type Options = {
+    kb: string;
+    agent: boolean;
+    includeSuperseded: boolean;
+    filters: Filters;
+    documents: string[];
+    thinking: string | null;
+};
 
 /** The chat's document scope, fixed: how many documents, listed on a click. */
 function ScopeChip({ documents }: { documents: string[] }) {
@@ -47,28 +55,165 @@ function ScopeChip({ documents }: { documents: string[] }) {
     );
 }
 
-function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (on: boolean) => void; label: string; hint: string }) {
+/** A switch: a track with a knob that slides across. */
+function Switch({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (on: boolean) => void; label: string }) {
     return (
         <button
             type="button"
             role="switch"
             aria-checked={on}
-            title={hint}
+            aria-label={label}
+            disabled={disabled}
             onClick={() => onChange(!on)}
             className={cn(
-                "flex h-8 items-center gap-2 rounded-lg border px-2.5 text-[13px]",
-                on ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted",
+                "relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 motion-reduce:transition-none disabled:opacity-50",
+                on ? "bg-primary" : "bg-muted-foreground/35",
             )}
         >
-            <span className={cn("h-2 w-2 rounded-full", on ? "bg-primary" : "bg-muted-foreground/50")} />
-            {label}
+            <span
+                className={cn(
+                    "absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-card shadow-sm transition-transform duration-200 motion-reduce:transition-none",
+                    on && "translate-x-4",
+                )}
+            />
         </button>
     );
 }
 
-/** The question box: KB picker and the KB's filters behind one button (both fixed once the chat has a question), the agent
- *  option (first questions only: a follow-up always goes through the agent loop), the superseded option, send; while an
- *  answer is written (`onStop` set), stop in place of send. */
+/** One option of the menu: its name, what it does, and its control. */
+function OptionRow({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+    return (
+        <div className="flex items-start gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="text-[13px] font-medium">{label}</span>
+                <span className="text-[12px] leading-snug text-muted-foreground">{hint}</span>
+            </div>
+            <div className="pt-0.5">{children}</div>
+        </div>
+    );
+}
+
+/** The answer's options behind one button: searching further (the agent), superseded versions, the thinking level.
+ *  `agent`: shown as chosen, fixed on (a follow-up always searches further) or fixed off (a scope read in full). */
+function OptionsMenu({
+    options,
+    onOptions,
+    agent,
+    thinkingLevels,
+    thinkingDefault,
+}: {
+    options: Options;
+    onOptions: (o: Options) => void;
+    agent: "choose" | "on" | "off";
+    thinkingLevels: string[];
+    thinkingDefault: string | null;
+}) {
+    const { t } = useI18n();
+    const root = useRef<HTMLDivElement>(null);
+    const [open, setOpen] = useState(false);
+    const [up, setUp] = useState(true);
+    const close = useCallback(() => setOpen(false), []);
+    useDismiss(root, open, close);
+    const thinking = options.thinking ?? thinkingDefault;
+    // Options set away from their defaults, counted on the button.
+    const changed =
+        Number(agent === "choose" && !options.agent) +
+        Number(options.includeSuperseded) +
+        Number(!!options.thinking && options.thinking !== thinkingDefault);
+    const toggle = () => {
+        const rect = root.current?.getBoundingClientRect();
+        if (rect) setUp(rect.top > window.innerHeight - rect.bottom);
+        setOpen((o) => !o);
+    };
+    const level = (name: string) =>
+        ({ off: t("options.thinkingOff"), low: t("options.thinkingLow"), high: t("options.thinkingHigh") })[name] ?? name;
+    return (
+        <div ref={root} className="relative">
+            <button
+                type="button"
+                onClick={toggle}
+                aria-expanded={open}
+                aria-haspopup="dialog"
+                className={cn(
+                    "flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[13px]",
+                    changed ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-muted",
+                )}
+            >
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                {t("options.title")}
+                {changed > 0 && (
+                    <span className="rounded-full bg-primary px-1.5 text-[11px] font-medium leading-4 text-primary-foreground">
+                        {changed}
+                    </span>
+                )}
+            </button>
+            {open && (
+                <div
+                    role="dialog"
+                    aria-label={t("options.title")}
+                    className={cn(
+                        "absolute left-0 z-30 flex w-80 flex-col gap-4 rounded-lg border border-border bg-card p-4 shadow-lg",
+                        up ? "bottom-full mb-1" : "top-full mt-1",
+                    )}
+                >
+                    <OptionRow
+                        label={t("chat.agent")}
+                        hint={agent === "on" ? t("options.agentFollowUp") : agent === "off" ? t("options.agentFull") : t("chat.agentHint")}
+                    >
+                        <Switch
+                            label={t("chat.agent")}
+                            on={agent === "choose" ? options.agent : agent === "on"}
+                            disabled={agent !== "choose"}
+                            onChange={(on) => onOptions({ ...options, agent: on })}
+                        />
+                    </OptionRow>
+                    <OptionRow label={t("chat.superseded")} hint={t("chat.supersededHint")}>
+                        <Switch
+                            label={t("chat.superseded")}
+                            on={options.includeSuperseded}
+                            onChange={(on) => onOptions({ ...options, includeSuperseded: on })}
+                        />
+                    </OptionRow>
+                    {thinkingLevels.length > 0 && (
+                        <div className="flex flex-col gap-2">
+                            <div className="flex flex-col gap-0.5">
+                                <span className="text-[13px] font-medium">{t("options.thinking")}</span>
+                                <span className="text-[12px] leading-snug text-muted-foreground">{t("options.thinkingHint")}</span>
+                            </div>
+                            <div
+                                role="radiogroup"
+                                aria-label={t("options.thinking")}
+                                className="flex gap-1 rounded-lg bg-muted p-1 text-[13px]"
+                            >
+                                {thinkingLevels.map((name) => (
+                                    <button
+                                        key={name}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={thinking === name}
+                                        onClick={() => onOptions({ ...options, thinking: name === thinkingDefault ? null : name })}
+                                        className={cn(
+                                            "flex-1 rounded-md px-2 py-1 transition-colors",
+                                            thinking === name
+                                                ? "bg-card font-medium shadow-sm"
+                                                : "text-muted-foreground hover:text-foreground",
+                                        )}
+                                    >
+                                        {level(name)}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** The question box: KB picker and the KB's filters behind one button (both fixed once the chat has a question; a
+ *  document scope in place of the filters), the answer's options behind another (searching further, superseded
+ *  versions, the thinking level), send; while an answer is written (`onStop` set), stop in place of send. */
 export function Composer({
     kbs,
     facets,
@@ -83,6 +228,8 @@ export function Composer({
     onStop,
     inputRef,
     scope,
+    thinkingLevels,
+    thinkingDefault,
 }: {
     kbs: Kb[];
     facets: Facet[];
@@ -99,6 +246,9 @@ export function Composer({
     inputRef?: Ref<HTMLTextAreaElement>;
     // A document scope's estimated size: whether it will be read in full.
     scope?: ScopeSize | null;
+    // The thinking levels the model offers (none: no choice), and the default.
+    thinkingLevels: string[];
+    thinkingDefault: string | null;
 }) {
     const { t } = useI18n();
     const [text, setText] = useState("");
@@ -153,20 +303,13 @@ export function Composer({
                             locked={kbLocked}
                         />
                     )}
-                    {/* A scope read in full has everything before it: nothing for the agent to search. */}
-                    {!followUp && !(options.documents.length > 0 && scope?.fits) && (
-                        <Toggle
-                            on={options.agent}
-                            onChange={(agent) => onOptions({ ...options, agent })}
-                            label={t("chat.agent")}
-                            hint={t("chat.agentHint")}
-                        />
-                    )}
-                    <Toggle
-                        on={options.includeSuperseded}
-                        onChange={(includeSuperseded) => onOptions({ ...options, includeSuperseded })}
-                        label={t("chat.superseded")}
-                        hint={t("chat.supersededHint")}
+                    <OptionsMenu
+                        options={options}
+                        onOptions={onOptions}
+                        // A follow-up always searches further; a scope read in full has everything before it.
+                        agent={followUp ? "on" : options.documents.length > 0 && scope?.fits ? "off" : "choose"}
+                        thinkingLevels={thinkingLevels}
+                        thinkingDefault={thinkingDefault}
                     />
                     {onStop ? (
                         <button

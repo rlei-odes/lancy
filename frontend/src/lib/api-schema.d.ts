@@ -1758,6 +1758,8 @@ export interface components {
             kb: string;
             /** Question */
             question: string;
+            /** Thinking */
+            thinking?: string | null;
         };
         /** AnswerResponse */
         AnswerResponse: {
@@ -1794,6 +1796,8 @@ export interface components {
             status: "answered" | "partial" | "insufficient_evidence" | "failed" | "stopped";
             /** Steps */
             steps: components["schemas"]["StepOut"][];
+            /** Thinking */
+            thinking?: string | null;
             /** Timings Ms */
             timings_ms: {
                 [key: string]: number;
@@ -2452,6 +2456,13 @@ export interface components {
              * @enum {string}
              */
             source: "ldap" | "oidc" | "local";
+            /** Thinking Default */
+            thinking_default?: string | null;
+            /**
+             * Thinking Levels
+             * @default []
+             */
+            thinking_levels: string[];
             /** Username */
             username: string;
         };
@@ -2977,6 +2988,8 @@ export interface components {
             include_superseded: boolean;
             /** Question */
             question: string;
+            /** Thinking */
+            thinking?: string | null;
         };
         /** UserStatusRequest */
         UserStatusRequest: {

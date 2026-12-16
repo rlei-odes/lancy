@@ -410,6 +410,20 @@ class ClaimStream:
         return done
 
 
+def thinking_levels() -> list[str]:
+    """The thinking levels a person may choose (LLM_THINKING_LEVELS); empty without."""
+    return [x.strip() for x in settings().llm_thinking_levels.split(",") if x.strip()]
+
+
+def thinking_default() -> str | None:
+    """The level an answer thinks at unless one is chosen: LLM_REASONING_EFFORT,
+    else the model's own default, shown as the highest level offered."""
+    levels = thinking_levels()
+    if not levels:
+        return None
+    return settings().llm_reasoning_effort if settings().llm_reasoning_effort in levels else levels[-1]
+
+
 @component
 class VllmChatGenerator(OpenAIChatGenerator):
     """OpenAIChatGenerator with the model's thinking streamed as reasoning.
@@ -478,6 +492,7 @@ async def answer(
     llm: OpenAIChatGenerator, question: str, documents: list[Document], conversation: str | None = None,
     previous_language: str | None = None, on_claim: Callable[[dict], Awaitable[None]] | None = None,
     max_tokens: int | None = None, on_phase: Callable[[dict], Awaitable[None]] | None = None,
+    thinking: str | None = None,
 ) -> Answer:
     """Answer `question` from `documents` (ranked, best first). A follow-up
     passes the earlier turns' `conversation_block`, and the language of the
@@ -494,8 +509,11 @@ async def answer(
         "type": "json_schema",
         "json_schema": {"name": "answer", "schema": _schema(list(sources)), "strict": True},
     }
-    # The generator's own limit (ANSWER_MAX_TOKENS), unless the caller gives one (a document scope read in full).
-    lengths = {"max_tokens": max_tokens} if max_tokens else {}
+    # The generator's own limit (ANSWER_MAX_TOKENS) and thinking level, unless the caller gives its own.
+    overrides = {"max_tokens": max_tokens} if max_tokens else {}
+    # A thinking level chosen for this answer, in place of the deployment's (vLLM's chat template argument).
+    if thinking:
+        overrides["extra_body"] = {"chat_template_kwargs": {"reasoning_effort": thinking}}
     limit = f"answer generation reached the token limit ({max_tokens or settings().answer_max_tokens})"
     # Streamed: when the first token came (the prompt read) and the first answer token (thinking over).
     t_sent = time.perf_counter()
@@ -503,7 +521,7 @@ async def answer(
     if on_claim is None:
         try:
             reply = (await llm.run_async(messages=messages,
-                                         generation_kwargs={"response_format": response_format} | lengths))[
+                                         generation_kwargs={"response_format": response_format} | overrides))[
                 "replies"
             ][0]
         except LengthFinishReasonError as exc:
@@ -538,7 +556,7 @@ async def answer(
             messages=messages, streaming_callback=on_chunk,
             # vLLM's continuous usage stats: every piece carries the tokens generated so far.
             generation_kwargs={"response_format": response_format,
-                               "stream_options": {"include_usage": True, "continuous_usage_stats": True}} | lengths,
+                               "stream_options": {"include_usage": True, "continuous_usage_stats": True}} | overrides,
         ))["replies"][0]
     phases = {}
     if "first" in marks:

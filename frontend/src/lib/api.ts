@@ -60,6 +60,8 @@ export type Answer = {
     steps: Step[];
     /** In a document scope: its documents read whole ("full") or searched ("passages"). */
     reading?: "full" | "passages" | null;
+    /** The thinking level chosen for the answer; null: the deployment's. */
+    thinking?: string | null;
     agent: AgentRun | null;
     model: string;
     prompt_version: string;
@@ -492,8 +494,20 @@ export const api = {
         request<void>(conversationPath(id), { method: "PATCH", body: JSON.stringify({ title }) }),
     deleteConversation: (id: string) => request<void>(conversationPath(id), { method: "DELETE" }),
     /** The next turn of a conversation, streamed; a follow-up always goes through the agent loop. */
-    turn: (id: string, question: string, agent: boolean, includeSuperseded: boolean, onEvent: (e: AnswerEvent) => void) =>
-        streamAnswer(`${conversationPath(id)}/answer/stream`, { question, agent, include_superseded: includeSuperseded }, onEvent),
+    /** `thinking`: a thinking level chosen for the answer; null: the deployment's. */
+    turn: (
+        id: string,
+        question: string,
+        agent: boolean,
+        includeSuperseded: boolean,
+        thinking: string | null,
+        onEvent: (e: AnswerEvent) => void,
+    ) =>
+        streamAnswer(
+            `${conversationPath(id)}/answer/stream`,
+            { question, agent, include_superseded: includeSuperseded, ...(thinking ? { thinking } : {}) },
+            onEvent,
+        ),
     /** Stop the answer being written in a conversation; its stream then ends with the stopped turn. */
     stopAnswer: (id: string) => post<void>(`${conversationPath(id)}/answer/stop`, {}),
     retrievalSettings: () => request<RetrievalSettings>("/admin/retrieval"),

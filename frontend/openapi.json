@@ -110,6 +110,17 @@
       "minLength": 1,
       "title": "Question",
       "type": "string"
+     },
+     "thinking": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thinking"
      }
     },
     "required": [
@@ -225,6 +236,17 @@
       },
       "title": "Steps",
       "type": "array"
+     },
+     "thinking": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thinking"
      },
      "timings_ms": {
       "additionalProperties": {
@@ -1839,6 +1861,25 @@
       "title": "Source",
       "type": "string"
      },
+     "thinking_default": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thinking Default"
+     },
+     "thinking_levels": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Thinking Levels",
+      "type": "array"
+     },
      "username": {
       "title": "Username",
       "type": "string"
@@ -3249,6 +3290,17 @@
       "minLength": 1,
       "title": "Question",
       "type": "string"
+     },
+     "thinking": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thinking"
      }
     },
     "required": [

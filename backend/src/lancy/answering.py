@@ -204,6 +204,8 @@ class AnswerResponse(BaseModel):
     # In a document scope: its documents read whole ("full") or searched
     # ("passages"); null outside a scope.
     reading: Literal["full", "passages"] | None = None
+    # The thinking level chosen for the answer; null: the deployment's default.
+    thinking: str | None = None
     # With the agent: why it stopped (exit_reason "done" or
     # "max_agent_steps"), its LLM turns, calls per tool, the tokens of its
     # turns (also counted in `usage`), and its closing check of the question's
@@ -241,7 +243,7 @@ async def carried(previous: dict, kb: str, include_superseded: bool, metadata: f
 async def run(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
-    metadata: filters.Filters | None = None, documents: list[str] | None = None,
+    metadata: filters.Filters | None = None, documents: list[str] | None = None, thinking: str | None = None,
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
@@ -253,13 +255,14 @@ async def run(
     "failed" before the exception propagates; one that is cancelled (stopped)
     with status "stopped" and what it had so far before the cancellation
     propagates. `documents`: the conversation's document scope (lancy.scope),
-    read whole or searched alone."""
+    read whole or searched alone. `thinking`: the answer's thinking level (one
+    of `answer.thinking_levels`), else the deployment's."""
     earlier = [r for r in earlier or [] if r["status"] not in ("failed", "stopped")]
     t_start = time.perf_counter()
     progress = _Progress()
     try:
         return await _answer(user, kb, question, use_agent, include_superseded, conversation_id, earlier, emit,
-                             metadata, t_start, progress, documents or [])
+                             metadata, t_start, progress, documents or [], thinking)
     except asyncio.CancelledError:
         try:
             await _record_stopped(user, kb, question, include_superseded, conversation_id, earlier, metadata,
@@ -376,6 +379,7 @@ async def _answer(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None, earlier: list[dict], emit: agent.Emit | None,
     metadata: filters.Filters | None, t_start: float, progress: _Progress, documents: list[str],
+    thinking: str | None = None,
 ) -> AnswerResponse:
     report = emit or agent._no_emit
     keep_io = await asyncio.to_thread(debug.enabled)
@@ -451,7 +455,7 @@ async def _answer(
     result = await answer.answer(clients.llm, question, documents_read, conversation,
                                  earlier[-1]["language"] if earlier else None, on_claim if emit else None,
                                  max_tokens=s.document_answer_max_tokens if reading == "full" else None,
-                                 on_phase=on_phase if emit else None)
+                                 on_phase=on_phase if emit else None, thinking=thinking)
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     # Within it, for a streamed answer: the model reading the prompt and thinking (the rest is writing).
     if result.phases:
@@ -467,7 +471,7 @@ async def _answer(
     answer_id = await records.write(
         user.id, kb, question, result, s.llm_model, answer.PROMPT_VERSION, timings, usage,
         [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded, llm_io,
-        filters.dump(metadata) if metadata else None, reading=reading,
+        filters.dump(metadata) if metadata else None, reading=reading, thinking=thinking,
     )
     return AnswerResponse(
         answer_id=answer_id,
@@ -493,6 +497,7 @@ async def _answer(
         sources=[Source(handle=h, **passage(d).model_dump()) for h, d in result.sources.items()],
         steps=steps,
         reading=reading,
+        thinking=thinking,
         agent=agent_run,
         model=s.llm_model,
         prompt_version=answer.PROMPT_VERSION,
@@ -529,6 +534,7 @@ def from_record(r: dict) -> AnswerResponse:
         ],
         steps=[StepOut(**st) for st in r["steps"] or []],
         reading=r.get("reading"),
+        thinking=r.get("thinking"),
         agent=r["agent"],
         model=r["model"],
         prompt_version=r["prompt_version"],

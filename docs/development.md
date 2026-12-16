@@ -26,7 +26,11 @@ invalid versions of pushed documents are searched too, marked as such in the
 prompt and on every citation. With `"agent": true` the LLM may search again
 for parts of the question the first passages do not cover (up to
 `AGENT_SEARCHES` more searches); the response lists every search (`steps`)
-and the LLM's check of the question's parts (`parts`).
+and the LLM's check of the question's parts (`parts`). `"thinking"` sets the
+answer's thinking level, one of `LLM_THINKING_LEVELS` (422 for any other;
+none offered for a model without levels), in place of `LLM_REASONING_EFFORT`;
+`/api/v1/auth/me` lists the levels and the default (`thinking_levels`,
+`thinking_default`), and the record keeps the level chosen.
 
 Conversations (`/api/v1/conversations`) belong to the user who started them
 and keep one KB. `POST /api/v1/conversations/{id}/answer` asks the next

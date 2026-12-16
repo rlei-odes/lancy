@@ -168,6 +168,11 @@ class Settings(BaseSettings):
     # `reasoning_effort` (Qwen4: xhigh, high, low or off); unset, the model's
     # own default (Qwen4: high), and nothing is sent.
     llm_reasoning_effort: str | None = None
+    # The thinking levels a person may choose per answer, comma-separated, as
+    # the model's chat template names them (Qwen4: off, low, high; also
+    # xhigh); empty for a model without thinking levels (Gemma 4), which hides
+    # the choice. The default is LLM_REASONING_EFFORT, else the model's own.
+    llm_thinking_levels: str = "off,low,high"
     # Reranked passages the answer is written from.
     answer_passages: int = 10
     # A thinking model's reasoning counts against it; Qwen4 has run past 16384
