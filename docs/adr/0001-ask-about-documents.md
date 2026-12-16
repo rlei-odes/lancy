@@ -193,9 +193,11 @@ To be answered by measuring the first iteration:
 1. **`DOCUMENT_READ_TOKENS`** (default 100,000). Prefill on the Spark is
    measured: about 4,200 tokens per second, linear from 23k to 100k tokens
    (5.8 s to 23.4 s before the first token), 0.3 to 0.5 s with the prefix
-   cached, so a follow-up over the same documents starts at once. Answer
-   quality at 50k to 200k tokens is not measured yet; the golden sets' scopes
-   are a few thousand tokens. Together they decide the default, and whether
+   cached, so a follow-up over the same documents starts at once. On the
+   golden sets, scoped to each question's evidence documents and read in
+   full (prompts up to 13k tokens), answers were as correct as unscoped ones
+   or better, every citation on a chosen document (docs/eval-plan.md).
+   Answer quality at 50k to 200k tokens is not measured yet. Together they decide the default, and whether
    the composer should warn about the wait above some size.
 2. **Concurrency.** Several people reading 100k-token scopes at once share 8
    request slots and one KV cache with every other answer. Is a per-user

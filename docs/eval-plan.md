@@ -1286,6 +1286,30 @@ python score.py golden/sds.yaml runs/lancy-sds.json runs/lancy-sds-rerank.json -
   first and only lengthens the tail, at twice the reranking time, so the pool
   is 50. Runs: `runs/next-{dms,sds}-documents-pool{50,100}.json`,
   `runs/next-{dms,sds}-minmax-rerank-k10.json`.
+- **Questions about chosen documents** (`run_answers.py --scope`, ADR 0001):
+  each question asked in a conversation scoped to the documents its evidence
+  names (the person chose the right documents: an upper bound, not a
+  retrieval gain); questions without evidence are skipped, so Abstain covers
+  only those that have some. Every turn was read in full: the largest
+  prompts were 7.3k tokens (`dms`) and 12.9k (`sds`), far below
+  `DOCUMENT_READ_TOKENS`, so the scoped search and long readings are not
+  measured here. Against the unscoped answers at the same prompt
+  (`4f34c72dca46`, default thinking level):
+
+  | Run | n | Complete | Correct | Shown R | Cited R | Quote | Cit. doc | Generate (median) |
+  |---|---|---|---|---|---|---|---|---|
+  | dms: unscoped (`answers-dms2-high-r1`) | 150 | 0.96 | 0.99 | 0.96 | 0.96 | 0.99 | 0.76 | 26.0 s |
+  | dms: scoped, read in full | 143 | 0.96 | 1.00 | 0.99 | 0.99 | 0.99 | 1.00 | 19.7 s |
+  | sds: unscoped | 18 | 1.00 | — | 1.00 | 1.00 | 0.99 | 0.88 | 22.5 s |
+  | sds: scoped, read in full | 17 | 1.00 | — | 1.00 | 1.00 | 0.97 | 1.00 | 23.3 s |
+
+  By type (`dms`): multi-hop gains most (Correct 0.87 to 1.00, Shown R 0.84
+  to 1.00); cross-lingual answers more often partial (Complete 0.93 to
+  0.80); tables keep Shown R 0.91 (their evidence quotes span chunk
+  boundaries); the other types hold. Claims per answer: median 5, at most 14
+  (unscoped 6 and 19); no claim reached the 2000-character cap. Runs:
+  `runs/answers-dms2-scope-r1.json`, `runs/answers-sds-scope-r1.json`,
+  `runs/answers-sds-base-r1.json`.
 - Next: the agent loop with Qwen4, the `dms` ranking gap, the PDF backend on
   `wb-local`, answer correctness labels, and the open items in
   [BACKLOG.md](../BACKLOG.md).
