@@ -103,8 +103,7 @@ export const de: Record<Key, string> = {
     "options.thinkingHigh": "Gründlich",
     "open.title": "Frei",
     "open.hint":
-        "Die nächste Frage frei aus der letzten Antwort und ihren Quellen beantworten: eine Tabelle, eine E-Mail, einfachere Worte, eine Zusammenfassung. Keine neue Suche; nicht Zitat für Zitat geprüft.",
-    "open.placeholder": "Was soll mit der letzten Antwort geschehen? Eine Tabelle, eine E-Mail, einfachere Worte…",
+        "Frei aus der letzten Antwort und ihren Quellen antworten, etwa als Tabelle oder Zusammenfassung. Keine neue Suche, keine Zitatprüfung.",
     "open.label": "Freie Antwort",
     "open.note": "Frei aus der vorherigen Antwort und ihren Quellen geschrieben, nicht Zitat für Zitat geprüft.",
     "open.removed": "{count} Verweis(e) auf Quellen, die nicht vorlagen, entfernt.",

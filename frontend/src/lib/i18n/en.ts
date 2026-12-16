@@ -99,9 +99,7 @@ export const en = {
     "options.thinkingLow": "Low",
     "options.thinkingHigh": "High",
     "open.title": "Open",
-    "open.hint":
-        "Answer the next question freely from the last answer and its sources: a table, an email, simpler words, a summary. No new search; not checked quote by quote.",
-    "open.placeholder": "What should be done with the last answer? A table, an email, simpler words…",
+    "open.hint": "Answer freely from the last answer and its sources, e.g. as a table or summary. No new search, no quote check.",
     "open.label": "Open answer",
     "open.note": "Written freely from the previous answer and its sources, not checked quote by quote.",
     "open.removed": "{count} citation(s) to sources it was not given removed.",

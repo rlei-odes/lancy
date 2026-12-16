@@ -281,7 +281,7 @@ export function Composer({
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={onKey}
-                    placeholder={t(openNext ? "open.placeholder" : "chat.placeholder")}
+                    placeholder={t("chat.placeholder")}
                     className="max-h-48 min-h-12 resize-none bg-transparent outline-none"
                 />
                 <div className="flex flex-wrap items-center gap-2">
