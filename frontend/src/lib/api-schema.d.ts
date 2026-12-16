@@ -1011,7 +1011,8 @@ export interface paths {
          * @description The next turn, as server-sent events while it is answered: "search"
          *     (a search starts: query, by), "step" (it returned: as in `steps`),
          *     "parts" (the agent's check), "sources" (the passages the answer is
-         *     written from, by handle), "claim" (each claim as generated: layout, text,
+         *     written from, by handle), "phase" (the model thinking, with its tokens
+         *     so far, every 1.5 s, then writing), "claim" (each claim as generated: layout, text,
          *     citations without the quote check), then "answer" (the whole response,
          *     as the JSON route returns it), "stopped" (the turn as recorded when
          *     stopped: `/answer/stop`) or "error" (detail; the turn is recorded as
@@ -1644,7 +1645,8 @@ export interface paths {
         /**
          * Save Search
          * @description A document search, run and saved with its result: the history shows
-         *     it, and opening it shows the result as found.
+         *     it, and opening it shows the result as found. The same search again
+         *     (query, KB, options) updates the saved one, its checked documents kept.
          */
         post: operations["save_search_api_v1_searches_post"];
         delete?: never;

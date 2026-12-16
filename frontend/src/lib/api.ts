@@ -434,6 +434,8 @@ export type AnswerEvent =
     | { event: "parts"; data: { parts: AgentRun["parts"] } }
     | { event: "sources"; data: { sources: Source[] } }
     | { event: "claim"; data: LiveClaim }
+    /** The model's phase once it has the passages: thinking (with its tokens so far) or writing the answer. */
+    | { event: "phase"; data: { phase: "thinking" | "writing"; tokens: number } }
     | { event: "answer"; data: Answer }
     | { event: "stopped"; data: Answer }
     | { event: "error"; data: { detail: string } };

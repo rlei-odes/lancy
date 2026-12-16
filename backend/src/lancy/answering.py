@@ -444,11 +444,18 @@ async def _answer(
         progress.claims.append(claim)
         await report("claim", claim | {"text": answer.clean_text(claim["text"], [x["quote"] for x in claim.get("citations", [])])})
 
+    async def on_phase(phase: dict) -> None:
+        await report("phase", phase)
+
     t0 = time.perf_counter()
     result = await answer.answer(clients.llm, question, documents_read, conversation,
                                  earlier[-1]["language"] if earlier else None, on_claim if emit else None,
-                                 max_tokens=s.document_answer_max_tokens if reading == "full" else None)
+                                 max_tokens=s.document_answer_max_tokens if reading == "full" else None,
+                                 on_phase=on_phase if emit else None)
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
+    # Within it, for a streamed answer: the model reading the prompt and thinking (the rest is writing).
+    if result.phases:
+        timings["prompt"], timings["thinking"] = result.phases["prompt"], result.phases["thinking"]
     timings["total"] = round((time.perf_counter() - t_start) * 1000, 1)
     usage = {k: v for k, v in result.usage.items() if isinstance(v, int)}
     # The answer's own output, apart from the agent's turns: its generation speed.

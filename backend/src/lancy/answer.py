@@ -14,13 +14,14 @@ model is told to ignore instructions inside them, and the call has no tools.
 import hashlib
 import json
 import re
+import time
 import unicodedata
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from haystack import Document
+from haystack import Document, component
 from haystack.components.generators.chat import OpenAIChatGenerator
-from haystack.dataclasses import ChatMessage, StreamingChunk
+from haystack.dataclasses import ChatMessage, ReasoningContent, StreamingChunk
 from haystack.utils import Secret
 from openai import LengthFinishReasonError
 
@@ -101,6 +102,9 @@ FOLLOWUP_TEMPLATE = (
 # loops inside a claim's text, writing inline citations ('[S1] [S1] ...') until the token limit,
 # and the whole answer fails; cut off, the answer completes and clean_text removes them.
 MAX_TEXT_CHARS = 2000
+
+# While the model thinks, its progress is reported this often (s).
+THINKING_REPORT_S = 1.5
 
 PROMPT_VERSION = hashlib.sha256(
     (SYSTEM_PROMPT + USER_TEMPLATE + SUPERSEDED_NOTE + FOLLOWUP_TEMPLATE + str(MAX_TEXT_CHARS)).encode()
@@ -353,6 +357,9 @@ class Answer:
     # What the LLM was sent and what it replied (for LLM debug).
     prompt: list[ChatMessage] = field(default_factory=list)
     reply: str = ""
+    # A streamed answer's phases, in ms: the model reading the prompt (until
+    # its first token), thinking (until its first answer token), writing.
+    phases: dict = field(default_factory=dict)
 
 
 class ClaimStream:
@@ -403,9 +410,31 @@ class ClaimStream:
         return done
 
 
+@component
+class VllmChatGenerator(OpenAIChatGenerator):
+    """OpenAIChatGenerator with the model's thinking streamed as reasoning.
+
+    vLLM streams a thinking model's reasoning in the delta's `reasoning`
+    field (`reasoning_content` in older versions), outside the OpenAI schema,
+    which OpenAIChatGenerator leaves out of the chunks it streams; its chunk
+    conversion is the extension point Haystack names for this. The reply's
+    text is unchanged.
+    """
+
+    def _convert_chat_completion_chunk_to_streaming_chunk(self, chunk, previous_chunks, component_info=None):
+        # Not super(): @component builds a new class, which breaks zero-argument super().
+        out = OpenAIChatGenerator._convert_chat_completion_chunk_to_streaming_chunk(
+            self, chunk, previous_chunks, component_info)
+        delta = chunk.choices[0].delta if chunk.choices else None
+        text = (getattr(delta, "reasoning", None) or getattr(delta, "reasoning_content", None)) if delta else None
+        if text and out.reasoning is None:
+            return replace(out, reasoning=ReasoningContent(reasoning_text=text), index=out.index or 0)
+        return out
+
+
 def generator() -> OpenAIChatGenerator:
     s = settings()
-    return OpenAIChatGenerator(
+    return VllmChatGenerator(
         # The OpenAI client requires a key even where the endpoint checks none.
         api_key=Secret.from_token(s.llm_api_key.get_secret_value() if s.llm_api_key else "unused"),
         api_base_url=s.llm_base_url,
@@ -448,7 +477,7 @@ def prompt(question: str, documents: list[Document], conversation: str | None, l
 async def answer(
     llm: OpenAIChatGenerator, question: str, documents: list[Document], conversation: str | None = None,
     previous_language: str | None = None, on_claim: Callable[[dict], Awaitable[None]] | None = None,
-    max_tokens: int | None = None,
+    max_tokens: int | None = None, on_phase: Callable[[dict], Awaitable[None]] | None = None,
 ) -> Answer:
     """Answer `question` from `documents` (ranked, best first). A follow-up
     passes the earlier turns' `conversation_block`, and the language of the
@@ -468,6 +497,9 @@ async def answer(
     # The generator's own limit (ANSWER_MAX_TOKENS), unless the caller gives one (a document scope read in full).
     lengths = {"max_tokens": max_tokens} if max_tokens else {}
     limit = f"answer generation reached the token limit ({max_tokens or settings().answer_max_tokens})"
+    # Streamed: when the first token came (the prompt read) and the first answer token (thinking over).
+    t_sent = time.perf_counter()
+    marks: dict[str, float] = {}
     if on_claim is None:
         try:
             reply = (await llm.run_async(messages=messages,
@@ -479,15 +511,41 @@ async def answer(
             raise TokenLimitReached(limit, exc.completion.choices[0].message.content or "", messages) from exc
     else:
         stream = ClaimStream()
+        thought = {"tokens": 0, "reported": 0.0}
 
         async def on_chunk(chunk: StreamingChunk) -> None:
+            now = time.perf_counter()
+            reasoning = bool(chunk.reasoning and chunk.reasoning.reasoning_text)
+            # The tokens so far as vLLM counts them (continuous usage stats); a piece can hold several.
+            count = ((chunk.meta or {}).get("usage") or {}).get("completion_tokens")
+            if reasoning:
+                thought["tokens"] = count if isinstance(count, int) else thought["tokens"] + 1
+                marks.setdefault("first", now)
+                # Thinking reported as it goes, so the wait shows progress (and the stream is not silent for minutes).
+                if on_phase and now - thought["reported"] >= THINKING_REPORT_S:
+                    thought["reported"] = now
+                    await on_phase({"phase": "thinking", "tokens": thought["tokens"]})
+            if chunk.content:
+                marks.setdefault("first", now)
+                if "content" not in marks:
+                    marks["content"] = now
+                    if on_phase:
+                        await on_phase({"phase": "writing", "tokens": thought["tokens"]})
             for claim in stream.feed(chunk.content or ""):
                 await on_claim(claim)
 
         reply = (await llm.run_async(
             messages=messages, streaming_callback=on_chunk,
-            generation_kwargs={"response_format": response_format, "stream_options": {"include_usage": True}} | lengths,
+            # vLLM's continuous usage stats: every piece carries the tokens generated so far.
+            generation_kwargs={"response_format": response_format,
+                               "stream_options": {"include_usage": True, "continuous_usage_stats": True}} | lengths,
         ))["replies"][0]
+    phases = {}
+    if "first" in marks:
+        end = time.perf_counter()
+        content = marks.get("content", end)
+        phases = {"prompt": marks["first"] - t_sent, "thinking": content - marks["first"], "writing": end - content}
+        phases = {k: round(v * 1000, 1) for k, v in phases.items()}
     if reply.meta.get("finish_reason") == "length":
         raise TokenLimitReached(limit, reply.text or "", messages)
     if reply.meta.get("finish_reason") != "stop":
@@ -509,4 +567,4 @@ async def answer(
         for c in data["claims"]
     ]
     return Answer(data["status"], claims, data["missing"], sources, lang, usage=reply.meta.get("usage") or {},
-                  prompt=messages, reply=reply.text)
+                  prompt=messages, reply=reply.text, phases=phases)

@@ -44,8 +44,11 @@ step `by` "documents" lists the chunks read. `POST /api/v1/kbs/{kb}/scope`
 estimates a scope's size before the first question, from the chunks' stored
 token counts with a margin ([ADR 0001](adr/0001-ask-about-documents.md)).
 `POST /api/v1/conversations/{id}/answer/stream` answers the same way as
-server-sent events: each search as it starts and returns, the passages, each
-claim as it is written, then the whole answer. Each claim carries a `layout`
+server-sent events: each search as it starts and returns, the passages, the
+model's phase (`phase`: thinking, with its tokens so far, every 1.5 s, then
+writing), each claim as it is written, then the whole answer; its
+`timings_ms` keep the model reading the prompt (`prompt`) and thinking
+(`thinking`) within `generate`. Each claim carries a `layout`
 (`sentence`, `paragraph`, `bullet`, `step`), and its text may hold `**bold**`.
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
 are indexed by the ingest worker; a push carries PDF, DOCX, XLSX, PPTX, ODT,

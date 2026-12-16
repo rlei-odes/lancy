@@ -246,17 +246,19 @@ def test_a_streamed_turn_reports_its_progress_and_ends_with_the_answer(users, ll
     # Not to be compressed (and so held back) by a proxy.
     assert "no-transform" in r.headers["cache-control"]
     events = _events(r)
-    assert [e for e, _ in events] == ["search", "step", "sources", "claim", "answer"]
+    assert [e for e, _ in events] == ["search", "step", "sources", "phase", "claim", "answer"]
     assert events[0][1] == {"query": "Warum riss der Zahnriemen?", "by": "question"}
     assert [x["handle"] for x in events[2][1]["sources"]] == ["S1", "S2"]
-    assert events[3][1] == {"layout": "sentence", "text": "Claim.", "citations": [{"source": "S1", "quote": ""}]}
+    # The model's first answer token: it writes (no thinking in the scripted model).
+    assert events[3][1] == {"phase": "writing", "tokens": 0}
+    assert events[4][1] == {"layout": "sentence", "text": "Claim.", "citations": [{"source": "S1", "quote": ""}]}
     final = events[-1][1]
     assert final["claims"][0]["layout"] == "sentence"
 
     llm.searches = ["Freigabe WI-SRV-011 Rev. B"]
     events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Und wer?"},
                                  headers=anna))
-    assert [e for e, _ in events] == ["step", "search", "step", "parts", "sources", "claim", "answer"]
+    assert [e for e, _ in events] == ["step", "search", "step", "parts", "sources", "phase", "claim", "answer"]
     assert events[0][1]["by"] == "conversation"
     # Both turns are recorded, as with the JSON route.
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 2
@@ -409,7 +411,7 @@ def test_a_stopped_turn_keeps_its_claims_so_far(users, llm, monkeypatch):
     monkeypatch.setattr(llm, "run_async", stopped_after_one_claim)
     events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream",
                                  json={"question": "Warum riss der Zahnriemen?"}, headers=anna))
-    assert [e for e, _ in events] == ["search", "step", "sources", "claim", "stopped"]
+    assert [e for e, _ in events] == ["search", "step", "sources", "phase", "claim", "stopped"]
     stopped = events[-1][1]
     assert stopped["status"] == "stopped" and [c["text"] for c in stopped["claims"]] == ["Erster."]
     assert stopped["claims"][0]["citations"][0]["quote_found"] is True
@@ -608,3 +610,31 @@ def test_a_scope_too_long_to_read_is_searched_alone(users, llm, monkeypatch):
     # The scope's documents are searched, whatever their status: they were chosen by name.
     assert searched == {"documents": ["sop.pdf", "8d.pdf"], "include_superseded": True}
     assert body["reading"] == "passages" and [s["id"] for s in body["sources"]] == ["a"]
+
+
+def test_a_streamed_answer_reports_thinking_then_writing(monkeypatch):
+    from haystack.dataclasses import ReasoningContent
+
+    class Thinking:
+        """Thinks in three tokens, then streams the answer."""
+
+        async def run_async(self, messages, streaming_callback=None, generation_kwargs=None):
+            for word in ("first", "then", "so"):
+                await streaming_callback(StreamingChunk(content="", reasoning=ReasoningContent(reasoning_text=word), index=0))
+            text = json.dumps({"status": "answered", "missing": "",
+                               "claims": [{"layout": "sentence", "text": "Claim.", "citations": [{"source": "S1", "quote": ""}]}]})
+            await streaming_callback(StreamingChunk(content=text))
+            return {"replies": [ChatMessage.from_assistant(text, meta={"finish_reason": "stop"})]}
+
+    monkeypatch.setattr(answer, "THINKING_REPORT_S", 0)
+    phases = []
+
+    async def on_phase(phase):
+        phases.append(phase)
+
+    async def on_claim(claim):
+        pass
+
+    result = asyncio.run(answer.answer(Thinking(), "Warum?", [CHUNKS["a"]], on_claim=on_claim, on_phase=on_phase))
+    assert phases == [{"phase": "thinking", "tokens": n} for n in (1, 2, 3)] + [{"phase": "writing", "tokens": 3}]
+    assert set(result.phases) == {"prompt", "thinking", "writing"} and result.status == "answered"

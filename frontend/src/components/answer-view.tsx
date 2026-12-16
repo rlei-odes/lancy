@@ -269,7 +269,10 @@ export function AnswerView({
         [t("answer.timeRerank"), ms.rerank ?? 0],
         [t("answer.timeRead"), ms.read ?? 0],
         [t("answer.timeAgent"), Math.max(0, (ms.agent ?? 0) - found - (ms.rerank ?? 0))],
-        [t("answer.timeWriting"), ms.generate ?? 0],
+        // A streamed answer's generation in its phases: the model reading the prompt, thinking, writing.
+        [t("answer.timePrompt"), ms.prompt ?? 0],
+        [t("answer.timeThinking"), ms.thinking ?? 0],
+        [t("answer.timeWriting"), Math.max(0, (ms.generate ?? 0) - (ms.prompt ?? 0) - (ms.thinking ?? 0))],
     ] as const;
     const parts = split.filter(([, v]) => v >= 50).map(([label, v]) => `${label} ${(v / 1000).toFixed(1)}`);
     // Copied as Markdown: lists as lists, emphasis kept.

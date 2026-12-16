@@ -245,7 +245,8 @@ async def stream_in_conversation(
     """The next turn, as server-sent events while it is answered: "search"
     (a search starts: query, by), "step" (it returned: as in `steps`),
     "parts" (the agent's check), "sources" (the passages the answer is
-    written from, by handle), "claim" (each claim as generated: layout, text,
+    written from, by handle), "phase" (the model thinking, with its tokens
+    so far, every 1.5 s, then writing), "claim" (each claim as generated: layout, text,
     citations without the quote check), then "answer" (the whole response,
     as the JSON route returns it), "stopped" (the turn as recorded when
     stopped: `/answer/stop`) or "error" (detail; the turn is recorded as

@@ -259,7 +259,15 @@ structured output) as configuration, read by Lancy's thin client.
   For the chat the answer is streamed (`streaming_callback`, with
   `stream_options.include_usage` for the token counts); xgrammar enforces the
   schema while streaming too, and Lancy reads each claim out of the growing
-  JSON as soon as it closes (`answer.ClaimStream`).
+  JSON as soon as it closes (`answer.ClaimStream`). Lancy subclasses it
+  (`answer.VllmChatGenerator`) at the chunk conversion Haystack names as the
+  extension point for this: vLLM streams a thinking model's reasoning in the
+  delta's `reasoning` field, outside the OpenAI schema, which the generator
+  leaves out of its chunks; the subclass passes it on as the chunk's
+  reasoning. With `stream_options.continuous_usage_stats` (vLLM) every chunk
+  carries the tokens generated so far, so the chat shows the model reading
+  the prompt, thinking (its tokens counted) and writing as they happen, and
+  the answer keeps each phase's time.
 - `ChatPromptBuilder` with Jinja templates for all prompts.
 - Tracing through the OpenTelemetry or Langfuse integration: every component run
   becomes a span.

@@ -14,9 +14,11 @@ export type Live = {
     parts: AgentRun["parts"] | null;
     sources: Source[];
     claims: LiveClaim[];
+    // Once the model has the passages: none yet (it reads the prompt), thinking, or writing.
+    phase: { phase: "thinking" | "writing"; tokens: number } | null;
 };
 
-export const emptyLive: Live = { steps: [], searching: null, parts: null, sources: [], claims: [] };
+export const emptyLive: Live = { steps: [], searching: null, parts: null, sources: [], claims: [], phase: null };
 
 export function applyEvent(live: Live, e: AnswerEvent): Live {
     switch (e.event) {
@@ -30,6 +32,8 @@ export function applyEvent(live: Live, e: AnswerEvent): Live {
             return { ...live, sources: e.data.sources };
         case "claim":
             return { ...live, claims: [...live.claims, e.data] };
+        case "phase":
+            return { ...live, phase: e.data };
         default:
             return live;
     }
@@ -46,7 +50,13 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
             ? t("live.searching")
             : t("live.searchingFor", { query: live.searching.query })
         : live.sources.length
-          ? t("live.writing")
+          ? live.phase?.phase === "writing"
+              ? t("live.writing")
+              : live.phase?.phase === "thinking"
+                ? live.phase.tokens >= 10
+                    ? t("live.thinking", { tokens: live.phase.tokens.toLocaleString("de-CH") })
+                    : t("live.thinkingStart")
+                : t(live.steps.some((step) => step.by === "documents") ? "live.reading" : "live.readingPrompt")
           : live.steps.some((step) => step.by === "documents")
             ? t("live.reading")
             : live.steps.length
