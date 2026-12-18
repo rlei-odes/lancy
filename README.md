@@ -111,7 +111,7 @@ Lancy runs on two machines, or one large one:
 
 - **An LLM host** serving the language model (Qwen4-35B-A3B) on vLLM, for example an NVIDIA DGX
   Spark ([LLM host](docs/deployment/llm-host.md)). Any OpenAI-compatible endpoint with tool calls
-  and JSON-schema output works.
+  and JSON-schema output works ([tested models](docs/deployment/llm-host.md#tested-models)).
 - **An app host** with one NVIDIA GPU for the web app, the API, the ingest worker, OpenSearch
   and the retrieval models. With 20 GB of GPU memory, the reranker and table reader move to the
   LLM host ([choose the layout](docs/deployment/README.md)).

@@ -1146,6 +1146,25 @@ it. Docling models (~3 GB) run on the dev machine for the dev corpora.
       differ by 0.02 in Correct and miss different questions, so one run
       cannot show a small answer change. Run each answer eval three times
       and report the spread, as planned for the agent loop.
+- [ ] Mistral 5 Nano (NemoChonk Nano 95B-A7B, preview) as the LLM, measured
+      against Qwen4-35B-A3B. Waits for vLLM to serve it on the GB10 without
+      patches: support is in vLLM `main` (vllm#75326), and the sparse
+      attention backend still needs SM12x enabled (vllm#75682). A cloud
+      scheduled task checks every second day and emails when it is ready.
+      About 59 GiB of weights, so it replaces Qwen4 on the Spark rather than
+      running beside it. Then:
+  - [ ] Serve it in `deploy/llm/` with its own flags (`--tokenizer-mode`,
+        `--config-format` and `--load-format mistral`,
+        `--reasoning-parser mistral`, `--tool-call-parser mistral`, MTP
+        speculative decoding); `LLM_REASONING_EFFORT` takes `low`, `high`,
+        `max`, and reasoning cannot be turned off.
+  - [ ] Answers on `dms2-all` (three runs, prompt and settings as in the
+        Qwen4 runs), batch analysis on `golden/batch.yaml`, and the private
+        set; report by question type with the generate time.
+  - [ ] JSON-schema output and several tool calls in one turn through the
+        `mistral` parsers; the agent loop with it.
+  - [ ] Update the tested-models table in
+        [docs/deployment/llm-host.md](docs/deployment/llm-host.md#tested-models).
 - [ ] `render_dms.py` is not byte-stable: re-rendering writes new MIME
       boundaries and ZIP timestamps for unchanged sources (text unchanged),
       so every render shows all EML, DOCX and XLSX files as modified.

@@ -265,6 +265,17 @@ specific to Qwen4). On the app host, `LLM_MODEL` follows the served name.
 Before adopting it, the golden sets measure answers and batch analysis
 ([eval-plan.md](../eval-plan.md)).
 
+## Tested models
+
+Measured on the DMS golden set (answers) and the batch set, three runs each
+([eval-plan.md](../eval-plan.md)):
+
+| Model | Result | Answers correct | Batch correct | Generate (median) |
+|---|---|---|---|---|
+| Qwen4-35B-A3B (NVFP4) | Good, in use | 0.99 | 1.00 | ~26.5 s |
+| Gemma 4 26B | OK | 0.93–0.95 | 0.96–0.97 | 5–9 s |
+| Mistral 5 Nano (NemoChonk Nano 95B-A7B, preview) | tbd: vLLM on the GB10 needs patches | — | — | — |
+
 ## Firewall
 
 The LLM checks its API key when `LLM_API_KEY` is set; the reranker and the
