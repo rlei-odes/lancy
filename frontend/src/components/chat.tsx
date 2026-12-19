@@ -146,19 +146,23 @@ export function Chat() {
 
     // A thinking level kept or recorded is used only while the model offers it (else the default); the default
     // itself is null, as the Options set it.
-    const allowed = (o: Options): Options => ({
-        ...o,
-        thinking: o.thinking && me?.thinking_levels?.includes(o.thinking) && o.thinking !== me.thinking_default ? o.thinking : null,
-    });
+    const allowed = useCallback(
+        (o: Options): Options => ({
+            ...o,
+            thinking: o.thinking && me?.thinking_levels?.includes(o.thinking) && o.thinking !== me.thinking_default ? o.thinking : null,
+        }),
+        [me],
+    );
 
     useEffect(() => {
         // The first page: the first KB, and the options of the last question asked in this browser.
         if (me && !options.kb && me.kbs.length) setOptions((o) => allowed({ ...o, kb: me.kbs[0].name, ...lastOptions() }));
-    }, [me, options.kb]);
+    }, [me, options.kb, allowed]);
 
     // The address names the conversation; after the first answer this
     // component sets it itself (`ask`), and nothing is loaded then.
     useEffect(() => {
+        if (!me) return;
         if (routeId === idRef.current) return;
         show(routeId);
         if (!routeId) return;
@@ -203,7 +207,7 @@ export function Chat() {
                 );
             })
             .finally(() => idRef.current === routeId && setLoading(false));
-    }, [routeId, show, t]);
+    }, [routeId, me, show, allowed, t]);
 
     // Instant, not smooth: a smooth scroll's own scroll events would read as the reader leaving the bottom.
     useEffect(() => {
