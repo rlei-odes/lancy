@@ -573,7 +573,7 @@ def test_index_file_preserves_write_error_when_rollback_fails(tmp_path, monkeypa
     doc_path.write_text("# Note\n\nBody.\n")
     fake_chunk = Document(id="c1", content="Body.", meta={"kb": "a", "doc": "note.md"})
 
-    monkeypatch.setattr(parsing, "parse", lambda p: object())
+    monkeypatch.setattr(parsing, "parse", lambda p, content_hash=None: object())
     monkeypatch.setattr(parsing, "clean", lambda parsed: {})
     monkeypatch.setattr(parsing, "chunk", lambda parsed, kb, doc, meta: [fake_chunk])
     monkeypatch.setattr(quality, "check", lambda parsed, chunks, chars, max_tokens: {})
