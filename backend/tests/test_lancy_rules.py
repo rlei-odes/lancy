@@ -580,3 +580,27 @@ def test_a_passage_in_several_documents_names_them_in_the_prompt():
                                                                       "also_in": others}))
     assert 'document="Haupt" also_in="Anweisung 0; Anweisung 1; Anweisung 2; Anweisung 3; Anweisung 4; and 2 more"' in block
     assert "also_in" not in answer._source_block("S1", Document(content="Text", meta={"doc": "a"}))
+
+
+def test_malformed_streamed_claim_raises_invalid_reply_with_full_reply():
+    import asyncio
+
+    from haystack import Document
+    from haystack.dataclasses import ChatMessage, StreamingChunk
+
+    from lancy import scope
+
+    bad = '{"status": "answered", "claims": [{not json}], "missing": ""}'
+
+    class BrokenStream:
+        async def run_async(self, messages, streaming_callback=None, generation_kwargs=None):
+            await streaming_callback(StreamingChunk(content=bad))
+            return {"replies": [ChatMessage.from_assistant(bad, meta={"finish_reason": "stop"})]}
+
+    async def noop(claim):
+        pass
+
+    with pytest.raises(answer.InvalidReply) as exc:
+        asyncio.run(answer.answer(BrokenStream(), "Warum?", [Document(content="x", meta={"doc": "a"})], on_claim=noop))
+    assert exc.value.reply == bad
+    assert asyncio.run(scope.budget(context=100)) == 0

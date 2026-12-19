@@ -118,3 +118,36 @@ def test_searches_asked_for_in_one_turn_keep_to_the_budget():
 
     gathered = asyncio.run(agent.gather(ParallelLlm(), "Warum riss der Zahnriemen?", first_found, agent_searches=3))
     assert sum(st.by == "agent" for st in gathered.steps) == 3
+
+
+def test_duplicate_parallel_searches_in_one_turn_run_once():
+    @component
+    class DuplicateParallelLlm:
+        def __init__(self):
+            self.turns = 0
+
+        @component.output_types(replies=list[ChatMessage])
+        def run(self, messages: list[ChatMessage], tools=None, **kwargs):
+            raise NotImplementedError
+
+        @component.output_types(replies=list[ChatMessage])
+        async def run_async(self, messages: list[ChatMessage], tools=None, **kwargs):
+            self.turns += 1
+            if self.turns == 1:
+                calls = [ToolCall(tool_name="search", arguments={"query": q}) for q in ("P1", "  p1  ", "p2")]
+                return {"replies": [ChatMessage.from_assistant(tool_calls=calls)]}
+            return {"replies": [ChatMessage.from_assistant(
+                tool_calls=[ToolCall(tool_name="done", arguments={"parts": [{"part": "all", "source": "S1"}]})],
+            )]}
+
+    called = []
+
+    async def slow_retrieve(query: str, top_k: int) -> list[Document]:
+        if query == "Warum riss der Zahnriemen?":
+            return PASSAGES[query]
+        called.append(query)
+        await asyncio.sleep(0.05)
+        return [Document(id=query, content=query, meta={"doc_title": query})]
+
+    gathered = asyncio.run(agent.gather(DuplicateParallelLlm(), "Warum riss der Zahnriemen?", slow_retrieve, agent_searches=2))
+    assert len(called) == 2 and sum(st.by == "agent" for st in gathered.steps) == 2

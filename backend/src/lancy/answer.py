@@ -451,7 +451,11 @@ class ClaimStream:
                     self._start = self._pos
             elif ch in "}]":
                 if ch == "}" and self._start is not None and self._depth == 3:
-                    done.append(json.loads(self.text[self._start:self._pos + 1]))
+                    try:
+                        done.append(json.loads(self.text[self._start:self._pos + 1]))
+                    except json.JSONDecodeError:
+                        # Defer malformed JSON to the final parse so InvalidReply keeps the full reply.
+                        pass
                     self._start = None
                 elif ch == "]" and self._in_claims and self._depth == 2:
                     self._in_claims = False

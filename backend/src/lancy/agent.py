@@ -203,15 +203,18 @@ async def gather(
     # finished ones would let all of them through. Taken under a lock, which
     # holds whether the calls run as tasks or in threads.
     taken = {"searches": 0}
+    seen_queries = {" ".join(st.query.casefold().split()) for st in gathered.steps if st.query}
     taking = threading.Lock()
 
     async def search(query: str) -> str:
-        if searched(query):
-            # The loop stops after this turn (`stop_on_repeat`); not a step.
-            return "You searched for this already."
+        key = " ".join(query.casefold().split())
         with taking:
+            if key in seen_queries:
+                # The loop stops after this turn (`stop_on_repeat`); not a step.
+                return "You searched for this already."
             if taken["searches"] >= agent_searches:
                 return "No searches left. Call done."
+            seen_queries.add(key)
             taken["searches"] += 1
         step, new = await _search(retrieve, pool, query, s.agent_search_passages, "agent", emit)
         gathered.steps.append(step)

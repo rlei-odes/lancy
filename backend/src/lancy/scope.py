@@ -66,7 +66,7 @@ async def budget(context: int | None = None) -> int:
     s = settings()
     if context is None:
         _, context = await analysis.count_tokens([{"role": "user", "content": ""}])
-    return min(s.document_read_tokens, context - s.document_answer_max_tokens)
+    return max(0, min(s.document_read_tokens, context - s.document_answer_max_tokens))
 
 
 async def fits(question: str, documents: list[Document], conversation: str | None, lang: str) -> tuple[bool, int]:
