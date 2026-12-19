@@ -43,7 +43,7 @@ def _run_until_idle(monkeypatch, results: dict):
     monkeypatch.setattr(analysis, "direct", fake)
 
     async def main():
-        task = asyncio.create_task(batch.loop(None, None))
+        task = asyncio.create_task(batch.loop(None))
         for _ in range(200):
             await asyncio.sleep(0.02)
             if not any(j["status"] == "running" for j in await asyncio.to_thread(batch.list_for, "u1")):
@@ -102,7 +102,7 @@ def test_a_job_stopped_while_a_document_is_read_has_none_under_way_after(app_db,
     monkeypatch.setattr(analysis, "analyze", reading)
 
     async def main():
-        task = asyncio.create_task(batch.loop(None, None))
+        task = asyncio.create_task(batch.loop(None))
         for _ in range(100):
             await asyncio.sleep(0.02)
             if (await asyncio.to_thread(batch.get, "u1", job["id"]))["counts"].get("ok"):

@@ -1755,6 +1755,63 @@
     "title": "KbStats",
     "type": "object"
    },
+   "LLM": {
+    "properties": {
+     "base_url": {
+      "minLength": 1,
+      "pattern": "^https?://\\S+$",
+      "title": "Base Url",
+      "type": "string"
+     },
+     "model": {
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+     },
+     "reasoning_effort": {
+      "default": "",
+      "title": "Reasoning Effort",
+      "type": "string"
+     },
+     "thinking_levels": {
+      "default": "",
+      "title": "Thinking Levels",
+      "type": "string"
+     }
+    },
+    "required": [
+     "base_url",
+     "model"
+    ],
+    "title": "LLM",
+    "type": "object"
+   },
+   "LlmOut": {
+    "properties": {
+     "api_key_set": {
+      "title": "Api Key Set",
+      "type": "boolean"
+     },
+     "current": {
+      "$ref": "#/components/schemas/LLM"
+     },
+     "defaults": {
+      "$ref": "#/components/schemas/LLM"
+     },
+     "saved": {
+      "title": "Saved",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "current",
+     "defaults",
+     "saved",
+     "api_key_set"
+    ],
+    "title": "LlmOut",
+    "type": "object"
+   },
    "LocalUserRequest": {
     "properties": {
      "display_name": {
@@ -4063,6 +4120,79 @@
     "summary": "Admin Kb Groups"
    }
   },
+  "/api/v1/admin/llm": {
+   "delete": {
+    "description": "Back to the deployment's LLM.",
+    "operationId": "admin_reset_llm_api_v1_admin_llm_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LlmOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Reset Llm"
+   },
+   "get": {
+    "description": "The LLM in use, and the deployment's.",
+    "operationId": "admin_llm_api_v1_admin_llm_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LlmOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Llm"
+   },
+   "put": {
+    "description": "Use this LLM from the next question on. Refused (422) unless the\ncheck passes, so a mistyped endpoint does not stop every answer.",
+    "operationId": "admin_set_llm_api_v1_admin_llm_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LLM"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/LlmOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Llm"
+   }
+  },
   "/api/v1/admin/llm-debug": {
    "get": {
     "description": "Whether answer records keep the raw LLM exchange (lancy.debug).",
@@ -4116,6 +4246,50 @@
      }
     },
     "summary": "Admin Set Llm Debug"
+   }
+  },
+  "/api/v1/admin/llm/check": {
+   "post": {
+    "description": "The endpoint tried with these settings, unsaved, step by step ({step,\nok, detail}; ok null for a step not run): endpoint, model, tool call,\nJSON output.",
+    "operationId": "admin_check_llm_api_v1_admin_llm_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LLM"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Admin Check Llm Api V1 Admin Llm Check Post",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Check Llm"
    }
   },
   "/api/v1/admin/retention": {

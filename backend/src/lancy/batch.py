@@ -28,12 +28,10 @@ import zipfile
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
-from haystack.components.generators.chat import OpenAIChatGenerator
 from opensearchpy import AsyncOpenSearch
 
-from lancy import analysis, db
+from lancy import analysis, clients, db, llm_settings
 from lancy.analysis import Question
-from lancy.config import settings
 
 logger = logging.getLogger("lancy.batch")
 
@@ -178,7 +176,7 @@ def _record(job_id: str, position: int, status: str, a: analysis.Analysis | None
             prompt_version: str = analysis.PROMPT_VERSION) -> None:
     row = (status, json.dumps(a.answers, ensure_ascii=False) if a and a.answers else None,
            a.tokens if a else None, a.parts if a else None, a.ms if a else None, error,
-           json.dumps({"model": settings().llm_model, "prompt_version": prompt_version, "usage": a.usage,
+           json.dumps({"model": llm_settings.current().model, "prompt_version": prompt_version, "usage": a.usage,
                        **({"llm_io": a.llm_io} if a and a.llm_io else {})}, ensure_ascii=False) if a else None,
            _now(), job_id, position)
     def tx(con):
@@ -189,8 +187,10 @@ def _record(job_id: str, position: int, status: str, a: analysis.Analysis | None
     db.run(tx)
 
 
-async def loop(llm: OpenAIChatGenerator, os_client: AsyncOpenSearch) -> None:
-    """The runner, started with the API: one document at a time across all running jobs."""
+async def loop(os_client: AsyncOpenSearch) -> None:
+    """The runner, started with the API: one document at a time across all
+    running jobs, each with the LLM client in force (clients.llm), which an
+    admin may have changed since the runner started."""
     global _wake
     _wake = asyncio.Event()
     while True:
@@ -208,6 +208,7 @@ async def loop(llm: OpenAIChatGenerator, os_client: AsyncOpenSearch) -> None:
                 pass
             continue
         job, item = nxt
+        llm = clients.llm
         try:
             if job["instruction"] is not None:
                 a = await analysis.direct(llm, os_client, job["kb"], item["doc"], job["instruction"])

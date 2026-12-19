@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
-from lancy import answer, batch, clients, db, ranking, retention, search
+from lancy import answer, batch, clients, db, llm_settings, ranking, retention, search
 from lancy.deps import SESSION_COOKIE  # noqa: F401  (the session cookie's name, also for tests)
 from lancy.embedding import query_embedder
 from lancy.routes import admin, auth, chat, directory, intake, viewer
@@ -22,13 +22,14 @@ async def lifespan(app: FastAPI):
     clients.os_client = search.client()
     clients.embedder = query_embedder()
     clients.ranker = ranking.ranker()
-    clients.llm = answer.generator()
     clients.http = httpx.AsyncClient(timeout=60)
     await db.init()
+    await asyncio.to_thread(llm_settings.load)  # the administration's LLM over the deployment's
+    clients.llm = answer.generator()
     await search.ensure_mapping(clients.os_client)
     await search.ensure_search_pipelines(clients.os_client)
     retention_loop = asyncio.create_task(retention.loop())
-    batch_loop = asyncio.create_task(batch.loop(clients.llm, clients.os_client))
+    batch_loop = asyncio.create_task(batch.loop(clients.os_client))
     try:
         yield
     finally:

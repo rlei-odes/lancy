@@ -1,5 +1,6 @@
 """Administration: KBs and their groups, API tokens, accounts, the LLM-debug
-switch, retrieval settings, data retention, statistics and the event log."""
+switch, the LLM, retrieval settings, data retention, statistics and the event
+log."""
 
 import asyncio
 import logging
@@ -11,6 +12,7 @@ from ldap3.core.exceptions import LDAPException
 from pydantic import BaseModel, Field
 
 from lancy import (
+    answer,
     auth,
     clients,
     debug,
@@ -18,6 +20,7 @@ from lancy import (
     events,
     filters,
     kbs,
+    llm_settings,
     retention,
     retrieval_settings,
     stats,
@@ -293,6 +296,55 @@ async def admin_reset_retrieval() -> RetrievalOut:
     """Back to the deployment's settings."""
     await asyncio.to_thread(retrieval_settings.save, None)
     return await _retrieval()
+
+
+class LlmOut(BaseModel):
+    current: llm_settings.LLM
+    defaults: llm_settings.LLM  # the deployment's
+    saved: bool  # an admin's settings replace the defaults
+    api_key_set: bool  # LLM_API_KEY in the environment; sent with every request
+
+
+async def _llm() -> LlmOut:
+    saved = await asyncio.to_thread(llm_settings.saved)
+    return LlmOut(current=llm_settings.current(), defaults=llm_settings.defaults(), saved=bool(saved),
+                  api_key_set=settings().llm_api_key is not None)
+
+
+@router.get("/api/v1/admin/llm", dependencies=ADMIN)
+async def admin_llm() -> LlmOut:
+    """The LLM in use, and the deployment's."""
+    return await _llm()
+
+
+@router.post("/api/v1/admin/llm/check", dependencies=ADMIN)
+async def admin_check_llm(request: llm_settings.LLM) -> list[dict]:
+    """The endpoint tried with these settings, unsaved, step by step ({step,
+    ok, detail}; ok null for a step not run): endpoint, model, tool call,
+    JSON output."""
+    return await llm_settings.check(request)
+
+
+@router.put("/api/v1/admin/llm", dependencies=ADMIN)
+async def admin_set_llm(request: llm_settings.LLM) -> LlmOut:
+    """Use this LLM from the next question on. Refused (422) unless the
+    check passes, so a mistyped endpoint does not stop every answer."""
+    steps = await llm_settings.check(request)
+    if failed := next((st for st in steps if st["ok"] is False), None):
+        raise HTTPException(status_code=422, detail=f"check failed at {failed['step']}: {failed['detail']}")
+    await asyncio.to_thread(llm_settings.save, request)
+    clients.llm = answer.generator()
+    logger.info("LLM changed to %s at %s", request.model, request.base_url)
+    return await _llm()
+
+
+@router.delete("/api/v1/admin/llm", dependencies=ADMIN)
+async def admin_reset_llm() -> LlmOut:
+    """Back to the deployment's LLM."""
+    await asyncio.to_thread(llm_settings.save, None)
+    clients.llm = answer.generator()
+    logger.info("LLM back to the deployment's")
+    return await _llm()
 
 
 class RetentionOut(BaseModel):

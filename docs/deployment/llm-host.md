@@ -329,7 +329,9 @@ print(len(old), "old snapshots removed")'
 **A different model** (a successor, or Gemma): new weights, new
 `LLM_MODEL_REPO` and `LLM_SERVED_NAME`, and the model's own flags in the
 `llm` service's `command` (parsers, speculative decoding and engram are
-specific to Qwen4). On the app host, `LLM_MODEL` follows the served name.
+specific to Qwen4). On the app host, `LLM_MODEL` follows the served name:
+in `.env`, or in Administration › LLM, which checks the endpoint before it
+saves and needs no restart (the key stays `LLM_API_KEY` in `.env`).
 Before adopting it, the golden sets measure answers and batch analysis
 ([eval-plan.md](../eval-plan.md)).
 

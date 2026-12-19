@@ -171,7 +171,7 @@ there. `compose.yaml` fixes the ones that name this host's own services
 | `EMBED_GPU_UTIL`, `RERANK_GPU_UTIL`, `TABLE_READER_GPU_UTIL` | per layout | each model's share of the whole GPU, which must be free when it starts |
 | `EMBED_KV_BYTES` | `2G` | the embedder's KV cache |
 | `RERANK_URL`, `TABLE_VLM_BASE_URL` | per layout | `http://reranker:8000/v1/rerank` and `http://table-reader:8000/v1` here, or the LLM host's ports 8002 and 8003 |
-| `LLM_BASE_URL`, `LLM_MODEL` | `http://spark.corp.example:8000/v1`, `qwen4-35b-a3b` | the LLM and its served name |
+| `LLM_BASE_URL`, `LLM_MODEL` | `http://spark.corp.example:8000/v1`, `qwen4-35b-a3b` | the LLM and its served name; Administration › LLM checks and changes them (and the thinking settings) at runtime, over these |
 | `LLM_API_KEY` | the LLM host's `LLM_API_KEY` | sent as Bearer token to the LLM; empty when it checks none |
 | `LLM_REASONING_EFFORT`, `LLM_THINKING_LEVELS` | `low`, `off,low,high` | the thinking level answers use, and those a person may choose, as the model's chat template names them; both empty for a model without thinking levels (Gemma 4), which hides the choice |
 | `WORKER_TOKEN` | `openssl rand -hex 32` | shared by API and worker; without it the worker is refused |

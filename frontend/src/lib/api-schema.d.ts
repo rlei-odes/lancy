@@ -290,6 +290,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/llm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Llm
+         * @description The LLM in use, and the deployment's.
+         */
+        get: operations["admin_llm_api_v1_admin_llm_get"];
+        /**
+         * Admin Set Llm
+         * @description Use this LLM from the next question on. Refused (422) unless the
+         *     check passes, so a mistyped endpoint does not stop every answer.
+         */
+        put: operations["admin_set_llm_api_v1_admin_llm_put"];
+        post?: never;
+        /**
+         * Admin Reset Llm
+         * @description Back to the deployment's LLM.
+         */
+        delete: operations["admin_reset_llm_api_v1_admin_llm_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/llm-debug": {
         parameters: {
             query?: never;
@@ -305,6 +334,28 @@ export interface paths {
         /** Admin Set Llm Debug */
         put: operations["admin_set_llm_debug_api_v1_admin_llm_debug_put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/llm/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Check Llm
+         * @description The endpoint tried with these settings, unsaved, step by step ({step,
+         *     ok, detail}; ok null for a step not run): endpoint, model, tool call,
+         *     JSON output.
+         */
+        post: operations["admin_check_llm_api_v1_admin_llm_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2413,6 +2464,32 @@ export interface components {
             longest: components["schemas"]["LongChunk"][];
             tokens: components["schemas"]["TokenStats"] | null;
         };
+        /** LLM */
+        LLM: {
+            /** Base Url */
+            base_url: string;
+            /** Model */
+            model: string;
+            /**
+             * Reasoning Effort
+             * @default
+             */
+            reasoning_effort: string;
+            /**
+             * Thinking Levels
+             * @default
+             */
+            thinking_levels: string;
+        };
+        /** LlmOut */
+        LlmOut: {
+            /** Api Key Set */
+            api_key_set: boolean;
+            current: components["schemas"]["LLM"];
+            defaults: components["schemas"]["LLM"];
+            /** Saved */
+            saved: boolean;
+        };
         /** LocalUserRequest */
         LocalUserRequest: {
             /**
@@ -3514,6 +3591,79 @@ export interface operations {
             };
         };
     };
+    admin_llm_api_v1_admin_llm_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmOut"];
+                };
+            };
+        };
+    };
+    admin_set_llm_api_v1_admin_llm_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLM"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_reset_llm_api_v1_admin_llm_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmOut"];
+                };
+            };
+        };
+    };
     admin_llm_debug_api_v1_admin_llm_debug_get: {
         parameters: {
             query?: never;
@@ -3554,6 +3704,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DebugSetting"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_check_llm_api_v1_admin_llm_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LLM"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
             /** @description Validation Error */

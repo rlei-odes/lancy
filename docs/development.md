@@ -194,7 +194,12 @@ pushed version's outcome (indexed, failed, cancelled, invalid, valid,
 deleted) and every retention run, filtered by `kind`, `outcome`, `kb` and
 `days`. `GET`/`PUT /api/v1/admin/retention` read and set the retention
 policy, `POST …/retention/due` previews a policy, `POST …/retention/apply`
-applies the saved one at once. Failed logins are
+applies the saved one at once. `GET /api/v1/admin/llm` is the LLM in use
+(endpoint, model, thinking settings) beside the deployment's;
+`POST …/llm/check` tries settings unsaved (endpoint, model with its context
+length, a tool call, JSON-schema output), `PUT` saves them after the same
+check and switches the API's LLM client at once, `DELETE` returns to the
+deployment's (`lancy.llm_settings`; the key stays `LLM_API_KEY`). Failed logins are
 limited per user name and per address (`LOGIN_MAX_FAILURES`,
 `LOGIN_MAX_FAILURES_PER_ADDRESS`, `LOGIN_WINDOW_MINUTES`); behind the
 frontend, the client's address comes from `X-Forwarded-For`, which the TLS

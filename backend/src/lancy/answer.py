@@ -25,7 +25,7 @@ from haystack.dataclasses import ChatMessage, ReasoningContent, StreamingChunk
 from haystack.utils import Secret
 from openai import LengthFinishReasonError
 
-from lancy import language
+from lancy import language, llm_settings
 from lancy.config import settings
 
 SYSTEM_PROMPT = """\
@@ -465,8 +465,9 @@ class ClaimStream:
 
 
 def thinking_levels() -> list[str]:
-    """The thinking levels a person may choose (LLM_THINKING_LEVELS); empty without."""
-    return [x.strip() for x in settings().llm_thinking_levels.split(",") if x.strip()]
+    """The thinking levels a person may choose (LLM_THINKING_LEVELS, or the
+    administration's); empty without."""
+    return llm_settings.current().levels()
 
 
 def thinking_default() -> str | None:
@@ -475,7 +476,8 @@ def thinking_default() -> str | None:
     levels = thinking_levels()
     if not levels:
         return None
-    return settings().llm_reasoning_effort if settings().llm_reasoning_effort in levels else levels[-1]
+    effort = llm_settings.current().reasoning_effort
+    return effort if effort in levels else levels[-1]
 
 
 @component
@@ -501,19 +503,21 @@ class VllmChatGenerator(OpenAIChatGenerator):
 
 
 def generator() -> OpenAIChatGenerator:
-    s = settings()
+    """The LLM client with the settings in force (lancy.llm_settings); made
+    again when an admin changes them."""
+    s, llm = settings(), llm_settings.current()
     return VllmChatGenerator(
         # The OpenAI client requires a key even where the endpoint checks none.
         api_key=Secret.from_token(s.llm_api_key.get_secret_value() if s.llm_api_key else "unused"),
-        api_base_url=s.llm_base_url,
-        model=s.llm_model,
+        api_base_url=llm.base_url,
+        model=llm.model,
         timeout=s.llm_timeout_s,
         # A retry would repeat a long generation; a failure surfaces instead.
         max_retries=0,
         generation_kwargs={"temperature": 0, "max_tokens": s.answer_max_tokens} | (
             # vLLM takes chat template arguments beside the OpenAI parameters.
-            {"extra_body": {"chat_template_kwargs": {"reasoning_effort": s.llm_reasoning_effort}}}
-            if s.llm_reasoning_effort and thinking_levels() else {}
+            {"extra_body": {"chat_template_kwargs": {"reasoning_effort": llm.reasoning_effort}}}
+            if llm.reasoning_effort and llm.levels() else {}
         ),
     )
 

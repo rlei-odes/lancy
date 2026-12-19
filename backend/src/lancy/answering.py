@@ -24,6 +24,7 @@ from lancy import (
     filters,
     kbs,
     language,
+    llm_settings,
     open_answer,
     records,
     retrieval_settings,
@@ -335,7 +336,7 @@ async def _record_stopped(
     timings = dict(progress.timings) | {"total": round((time.perf_counter() - t_start) * 1000, 1)}
     answer_id = await records.write(
         user.id, kb, question, stopped,
-        settings().llm_model, prompt_version, timings, {}, [st.model_dump() for st in progress.steps],
+        llm_settings.current().model, prompt_version, timings, {}, [st.model_dump() for st in progress.steps],
         progress.agent_run, conversation_id, progress.include_superseded, None, filters.dump(metadata) if metadata else None,
         reading=progress.reading, thinking=thinking,
     )
@@ -367,7 +368,9 @@ def failure(exc: Exception) -> str:
             url = s.opensearch_url
     if url:
         for setting, name in _SERVICES.items():
-            if url.startswith(getattr(s, setting).rstrip("/")):
+            # The LLM's address may be the administration's (lancy.llm_settings).
+            address = llm_settings.current().base_url if setting == "llm_base_url" else getattr(s, setting)
+            if url.startswith(address.rstrip("/")):
                 return f"{name} cannot be reached ({setting.upper()})"
     return type(exc).__name__
 
@@ -389,7 +392,7 @@ async def _record_failure(
     failed = answer.Answer("failed", [], "", {}, lang, form="open" if progress.open_followup else "claims")
     try:
         answer_id = await records.write(
-            user.id, kb, question, failed, settings().llm_model, prompt_version,
+            user.id, kb, question, failed, llm_settings.current().model, prompt_version,
             {"total": round((time.perf_counter() - t_start) * 1000, 1)}, {}, [], None,
             conversation_id, progress.include_superseded, llm_io, filters.dump(metadata) if metadata else None,
             failure(exc), reading=progress.reading, thinking=thinking,
@@ -527,7 +530,7 @@ async def _answer(
             usage[k] = usage.get(k, 0) + v
     llm_io = {"agent": agent_messages, "answer": debug.messages(result.prompt), "reply": result.reply} if keep_io else None
     answer_id = await records.write(
-        user.id, kb, question, result, s.llm_model, prompt_version, timings, usage,
+        user.id, kb, question, result, llm_settings.current().model, prompt_version, timings, usage,
         [st.model_dump() for st in steps], agent_run, conversation_id, include_superseded, llm_io,
         filters.dump(metadata) if metadata else None, reading=reading, thinking=thinking,
     )
@@ -561,7 +564,7 @@ async def _answer(
         markdown=result.markdown if open_followup else None,
         removed_handles=result.removed_handles,
         agent=agent_run,
-        model=s.llm_model,
+        model=llm_settings.current().model,
         prompt_version=prompt_version,
         timings_ms=timings,
         usage=usage,

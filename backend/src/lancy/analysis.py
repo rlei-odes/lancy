@@ -34,7 +34,7 @@ from haystack.dataclasses import ChatMessage, StreamingChunk
 from opensearchpy import AsyncOpenSearch
 from pydantic import BaseModel, Field, model_validator
 
-from lancy import clients, debug, language
+from lancy import clients, debug, language, llm_settings
 from lancy.answer import attribute, quote_found
 from lancy.config import settings
 
@@ -172,10 +172,10 @@ class Analysis:
 
 async def count_tokens(messages: list[dict]) -> tuple[int, int]:
     """The prompt's length and the model's context length, from vLLM."""
-    s = settings()
-    url = s.llm_base_url.rstrip("/").removesuffix("/v1") + "/tokenize"
+    s, llm = settings(), llm_settings.current()
+    url = llm.base_url.rstrip("/").removesuffix("/v1") + "/tokenize"
     headers = {"Authorization": f"Bearer {s.llm_api_key.get_secret_value()}"} if s.llm_api_key else {}
-    r = (await clients.http.post(url, json={"model": s.llm_model, "messages": messages},
+    r = (await clients.http.post(url, json={"model": llm.model, "messages": messages},
                                  headers=headers)).raise_for_status().json()
     return r["count"], r["max_model_len"]
 

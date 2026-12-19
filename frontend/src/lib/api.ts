@@ -216,6 +216,10 @@ export type TestStep = { step: string; ok: boolean | null; detail: string; optio
 export type Retrieval = Schemas["Retrieval"];
 export type RetrievalSettings = Schemas["RetrievalOut"];
 
+/** The LLM in use, an admin's over the deployment's (lancy.llm_settings); the key stays in the environment. */
+export type Llm = Schemas["LLM"];
+export type LlmSettings = Schemas["LlmOut"];
+
 /** A KB as admins see it (lancy.kbs.list_kbs). */
 export type AdminKb = {
     name: string;
@@ -523,6 +527,10 @@ export const api = {
     retrievalSettings: () => request<RetrievalSettings>("/admin/retrieval"),
     saveRetrievalSettings: (r: Retrieval) => request<RetrievalSettings>("/admin/retrieval", { method: "PUT", body: JSON.stringify(r) }),
     resetRetrievalSettings: () => request<RetrievalSettings>("/admin/retrieval", { method: "DELETE" }),
+    llmSettings: () => request<LlmSettings>("/admin/llm"),
+    checkLlm: (l: Llm) => post<TestStep[]>("/admin/llm/check", l),
+    saveLlm: (l: Llm) => request<LlmSettings>("/admin/llm", { method: "PUT", body: JSON.stringify(l) }),
+    resetLlm: () => request<LlmSettings>("/admin/llm", { method: "DELETE" }),
     adminKbs: () => request<AdminKb[]>("/admin/kbs"),
     adminGroups: () => request<{ groups: string[]; directory: string }>("/admin/groups"),
     adminDefaults: () => request<{ rerank_instruction: string }>("/admin/defaults"),
