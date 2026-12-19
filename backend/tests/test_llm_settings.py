@@ -56,6 +56,11 @@ def test_an_admin_switches_the_llm_after_it_passes_the_check_and_resets_it(app_d
     assert answer.thinking_levels() == [] and answer.thinking_default() is None
     assert client.get("/api/v1/auth/me", headers=anna).json()["thinking_levels"] == []
 
+    # A restarted API: the deployment's until its start reads the saved ones.
+    monkeypatch.setattr(llm_settings, "_current", None)
+    assert llm_settings.current() == llm_settings.defaults()
+    assert llm_settings.load().model == "gemma-4" and llm_settings.current().model == "gemma-4"
+
     r = client.delete("/api/v1/admin/llm", headers=admin).json()
     assert not r["saved"] and r["current"] == r["defaults"]
     assert clients.llm.model == r["defaults"]["model"]

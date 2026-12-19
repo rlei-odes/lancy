@@ -72,10 +72,13 @@ def load() -> LLM:
 
 
 def current() -> LLM:
-    """The settings in force; read once, then from memory."""
+    """The settings in force, from memory: the saved ones once the API has
+    read them (`load`, at its start and on each save), the deployment's
+    before. Never reads the app database itself, so code outside the API
+    process (the worker, tests without the database) gets the deployment's."""
     if _current is not None and _current[0] is settings():
         return _current[1]
-    return load()
+    return defaults()
 
 
 def save(llm: LLM | None) -> LLM:
