@@ -289,8 +289,9 @@ def test_turso_locks_the_file_per_process(tmp_path):
 
     path = str(tmp_path / "t.db")
     turso.connect(path).close()
-    ready, done = multiprocessing.Event(), multiprocessing.Event()
-    holder = multiprocessing.Process(target=_hold_connection, args=(path, ready, done))
+    ctx = multiprocessing.get_context("spawn")
+    ready, done = ctx.Event(), ctx.Event()
+    holder = ctx.Process(target=_hold_connection, args=(path, ready, done))
     holder.start()
     ready.wait(timeout=30)
     try:

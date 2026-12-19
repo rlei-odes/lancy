@@ -83,3 +83,12 @@ src = ["src"]
 # type parameters (UP047).
 select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
 ignore = ["E501", "B008", "B905", "UP047"]
+
+[tool.pytest.ini_options]
+# Third-party internal deprecations Lancy does not call (ldap3->pyasn1, Docling's own option defaults).
+filterwarnings = [
+    "ignore:(tagMap|typeMap) is deprecated:DeprecationWarning:ldap3\\.utils\\.asn1",
+    "ignore:`force_full_page_ocr` is deprecated:DeprecationWarning:pydantic\\.main",
+    "ignore:This field is deprecated\\. Use `generate_page_images=True`:DeprecationWarning:docling\\.pipeline\\.standard_pdf_pipeline",
+    "ignore:deprecated:DeprecationWarning:docling\\.models\\.stages\\.ocr\\.rapid_ocr_model",
+]
