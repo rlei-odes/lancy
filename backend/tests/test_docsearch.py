@@ -83,6 +83,9 @@ def test_the_route_returns_documents_with_their_passages_and_the_named_ones(app_
     assert body["candidates"] == 3 and set(body["timings_ms"]) == {"embed", "search", "rerank", "named"}
     # A KB the user does not read looks like one that does not exist.
     assert client.post("/api/v1/search/documents", json={"query": "x", "kb": "b"}, headers=admin).status_code == 404
+    # Opening a name-matched document in the viewer sends no chunk IDs.
+    assert client.get("/api/v1/kbs/a/passages", headers=admin).json() == []
+    assert client.get("/api/v1/kbs/b/passages", headers=admin).status_code == 404
 
 
 def test_a_saved_search_shows_its_result_again_without_searching(app_db, monkeypatch):

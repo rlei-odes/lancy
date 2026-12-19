@@ -7172,8 +7172,9 @@
      {
       "in": "query",
       "name": "ids",
-      "required": true,
+      "required": false,
       "schema": {
+       "default": [],
        "items": {
         "type": "string"
        },

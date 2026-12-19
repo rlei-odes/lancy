@@ -5649,8 +5649,8 @@ export interface operations {
     };
     kb_passages_api_v1_kbs__kb__passages_get: {
         parameters: {
-            query: {
-                ids: string[];
+            query?: {
+                ids?: string[];
             };
             header?: never;
             path: {

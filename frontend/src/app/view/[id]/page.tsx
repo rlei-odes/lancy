@@ -8,7 +8,7 @@ import { api, ApiError, Claim, DocumentPositions, ParsedPart, Source } from "@/l
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
-import { citations, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
+import { citations, citedHandles, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
 import { errorText } from "@/components/admin-ui";
 import { InlineMarkdown, PassageMarkdown } from "@/components/markdown";
 import { ParsedRegion, ParsedView } from "@/components/parsed-view";
@@ -17,10 +17,10 @@ import { Select } from "@/components/select";
 
 /** What the viewer shows: an answer's passages and claims (/view/{answer ID}), or the passages a document search found
  *  in one document (/view/search, its query as the question, no claims); Back returns to the chat or the search. */
-type Shown = { kb: string; back: string; question: string; claims: Claim[]; sources: Source[] };
+type Shown = { kb: string; back: string; question: string; claims: Claim[]; markdown?: string | null; sources: Source[] };
 
-/** One entry of the passage list: a citation (claim and quote) or a passage only read. */
-type Entry = { handle: string; source: Source; claim?: string; quote?: string };
+/** One entry of the passage list: a citation (claim and quote, or an open answer's handle) or a passage only read. */
+type Entry = { handle: string; source: Source; cited?: boolean; claim?: string; quote?: string };
 
 function EntryButton({ entry, active, note, onClick }: { entry: Entry; active: boolean; note?: string; onClick: () => void }) {
     const { t } = useI18n();
@@ -107,12 +107,19 @@ function Viewer() {
         if (id === "search") {
             const kb = params.get("kb") ?? "";
             const back = params.get("back") ?? "";
-            api.passages(kb, params.getAll("ids"))
+            const safeBack = back === "/search" || back.startsWith("/search/") || back.startsWith("/search?") ? back : "/search";
+            const question = params.get("q") ?? "";
+            const ids = params.getAll("ids");
+            if (!ids.length) {
+                setView({ kb, back: safeBack, question, claims: [], sources: [] });
+                return;
+            }
+            api.passages(kb, ids)
                 .then((found) =>
                     setView({
                         kb,
-                        back: back === "/search" || back.startsWith("/search/") || back.startsWith("/search?") ? back : "/search",
-                        question: params.get("q") ?? "",
+                        back: safeBack,
+                        question,
                         claims: [],
                         sources: found.map((p, i) => ({ ...p, handle: `#${i + 1}` })),
                     }),
@@ -127,6 +134,7 @@ function Viewer() {
                     back: v.conversation_id ? `/c/${v.conversation_id}` : "/",
                     question: v.answer.question,
                     claims: v.answer.claims,
+                    markdown: v.answer.markdown,
                     sources: v.answer.sources,
                 }),
             )
@@ -156,19 +164,26 @@ function Viewer() {
             .catch((e) => (e instanceof ApiError && e.status === 404 ? setParsed("missing") : setError(errorText(e))));
     }, [view, doc]);
 
-    // Citations in claim order, then the passages only read.
+    // Citations in claim order (or inline handle order for open answers), then the passages only read.
     const entries = useMemo<Entry[]>(() => {
         if (!view || !group) return [];
         const bySource = new Map(group.passages.map((s) => [s.handle, s]));
-        const cited: Entry[] = view.claims.flatMap((c) =>
+        const claimCited: Entry[] = view.claims.flatMap((c) =>
             c.citations
                 .filter((x) => bySource.has(x.source))
-                .map((x) => ({ handle: x.source, source: bySource.get(x.source)!, claim: c.text, quote: x.quote })),
+                .map((x) => ({ handle: x.source, source: bySource.get(x.source)!, cited: true, claim: c.text, quote: x.quote })),
         );
-        const citedHandles = new Set(cited.map((e) => e.handle));
-        return [...cited, ...group.passages.filter((s) => !citedHandles.has(s.handle)).map((s) => ({ handle: s.handle, source: s }))];
+        const seen = new Set(claimCited.map((e) => e.handle));
+        const openCited: Entry[] = citedHandles(view.markdown ?? "")
+            .filter((h) => bySource.has(h) && !seen.has(h))
+            .map((h) => {
+                seen.add(h);
+                return { handle: h, source: bySource.get(h)!, cited: true };
+            });
+        const cited = [...claimCited, ...openCited];
+        return [...cited, ...group.passages.filter((s) => !seen.has(s.handle)).map((s) => ({ handle: s.handle, source: s }))];
     }, [view, group]);
-    const citedCount = entries.filter((e) => e.claim !== undefined).length;
+    const citedCount = entries.filter((e) => e.cited).length;
 
     const order = useMemo(() => [...new Set(entries.map((e) => e.handle))], [entries]);
     const active = params.get("cite") ?? order[0] ?? null;
@@ -291,15 +306,17 @@ function Viewer() {
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-semibold">{fileName(doc)}</span>
-                    <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
-                        {first.doc_id && <span>{first.doc_id}</span>}
-                        {first.revision && <span>{t("docs.revision", { revision: first.revision })}</span>}
-                        {(first.superseded || first.invalid) && (
-                            <span className="rounded-full bg-warning-background px-2 font-medium text-warning">
-                                {t(first.invalid ? "docs.invalid" : "docs.superseded")}
-                            </span>
-                        )}
-                    </span>
+                    {first && (
+                        <span className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
+                            {first.doc_id && <span>{first.doc_id}</span>}
+                            {first.revision && <span>{t("docs.revision", { revision: first.revision })}</span>}
+                            {(first.superseded || first.invalid) && (
+                                <span className="rounded-full bg-warning-background px-2 font-medium text-warning">
+                                    {t(first.invalid ? "docs.invalid" : "docs.superseded")}
+                                </span>
+                            )}
+                        </span>
+                    )}
                 </div>
                 {groups.length > 1 && (
                     <Select
@@ -332,10 +349,10 @@ function Viewer() {
                         ))}
                     </div>
                 )}
-                {group && dmsUrl(group.passages[0]) && (
+                {first && dmsUrl(first) && (
                     <a
-                        href={dmsUrl(group.passages[0])!}
-                        {...dmsLinkTarget(dmsUrl(group.passages[0])!)}
+                        href={dmsUrl(first)!}
+                        {...dmsLinkTarget(dmsUrl(first)!)}
                         className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium hover:bg-muted"
                     >
                         <ExternalLink className="h-4 w-4" />
@@ -364,7 +381,7 @@ function Viewer() {
                                 {t("viewer.cited")}
                             </h2>
                             {entries
-                                .filter((e) => e.claim !== undefined)
+                                .filter((e) => e.cited)
                                 .map((e, i) => (
                                     <EntryButton
                                         key={`${e.handle}-${i}`}
@@ -382,7 +399,7 @@ function Viewer() {
                                 {t(id === "search" ? "viewer.foundBySearch" : "viewer.alsoRead")}
                             </h2>
                             {entries
-                                .filter((e) => e.claim === undefined)
+                                .filter((e) => !e.cited)
                                 .map((e) => (
                                     <EntryButton
                                         key={e.handle}

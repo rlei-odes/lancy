@@ -340,11 +340,13 @@ async def delete_search(search_id: str, user: auth.User = Depends(current_user))
 
 
 @router.get("/api/v1/kbs/{kb}/passages")
-async def kb_passages(kb: str, ids: list[str] = Query(max_length=docsearch.POOL),
+async def kb_passages(kb: str, ids: list[str] = Query(default=[], max_length=docsearch.POOL),
                       user: auth.User = Depends(caller("search"))) -> list[answering.Passage]:
     """Passages by chunk ID, in the order given, superseded ones included:
     the citation viewer opened from a document search."""
     await readable_kb(kb, user)
+    if not ids:
+        return []
     found = await search.by_ids(clients.os_client, settings().index, ids, [kb], include_superseded=True)
     return [answering.passage(dataclasses.replace(d, score=d.score or 0.0)) for d in found]
 
