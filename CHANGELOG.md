@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.11.0](https://github.com/rlei-odes/lancy/compare/v0.10.0...v0.11.0) (2026-12-19)
+
+
+### Features
+
+* **backend:** originals fetched from the DMS per KB, cached by content ([47ab6dd](https://github.com/rlei-odes/lancy/commit/47ab6dd22a5a770c937b98ea6c15e20e55ced55c))
+
+
+### Bug Fixes
+
+* **backend:** failed directory logins log their cause ([748e45c](https://github.com/rlei-odes/lancy/commit/748e45c50c063524c40190dbc4bba671903f9f76))
+* **backend:** file test follows the parser's content hash argument ([a2f14ca](https://github.com/rlei-odes/lancy/commit/a2f14ca4da738121f4589121d30dd824c6a6adbf))
+* **backend:** the LLM set and checked in the administration, in force without a restart ([76f12f9](https://github.com/rlei-odes/lancy/commit/76f12f928fdbafd963a060d84d81c611b8df9fb9))
+* **backend:** the saved LLM settings are read at the API's start only ([732e0c4](https://github.com/rlei-odes/lancy/commit/732e0c4c8aaeb0c3168cadce605492f42865bde7))
+* **frontend:** upload picker styled as a button, account groups collapsed ([5f9f9f7](https://github.com/rlei-odes/lancy/commit/5f9f9f7bf91e12537c2c5f129ea86bdd5f752220))
+
 ## [0.10.0](https://github.com/rlei-odes/lancy/compare/v0.9.0...v0.10.0) (2026-12-19)
 
 
