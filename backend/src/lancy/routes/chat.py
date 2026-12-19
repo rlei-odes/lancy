@@ -246,9 +246,9 @@ async def _start_stream(
             else:
                 await emit("error", {"detail": "the answer was stopped"})
             raise
-        except TokenLimitReached:
+        except TokenLimitReached as exc:
             logger.exception("answer in a conversation failed")
-            await emit("error", {"detail": "the answer reached the token limit, ANSWER_MAX_TOKENS"})
+            await emit("error", {"detail": f"the answer reached the token limit, {exc.setting}"})
         except Exception as exc:
             logger.exception("answer in a conversation failed")
             reason = answering.failure(exc)

@@ -259,10 +259,11 @@ class TokenLimitReached(RuntimeError):
     a reply that runs away (filling the limit with little reasoning) can only
     be seen there, as it does not reproduce on demand."""
 
-    def __init__(self, message: str, reply: str, prompt: list[ChatMessage]) -> None:
+    def __init__(self, message: str, reply: str, prompt: list[ChatMessage], setting: str = "ANSWER_MAX_TOKENS") -> None:
         super().__init__(message)
         self.reply = reply
         self.prompt = prompt
+        self.setting = setting
 
 
 class InvalidReply(RuntimeError):
@@ -270,10 +271,11 @@ class InvalidReply(RuntimeError):
     the schema. Carries the reply and the prompt, so the failed answer's
     record keeps the raw exchange to reproduce it."""
 
-    def __init__(self, message: str, reply: str, prompt: list[ChatMessage]) -> None:
+    def __init__(self, message: str, reply: str, prompt: list[ChatMessage], setting: str = "ANSWER_MAX_TOKENS") -> None:
         super().__init__(message)
         self.reply = reply
         self.prompt = prompt
+        self.setting = setting
 
 
 @dataclass
@@ -562,6 +564,7 @@ async def answer(
     # A thinking level chosen for this answer, in place of the deployment's (vLLM's chat template argument).
     if thinking:
         overrides["extra_body"] = {"chat_template_kwargs": {"reasoning_effort": thinking}}
+    limit_setting = "DOCUMENT_ANSWER_MAX_TOKENS" if max_tokens else "ANSWER_MAX_TOKENS"
     limit = f"answer generation reached the token limit ({max_tokens or settings().answer_max_tokens})"
     phases = Phases(on_phase)
     if on_claim is None:
@@ -572,7 +575,7 @@ async def answer(
             ][0]
         except LengthFinishReasonError as exc:
             # The OpenAI client's structured-output parse refuses a cut-off reply; it carries it.
-            raise TokenLimitReached(limit, exc.completion.choices[0].message.content or "", messages) from exc
+            raise TokenLimitReached(limit, exc.completion.choices[0].message.content or "", messages, limit_setting) from exc
     else:
         stream = ClaimStream()
 
@@ -587,7 +590,7 @@ async def answer(
             generation_kwargs={"response_format": response_format, "stream_options": STREAM_USAGE} | overrides,
         ))["replies"][0]
     if reply.meta.get("finish_reason") == "length":
-        raise TokenLimitReached(limit, reply.text or "", messages)
+        raise TokenLimitReached(limit, reply.text or "", messages, limit_setting)
     if reply.meta.get("finish_reason") != "stop":
         raise RuntimeError(f"answer generation ended with {reply.meta.get('finish_reason')!r}, not a complete answer")
     try:

@@ -272,32 +272,33 @@ async def run(
     there is a previous turn."""
     earlier = [r for r in earlier or [] if r["status"] not in ("failed", "stopped")]
     t_start = time.perf_counter()
-    progress = _Progress()
+    progress = _Progress(include_superseded=include_superseded, open_followup=open_followup)
     try:
         return await _answer(user, kb, question, use_agent, include_superseded, conversation_id, earlier, emit,
                              metadata, t_start, progress, documents or [], thinking, open_followup)
     except asyncio.CancelledError:
         try:
-            await _record_stopped(user, kb, question, include_superseded, conversation_id, earlier, metadata,
-                                  progress, t_start)
+            await _record_stopped(user, kb, question, conversation_id, earlier, metadata, progress, thinking, t_start)
         except Exception:
             logger.exception("the record of a stopped answer could not be written")
         raise
     except Exception as exc:
-        await _record_failure(user, kb, question, include_superseded, conversation_id, earlier, metadata, exc,
-                              t_start)
+        await _record_failure(user, kb, question, conversation_id, earlier, metadata, progress, thinking, exc, t_start)
         raise
 
 
 @dataclasses.dataclass
 class _Progress:
-    """What an answer has so far, for the record of one that is stopped."""
+    """What an answer has so far, for the record of one that is stopped or fails."""
     documents: list[Document] = dataclasses.field(default_factory=list)
     steps: list[StepOut] = dataclasses.field(default_factory=list)
     agent_run: dict | None = None
     timings: dict[str, float] = dataclasses.field(default_factory=dict)
     claims: list[dict] = dataclasses.field(default_factory=list)  # as streamed, before the quote check
+    text: str = ""  # an open follow-up's Markdown streamed so far
     reading: str | None = None  # a document scope: "full" or "passages"
+    include_superseded: bool = False  # may be forced true by a document scope
+    open_followup: bool = False
 
 
 def _language(question: str, earlier: list[dict]) -> str:
@@ -307,28 +308,36 @@ def _language(question: str, earlier: list[dict]) -> str:
 
 
 async def _record_stopped(
-    user: auth.User, kb: str, question: str, include_superseded: bool, conversation_id: str | None,
-    earlier: list[dict], metadata: filters.Filters | None, progress: _Progress, t_start: float,
+    user: auth.User, kb: str, question: str, conversation_id: str | None,
+    earlier: list[dict], metadata: filters.Filters | None, progress: _Progress, thinking: str | None, t_start: float,
 ) -> None:
     """The record of a stopped answer: the passages it was being written
-    from, the claims complete when it stopped (their quotes checked), the
+    from, the claims (or open Markdown) complete when it stopped, the
     searches and timings so far."""
     sources = {answer.handle(i): d for i, d in enumerate(progress.documents, start=1)}
-    claims = [
-        answer.Claim(
-            text=answer.clean_text(c["text"], [x["quote"] for x in c["citations"]]),
-            citations=[answer.Citation(x["source"], x["quote"], answer.quote_found(x["quote"], sources[x["source"]].content))
-                       for x in c["citations"] if x["source"] in sources],
-            layout=c["layout"],
-        )
-        for c in progress.claims
-    ]
+    if progress.open_followup:
+        text, cited, removed = open_answer.citations(progress.text, set(sources))
+        stopped = answer.Answer("stopped", [], "", sources, _language(question, earlier), form="open",
+                                markdown=text.strip(), cited=cited, removed_handles=removed)
+        prompt_version = open_answer.PROMPT_VERSION
+    else:
+        claims = [
+            answer.Claim(
+                text=answer.clean_text(c["text"], [x["quote"] for x in c["citations"]]),
+                citations=[answer.Citation(x["source"], x["quote"], answer.quote_found(x["quote"], sources[x["source"]].content))
+                           for x in c["citations"] if x["source"] in sources],
+                layout=c["layout"],
+            )
+            for c in progress.claims
+        ]
+        stopped = answer.Answer("stopped", claims, "", sources, _language(question, earlier))
+        prompt_version = answer.PROMPT_VERSION
     timings = dict(progress.timings) | {"total": round((time.perf_counter() - t_start) * 1000, 1)}
     answer_id = await records.write(
-        user.id, kb, question, answer.Answer("stopped", claims, "", sources, _language(question, earlier)),
-        settings().llm_model, answer.PROMPT_VERSION, timings, {}, [st.model_dump() for st in progress.steps],
-        progress.agent_run, conversation_id, include_superseded, None, filters.dump(metadata) if metadata else None,
-        reading=progress.reading,
+        user.id, kb, question, stopped,
+        settings().llm_model, prompt_version, timings, {}, [st.model_dump() for st in progress.steps],
+        progress.agent_run, conversation_id, progress.include_superseded, None, filters.dump(metadata) if metadata else None,
+        reading=progress.reading, thinking=thinking,
     )
     logger.info("answer %s stopped, recorded", answer_id)
 
@@ -364,8 +373,9 @@ def failure(exc: Exception) -> str:
 
 
 async def _record_failure(
-    user: auth.User, kb: str, question: str, include_superseded: bool, conversation_id: str | None,
-    earlier: list[dict], metadata: filters.Filters | None, exc: Exception, t_start: float,
+    user: auth.User, kb: str, question: str, conversation_id: str | None,
+    earlier: list[dict], metadata: filters.Filters | None, progress: _Progress, thinking: str | None,
+    exc: Exception, t_start: float,
 ) -> None:
     """The record of a failed answer: question, KB, conversation, filter and
     why it failed (`failure`), no claims or sources; a reply that was not valid
@@ -375,12 +385,14 @@ async def _record_failure(
     llm_io = None
     if isinstance(exc, answer.InvalidReply | answer.TokenLimitReached):
         llm_io = {"agent": None, "answer": debug.messages(exc.prompt), "reply": exc.reply}
+    prompt_version = open_answer.PROMPT_VERSION if progress.open_followup else answer.PROMPT_VERSION
+    failed = answer.Answer("failed", [], "", {}, lang, form="open" if progress.open_followup else "claims")
     try:
         answer_id = await records.write(
-            user.id, kb, question, answer.Answer("failed", [], "", {}, lang), settings().llm_model,
-            answer.PROMPT_VERSION, {"total": round((time.perf_counter() - t_start) * 1000, 1)}, {}, [], None,
-            conversation_id, include_superseded, llm_io, filters.dump(metadata) if metadata else None,
-            failure(exc),
+            user.id, kb, question, failed, settings().llm_model, prompt_version,
+            {"total": round((time.perf_counter() - t_start) * 1000, 1)}, {}, [], None,
+            conversation_id, progress.include_superseded, llm_io, filters.dump(metadata) if metadata else None,
+            failure(exc), reading=progress.reading, thinking=thinking,
         )
     except Exception:
         logger.exception("the record of a failed answer could not be written")
@@ -411,7 +423,7 @@ async def _answer(
     # documents were chosen by name, so their status does not keep them out.
     reading = None
     if documents:
-        include_superseded = True
+        include_superseded = progress.include_superseded = True
         t0 = time.perf_counter()
         whole = await scope.chunks(clients.os_client, s.index, kb, documents)
         fits, prompt_tokens = await scope.fits(question, whole, conversation, _language(question, earlier))
@@ -466,7 +478,8 @@ async def _answer(
         agent_run = None
         steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
                                                                   range(len(documents_read))],
-                         new=len(documents_read), ms=sum(timings.values()), candidates=agent.candidates(documents_read))]
+                         new=len(documents_read), ms=round(sum(found_timings.values()), 1),
+                         candidates=agent.candidates(documents_read))]
         await report("step", steps[0].model_dump())
     progress.documents, progress.steps, progress.agent_run = documents_read, steps, agent_run
     await report("sources", {"sources": [Source(handle=answer.handle(i), **passage(d).model_dump()).model_dump()
@@ -480,6 +493,7 @@ async def _answer(
         await report("phase", phase)
 
     async def on_text(text: str) -> None:
+        progress.text += text
         await report("text", {"text": text})
 
     t0 = time.perf_counter()

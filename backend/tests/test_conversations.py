@@ -732,3 +732,28 @@ def test_an_open_follow_up_writes_markdown_from_the_previous_turns_passages(user
     monkeypatch.setattr(clients, "llm", llm)
     client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und dann?"}, headers=anna)
     assert "120 Hz [S1]" in llm.calls[-1][-1].text
+
+
+def test_stopping_an_open_follow_up_keeps_its_markdown_and_thinking(users, llm, monkeypatch):
+    from lancy.routes import chat
+
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"}, headers=anna)
+
+    class SlowWriter:
+        async def run_async(self, messages, streaming_callback=None, generation_kwargs=None, tools=None):
+            await streaming_callback(StreamingChunk(content="| Ursache | Quelle |\n|---|---|\n| 120 Hz [S1] | [S9] |"))
+            chat._running[cid].cancel()
+            await asyncio.sleep(10)
+
+    monkeypatch.setattr(clients, "llm", SlowWriter())
+    events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream",
+                                 json={"question": "Als Tabelle", "open": True, "thinking": "high"}, headers=anna))
+    assert events[-1][0] == "stopped"
+    stopped = events[-1][1]
+    assert (stopped["status"], stopped["form"], stopped["removed_handles"], stopped["thinking"]) == ("stopped", "open", 1, "high")
+    assert stopped["markdown"] == "| Ursache | Quelle |\n|---|---|\n| 120 Hz [S1] |  |"
+    assert stopped["prompt_version"].startswith("open-")
+    stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["answers"][-1]
+    assert (stored["form"], stored["markdown"], stored["thinking"]) == ("open", stopped["markdown"], "high")
