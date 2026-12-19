@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1](https://github.com/rlei-odes/lancy/compare/v0.10.0...v0.10.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **backend:** failed directory logins log their cause ([748e45c](https://github.com/rlei-odes/lancy/commit/748e45c50c063524c40190dbc4bba671903f9f76))
+* **frontend:** upload picker styled as a button, account groups collapsed ([5f9f9f7](https://github.com/rlei-odes/lancy/commit/5f9f9f7bf91e12537c2c5f129ea86bdd5f752220))
+
 ## [0.10.0](https://github.com/rlei-odes/lancy/compare/v0.9.0...v0.10.0) (2026-12-19)
 
 
