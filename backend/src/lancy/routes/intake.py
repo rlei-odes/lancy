@@ -13,7 +13,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 
-from lancy import auth, clients, events, intake, kbs, parsing, search, stats, tokens
+from lancy import auth, clients, events, intake, kbs, originals, parsing, search, stats, tokens
 from lancy.config import settings
 from lancy.deps import intake_caller, intake_kb, query_filter
 from lancy.filters import clauses, missing
@@ -36,6 +36,8 @@ class PushResponse(BaseModel):
     # Other documents' versions with the same file ("doc_id/revision/version"):
     # indexed anyway; search shows their passages once.
     same_file_as: list[str] = []
+    # The same file as the version's, whose `source_ref` this push recorded.
+    source_ref_recorded: bool = False
 
 
 @router.put(_VERSION_PATH, status_code=202)
@@ -48,6 +50,8 @@ async def push_document(
     file: UploadFile,
     metadata: str = Form("{}", description="JSON: the fixed fields (lancy.intake.FIXED_FIELDS), `related`, anything else"),
     delete_previous: bool = Form(False, description="delete the document's other versions once this one is indexed"),
+    source_ref: str | None = Form(None, description="the DMS's own reference of exactly this file, the one its "
+                                                    "download takes; required in a KB with a document source"),
     user: auth.User = Depends(intake_caller("documents:write")),
 ) -> PushResponse:
     """Push one document version (the PDF, or an email with its attachments;
@@ -56,10 +60,26 @@ async def push_document(
     The same file again queues nothing; with other metadata, the metadata
     replaces the version's without parsing. The KB's service token, or an
     admin session. Metadata the KB requires (its filters marked required)
-    must be present, or the push is refused."""
+    must be present, or the push is refused. A KB with a document source
+    (docs/adr/0003-originals-from-the-dms.md) needs `source_ref`, the DMS's
+    reference of exactly this file: Lancy keeps the file only until it is
+    indexed (then as long as it stays in the originals cache) and fetches it
+    by the reference when it is needed again."""
     await intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
+    source = await asyncio.to_thread(kbs.document_source, kb)
+    try:
+        if source_ref is not None:
+            configured = originals.sources().get(source or "")
+            if configured is not None:
+                configured.check_ref(source_ref)
+            else:
+                originals.check_ref(source_ref)
+        elif source is not None:
+            raise ValueError(f"source_ref: required, the KB fetches its originals from the document source {source}")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     filename = file.filename or "document"
     if Path(filename).suffix.lower() not in SUFFIXES:
         raise HTTPException(status_code=415,
@@ -77,8 +97,10 @@ async def push_document(
     if file.size is not None and file.size > settings().max_upload_mb * 2**20:
         raise HTTPException(status_code=413, detail=f"file larger than {settings().max_upload_mb} MB")
     pushed = await asyncio.to_thread(
-        intake.push, kb, doc_id, revision, version, filename, file.file, meta, delete_previous
+        intake.push, kb, doc_id, revision, version, filename, file.file, meta, delete_previous, source_ref
     )
+    if pushed.source_ref_recorded:
+        await asyncio.to_thread(intake.release_stored, kb, doc_id, revision, version)
     if pushed.same_file_as and pushed.job_id is not None:
         # Indexed anyway, so each document keeps its own name and metadata; search shows the passages once.
         await asyncio.to_thread(_log_ingest, {"kb": kb, "doc_id": doc_id, "revision": revision, "version": version},
@@ -90,7 +112,8 @@ async def push_document(
             await asyncio.to_thread(_log_ingest, {"kb": kb, "doc_id": doc_id, "revision": revision,
                                                   "version": version}, "metadata_updated", chunks=chunks)
     return PushResponse(job_id=pushed.job_id, unchanged=pushed.job_id is None,
-                        metadata_updated=pushed.metadata_changed, same_file_as=pushed.same_file_as)
+                        metadata_updated=pushed.metadata_changed, same_file_as=pushed.same_file_as,
+                        source_ref_recorded=pushed.source_ref_recorded)
 
 
 @router.get("/api/v1/jobs/{job_id}")
@@ -320,13 +343,14 @@ _internal = [Depends(_worker_token)]
 @router.post("/api/v1/internal/jobs/claim", dependencies=_internal)
 async def claim_job(response: Response) -> dict | None:
     """The oldest queued job, now running, with its version (file name and
-    metadata as pushed); 204 when the queue is empty."""
+    metadata as pushed) and the KB's document source (where the original is
+    fetched from when it is not kept); 204 when the queue is empty."""
     job = await asyncio.to_thread(intake.claim_job)
     if job is None:
         response.status_code = 204
         return None
     v = await asyncio.to_thread(intake.get_version, job["kb"], job["doc_id"], job["revision"], job["version"])
-    return {"job": job, "version": v}
+    return {"job": job, "version": v, "document_source": await asyncio.to_thread(kbs.document_source, job["kb"])}
 
 
 INTERRUPTED = "interrupted: the ingest worker stopped during the job"
@@ -377,11 +401,12 @@ async def job_indexed(job_id: str, request: IndexedRequest) -> dict:
     """The worker has written the version's chunks: decide the current version,
     delete the other versions if the push asked for it, finish the job."""
     job = await _running_job(job_id)
+    detail = await asyncio.to_thread(_job_detail, job)  # before the pushed file moves into the originals cache
     current = await intake.complete_job(clients.os_client, job, request.chunks, request.related, request.checks,
                                         request.profile)
     warnings = (request.checks or {}).get("warnings") or None
     await asyncio.to_thread(lambda: _log_ingest(job, "indexed", chunks=request.chunks, warnings=warnings,
-                                                reindex=job["reason"] == "reindex" or None, **_job_detail(job)))
+                                                reindex=job["reason"] == "reindex" or None, **detail))
     return {"current": {"revision": current["revision"], "version": current["version"]} if current else None}
 
 

@@ -58,6 +58,7 @@ state.
 | `file` | The file, with its file name in `filename=` (the extension decides the format; UTF-8 is fine). A part that names its file only in the RFC 5987 form `filename*=` (as some .NET clients do) is refused with 422 |
 | `metadata` | JSON object, see below; default `{}` |
 | `delete_previous` | `true` deletes the document's other versions once this one is indexed; default `false` |
+| `source_ref` | The DMS's own reference of exactly this file, the one its download takes (PRO.FILE: the PDF's `urn:key:Document:<id>`, which changes with every version). Required in a KB with a document source (see Originals from the DMS); elsewhere optional, up to 2000 characters, no control characters |
 
 Formats: PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EML (with its attachments,
 recursively), MD, TXT. Any other extension is refused with 415; legacy
@@ -71,10 +72,11 @@ Responses:
 | 202 | `{"job_id": "…", "unchanged": false, "metadata_updated": false, "same_file_as": []}` | Stored and queued; `same_file_as` names other documents' versions with the same file (indexed anyway, see Duplicates) |
 | 200 | `{"job_id": null, "unchanged": true, "metadata_updated": false}` | This version holds this file and this metadata already: nothing to do |
 | 200 | `{"job_id": null, "unchanged": true, "metadata_updated": true}` | Same file, other metadata: the metadata replaced the version's, on its passages at once, without indexing again |
+| 200 | `{"job_id": null, "unchanged": true, "source_ref_recorded": true, …}` | Same file with a `source_ref` the version did not hold: the reference is recorded, nothing indexed again |
 | 202 | `{"job_id": "<the waiting job>", "unchanged": false, …}` | The same file is queued or being indexed already: its job, no second one; `metadata_updated` when the metadata differed (the job's passages get the new metadata) |
 | 404 | | No such KB, or not one of the token's |
 | 413 / 415 | | File too large / format not read |
-| 422 | `detail` | Bad IDs, metadata not a JSON object, `related` not a list of strings, or a required field missing (`missing required metadata: …`) |
+| 422 | `detail` | Bad IDs, metadata not a JSON object, `related` not a list of strings, a required field missing (`missing required metadata: …`), or `source_ref` missing or not one of the KB's document source |
 
 "The same file" is decided by the SHA-256 of its bytes. A different file under
 the same `doc_id`/`revision`/`version` replaces the version's content (indexed
@@ -204,6 +206,7 @@ again.
 | `kb`, `doc_id`, `revision`, `version` | Identity |
 | `filename` | As pushed |
 | `content_hash` | SHA-256 (hex) of the file: compare with the DMS file to decide whether to push |
+| `source_ref` | The document source's reference of the file, as pushed; null without one. A new version in the DMS is a new reference, so comparing references finds new versions without downloading |
 | `metadata` | As pushed |
 | `status` | `pending` (queued or indexing), `indexed`, `failed`, `invalid`, `deleted` |
 | `current` | `true` for the document's current version |
@@ -217,6 +220,28 @@ again.
 | `same_file_as` | Other documents' versions (`doc_id/revision/version`, not deleted) with the same file (see Duplicates) |
 | `related` | Linked document IDs |
 | `doc` | The path its passages carry in the index |
+
+## Originals from the DMS
+
+A KB keeps every pushed file by default: the citation viewer shows it, and a
+re-index reads it. An admin can instead let the KB fetch its originals from a
+**document source** (Administration → Knowledge bases → Originals; the
+sources are configured in the `DOCUMENT_SOURCES` file, see
+[ADR 0003](adr/0003-originals-from-the-dms.md)). Then:
+
+- every push needs `source_ref` (422 without);
+- once a version is indexed, its pushed file moves into the originals cache
+  and leaves the intake folder;
+- the viewer and a re-index use the cached file, and fetch it from the DMS by
+  `source_ref` when it is not cached (a re-index only when the parse cache
+  does not hold its parse);
+- a fetched file must be byte for byte the pushed one (its SHA-256): a file
+  that changed in the DMS is never shown with the passages' page positions.
+
+Versions pushed before the KB had a source keep their files. To record their
+references, push them again with `source_ref`: the same file with a new
+reference is recorded without indexing again, and its kept file moves into
+the cache.
 
 ## Listing and polling
 

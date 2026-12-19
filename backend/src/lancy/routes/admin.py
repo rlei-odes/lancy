@@ -1,6 +1,6 @@
 """Administration: KBs and their groups, API tokens, accounts, the LLM-debug
-switch, the LLM, retrieval settings, data retention, statistics and the event
-log."""
+switch, the LLM, retrieval settings, data retention, document sources and the
+originals cache, statistics and the event log."""
 
 import asyncio
 import logging
@@ -15,12 +15,14 @@ from lancy import (
     answer,
     auth,
     clients,
+    db,
     debug,
     directory,
     events,
     filters,
     kbs,
     llm_settings,
+    originals,
     retention,
     retrieval_settings,
     stats,
@@ -77,8 +79,10 @@ async def admin_groups() -> dict:
 
 @router.get("/api/v1/admin/defaults", dependencies=ADMIN)
 async def admin_defaults() -> dict:
-    """The deployment's defaults that a KB's own settings replace."""
-    return {"rerank_instruction": settings().rerank_instruction}
+    """The deployment's defaults that a KB's own settings replace, and the
+    document sources a KB can fetch its originals from (lancy.originals)."""
+    return {"rerank_instruction": settings().rerank_instruction,
+            "document_sources": [{"name": s["name"], "title": s["title"]} for s in originals.describe()]}
 
 
 @router.put("/api/v1/admin/kbs/{kb}", dependencies=ADMIN)
@@ -142,6 +146,60 @@ async def admin_kb_filters(kb: str, request: FiltersRequest) -> dict:
     if not found:
         raise HTTPException(status_code=404, detail="no such KB")
     return {"name": kb, "filters": [f.model_dump() for f in request.filters]}
+
+
+class DocumentSourceRequest(BaseModel):
+    # A source of DOCUMENT_SOURCES by name; null: the KB keeps its pushed files.
+    source: str | None = None
+
+
+@router.put("/api/v1/admin/kbs/{kb}/document-source")
+async def admin_kb_document_source(kb: str, request: DocumentSourceRequest,
+                                   user: auth.User = Depends(admin_user)) -> dict:
+    """Where the KB's originals come from: a document source (pushes then
+    need `source_ref`, and pushed files are kept only until indexed), or
+    null to keep every pushed file. Versions pushed before keep their files.
+    Logged."""
+    try:
+        found = await asyncio.to_thread(kbs.set_document_source, kb, request.source)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not found:
+        raise HTTPException(status_code=404, detail="no such KB")
+    await asyncio.to_thread(events.record, "admin", "document_source_set", user_id=user.id, username=user.username,
+                            kb=kb, subject=request.source or "-")
+    return {"name": kb, "document_source": request.source}
+
+
+def _hashes_by_kb() -> dict[str, set[str]]:
+    rows = db.run(lambda con: con.execute(
+        "SELECT kb, content_hash FROM document_version WHERE status != 'deleted'").fetchall())
+    out: dict[str, set[str]] = {}
+    for kb, h in rows:
+        out.setdefault(kb, set()).add(h)
+    return out
+
+
+@router.get("/api/v1/admin/originals", dependencies=ADMIN)
+async def admin_originals() -> dict:
+    """The document sources configured (name, title, host, auth kind; never
+    a credential), the KBs that use each, and the originals cache: files,
+    bytes, oldest and newest use (Unix time), its limits, files per KB."""
+    listed = await asyncio.to_thread(kbs.list_kbs)
+    sources = [s | {"kbs": [k["name"] for k in listed if k["document_source"] == s["name"]]}
+               for s in originals.describe()]
+    return {"sources": sources, "cache": await asyncio.to_thread(originals.summary, await asyncio.to_thread(
+        _hashes_by_kb))}
+
+
+@router.delete("/api/v1/admin/originals/cache")
+async def admin_clear_originals(user: auth.User = Depends(admin_user)) -> dict:
+    """Empty the originals cache: every original not kept is fetched from its
+    document source again when next needed. Logged."""
+    removed = await asyncio.to_thread(originals.clear)
+    await asyncio.to_thread(events.record, "admin", "originals_cleared", user_id=user.id, username=user.username,
+                            detail=removed)
+    return removed
 
 
 class TokenRequest(BaseModel):

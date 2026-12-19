@@ -16,7 +16,8 @@ const OUTCOMES: Record<LogKind, string[]> = {
     login: ["success", "failed", "blocked", "error"],
     ingest: ["indexed", "metadata_updated", "reindex_queued", "duplicate_file", "failed", "cancelled", "invalid", "valid", "deleted"],
     retention: ["success", "error"],
-    admin: ["kb_deleted", "password_set"],
+    admin: ["kb_deleted", "password_set", "document_source_set", "originals_cleared"],
+    original: ["changed", "refused", "unreachable", "not_found", "too_large"],
 };
 const RETENTION_COUNTS = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"] as const;
 
@@ -26,7 +27,7 @@ function Outcome({ outcome }: { outcome: string }) {
         ? "bg-primary/10 text-primary"
         : ["failed", "error", "kb_deleted"].includes(outcome)
           ? "bg-destructive/10 text-destructive"
-          : ["blocked", "cancelled", "invalid"].includes(outcome)
+          : ["blocked", "cancelled", "invalid", "changed", "refused", "unreachable", "not_found", "too_large"].includes(outcome)
             ? "bg-warning-background text-warning"
             : "bg-muted text-muted-foreground";
     return (
@@ -59,7 +60,9 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
                       t("log.versions", { count: d.versions ?? 0 }),
                       t("retention.count.batch_jobs", { count: d.batch_jobs ?? 0 }),
                   ].join(" · ")
-                : (e.subject ?? ""),
+                : e.outcome === "originals_cleared"
+                  ? size(d.bytes ?? 0)
+                  : [e.kb, e.subject].filter(Boolean).join(" · "),
         ];
     const what = [e.kb, e.subject, d.filename].filter(Boolean).join(" · ");
     const facts = [

@@ -1,0 +1,42 @@
+# Document sources: where a KB's originals are fetched from, instead of
+# keeping every pushed file (docs/adr/0003-originals-from-the-dms.md).
+# Point DOCUMENT_SOURCES at a copy of this file, mounted read-only; choose a
+# source per KB in Administration → Knowledge bases → Originals.
+#
+# One request fetches one file by the reference the push brought
+# (`source_ref`). Placeholders: {source_ref}, {doc_id}, {revision}, {version},
+# {filename} from Lancy's record of the version, and the source's `values`.
+# In the URL a record's value is written {name|url} (one encoded path
+# segment); in `params` and `json` it is data, never spliced into text.
+# Credentials come from the environment variables named here, never from
+# this file. Check a source with:
+#
+#   python -m lancy.originals check <source> <source_ref> [--sha256 <content_hash>]
+
+sources:
+  # PRO.FILE AppServer REST API. The reference is the PDF entity's key, which
+  # changes with every version, so it always downloads the pushed file.
+  profile:
+    title: PRO.FILE
+    request:
+      method: POST
+      url: "{base}/Procad/Profile/AppServer/rest/{tenant}/secure/Procad.ProfileNT.Services.MobilityService.IMobilityService/DownloadFileAttachment"
+      headers: { X-AppId: de.companyname.app1, Accept-Language: de }
+      json: [{ key: "{source_ref}" }]
+    values: { base: "http://procadapp", tenant: profile }
+    auth: { basic: { username_env: DMS_USERNAME, password_env: DMS_PASSWORD } }
+    source_ref_pattern: "urn:key:Document:[0-9]+"
+    # The AppServer has no HTTPS yet: the password goes in clear text.
+    allow_http: true
+
+  # A REST DMS with a bearer token, its file id in the path.
+  rest-dms:
+    title: Example DMS
+    request:
+      method: GET
+      url: "https://dms.example.com/api/files/{source_ref|url}/content"
+    auth: { bearer: { token_env: DMS_TOKEN } }
+    # An internal CA: its certificate, mounted with this file.
+    # ca_bundle: /app/certs/dms-ca.pem
+    timeout_s: 10        # until the answer starts
+    read_timeout_s: 30   # between two blocks of the download

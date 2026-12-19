@@ -32,7 +32,8 @@ logger = logging.getLogger("lancy.ingest")
 
 
 async def index_file(
-    path: Path, kb: str, doc: str, store, embedder, os_client, meta: dict | None = None
+    path: Path, kb: str, doc: str, store, embedder, os_client, meta: dict | None = None,
+    content_hash: str | None = None,
 ) -> tuple[parsing.ParseResult, list[Document], dict[str, int], dict]:
     """Parse, clean, chunk, check, embed and write one file; returns the
     parse, the chunks, the character clean-up counts and the quality checks
@@ -43,8 +44,9 @@ async def index_file(
     text, so an unchanged chunk overwrites itself), then those of the old
     ones that are not among them are removed. The document never drops out
     of search, and never holds two chunkings at once. Should the write fail,
-    only what it added is removed."""
-    parsed = await asyncio.to_thread(parsing.parse, path)
+    only what it added is removed. With the file's `content_hash`, a parse in
+    the parse cache is read without the file (lancy.parsing.parse)."""
+    parsed = await asyncio.to_thread(parsing.parse, path, content_hash)
     chars = parsing.clean(parsed)
     chunks = await asyncio.to_thread(parsing.chunk, parsed, kb, doc, meta)
     if not chunks:

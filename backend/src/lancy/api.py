@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
-from lancy import answer, batch, clients, db, llm_settings, ranking, retention, search
+from lancy import answer, batch, clients, db, llm_settings, originals, ranking, retention, search
 from lancy.deps import SESSION_COOKIE  # noqa: F401  (the session cookie's name, also for tests)
 from lancy.embedding import query_embedder
 from lancy.routes import admin, auth, chat, directory, intake, viewer
@@ -19,6 +19,8 @@ from lancy.routes import search as search_routes
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # A document source file that cannot be used stops the start, not a reader's first view.
+    await asyncio.to_thread(originals.check_sources)
     clients.os_client = search.client()
     clients.embedder = query_embedder()
     clients.ranker = ranking.ranker()
@@ -30,12 +32,13 @@ async def lifespan(app: FastAPI):
     await search.ensure_search_pipelines(clients.os_client)
     retention_loop = asyncio.create_task(retention.loop())
     batch_loop = asyncio.create_task(batch.loop(clients.os_client))
+    originals_loop = asyncio.create_task(originals.loop())
     try:
         yield
     finally:
         # Background work ends before the clients it uses close: the runners,
         # and answers still being written for a client that went away.
-        tasks = [retention_loop, batch_loop, *chat.running_answers()]
+        tasks = [retention_loop, batch_loop, originals_loop, *chat.running_answers()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

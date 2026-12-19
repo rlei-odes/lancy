@@ -93,6 +93,17 @@ class Settings(BaseSettings):
     # comma-separated: add the DMS's own handler (`http,https,mydms`).
     # javascript, data and vbscript are refused whatever is listed.
     external_url_schemes: str = "http,https"
+    # Document sources (lancy.originals, docs/adr/0003-originals-from-the-dms.md):
+    # a YAML file naming the systems a KB's originals can be fetched from,
+    # each with its request template. None: every KB keeps its pushed files.
+    document_sources: FilePath | None = None
+    # Originals fetched from a document source, and pushed files once indexed
+    # in a KB with one, by their SHA-256: a working set, not a copy of the
+    # DMS. A file unused for `originals_cache_days` goes, and the least
+    # recently used ones go first while the cache is over its size.
+    originals_cache_dir: Path = Path("data/originals")
+    originals_cache_days: float = 180
+    originals_cache_max_gb: float = 20
     # Where the corpus ingest read its files (`--corpus-root`): the citation
     # viewer serves a corpus document's original from here, by its `doc`
     # path. None: corpus originals are not served (pushed ones always are).

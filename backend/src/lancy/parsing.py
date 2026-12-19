@@ -158,15 +158,52 @@ def pdf_library() -> str:
     return f"{package} {version(package)}"
 
 
-def _cache_key(path: Path) -> str:
+def _reader(suffix: str) -> str:
     # The PDF backend, its library's version and the table reader change the
     # parse of PDFs (also as email attachments).
     reader = ""
-    if path.suffix.lower() in {".pdf", ".eml"}:
+    if suffix.lower() in {".pdf", ".eml"}:
         reader += f"pdf_backend:{settings().pdf_backend}:{pdf_library()}"
         if settings().table_vlm:
             reader += f"table_vlm:{settings().table_vlm_model}:{tables.READER_VERSION}"
-    return hashlib.sha256(path.read_bytes() + version("docling").encode() + reader.encode()).hexdigest()
+    return reader
+
+
+def file_hash(path: Path) -> str:
+    """SHA-256 of a file, read in blocks."""
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        while block := f.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _key(content_hash: str, suffix: str) -> str:
+    """The parse cache's key: the file's SHA-256 (as stored with a pushed
+    version, so a parse is found without the file: lancy.originals) with the
+    parser's versions."""
+    return hashlib.sha256(f"{content_hash}:{version('docling')}:{_reader(suffix)}".encode()).hexdigest()
+
+
+def _cache_key(path: Path) -> str:
+    return _key(file_hash(path), path.suffix)
+
+
+def _legacy_key(path: Path) -> str:
+    """The key before Lancy 0.11: a hash over the file's bytes themselves."""
+    return hashlib.sha256(path.read_bytes() + version("docling").encode() + _reader(path.suffix).encode()).hexdigest()
+
+
+def _entry(cache_dir: Path, path: Path, content_hash: str | None) -> Path:
+    """The cache entry of a file, by its hash when known. An entry under the
+    key from before 0.11 is renamed to the new key, while the file is there
+    to compute the old one."""
+    entry = cache_dir / f"{_key(content_hash or file_hash(path), path.suffix)}.json"
+    if not entry.exists() and path.is_file():
+        legacy = cache_dir / f"{_legacy_key(path)}.json"
+        if legacy.exists():
+            legacy.replace(entry)
+    return entry
 
 
 def _from_cache(data: dict) -> ParseResult:
@@ -179,28 +216,38 @@ def _from_cache(data: dict) -> ParseResult:
     )
 
 
-def cached(path: Path) -> ParseResult | None:
+def cached(path: Path, content_hash: str | None = None) -> ParseResult | None:
     """The file's parse from the parse cache, or None when it is not there
-    (never parses: the API reads what the ingest parsed). Blocking."""
+    (never parses: the API reads what the ingest parsed). With its
+    `content_hash`, the file itself need not be there: only its suffix
+    counts. Blocking."""
     cache_dir = settings().parse_cache_dir
-    if cache_dir is None:
+    if cache_dir is None or (content_hash is None and not path.is_file()):
         return None
-    entry = cache_dir / f"{_cache_key(path)}.json"
+    entry = _entry(cache_dir, path, content_hash)
     return _from_cache(json.loads(entry.read_text())) if entry.exists() else None
 
 
-def parse(path: Path) -> ParseResult:
+def is_cached(path: Path, content_hash: str) -> bool:
+    """Whether the parse cache holds the parse of a file with this hash and
+    `path`'s suffix (the file need not be there). Blocking."""
+    cache_dir = settings().parse_cache_dir
+    return cache_dir is not None and _entry(cache_dir, path, content_hash).exists()
+
+
+def parse(path: Path, content_hash: str | None = None) -> ParseResult:
     """Convert a file into one or more Docling documents, through the parse
     cache when one is configured. Blocking.
 
     The cache holds Docling's lossless JSON per file content and Docling
     version, so changing chunking or indexing settings re-chunks without
-    re-parsing.
+    re-parsing. With the file's `content_hash` (a pushed version's), a parse
+    in the cache is read without the file.
     """
     cache_dir = settings().parse_cache_dir
     if cache_dir is None:
         return _parse(path)
-    entry = cache_dir / f"{_cache_key(path)}.json"
+    entry = _entry(cache_dir, path, content_hash)
     if entry.exists():
         return _from_cache(json.loads(entry.read_text()))
     result = _parse(path)

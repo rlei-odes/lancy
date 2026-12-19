@@ -5,7 +5,10 @@
 The API is the only process on the app database (Turso locks the file per
 process), so the worker never opens it: it claims jobs and reports their end
 through the API's internal endpoints (`API_URL`, `WORKER_TOKEN`), reads the
-pushed file from the intake folder, and writes the chunks to OpenSearch. One
+pushed file from the intake folder, and writes the chunks to OpenSearch. In a
+KB with a document source (lancy.originals) a re-index may find the pushed
+file gone: it reads the originals cache, else the parse cache, and fetches the
+file from the source only when neither holds it. One
 job at a time, so a document is never indexed by two jobs at once. A job
 pushes a version, or re-indexes one from its stored file; either way the
 version's chunks are replaced, not added to (`ingest.index_file`). Chunks are
@@ -23,7 +26,7 @@ import logging
 
 import httpx
 
-from lancy import intake, parsing, search
+from lancy import intake, originals, parsing, search
 from lancy.config import settings
 from lancy.embedding import document_embedder
 from lancy.ingest import index_file
@@ -39,7 +42,23 @@ class Cancelled(Exception):
     pass
 
 
-async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embedder, os_client) -> None:
+def _source_file(job: dict, version: dict, source: str | None):
+    """The file to index: the pushed one, kept; else the cached original;
+    else, when the parse cache holds the parse, the pushed file's path all
+    the same (parsing reads the cache by the hash); else the original
+    fetched from the KB's document source. Blocking."""
+    path = intake.file_path(job["kb"], job["doc_id"], job["revision"], job["version"], version["filename"])
+    if path.is_file():
+        return path
+    if cached := originals.cached(version["content_hash"], version["filename"]):
+        return cached
+    if parsing.is_cached(path, version["content_hash"]):
+        return path
+    return originals.fetch(source, version)
+
+
+async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embedder, os_client,
+                  source: str | None = None) -> None:
     kb, doc_id, revision, ver = job["kb"], job["doc_id"], job["revision"], job["version"]
 
     async def step(name: str) -> None:
@@ -47,14 +66,14 @@ async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embed
         if resp.json()["cancel"]:
             raise Cancelled
 
-    path = intake.file_path(kb, doc_id, revision, ver, version["filename"])
+    path = await asyncio.to_thread(_source_file, job, version, source)
     meta = intake.chunk_meta(doc_id, revision, ver, version["metadata"])
     # The job's ID on its chunks: what a failed re-index wrote can be told apart (intake.fail_job).
     meta |= {"superseded": not version["current"], "invalid": version["status"] == "invalid",
              "ingest_job": job["id"]}
     await step("indexing")
     _, chunks, _, checks = await index_file(path, kb, intake.doc_path(doc_id, revision, ver, version["filename"]),
-                                            store, embedder, os_client, meta)
+                                            store, embedder, os_client, meta, version["content_hash"])
     await step("superseding")
     current = await _report_indexed(api, job["id"], len(chunks), meta["related"], checks, parsing.profile())
     logger.info("%s %s/%s: %d chunks; current %s", doc_id, revision, ver, len(chunks),
@@ -121,6 +140,7 @@ async def main() -> None:
     async with httpx.AsyncClient(base_url=f"{s.api_url.rstrip('/')}/api/v1", headers=headers, timeout=120) as api:
         try:
             await search.ensure_mapping(os_client)
+            originals.check_sources()  # a document source file that cannot be used stops the worker at once
             await _fail_interrupted(api)
             logger.info("waiting for jobs at %s", s.api_url)
             while True:
@@ -135,9 +155,10 @@ async def main() -> None:
                 if resp.status_code == 204:
                     await asyncio.sleep(POLL_S)
                     continue
-                job, version = resp.json()["job"], resp.json()["version"]
+                claimed = resp.json()
+                job, version = claimed["job"], claimed["version"]
                 try:
-                    await run_job(api, job, version, store, embedder, os_client)
+                    await run_job(api, job, version, store, embedder, os_client, claimed.get("document_source"))
                 except Exception as exc:
                     # The API records the error and removes the version's
                     # chunks; the worker goes on with the next job.

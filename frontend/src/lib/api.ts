@@ -228,6 +228,20 @@ export type AdminKb = {
     rerank_instruction: string | null;
     groups: string[];
     filters: KbFilter[];
+    /** The document source its originals are fetched from (lancy.originals); null: pushed files are kept. */
+    document_source: string | null;
+};
+/** A document source of the deployment (DOCUMENT_SOURCES), never with a credential. */
+export type DocumentSource = { name: string; title: string; host: string; auth: string | null; kbs: string[] };
+/** The originals cache: files fetched from document sources, and pushed files once indexed. Times are Unix seconds. */
+export type OriginalsCache = {
+    files: number;
+    bytes: number;
+    oldest_use: number | null;
+    newest_use: number | null;
+    max_bytes: number;
+    max_days: number;
+    kbs: Record<string, { files: number; bytes: number }>;
 };
 /** An API token without its secret (lancy.tokens). */
 export type ApiToken = {
@@ -533,7 +547,15 @@ export const api = {
     resetLlm: () => request<LlmSettings>("/admin/llm", { method: "DELETE" }),
     adminKbs: () => request<AdminKb[]>("/admin/kbs"),
     adminGroups: () => request<{ groups: string[]; directory: string }>("/admin/groups"),
-    adminDefaults: () => request<{ rerank_instruction: string }>("/admin/defaults"),
+    adminDefaults: () => request<{ rerank_instruction: string; document_sources: { name: string; title: string }[] }>("/admin/defaults"),
+    /** Where a KB's originals come from: a document source, or null to keep its pushed files. */
+    saveKbDocumentSource: (name: string, source: string | null) =>
+        request<{ document_source: string | null }>(`/admin/kbs/${encodeURIComponent(name)}/document-source`, {
+            method: "PUT",
+            body: JSON.stringify({ source }),
+        }),
+    originals: () => request<{ sources: DocumentSource[]; cache: OriginalsCache }>("/admin/originals"),
+    clearOriginals: () => request<{ files: number; bytes: number }>("/admin/originals/cache", { method: "DELETE" }),
     saveKb: (name: string, title: string, rerankInstruction: string | null) =>
         request<{ name: string }>(`/admin/kbs/${encodeURIComponent(name)}`, {
             method: "PUT",

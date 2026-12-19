@@ -236,7 +236,8 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     # Queued: the version takes the new metadata, the same job stays.
     job = push({"title": "Reinigung", "status": "draft"}).json()["job_id"]
     r = push({"title": "Reinigung", "status": "review"}).json()
-    assert r == {"job_id": job, "unchanged": False, "metadata_updated": True, "same_file_as": []}
+    assert r == {"job_id": job, "unchanged": False, "metadata_updated": True, "same_file_as": [],
+                 "source_ref_recorded": False}
     assert version()["metadata"]["status"] == "review" and index.updates == []
 
     # Running: stored, and set on the chunks when the job ends.
@@ -250,7 +251,8 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     # Indexed: set on the chunks at once, without a job; the fields left out are removed.
     r = push({"title": "Reinigung", "status": "obsolete", "document_type": "SOP"})
     assert r.status_code == 200
-    assert r.json() == {"job_id": None, "unchanged": True, "metadata_updated": True, "same_file_as": []}
+    assert r.json() == {"job_id": None, "unchanged": True, "metadata_updated": True, "same_file_as": [],
+                        "source_ref_recorded": False}
     query, fields = index.updates[-1]
     assert {"term": {"doc_id": "SOP-7"}} in query["bool"]["filter"]
     assert fields == {"title": "Reinigung", "status": "obsolete", "document_type": "SOP", "related": [], "extra": {}}
@@ -259,7 +261,8 @@ def test_the_same_file_with_new_metadata_updates_the_metadata_only(admin, monkey
     assert v["related"] == []
     # The same file and metadata again: nothing.
     assert push({"title": "Reinigung", "status": "obsolete", "document_type": "SOP"}).json() == \
-        {"job_id": None, "unchanged": True, "metadata_updated": False, "same_file_as": []}
+        {"job_id": None, "unchanged": True, "metadata_updated": False, "same_file_as": [],
+         "source_ref_recorded": False}
     assert len(index.updates) == 2
     # A new title names the document in its passages' embeddings: indexed again from the stored
     # file, while the version stays searchable as it is.

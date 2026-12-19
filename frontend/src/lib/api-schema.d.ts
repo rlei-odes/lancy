@@ -13,7 +13,8 @@ export interface paths {
         };
         /**
          * Admin Defaults
-         * @description The deployment's defaults that a KB's own settings replace.
+         * @description The deployment's defaults that a KB's own settings replace, and the
+         *     document sources a KB can fetch its originals from (lancy.originals).
          */
         get: operations["admin_defaults_api_v1_admin_defaults_get"];
         put?: never;
@@ -228,6 +229,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/kbs/{kb}/document-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin Kb Document Source
+         * @description Where the KB's originals come from: a document source (pushes then
+         *     need `source_ref`, and pushed files are kept only until indexed), or
+         *     null to keep every pushed file. Versions pushed before keep their files.
+         *     Logged.
+         */
+        put: operations["admin_kb_document_source_api_v1_admin_kbs__kb__document_source_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/kbs/{kb}/fields": {
         parameters: {
             query?: never;
@@ -357,6 +381,49 @@ export interface paths {
          */
         post: operations["admin_check_llm_api_v1_admin_llm_check_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/originals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Originals
+         * @description The document sources configured (name, title, host, auth kind; never
+         *     a credential), the KBs that use each, and the originals cache: files,
+         *     bytes, oldest and newest use (Unix time), its limits, files per KB.
+         */
+        get: operations["admin_originals_api_v1_admin_originals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/originals/cache": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Clear Originals
+         * @description Empty the originals cache: every original not kept is fetched from its
+         *     document source again when next needed. Logged.
+         */
+        delete: operations["admin_clear_originals_api_v1_admin_originals_cache_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1092,7 +1159,8 @@ export interface paths {
         /**
          * Claim Job
          * @description The oldest queued job, now running, with its version (file name and
-         *     metadata as pushed); 204 when the queue is empty.
+         *     metadata as pushed) and the KB's document source (where the original is
+         *     fetched from when it is not kept); 204 when the queue is empty.
          */
         post: operations["claim_job_api_v1_internal_jobs_claim_post"];
         delete?: never;
@@ -1419,7 +1487,11 @@ export interface paths {
          *     The same file again queues nothing; with other metadata, the metadata
          *     replaces the version's without parsing. The KB's service token, or an
          *     admin session. Metadata the KB requires (its filters marked required)
-         *     must be present, or the push is refused.
+         *     must be present, or the push is refused. A KB with a document source
+         *     (docs/adr/0003-originals-from-the-dms.md) needs `source_ref`, the DMS's
+         *     reference of exactly this file: Lancy keeps the file only until it is
+         *     indexed (then as long as it stays in the originals cache) and fetches it
+         *     by the reference when it is needed again.
          */
         put: operations["push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put"];
         post?: never;
@@ -1451,6 +1523,10 @@ export interface paths {
          *     Only a PDF is shown inline: any other file is served on the app's own
          *     origin, where an HTML or SVG file would run its scripts, so it is always
          *     a download, sandboxed should a browser render it anyway.
+         *
+         *     In a KB with a document source, an original not kept or cached is
+         *     fetched from the DMS first, and served only when it is byte for byte the
+         *     file that was indexed.
          */
         get: operations["kb_file_api_v1_kbs__kb__file_get"];
         put?: never;
@@ -1920,6 +1996,11 @@ export interface components {
              * @default {}
              */
             metadata: string;
+            /**
+             * Source Ref
+             * @description the DMS's own reference of exactly this file, the one its download takes; required in a KB with a document source
+             */
+            source_ref?: string | null;
         };
         /** ChunkOut */
         ChunkOut: {
@@ -2380,6 +2461,11 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** DocumentSourceRequest */
+        DocumentSourceRequest: {
+            /** Source */
+            source?: string | null;
+        };
         /** FailedRequest */
         FailedRequest: {
             /**
@@ -2728,6 +2814,11 @@ export interface components {
              * @default []
              */
             same_file_as: string[];
+            /**
+             * Source Ref Recorded
+             * @default false
+             */
+            source_ref_recorded: boolean;
             /** Unchanged */
             unchanged: boolean;
         };
@@ -3335,7 +3426,7 @@ export interface operations {
     admin_events_api_v1_admin_events_get: {
         parameters: {
             query?: {
-                kind?: ("login" | "ingest" | "retention" | "admin") | null;
+                kind?: ("login" | "ingest" | "retention" | "admin" | "original") | null;
                 outcome?: string | null;
                 kb?: string | null;
                 days?: number | null;
@@ -3461,6 +3552,43 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_kb_document_source_api_v1_admin_kbs__kb__document_source_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentSourceRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -3748,6 +3876,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_originals_api_v1_admin_originals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    admin_clear_originals_api_v1_admin_originals_cache_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

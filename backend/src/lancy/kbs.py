@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from opensearchpy import AsyncOpenSearch
 
-from lancy import db, filters, intake, tokens
+from lancy import db, filters, intake, originals, tokens
 from lancy.auth import User
 from lancy.config import settings
 
@@ -51,6 +51,23 @@ def set_filters(name: str, offered: list[filters.KbFilter]) -> bool:
     return db.run(lambda con: con.execute("UPDATE kb SET filters = ? WHERE name = ?", (value, name)).rowcount) > 0
 
 
+def document_source(name: str) -> str | None:
+    """The document source the KB's originals are fetched from
+    (lancy.originals), or None when it keeps its pushed files. Blocking."""
+    row = db.run(lambda con: con.execute("SELECT document_source FROM kb WHERE name = ?", (name,)).fetchone())
+    return row[0] if row else None
+
+
+def set_document_source(name: str, source: str | None) -> bool:
+    """Fetch the KB's originals from `source`, or keep its pushed files
+    (None). False when there is no such KB; ValueError for a source that is
+    not configured. Versions pushed before keep their stored files. Blocking."""
+    if source is not None and source not in originals.sources():
+        raise ValueError(f"no document source {source!r} is configured")
+    return db.run(lambda con: con.execute(
+        "UPDATE kb SET document_source = ? WHERE name = ?", (source, name)).rowcount) > 0
+
+
 def exists(name: str) -> bool:
     return db.run(lambda con: con.execute("SELECT 1 FROM kb WHERE name = ?", (name,)).fetchone()) is not None
 
@@ -70,15 +87,16 @@ def set_groups(name: str, groups: list[str]) -> bool:
 def list_kbs() -> list[dict]:
     """Every KB with its groups (admin)."""
     def tx(con):
-        return (con.execute("SELECT name, title, created_at, rerank_instruction, filters FROM kb ORDER BY name").fetchall(),
+        return (con.execute("SELECT name, title, created_at, rerank_instruction, filters, document_source FROM kb"
+                            " ORDER BY name").fetchall(),
                 con.execute("SELECT kb, group_name FROM kb_access ORDER BY group_name").fetchall())
     rows, access = db.run(tx)
     groups: dict[str, list[str]] = {}
     for kb, g in access:
         groups.setdefault(kb, []).append(g)
     return [{"name": n, "title": t, "created_at": c, "rerank_instruction": i, "groups": groups.get(n, []),
-             "filters": json.loads(f) if f else []}
-            for n, t, c, i, f in rows]
+             "filters": json.loads(f) if f else [], "document_source": d}
+            for n, t, c, i, f, d in rows]
 
 
 def known_groups() -> list[str]:
@@ -124,8 +142,9 @@ def _busy(name: str) -> bool:
 async def delete(os_client: AsyncOpenSearch, name: str) -> dict | None:
     """Delete a KB: its chunks out of the index, its registry entry with the
     groups that read it and the API tokens' grants of it, its intake records
-    and pushed files, its batch jobs. Conversations and answer records stay
-    (the audit trail, removed by retention); with the KB gone, no user reads
+    and pushed files, the originals cached for it alone, its batch jobs.
+    Conversations and answer records stay (the audit trail, removed by
+    retention); with the KB gone, no user reads
     them. Returns what was removed, or None when there is no such KB. Raises
     KbBusy while an ingest or batch job on it is queued or running. The
     chunks go first, so a failure leaves the KB in place to delete again."""
@@ -143,12 +162,17 @@ async def delete(os_client: AsyncOpenSearch, name: str) -> dict | None:
         versions = con.execute("SELECT count(*) FROM document_version WHERE kb = ? AND status != 'deleted'",
                                (name,)).fetchone()[0]
         jobs = con.execute("SELECT count(*) FROM batch_job WHERE kb = ?", (name,)).fetchone()[0]
+        # Files no other KB holds: their cached originals go with the KB.
+        own = [r[0] for r in con.execute(
+            "SELECT DISTINCT content_hash FROM document_version WHERE kb = ? AND content_hash NOT IN"
+            " (SELECT content_hash FROM document_version WHERE kb != ?)", (name, name)).fetchall()]
         con.execute("DELETE FROM batch_item WHERE job_id IN (SELECT id FROM batch_job WHERE kb = ?)", (name,))
         for table in ("batch_job", "intake_job", "document_link", "document_version", "api_token_kb", "kb_access"):
             con.execute(f"DELETE FROM {table} WHERE kb = ?", (name,))
         con.execute("DELETE FROM kb WHERE name = ?", (name,))
-        return versions, jobs
-    versions, jobs = await db.run_async(tx)
+        return versions, jobs, own
+    versions, jobs, own = await db.run_async(tx)
+    await asyncio.to_thread(originals.forget, own)
     root = settings().intake_dir.resolve()
     folder = (root / quote(name, safe="")).resolve()
     if folder.exists() and folder != root and folder.is_relative_to(root):

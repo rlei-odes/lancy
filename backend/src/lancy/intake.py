@@ -19,6 +19,12 @@ at the end of its job. A changed `title` is the exception: it names the
 document in each chunk's embedding (`parsing.doc_title`), so the version is
 indexed again (from the parse cache).
 
+In a KB with a document source (lancy.originals), a push carries the
+source's reference of the file (`source_ref`); once the version is indexed,
+its pushed file moves into the originals cache, and the original is fetched
+from the source when it is needed again and no longer cached. Pushing the
+same file with a reference the version does not hold yet records it.
+
 Deleting removes the chunks from search and keeps the row as a tombstone for
 the audit trail. A push can ask for the document's other versions to be
 deleted once the new one is indexed.
@@ -38,11 +44,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from opensearchpy import AsyncOpenSearch
 
-from lancy import db
+from lancy import db, originals
 from lancy.config import settings
 from lancy.parsing import profile_id as parsing_profile_id
 
@@ -106,10 +112,11 @@ def file_path(kb: str, doc_id: str, revision: str, version: str, filename: str) 
 
 
 def original(kb: str, doc: str) -> Path | None:
-    """The file a document's chunks came from, by their `doc`: a pushed
-    version's in the intake folder, a corpus document's under `CORPUS_ROOT`.
-    None when it is not there. The path is checked to stay inside its
-    folder; the caller checks that the KB has the document. Blocking."""
+    """The file a document's chunks came from, by their `doc`, where it is
+    kept: a pushed version's in the intake folder, a corpus document's under
+    `CORPUS_ROOT`. None when it is not there (`locate` also finds it in the
+    originals cache). The path is checked to stay inside its folder; the
+    caller checks that the KB has the document. Opens no database. Blocking."""
     s = settings()
     roots = [s.intake_dir / quote(kb, safe="")] + ([s.corpus_root] if s.corpus_root else [])
     for root in roots:
@@ -117,6 +124,72 @@ def original(kb: str, doc: str) -> Path | None:
         if path.is_relative_to(root.resolve()) and path.is_file():
             return path
     return None
+
+
+def version_by_doc(kb: str, doc: str) -> dict | None:
+    """The pushed version whose chunks carry this `doc`, or None (a corpus
+    document, or none). Blocking."""
+    parts = doc.split("/")
+    if len(parts) != 4:
+        return None
+    v = get_version(kb, *(unquote(p) for p in parts[:3]))
+    return v if v is not None and doc_path(v["doc_id"], v["revision"], v["version"], v["filename"]) == doc else None
+
+
+@dataclass
+class Original:
+    """Where a document's original is: `path` when it is there now (kept,
+    or cached); else, for a pushed version (`version`) in a KB with a
+    document source (`source`), fetched by its reference."""
+    path: Path | None
+    version: dict | None
+    source: str | None
+
+    @property
+    def available(self) -> bool:
+        """There, or to be fetched; a fetch may still fail."""
+        return self.path is not None or bool(self.version and self.version["source_ref"] and self.source)
+
+
+def locate(kb: str, doc: str) -> Original:
+    """Where a document's original is, without fetching it. Blocking."""
+    path = original(kb, doc)
+    v = version_by_doc(kb, doc)
+    row = db.run(lambda con: con.execute("SELECT document_source FROM kb WHERE name = ?", (kb,)).fetchone())
+    if path is None and v is not None:
+        path = originals.cached(v["content_hash"], v["filename"])
+    return Original(path, v, row[0] if row else None)
+
+
+def open_original(kb: str, doc: str) -> Path:
+    """A document's original: kept, cached, or fetched from the KB's
+    document source. Raises originals.OriginalUnavailable. Blocking."""
+    o = locate(kb, doc)
+    if o.path is not None:
+        return o.path
+    if o.version is None:
+        raise originals.OriginalUnavailable("no_source", "the original of this document is not kept")
+    return originals.fetch(o.source, o.version)
+
+
+def release_stored(kb: str, doc_id: str, revision: str, version: str) -> bool:
+    """In a KB with a document source, an indexed version's pushed file moves
+    into the originals cache once the version has a reference to fetch it by
+    again; True when it moved. Blocking."""
+    def tx(con):
+        source = con.execute("SELECT document_source FROM kb WHERE name = ?", (kb,)).fetchone()
+        v = con.execute("SELECT filename, content_hash, source_ref, status FROM document_version"
+                        " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+                        (kb, doc_id, revision, version)).fetchone()
+        return source[0] if source else None, v
+    source, v = db.run(tx)
+    if not source or v is None or not v[2] or v[3] not in ("indexed", "invalid"):
+        return False
+    path = file_path(kb, doc_id, revision, version, v[0])
+    if not path.is_file():
+        return False
+    originals.keep(path, v[1], v[0])
+    return True
 
 
 # Schemes that run code in the reader's browser: never a link, whatever
@@ -193,11 +266,13 @@ class Pushed:
     # Other documents' versions with the same file ("doc_id/revision/version"),
     # not deleted: one file under several document IDs.
     same_file_as: list[str] = field(default_factory=list)
+    # The push recorded a `source_ref` for a version that holds this file already.
+    source_ref_recorded: bool = False
 
 
 def push(
     kb: str, doc_id: str, revision: str, version: str, filename: str, source: BinaryIO, metadata: dict,
-    delete_previous: bool,
+    delete_previous: bool, source_ref: str | None = None,
 ) -> Pushed:
     """Store a pushed file and queue its job. The same file again queues
     nothing: an indexed (or invalid) version reports changed metadata for
@@ -205,7 +280,8 @@ def push(
     and a running job is marked to set it on its chunks at the end. The file
     is read in blocks, never whole, and appears under its name only once
     complete. A changed title queues the version again (see the module's
-    docstring). Blocking."""
+    docstring). `source_ref`: the document source's reference of the file
+    (lancy.originals); the same file with another reference records it. Blocking."""
     split_metadata(metadata)  # rejects malformed metadata before anything is stored
     content_hash = _sha256(source)
     key = (kb, doc_id, revision, version)
@@ -215,8 +291,15 @@ def push(
             "SELECT doc_id, revision, version FROM document_version"
             " WHERE kb = ? AND content_hash = ? AND doc_id != ? AND status != 'deleted' ORDER BY doc_id",
             (kb, content_hash, doc_id)).fetchall()]
+        row = con.execute("SELECT content_hash, source_ref FROM document_version"
+                          " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?", key).fetchone()
+        recorded = source_ref is not None and row is not None and row[0] == content_hash and row[1] != source_ref
+        if recorded:
+            con.execute("UPDATE document_version SET source_ref = ?, updated_at = ?"
+                        " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?", (source_ref, now(), *key))
         pushed = _push(con)
         pushed.same_file_as = twins
+        pushed.source_ref_recorded = recorded
         return pushed
 
     def _push(con) -> Pushed:
@@ -268,14 +351,15 @@ def push(
         pushed = now()
         con.execute(
             """INSERT INTO document_version (kb, doc_id, revision, version, filename, content_hash, metadata,
-                   status, pushed_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+                   status, pushed_at, updated_at, source_ref)
+               VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
                ON CONFLICT (kb, doc_id, revision, version) DO UPDATE SET
                    filename = excluded.filename, content_hash = excluded.content_hash,
                    metadata = excluded.metadata, status = 'pending', error = NULL,
-                   pushed_at = excluded.pushed_at, deleted_at = NULL, updated_at = excluded.updated_at""",
+                   pushed_at = excluded.pushed_at, deleted_at = NULL, updated_at = excluded.updated_at,
+                   source_ref = excluded.source_ref""",
             (kb, doc_id, revision, version, Path(filename).name, content_hash, json.dumps(metadata, ensure_ascii=False),
-             pushed, pushed),
+             pushed, pushed, source_ref),
         )
         job_id = uuid.uuid4().hex
         con.execute(
@@ -459,7 +543,7 @@ def finish_job(job_id: str, state: str, error: str | None = None) -> None:
 
 _VERSION_COLUMNS = [
     "kb", "doc_id", "revision", "version", "filename", "content_hash", "metadata", "status", "current", "chunks",
-    "error", "pushed_at", "indexed_at", "deleted_at", "checks", "updated_at", "profile", "profile_id",
+    "error", "pushed_at", "indexed_at", "deleted_at", "checks", "updated_at", "profile", "profile_id", "source_ref",
 ]
 
 
@@ -702,6 +786,7 @@ async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, relat
         await _set_chunk_metadata(os_client, kb, doc_id, revision, version, metadata)
         related = split_metadata(metadata)[2]
     await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related, checks, profile)
+    await asyncio.to_thread(release_stored, kb, doc_id, revision, version)
     current = await refresh(os_client, kb, doc_id)
     if job["delete_previous"]:
         for other in await asyncio.to_thread(list_versions, kb, doc_id):

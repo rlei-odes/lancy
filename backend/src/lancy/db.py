@@ -102,6 +102,7 @@ _SCHEMA = [
         updated_at TEXT,                   -- the last change of any kind: push, status, current, metadata
         profile TEXT,                      -- JSON: the ingest profile it was indexed under (lancy.parsing.profile)
         profile_id TEXT,                   -- its short ID; another than the current one: stale
+        source_ref TEXT,                   -- the document source's reference of the file (lancy.originals); NULL: none
         PRIMARY KEY (kb, doc_id, revision, version)
     )""",
     # Related documents, as the DMS names them (by document ID).
@@ -163,7 +164,8 @@ _SCHEMA = [
         title TEXT NOT NULL,
         created_at TEXT NOT NULL,
         rerank_instruction TEXT,           -- NULL: the deployment's RERANK_INSTRUCTION
-        filters TEXT                       -- JSON: [{field, required}] the KB offers as filters; NULL: none
+        filters TEXT,                      -- JSON: [{field, required}] the KB offers as filters; NULL: none
+        document_source TEXT               -- lancy.originals: the source its originals are fetched from; NULL: pushed files kept
     )""",
     """CREATE TABLE IF NOT EXISTS kb_access (
         kb TEXT NOT NULL,
@@ -287,6 +289,8 @@ _ADDED_COLUMNS = [
     ("document_version", "profile", "TEXT"),  # NULL: indexed before profiles, stale
     ("document_version", "profile_id", "TEXT"),
     ("intake_job", "reason", "TEXT NOT NULL DEFAULT 'push'"),
+    ("document_version", "source_ref", "TEXT"),  # NULL: no reference in a document source
+    ("kb", "document_source", "TEXT"),  # NULL: pushed files kept
 ]
 
 # Indexes on added columns, created once the columns exist, and added

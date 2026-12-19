@@ -3,7 +3,19 @@
 import { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Archive, BarChart3, Cpu, Database, FileText, KeyRound, KeySquare, ScrollText, SlidersHorizontal, Users } from "lucide-react";
+import {
+    Archive,
+    BarChart3,
+    Cpu,
+    Database,
+    FileText,
+    HardDrive,
+    KeyRound,
+    KeySquare,
+    ScrollText,
+    SlidersHorizontal,
+    Users,
+} from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { AppFrame, BackToChat, FrameContent, navItem, Sidebar } from "@/components/app-frame";
@@ -11,6 +23,7 @@ import { AppFrame, BackToChat, FrameContent, navItem, Sidebar } from "@/componen
 const pages = [
     { href: "/admin", key: "admin.kbs", icon: Database },
     { href: "/admin/documents", key: "documents.title", icon: FileText },
+    { href: "/admin/originals", key: "originals.title", icon: HardDrive },
     { href: "/admin/accounts", key: "admin.accounts", icon: Users },
     { href: "/admin/tokens", key: "tokens.title", icon: KeySquare },
     { href: "/admin/stats", key: "stats.title", icon: BarChart3 },

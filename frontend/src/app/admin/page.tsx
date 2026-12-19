@@ -6,6 +6,7 @@ import { AdminKb, api, KbField, KbFilter } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
+import { Select } from "@/components/select";
 import { useFieldLabel } from "@/components/filter-bar";
 
 /** Set by Lancy at ingest: offered as a filter, never required of a push. */
@@ -147,10 +148,14 @@ function DeleteKb({ name, onDeleted }: { name: string; onDeleted: (text: string)
     );
 }
 
-/** One KB: title, the groups that read it, its reranker instruction, its filters; delete it. */
+type SourceOption = { name: string; title: string };
+
+/** One KB: title, the groups that read it, its reranker instruction, its filters, where its originals come from;
+ *  delete it. */
 function KbCard({
     kb,
     defaultInstruction,
+    sources,
     open,
     onToggle,
     onSaved,
@@ -158,6 +163,7 @@ function KbCard({
 }: {
     kb: AdminKb;
     defaultInstruction: string;
+    sources: SourceOption[];
     open: boolean;
     onToggle: () => void;
     onSaved: () => void;
@@ -168,6 +174,7 @@ function KbCard({
     const [groups, setGroups] = useState(kb.groups);
     const [instruction, setInstruction] = useState(kb.rerank_instruction ?? "");
     const [filters, setFilters] = useState(kb.filters);
+    const [source, setSource] = useState(kb.document_source ?? "");
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
 
@@ -175,7 +182,9 @@ function KbCard({
         title.trim() !== kb.title ||
         (instruction.trim() || null) !== kb.rerank_instruction ||
         [...groups].sort().join("\n") !== [...kb.groups].sort().join("\n") ||
-        JSON.stringify(filters) !== JSON.stringify(kb.filters);
+        JSON.stringify(filters) !== JSON.stringify(kb.filters) ||
+        (source || null) !== kb.document_source;
+    const sourceTitle = (name: string) => sources.find((s) => s.name === name)?.title ?? t("admin.documentSourceMissing", { source: name });
 
     const save = async () => {
         setBusy(true);
@@ -183,6 +192,7 @@ function KbCard({
             await api.saveKb(kb.name, title.trim() || kb.name, instruction.trim() || null);
             await api.saveKbGroups(kb.name, groups);
             await api.saveKbFilters(kb.name, filters);
+            if ((source || null) !== kb.document_source) await api.saveKbDocumentSource(kb.name, source || null);
             setNotice({ ok: true, text: t("admin.saved") });
             onSaved();
         } catch (e) {
@@ -208,6 +218,7 @@ function KbCard({
                     {kb.rerank_instruction && ` · ${t("admin.ownInstruction")}`}
                     {kb.filters.length > 0 &&
                         ` · ${kb.filters.length === 1 ? t("admin.filterOne") : t("admin.filterCount", { count: kb.filters.length })}`}
+                    {kb.document_source && ` · ${t("admin.originalsFrom", { source: sourceTitle(kb.document_source) })}`}
                 </span>
             </button>
             {open && (
@@ -229,6 +240,25 @@ function KbCard({
                         />
                     </Field>
                     <FilterFields kb={kb.name} value={filters} onChange={setFilters} />
+                    {(sources.length > 0 || kb.document_source) && (
+                        <div className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium">{t("admin.documentSource")}</span>
+                            <Select
+                                className="w-80 max-w-full"
+                                label={t("admin.documentSource")}
+                                value={source}
+                                onChange={setSource}
+                                options={[
+                                    { value: "", label: t("admin.documentSourceKeep") },
+                                    ...sources.map((s) => ({ value: s.name, label: s.title })),
+                                    ...(kb.document_source && !sources.some((s) => s.name === kb.document_source)
+                                        ? [{ value: kb.document_source, label: sourceTitle(kb.document_source) }]
+                                        : []),
+                                ]}
+                            />
+                            <span className="text-[12px] text-muted-foreground">{t("admin.documentSourceHint")}</span>
+                        </div>
+                    )}
                     <div className="flex items-center gap-3">
                         <SaveButton dirty={dirty} busy={busy} onSave={save} />
                         <Notice notice={notice} />
@@ -296,6 +326,7 @@ export default function KbsPage() {
     const { t } = useI18n();
     const [kbs, setKbs] = useState<AdminKb[] | null>(null);
     const [defaultInstruction, setDefaultInstruction] = useState("");
+    const [sources, setSources] = useState<SourceOption[]>([]);
     const [open, setOpen] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [deleted, setDeleted] = useState<string | null>(null);
@@ -306,6 +337,7 @@ export default function KbsPage() {
                 .then(([list, defaults]) => {
                     setKbs(list);
                     setDefaultInstruction(defaults.rerank_instruction);
+                    setSources(defaults.document_sources);
                     setError(null);
                 })
                 .catch((e) => setError(errorText(e))),
@@ -332,6 +364,7 @@ export default function KbsPage() {
                     key={kb.name}
                     kb={kb}
                     defaultInstruction={defaultInstruction}
+                    sources={sources}
                     open={open === kb.name}
                     onToggle={() => setOpen((o) => (o === kb.name ? null : kb.name))}
                     onSaved={load}

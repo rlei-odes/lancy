@@ -57,6 +57,9 @@ x-backend-env: &backend-env
   APP_DB_PATH: /app/data/lancy.db
   INTAKE_DIR: /app/data/intake
   PARSE_CACHE_DIR: /app/data/parsed
+  # Originals fetched from a KB's document source (DOCUMENT_SOURCES in .env,
+  # e.g. /app/certs/document-sources.yaml next to its CA bundle).
+  ORIGINALS_CACHE_DIR: /app/data/originals
   # Uvicorn takes the client address from X-Forwarded-For: the API is
   # reachable only through Caddy on the internal network.
   FORWARDED_ALLOW_IPS: "*"

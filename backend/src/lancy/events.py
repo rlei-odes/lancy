@@ -30,7 +30,9 @@ from typing import Literal, get_args
 from lancy import db
 
 # What the log records; the admin route filters by the same type.
-Kind = Literal["login", "ingest", "retention", "admin"]
+# `original`: a document's original that could not be fetched from its KB's
+# document source (lancy.originals), with why as the outcome.
+Kind = Literal["login", "ingest", "retention", "admin", "original"]
 KINDS: list[str] = list(get_args(Kind))
 
 _COLUMNS = ["id", "created_at", "kind", "outcome", "user_id", "username", "address", "kb", "subject", "detail"]
