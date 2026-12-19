@@ -92,14 +92,29 @@ def _index(client, job_id: str) -> None:
                        json={"chunks": 3, "related": []}).status_code == 200
 
 
-def test_a_push_needs_a_reference_the_source_can_have_given(kb):
+def test_a_reference_must_be_one_the_source_can_have_given(kb):
     client, headers, _, _ = kb
-    assert _push(client, headers, None).status_code == 422
     assert _push(client, headers, "98631").status_code == 422
     r = _push(client, headers)
     assert r.status_code == 202, r.text
     [v] = client.get("/api/v1/kbs/dms/documents", headers=headers).json()
     assert v["source_ref"] == "urn:key:Document:98631"
+
+
+def test_a_file_from_outside_the_dms_keeps_its_file(kb):
+    client, headers, dms, _ = kb
+    # Intranet Markdown in the same KB: no DMS number, no reference.
+    url = "/api/v1/kbs/dms/documents/intranet-onboarding/revisions/A/versions/1"
+    r = client.put(url, files={"file": ("Onboarding.md", b"# Onboarding\n\nFirst day.", "text/markdown")},
+                   headers=headers)
+    assert r.status_code == 202, r.text
+    _index(client, r.json()["job_id"])
+    kept = intake.file_path("dms", "intranet-onboarding", "A", "1", "Onboarding.md")
+    assert kept.exists()
+    saved = client.get("/api/v1/kbs/dms/file", params={"doc": "intranet-onboarding/A/1/Onboarding.md"},
+                       headers=headers)
+    assert saved.status_code == 200 and saved.headers["content-disposition"].startswith("attachment")
+    assert dms["requests"] == []
 
 
 def test_an_indexed_versions_file_moves_into_the_cache_and_is_served_from_there(kb):

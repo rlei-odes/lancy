@@ -51,7 +51,8 @@ async def push_document(
     metadata: str = Form("{}", description="JSON: the fixed fields (lancy.intake.FIXED_FIELDS), `related`, anything else"),
     delete_previous: bool = Form(False, description="delete the document's other versions once this one is indexed"),
     source_ref: str | None = Form(None, description="the DMS's own reference of exactly this file, the one its "
-                                                    "download takes; required in a KB with a document source"),
+                                                    "download takes; in a KB with a document source, Lancy keeps "
+                                                    "the file only until it is indexed"),
     user: auth.User = Depends(intake_caller("documents:write")),
 ) -> PushResponse:
     """Push one document version (the PDF, or an email with its attachments;
@@ -60,11 +61,12 @@ async def push_document(
     The same file again queues nothing; with other metadata, the metadata
     replaces the version's without parsing. The KB's service token, or an
     admin session. Metadata the KB requires (its filters marked required)
-    must be present, or the push is refused. A KB with a document source
-    (docs/adr/0003-originals-from-the-dms.md) needs `source_ref`, the DMS's
-    reference of exactly this file: Lancy keeps the file only until it is
-    indexed (then as long as it stays in the originals cache) and fetches it
-    by the reference when it is needed again."""
+    must be present, or the push is refused. In a KB with a document source
+    (docs/adr/0003-originals-from-the-dms.md), a push with `source_ref`, the
+    DMS's reference of exactly this file, has its file kept only until it is
+    indexed (then as long as it stays in the originals cache), and fetched
+    by the reference when it is needed again; a push without one (a file
+    from outside the DMS) keeps its file."""
     await intake_kb(user, kb)
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
@@ -76,8 +78,6 @@ async def push_document(
                 configured.check_ref(source_ref)
             else:
                 originals.check_ref(source_ref)
-        elif source is not None:
-            raise ValueError(f"source_ref: required, the KB fetches its originals from the document source {source}")
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     filename = file.filename or "document"

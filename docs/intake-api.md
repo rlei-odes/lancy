@@ -58,7 +58,7 @@ state.
 | `file` | The file, with its file name in `filename=` (the extension decides the format; UTF-8 is fine). A part that names its file only in the RFC 5987 form `filename*=` (as some .NET clients do) is refused with 422 |
 | `metadata` | JSON object, see below; default `{}` |
 | `delete_previous` | `true` deletes the document's other versions once this one is indexed; default `false` |
-| `source_ref` | The DMS's own reference of exactly this file, the one its download takes (PRO.FILE: the PDF's `urn:key:Document:<id>`, which changes with every version). Required in a KB with a document source (see Originals from the DMS); elsewhere optional, up to 2000 characters, no control characters |
+| `source_ref` | The DMS's own reference of exactly this file, the one its download takes (PRO.FILE: the PDF's `urn:key:Document:<id>`, which changes with every version). Optional, up to 2000 characters, no control characters; in a KB with a document source it must fit the source (see Originals from the DMS) |
 
 Formats: PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EML (with its attachments,
 recursively), MD, TXT. Any other extension is refused with 415; legacy
@@ -76,7 +76,7 @@ Responses:
 | 202 | `{"job_id": "<the waiting job>", "unchanged": false, …}` | The same file is queued or being indexed already: its job, no second one; `metadata_updated` when the metadata differed (the job's passages get the new metadata) |
 | 404 | | No such KB, or not one of the token's |
 | 413 / 415 | | File too large / format not read |
-| 422 | `detail` | Bad IDs, metadata not a JSON object, `related` not a list of strings, a required field missing (`missing required metadata: …`), or `source_ref` missing or not one of the KB's document source |
+| 422 | `detail` | Bad IDs, metadata not a JSON object, `related` not a list of strings, a required field missing (`missing required metadata: …`), or a `source_ref` that is not one of the KB's document source |
 
 "The same file" is decided by the SHA-256 of its bytes. A different file under
 the same `doc_id`/`revision`/`version` replaces the version's content (indexed
@@ -229,9 +229,10 @@ re-index reads it. An admin can instead let the KB fetch its originals from a
 sources are configured in the `DOCUMENT_SOURCES` file, see
 [ADR 0003](adr/0003-originals-from-the-dms.md)). Then:
 
-- every push needs `source_ref` (422 without);
-- once a version is indexed, its pushed file moves into the originals cache
-  and leaves the intake folder;
+- a push with `source_ref`: once its version is indexed, the pushed file
+  moves into the originals cache and leaves the intake folder;
+- a push without one (a file from outside the DMS, such as intranet pages
+  under an ID of your own) keeps its file, as in any other KB;
 - the viewer and a re-index use the cached file, and fetch it from the DMS by
   `source_ref` when it is not cached (a re-index only when the parse cache
   does not hold its parse);

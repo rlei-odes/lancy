@@ -561,7 +561,7 @@ export const de: Record<Key, string> = {
     "admin.documentSource": "Originale",
     "admin.documentSourceKeep": "Übermittelte Dateien behalten",
     "admin.documentSourceHint":
-        "Woher die Quellenansicht das Original eines Dokuments holt. Mit einer Dokumentquelle muss jede Übermittlung die Referenz des DMS auf die Datei enthalten (source_ref): Lancy behält die Datei nur, bis sie indexiert ist, danach im Originale-Cache, und holt sie aus dem DMS, wenn sie wieder gebraucht wird. Früher übermittelte Versionen behalten ihre Dateien.",
+        "Woher die Quellenansicht das Original eines Dokuments holt. Mit einer Dokumentquelle behält Lancy die Datei einer Übermittlung mit der Referenz des DMS (source_ref) nur, bis sie indexiert ist, danach im Originale-Cache, und holt sie aus dem DMS, wenn sie wieder gebraucht wird. Übermittlungen ohne Referenz und früher übermittelte Versionen behalten ihre Dateien.",
     "admin.documentSourceMissing": "{source} (nicht konfiguriert)",
     "admin.originalsFrom": "Originale aus {source}",
     "admin.tokenLabel": "Bezeichnung",

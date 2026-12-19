@@ -269,6 +269,52 @@ Bearer token. The worker indexes it; the job's state is at
 the repository: [examples/push_document.py](../../examples/push_document.py)
 (`uv run examples/push_document.py --help`).
 
+## Originals from a DMS
+
+By default a KB keeps every pushed file: the citation viewer shows it, a
+re-index reads it. A KB can instead fetch its originals from the DMS when
+they are needed, so the files are not kept twice
+([ADR 0003](../adr/0003-originals-from-the-dms.md)). The DMS's download is
+configured as a request template:
+
+1. Copy [examples/document-sources.yaml](../../examples/document-sources.yaml)
+   to `certs/document-sources.yaml` and keep the source for your DMS (the
+   example has PRO.FILE and a REST DMS with a token). Credentials are not in
+   the file: it names the environment variables that hold them.
+2. In `.env`, the file as the containers see it, and the credentials:
+   ```
+   DOCUMENT_SOURCES=/app/certs/document-sources.yaml
+   DMS_USERNAME=svc.lancy
+   DMS_PASSWORD=...
+   ```
+   Use a read-only account of its own: what it can see, Lancy can fetch.
+3. `docker compose up -d api worker`. A source file that cannot be used (an
+   unknown placeholder, a credential variable not set, credentials over
+   plain `http://` without `allow_http: true`) stops the API at its start,
+   with the reason in its log.
+4. Check the source with one file, by its reference in the DMS:
+   ```bash
+   docker compose exec api python -m lancy.originals check <source> <source_ref>
+   ```
+   It prints the file's size and SHA-256. A 401 is not retried, so a wrong
+   password does not lock the account.
+5. Choose the source for a KB: **Administration → Knowledge bases →
+   Originals**.
+
+From then on, a push to that KB that carries `source_ref` (the DMS's
+reference of exactly that file, [intake API](../intake-api.md#originals-from-the-dms))
+has its file kept only until it is indexed, then in the originals cache
+(`data/originals`; `ORIGINALS_CACHE_DAYS`, `ORIGINALS_CACHE_MAX_GB`), and
+fetched from the DMS when it is next needed and no longer cached. A fetched
+file must be byte for byte the pushed one, or it is not shown. Pushes
+without a reference, and versions pushed before, keep their files.
+**Administration → Originals** shows the sources, the cache and its use per
+KB, and can empty it; fetches that failed are in the event log (kind
+"Original").
+
+The host needs a network path to the DMS for this (PRO.FILE: the AppServer,
+port 80 until it has HTTPS).
+
 ## Upgrades
 
 Within a minor version (`LANCY_VERSION=0.10`), a pull brings the latest

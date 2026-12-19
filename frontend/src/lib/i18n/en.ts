@@ -551,7 +551,7 @@ export const en = {
     "admin.documentSource": "Originals",
     "admin.documentSourceKeep": "Keep the pushed files",
     "admin.documentSourceHint":
-        "Where the citation viewer gets a document's original. With a document source, every push must carry the DMS's reference of the file (source_ref): Lancy keeps the file only until it is indexed, then in the originals cache, and fetches it from the DMS when it is needed again. Versions pushed before keep their files.",
+        "Where the citation viewer gets a document's original. With a document source, a push that carries the DMS's reference of the file (source_ref) has its file kept only until it is indexed, then in the originals cache, and fetched from the DMS when it is needed again. Pushes without a reference, and versions pushed before, keep their files.",
     "admin.documentSourceMissing": "{source} (not configured)",
     "admin.originalsFrom": "originals from {source}",
     "admin.tokenLabel": "Label",

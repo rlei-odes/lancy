@@ -19,11 +19,13 @@ at the end of its job. A changed `title` is the exception: it names the
 document in each chunk's embedding (`parsing.doc_title`), so the version is
 indexed again (from the parse cache).
 
-In a KB with a document source (lancy.originals), a push carries the
-source's reference of the file (`source_ref`); once the version is indexed,
-its pushed file moves into the originals cache, and the original is fetched
-from the source when it is needed again and no longer cached. Pushing the
-same file with a reference the version does not hold yet records it.
+In a KB with a document source (lancy.originals), a push can carry the
+source's reference of the file (`source_ref`); once such a version is
+indexed, its pushed file moves into the originals cache, and the original is
+fetched from the source when it is needed again and no longer cached. A
+version without a reference (a file from outside the DMS) keeps its file.
+Pushing the same file with a reference the version does not hold yet records
+it.
 
 Deleting removes the chunks from search and keeps the row as a tombstone for
 the audit trail. A push can ask for the document's other versions to be

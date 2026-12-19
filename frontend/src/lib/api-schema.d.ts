@@ -239,10 +239,10 @@ export interface paths {
         get?: never;
         /**
          * Admin Kb Document Source
-         * @description Where the KB's originals come from: a document source (pushes then
-         *     need `source_ref`, and pushed files are kept only until indexed), or
-         *     null to keep every pushed file. Versions pushed before keep their files.
-         *     Logged.
+         * @description Where the KB's originals come from: a document source (a pushed file
+         *     with a `source_ref` is then kept only until indexed, and fetched by it
+         *     when needed again), or null to keep every pushed file. Versions pushed
+         *     before, and pushes without a reference, keep their files. Logged.
          */
         put: operations["admin_kb_document_source_api_v1_admin_kbs__kb__document_source_put"];
         post?: never;
@@ -1487,11 +1487,12 @@ export interface paths {
          *     The same file again queues nothing; with other metadata, the metadata
          *     replaces the version's without parsing. The KB's service token, or an
          *     admin session. Metadata the KB requires (its filters marked required)
-         *     must be present, or the push is refused. A KB with a document source
-         *     (docs/adr/0003-originals-from-the-dms.md) needs `source_ref`, the DMS's
-         *     reference of exactly this file: Lancy keeps the file only until it is
-         *     indexed (then as long as it stays in the originals cache) and fetches it
-         *     by the reference when it is needed again.
+         *     must be present, or the push is refused. In a KB with a document source
+         *     (docs/adr/0003-originals-from-the-dms.md), a push with `source_ref`, the
+         *     DMS's reference of exactly this file, has its file kept only until it is
+         *     indexed (then as long as it stays in the originals cache), and fetched
+         *     by the reference when it is needed again; a push without one (a file
+         *     from outside the DMS) keeps its file.
          */
         put: operations["push_document_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__put"];
         post?: never;
@@ -1998,7 +1999,7 @@ export interface components {
             metadata: string;
             /**
              * Source Ref
-             * @description the DMS's own reference of exactly this file, the one its download takes; required in a KB with a document source
+             * @description the DMS's own reference of exactly this file, the one its download takes; in a KB with a document source, Lancy keeps the file only until it is indexed
              */
             source_ref?: string | null;
         };

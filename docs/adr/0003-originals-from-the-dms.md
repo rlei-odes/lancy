@@ -65,9 +65,9 @@ The deployment names its document sources in a YAML file
 (`DOCUMENT_SOURCES`, mounted read-only; `examples/document-sources.yaml`).
 Each KB either keeps its pushed files (the default, as before) or names one
 of those sources (Administration → Knowledge bases → Originals, or `PUT
-/api/v1/admin/kbs/{kb}/document-source`). In a KB with a source, the pushed
-file is kept only until its version is indexed, then moved into the
-originals cache (below); whenever bytes are needed (the table above) and the
+/api/v1/admin/kbs/{kb}/document-source`). In a KB with a source, a pushed
+file with a reference (below) is kept only until its version is indexed,
+then moved into the originals cache (below); whenever bytes are needed (the table above) and the
 file is not cached, it is fetched from the DMS by the version's reference.
 Versions pushed before keep their stored files: whatever finds an original
 looks for a stored file first, then the cache, then the source.
@@ -83,8 +83,9 @@ a REST DMS: a file id or a download URL). Whatever pushes the version has
 just read it from the DMS, so it normally holds that id. Lancy stores it opaque in `document_version.source_ref`,
 checked for length, characters (no control characters) and, when the source
 sets one, its `source_ref_pattern`. In a KB with a source a push without
-`source_ref` is refused (422): a version Lancy could not fetch again would
-lose its original. The same file pushed again with a reference the version
+`source_ref` keeps its file, as in a KB without one: a file from outside the
+DMS (intranet pages under an ID of their own) can share the KB, and a
+version Lancy could not fetch again never loses its original. The same file pushed again with a reference the version
 does not hold records it without indexing again, and moves the kept file
 into the cache: that is how versions pushed before get their reference.
 
@@ -233,6 +234,8 @@ version keeps its index meanwhile.
 - **The parse cache migrates lazily** instead of by a one-off migration.
 - **The version list returns `source_ref`**, so a sync finds new DMS
   versions by their reference without downloading.
+- **A push without a reference is kept, not refused** (proposed: 422), so a
+  KB can hold files from outside the DMS next to the DMS's own.
 
 ## Open questions
 

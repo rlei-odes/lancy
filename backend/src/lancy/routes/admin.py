@@ -156,10 +156,10 @@ class DocumentSourceRequest(BaseModel):
 @router.put("/api/v1/admin/kbs/{kb}/document-source")
 async def admin_kb_document_source(kb: str, request: DocumentSourceRequest,
                                    user: auth.User = Depends(admin_user)) -> dict:
-    """Where the KB's originals come from: a document source (pushes then
-    need `source_ref`, and pushed files are kept only until indexed), or
-    null to keep every pushed file. Versions pushed before keep their files.
-    Logged."""
+    """Where the KB's originals come from: a document source (a pushed file
+    with a `source_ref` is then kept only until indexed, and fetched by it
+    when needed again), or null to keep every pushed file. Versions pushed
+    before, and pushes without a reference, keep their files. Logged."""
     try:
         found = await asyncio.to_thread(kbs.set_document_source, kb, request.source)
     except ValueError as exc:
