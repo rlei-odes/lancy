@@ -318,6 +318,13 @@ one KB per question, fixed for a conversation.
       the pool, so a pool over 100 is filled from both sub-queries.
 - [ ] Answer records do not record the retrieval settings in force; add
       them if a changed setting has to be traced per answer.
+- [ ] The LLM endpoint at runtime: `LLM_BASE_URL`, `LLM_MODEL`,
+      `LLM_API_KEY` and the thinking settings (`LLM_REASONING_EFFORT`,
+      `LLM_THINKING_LEVELS`) set in the administration, saved over the
+      deployment's values like the retrieval settings, with a check that the
+      endpoint answers (models, a tool call, JSON-schema output) before it
+      is saved. Swapping the LLM host's model then needs no edit of `.env`
+      and no restart of the API and worker.
 - [ ] BM25 statistics are index-wide: all KBs share `lancy-chunks-v2`, so the
       ranking inside one KB shifts when another KB is added or removed (and
       the approximate k-NN graph changes as the index grows). Measured

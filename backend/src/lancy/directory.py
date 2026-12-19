@@ -244,13 +244,15 @@ def identity(username: str, password: str, d: Directory) -> tuple[str, list[str]
     try:
         conn = _connection(server, d.bind_name(username), password, d)
     except LDAPBindError:
+        logger.warning("login refused: the directory refused the bind as %s", d.bind_name(username))
         return None
     search = conn
     try:
         search = _search_connection(server, conn, d)
         entries = _entry(search, username, d)
         if len(entries) != 1:
-            logger.warning("login refused: %d directory entries match the user name", len(entries))
+            logger.warning("login refused: %d directory entries match (%s=%s) under %s",
+                           len(entries), d.user_attribute, username, d.base_dn)
             return None
         return _identity(entries[0], username, d)
     finally:

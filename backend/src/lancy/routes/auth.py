@@ -72,6 +72,7 @@ async def login(request: LoginRequest, http: Request, response: Response) -> dic
     try:
         token = await asyncio.to_thread(auth.login, request.username, request.password)
     except LDAPException as exc:
+        logger.error("login: directory not reachable: %s: %s", type(exc).__name__, exc)
         await asyncio.to_thread(log, "error")
         raise HTTPException(status_code=503, detail="directory not reachable") from exc
     if token is None:
