@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.10.0](https://github.com/rlei-odes/lancy/compare/v0.9.0...v0.10.0) (2026-12-19)
+
+
+### Features
+
+* **backend:** ask about chosen documents, read in full when they fit ([6fc8def](https://github.com/rlei-odes/lancy/commit/6fc8defc082cf9c966a81e29eb406586c04dac92))
+* **backend:** open follow-ups, written freely from the previous answer ([5349a58](https://github.com/rlei-odes/lancy/commit/5349a5808181f5d3ef8b378e505445a9d4b2ff46))
+* **backend:** the chat shows the model reading, thinking and writing ([f0ca418](https://github.com/rlei-odes/lancy/commit/f0ca4181c3446d0cef13f1953efe2db51f752ffb))
+* **backend:** thinking level as a setting, cut-off replies kept for their record ([b51110b](https://github.com/rlei-odes/lancy/commit/b51110b74be7a62f1904a2c34a418801f31a991b))
+* **frontend:** buttons respond to hover and click, and show when busy ([b9652df](https://github.com/rlei-odes/lancy/commit/b9652df11b61080ef733e4805d2f8e9262bb8dfc))
+* **frontend:** document search as a second kind of inquiry ([96eb03b](https://github.com/rlei-odes/lancy/commit/96eb03b54e0417f1ecc4ccec999740daa17fa022))
+* **frontend:** document search as a second kind of inquiry ([0d420d0](https://github.com/rlei-odes/lancy/commit/0d420d00c8ea19be168220898b7cbc24f36ea1a7))
+* **frontend:** options follow the chat, and a new inquiry remembers them ([9037222](https://github.com/rlei-odes/lancy/commit/90372224682fcfd52d374e2ebe79ee80c6d4d3e5))
+* **frontend:** saved searches in the history, opened without searching ([fecb203](https://github.com/rlei-odes/lancy/commit/fecb20332ffe1c87ea75e06acebe67aa76995095))
+* **frontend:** switching from search back to ask animates in reverse ([535f3a6](https://github.com/rlei-odes/lancy/commit/535f3a6ba4b821be54003f0d9ab06b71d050e24c))
+* **frontend:** the answer's options in one menu, with the thinking level ([98a9080](https://github.com/rlei-odes/lancy/commit/98a90809d067319f80ce60e1241c81e9f5d20f86))
+* **retrieval:** probe shows how each passage was found and scored ([6a05ff2](https://github.com/rlei-odes/lancy/commit/6a05ff242e7aadabaf6faf2d4047be1a692575ea))
+
+
+### Bug Fixes
+
+* **backend:** a failed answer names the service it could not reach ([e883959](https://github.com/rlei-odes/lancy/commit/e883959225c6588e41fea61b0d7e75a2a2a72c31))
+* **backend:** cap a claim's text, quotes and the missing note at 2000 characters ([712e97b](https://github.com/rlei-odes/lancy/commit/712e97b1f0247e8328c6846afd66a523157b6bfd))
+* **backend:** close conversation concurrency windows on open streams and JSON turns ([a6d6b32](https://github.com/rlei-odes/lancy/commit/a6d6b3226e28d70f93245b0c6365e4e4381a4962))
+* **backend:** defer malformed streamed claims to InvalidReply, dedup parallel agent searches, clamp scope budget ([fdc6ba0](https://github.com/rlei-odes/lancy/commit/fdc6ba065c10f292b1919893d2bc223c5581c017))
+* **backend:** preserve open follow-up markdown when stopped and keep record metadata ([8259d2b](https://github.com/rlei-odes/lancy/commit/8259d2bef45bea2b127ceb163660fdf9a1ff3b89))
+* **backend:** save searches atomically and keep search_again working after filter changes ([f5a83e6](https://github.com/rlei-odes/lancy/commit/f5a83e6453f4ee92c64635bc56d97de70348854d))
+* **backend:** searches asked for in one turn keep to the agent's budget ([fe7157c](https://github.com/rlei-odes/lancy/commit/fe7157c71ca3f2f64980727af94c81171988940a))
+* **backend:** the agent's turns think at the chosen level; low by default ([e89c29c](https://github.com/rlei-odes/lancy/commit/e89c29c357180d2c8bdd30c9724f8dd7326dcf70))
+* **eval:** a connection per request in run_answers.py ([076a8ad](https://github.com/rlei-odes/lancy/commit/076a8ad2497a4849d9ea0833faadcbaef895f0ba))
+* **frontend:** clear checked search documents in one update and guard useDocSearch races ([0eac88d](https://github.com/rlei-odes/lancy/commit/0eac88dce41dfead04cd056d46e6b45c9fdb1258))
+* **frontend:** handle empty passages and open-answer citations in the viewer ([d5d3177](https://github.com/rlei-odes/lancy/commit/d5d31773ec9a6b632be13d840b5f2b407676467b))
+* **frontend:** the cursor is in the question box when an ask view opens ([5e92540](https://github.com/rlei-odes/lancy/commit/5e925404dcd3d9302e307c7fa348517c67abce06))
+* **frontend:** the inquiry choice stays put when switching modes ([aaf0a4b](https://github.com/rlei-odes/lancy/commit/aaf0a4bf541fa4e32f59b2ca91cdbd60f8327217))
+* **frontend:** the open toggle's hint is short, the question box unchanged ([f0fdb3f](https://github.com/rlei-odes/lancy/commit/f0fdb3fbd6c85415938c20172bfb6c56a6280465))
+* **frontend:** wait for session before loading a conversation so thinking level is kept ([66c91fd](https://github.com/rlei-odes/lancy/commit/66c91fdc13ff8a8d3b295a021f4202972e5e4c62))
+
 ## [0.9.0](https://github.com/rlei-odes/lancy/compare/v0.8.1...v0.9.0) (2026-12-13)
 
 
