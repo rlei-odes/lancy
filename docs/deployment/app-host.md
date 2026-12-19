@@ -138,7 +138,8 @@ there. `compose.yaml` fixes the ones that name this host's own services
 | `WORKER_TOKEN` | `openssl rand -hex 32` | shared by API and worker; without it the worker is refused |
 | `LOGIN_METHOD` | `ldap` or `oidc` | how users log in (the administration can change it later) |
 | `ADMIN_GROUP` | `CN=Lancy-Admins,OU=Groups,DC=corp,DC=example` | members are admins |
-| `LDAP_URL`, `LDAP_CA_FILE`, `LDAP_BIND_TEMPLATE`, `LDAP_BASE_DN`, `LDAP_USER_ATTRIBUTE`, `LDAP_DISPLAY_NAME_ATTRIBUTE` | see `.env.example` | LDAPS against Active Directory; a CA file that does not exist stops the API at start |
+| `LDAP_URL`, `LDAP_CA_FILE`, `LDAP_BIND_TEMPLATE`, `LDAP_BASE_DN`, `LDAP_USER_ATTRIBUTE`, `LDAP_DISPLAY_NAME_ATTRIBUTE` | see `.env.example` | LDAPS against Active Directory; a CA file that does not exist stops the API at start ([LDAP login](#ldap-login)) |
+| `LDAP_SEARCH_BIND_DN`, `LDAP_SEARCH_BIND_PASSWORD` | a read-only service account | optional: the directory's groups to choose from when granting a KB |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ADMIN_GROUP`, `OIDC_CA_FILE` | see `.env.example` | OpenID Connect (Keycloak, Entra ID); redirect URI `{PUBLIC_URL}/api/v1/auth/oidc/callback` |
 | `LOCAL_LOGIN` | `false` | local accounts; only for setting up |
 | `MAX_UPLOAD_MB` | `200` | the largest pushed file; Caddy allows 210 MB on `/api` |
@@ -312,3 +313,31 @@ docker compose down                      # stop and remove the containers (data 
 | A push answers 413 | larger than `MAX_UPLOAD_MB`, or Caddy's `max_size` |
 | Worker logs CUDA out of memory | the GPU is full: something besides the embedder and the worker uses it |
 | OpenSearch exits, `max virtual memory areas vm.max_map_count` | the sysctl from the prerequisites is missing |
+
+### LDAP login
+
+The login page tells two failures apart; the API log names the cause
+(`docker compose logs api | grep -i login`):
+
+| Login page | API log | Cause |
+|---|---|---|
+| "directory not reachable" | `directory not reachable: …` | the connection or its certificate: `LDAP_URL`'s host name must be a name in the domain controller's certificate (not an IP address), and `ldap-ca.pem` the CA that issued it |
+| "wrong user name or password" | `the directory refused the bind as …` | `LDAP_BIND_TEMPLATE` (`{username}@` and the UPN suffix, which can differ from the AD domain), or the password |
+| "wrong user name or password" | `0 directory entries match (…) under …` | the bind worked, the user's entry was not found: `LDAP_BASE_DN` (the `DC=` parts of the user's DN; on Windows `whoami /fqdn`), or `LDAP_USER_ATTRIBUTE` against what the user types. With `sAMAccountName` users type their short name (`whoami` after the backslash); with `userPrincipalName` the whole UPN, and the template is `{username}` alone |
+
+Logged in but not an admin: `ADMIN_GROUP` is compared with the user's
+direct groups (`memberOf`) as full DNs, case aside; membership through a
+nested group does not count. Logged in, open `/api/v1/auth/me`: its `groups`
+are the user's groups as Lancy reads them, so the admin group's DN can be
+copied from there. Admin rights are set at each login: log out and in again
+after a change.
+
+The administration's login page (Administration › Login) tests the same
+settings step by step, without a user and with a test login, once someone
+can log in as an admin.
+
+**Lookup account:** granting a KB to groups offers the groups Lancy has seen
+at logins; with a lookup account it offers every group of the directory. Set
+`LDAP_SEARCH_BIND_DN` (the service account's DN, or its UPN with Active
+Directory) and `LDAP_SEARCH_BIND_PASSWORD` in `.env`, then
+`docker compose up -d api worker`. The account needs only read access.
