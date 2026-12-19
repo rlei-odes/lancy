@@ -172,17 +172,26 @@ async def answer_in_conversation(
     """The next turn: answered from the conversation's KB; a follow-up sees the
     earlier turns and starts from the previous turn's passages."""
     c = await _conversation(conversation_id, user)
-    _not_running(conversation_id)
     _thinking(request.thinking)
     await _open_allowed(conversation_id, request)
-    earlier = await records.for_conversation(conversation_id)
-    try:
-        return await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
-                                   conversation_id, earlier, metadata=filters.load(c["filters"]),
-                                   documents=c["documents"], thinking=request.thinking, open_followup=request.open)
-    finally:
-        # A failed turn is recorded as well, and counts as one.
-        await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
+    _not_running(conversation_id)
+
+    async def run() -> answering.AnswerResponse:
+        earlier = await records.for_conversation(conversation_id)
+        try:
+            return await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
+                                       conversation_id, earlier, metadata=filters.load(c["filters"]),
+                                       documents=c["documents"], thinking=request.thinking, open_followup=request.open)
+        finally:
+            # A failed turn is recorded as well, and counts as one.
+            await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
+
+    task = asyncio.create_task(run())
+    _running[conversation_id] = task
+    task.add_done_callback(
+        lambda done: _running.pop(conversation_id, None) if _running.get(conversation_id) is done else None
+    )
+    return await task
 
 
 # Streamed answers being written, by conversation: one at a time in each.
@@ -216,9 +225,9 @@ async def _start_stream(
     are sent, so 404/409 come back as HTTP errors and two simultaneous posts
     cannot both start a turn."""
     c = await _conversation(conversation_id, user)
-    _not_running(conversation_id)
     _thinking(request.thinking)
     await _open_allowed(conversation_id, request)
+    _not_running(conversation_id)
     queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
 
     async def emit(event: str, data: dict) -> None:

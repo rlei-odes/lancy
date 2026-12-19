@@ -757,3 +757,53 @@ def test_stopping_an_open_follow_up_keeps_its_markdown_and_thinking(users, llm, 
     assert stopped["prompt_version"].startswith("open-")
     stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["answers"][-1]
     assert (stored["form"], stored["markdown"], stored["thinking"]) == ("open", stopped["markdown"], "high")
+
+
+def test_concurrent_open_streams_and_non_streaming_turns_reject_the_second_with_409(users, llm, monkeypatch):
+    client, _, anna, _, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    client.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Warum riss der Zahnriemen?"}, headers=anna)
+
+    started = asyncio.Event()
+    release = asyncio.Event()
+    real = llm.run_async
+
+    async def slow(messages, tools=None, **kwargs):
+        started.set()
+        await release.wait()
+        if "streaming_callback" in kwargs and "response_format" not in (kwargs.get("generation_kwargs") or {}):
+            text = "Kurz [S1]."
+            await kwargs["streaming_callback"](StreamingChunk(content=text))
+            return {"replies": [ChatMessage.from_assistant(text, meta={"finish_reason": "stop"})]}
+        return await real(messages, tools, **kwargs)
+
+    monkeypatch.setattr(llm, "run_async", slow)
+
+    async def run():
+        transport = httpx.ASGITransport(app=api.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            # Two simultaneous open streams: no await between _not_running and _running registration.
+            t1 = asyncio.create_task(
+                ac.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Kurz", "open": True}, headers=anna)
+            )
+            t2 = asyncio.create_task(
+                ac.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Kurz", "open": True}, headers=anna)
+            )
+            await started.wait()
+            release.set()
+            r1, r2 = await asyncio.gather(t1, t2)
+            assert sorted([r1.status_code, r2.status_code]) == [200, 409]
+
+            # A non-streaming turn blocks a second concurrent non-streaming turn.
+            started.clear()
+            release.clear()
+            t3 = asyncio.create_task(
+                ac.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Und dann?"}, headers=anna)
+            )
+            await started.wait()
+            r4 = await ac.post(f"/api/v1/conversations/{cid}/answer", json={"question": "Noch was?"}, headers=anna)
+            release.set()
+            r3 = await t3
+            assert (r3.status_code, r4.status_code) == (200, 409)
+
+    asyncio.run(run())
