@@ -40,6 +40,10 @@ so a reader can check the answer instead of trusting it. Where the documents say
 says so. The documents come from the DMS, pushed with their metadata; the models run on your
 GPUs, and nothing leaves the network.
 
+<p align="center">
+  <img src="docs/assets/chat-dark.png" alt="Lancy chat: an answer with citation chips after each claim, and the cited passages in the documents panel" width="900">
+</p>
+
 ## Features
 
 ### Answers you can check
