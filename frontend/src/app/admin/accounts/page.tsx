@@ -74,9 +74,18 @@ function AccountRow({ account, self, onChanged }: { account: Account; self: bool
                         {account.is_admin && <Badge tone="primary">{t("admin.isAdmin")}</Badge>}
                         {account.disabled && <Badge tone="warning">{t("admin.disabled")}</Badge>}
                     </div>
-                    <div className="mt-1 break-all font-mono text-[12px] text-muted-foreground">
-                        {account.groups.join(" · ") || t("admin.noGroups")}
-                    </div>
+                    {account.groups.length === 0 ? (
+                        <div className="mt-1 text-[12px] text-muted-foreground">{t("admin.noGroups")}</div>
+                    ) : (
+                        <details className="mt-1 text-[12px] text-muted-foreground">
+                            <summary className="cursor-pointer">{t("admin.groupCount", { count: account.groups.length })}</summary>
+                            <ul className="mt-1 flex flex-col gap-0.5 break-all font-mono">
+                                {account.groups.map((g) => (
+                                    <li key={g}>{g}</li>
+                                ))}
+                            </ul>
+                        </details>
+                    )}
                     <div className="mt-0.5 text-[12px] text-muted-foreground">
                         {account.last_login_at
                             ? t("admin.lastLogin", { when: formatDateTime(account.last_login_at) })

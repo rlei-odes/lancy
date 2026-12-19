@@ -318,7 +318,10 @@ one KB per question, fixed for a conversation.
       the pool, so a pool over 100 is filled from both sub-queries.
 - [ ] Answer records do not record the retrieval settings in force; add
       them if a changed setting has to be traced per answer.
-- [ ] The LLM endpoint at runtime: `LLM_BASE_URL`, `LLM_MODEL`,
+- [ ] An LLM page in the administration, beside Login: the endpoint in use
+      and a check button (the endpoint answers, its model and context
+      length, a tool call, JSON-schema output), as the login page tests the
+      directory. Then the endpoint at runtime: `LLM_BASE_URL`, `LLM_MODEL`,
       `LLM_API_KEY` and the thinking settings (`LLM_REASONING_EFFORT`,
       `LLM_THINKING_LEVELS`) set in the administration, saved over the
       deployment's values like the retrieval settings, with a check that the
