@@ -46,7 +46,8 @@ function asked(params: URLSearchParams): ({ query: string } & SearchOptions) | n
     if (!query || !kb) return null;
     let filters: Filters = {};
     try {
-        filters = JSON.parse(params.get("f") ?? "{}");
+        const parsed: unknown = JSON.parse(params.get("f") ?? "{}");
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) filters = parsed as Filters;
     } catch {
         // A hand-edited address: search without the filter rather than not at all.
     }
@@ -71,6 +72,7 @@ export function useDocSearch(active: boolean, onOptions: (o: SearchOptions) => v
     const [checked, setChecked] = useState<string[]>([]);
     // What is being loaded or run; an answer for anything else arrives too late and is dropped.
     const latest = useRef("");
+    const runSeq = useRef(0);
 
     const show = (s: SavedSearch) => {
         latest.current = s.id;
@@ -81,7 +83,7 @@ export function useDocSearch(active: boolean, onOptions: (o: SearchOptions) => v
     };
 
     const run = async (query: string, o: SearchOptions, replace = false) => {
-        const token = `run ${Date.now()}`;
+        const token = `run ${++runSeq.current}`;
         latest.current = token;
         setSaved(null);
         setError(null);
@@ -145,7 +147,7 @@ export function useDocSearch(active: boolean, onOptions: (o: SearchOptions) => v
         } catch (e) {
             if (latest.current === sid) setError(errorText(e));
         } finally {
-            setBusy(false);
+            if (latest.current === sid) setBusy(false);
         }
     };
 
@@ -160,6 +162,11 @@ export function useDocSearch(active: boolean, onOptions: (o: SearchOptions) => v
         if (saved) api.updateSearch(saved.id, { checked: next }).catch(() => undefined);
     };
 
+    const clearChecked = () => {
+        setChecked([]);
+        if (saved) api.updateSearch(saved.id, { checked: [] }).catch(() => undefined);
+    };
+
     return {
         // A search shown or on its way (an address with one), so the inquiry is not an empty one.
         opened: !!id || !!linked,
@@ -172,6 +179,7 @@ export function useDocSearch(active: boolean, onOptions: (o: SearchOptions) => v
         select: setSelected,
         checked,
         check,
+        clearChecked,
         run,
         again,
         // The search shown; none outside the search inquiry (the one last shown stays loaded for coming back).
@@ -481,6 +489,7 @@ export function SearchResults({
     onSelect,
     checked,
     onCheck,
+    onClearChecked,
     onAsk,
     searchedAt,
     onAgain,
@@ -492,6 +501,7 @@ export function SearchResults({
     onSelect: (doc: string) => void;
     checked: string[];
     onCheck: (doc: string, on: boolean) => void;
+    onClearChecked: () => void;
     onAsk: (documents: string[]) => void;
     // When the result was found (a saved search), and searching again.
     searchedAt: string | null;
@@ -568,7 +578,7 @@ export function SearchResults({
                     </Button>
                     <button
                         type="button"
-                        onClick={() => checked.forEach((doc) => onCheck(doc, false))}
+                        onClick={onClearChecked}
                         title={t("scope.clear")}
                         aria-label={t("scope.clear")}
                         className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"

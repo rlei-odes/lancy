@@ -419,6 +419,7 @@ export function Chat() {
                                 }}
                                 checked={search.checked}
                                 onCheck={search.check}
+                                onClearChecked={search.clearChecked}
                                 onAsk={(documents) => askAbout(options.kb, documents)}
                                 searchedAt={search.searchedAt}
                                 onAgain={search.again}
