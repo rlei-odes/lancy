@@ -40,22 +40,30 @@ def save(user_id: str, kb: str, query: str, filters: dict | None, include_supers
     again, its name and checked documents kept; else a new one. Blocking."""
     query = " ".join(query.split())
     filters_json = json.dumps(filters, ensure_ascii=False, sort_keys=True) if filters else None
-    same = db.run(lambda con: con.execute(
-        "SELECT id FROM search WHERE user_id = ? AND kb = ? AND query = ? AND filters IS ? AND include_superseded = ?"
-        " AND deleted_at IS NULL ORDER BY updated_at DESC",
-        (user_id, kb, query, filters_json, int(include_superseded))).fetchone())
-    if same:
-        searched(same[0], result)
-        return get(user_id, same[0], {kb})  # type: ignore[return-value]
+    result_json = json.dumps(result, ensure_ascii=False)
     now = _now()
-    sid = uuid.uuid4().hex
-    title = query[:TITLE_CHARS]
-    db.run(lambda con: con.execute(
-        "INSERT INTO search (id, user_id, kb, title, query, filters, include_superseded, result, checked,"
-        " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
-        (sid, user_id, kb, title, query, filters_json, int(include_superseded), json.dumps(result, ensure_ascii=False),
-         now, now)))
-    return get(user_id, sid, {kb})  # type: ignore[return-value]
+
+    def tx(con):
+        same = con.execute(
+            "SELECT id FROM search WHERE user_id = ? AND kb = ? AND query = ? AND filters IS ? AND include_superseded = ?"
+            " AND deleted_at IS NULL ORDER BY updated_at DESC",
+            (user_id, kb, query, filters_json, int(include_superseded)),
+        ).fetchone()
+        if same:
+            sid = same[0]
+            con.execute("UPDATE search SET result = ?, updated_at = ? WHERE id = ?", (result_json, now, sid))
+        else:
+            sid = uuid.uuid4().hex
+            con.execute(
+                "INSERT INTO search (id, user_id, kb, title, query, filters, include_superseded, result, checked,"
+                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+                (sid, user_id, kb, query[:TITLE_CHARS], query, filters_json, int(include_superseded), result_json,
+                 now, now),
+            )
+        row = con.execute(f"SELECT {', '.join(_COLUMNS)}, result FROM search WHERE id = ?", (sid,)).fetchone()
+        return _search(row[:-1], row[-1])
+
+    return db.run(tx)
 
 
 def get(user_id: str, search_id: str, kbs: set[str]) -> dict | None:

@@ -200,19 +200,19 @@ async def search_documents(request: DocumentSearchRequest,
     was found and the words the keyword search matched; and the documents
     the query names. Not saved: the app's searches are (`/api/v1/searches`)."""
     await readable_kb(request.kb, user)
-    return await _search_documents(request)
-
-
-async def _search_documents(request: DocumentSearchRequest) -> DocumentSearchResponse:
-    """The document search, the KB checked by the caller."""
     metadata = await kb_filter(request.kb, request.filters)
+    return await _search_documents(request, metadata)
+
+
+async def _search_documents(request: DocumentSearchRequest, metadata: filters.Filters) -> DocumentSearchResponse:
+    """The document search, the KB and filter checked by the caller."""
     passages, timings = await answering.retrieve(
         request.query, request.kb, request.pool or docsearch.POOL, True, include_superseded=request.include_superseded,
         metadata=metadata, explain=True,
     )
     t0 = time.perf_counter()
     named = await docsearch.named(clients.os_client, settings().index, request.kb, request.query,
-                                  request.include_superseded, clauses(metadata or {}))
+                                  request.include_superseded, clauses(metadata))
     timings["named"] = round((time.perf_counter() - t0) * 1000, 1)
     return DocumentSearchResponse(
         documents=[_hit(g) for g in docsearch.group(passages)],
@@ -287,8 +287,8 @@ async def save_search(request: DocumentSearchRequest, user: auth.User = Depends(
     it, and opening it shows the result as found. The same search again
     (query, KB, options) updates the saved one, its checked documents kept."""
     await readable_kb(request.kb, user)
-    result = await _search_documents(request)
     metadata = await kb_filter(request.kb, request.filters)
+    result = await _search_documents(request, metadata)
     saved = await asyncio.to_thread(searches.save, user.id, request.kb, request.query, filters.dump(metadata) or None,
                                     request.include_superseded, result.model_dump())
     return SavedSearch(**saved)
@@ -312,8 +312,10 @@ async def search_again(search_id: str, user: auth.User = Depends(current_user)) 
     """Search again with the same query and options; the new result replaces
     the saved one, the checked documents stay."""
     s = await _saved(search_id, user)
-    result = await _search_documents(DocumentSearchRequest(query=s["query"], kb=s["kb"], filters=s["filters"],
-                                                           include_superseded=s["include_superseded"]))
+    result = await _search_documents(
+        DocumentSearchRequest(query=s["query"], kb=s["kb"], include_superseded=s["include_superseded"]),
+        filters.load(s["filters"]),
+    )
     await asyncio.to_thread(searches.searched, search_id, result.model_dump())
     return SavedSearch(**await _saved(search_id, user))
 

@@ -133,3 +133,10 @@ def test_a_saved_search_shows_its_result_again_without_searching(app_db, monkeyp
     assert client.get("/api/v1/searches", headers=ben).json() == []
     assert client.delete(f"/api/v1/searches/{saved['id']}", headers=admin).status_code == 204
     assert client.get(f"/api/v1/searches/{saved['id']}", headers=admin).status_code == 404
+    # A saved search with a filter can still be run again if the KB later drops that filter.
+    assert client.put("/api/v1/admin/kbs/a/filters", json={"filters": [{"field": "document_type", "required": False}]},
+                      headers=admin).status_code == 200
+    filtered = client.post("/api/v1/searches", json={"query": "Riemen", "kb": "a", "filters": {"document_type": ["SOP"]}},
+                           headers=admin).json()
+    assert client.put("/api/v1/admin/kbs/a/filters", json={"filters": []}, headers=admin).status_code == 200
+    assert client.post(f"/api/v1/searches/{filtered['id']}/run", headers=admin).status_code == 200
