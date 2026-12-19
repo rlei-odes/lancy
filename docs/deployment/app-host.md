@@ -38,12 +38,22 @@ layout pages give the settings that differ.
 - **Docker Engine with Compose v2** and the **NVIDIA Container Toolkit**:
 
   ```bash
-  # Docker: https://docs.docker.com/engine/install/ (the distribution's packages)
-  # NVIDIA Container Toolkit: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
+  # Docker from the distribution's packages, e.g. Ubuntu:
+  sudo apt install -y docker.io docker-compose-v2
+  sudo usermod -aG docker "$USER"                   # then log in again
+  # NVIDIA Container Toolkit: the apt repository and package from
+  # https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
   sudo nvidia-ctk runtime configure --runtime=docker
   sudo systemctl restart docker
   docker run --rm --gpus all ubuntu nvidia-smi      # lists the GPU
   ```
+
+- **The GPU to itself:** other processes on the card (a local Ollama, a
+  desktop session) take from the models' shares. Stop and disable them
+  (`sudo systemctl disable --now ollama`); `nvidia-smi` lists what runs.
+- **Ports 80 and 443 free:** Lancy's Caddy serves them. A web server already
+  on the host (a Caddy or nginx for an earlier service) is stopped and
+  disabled; its certificate for the same name can be reused (step 2).
 
 - **OpenSearch's memory maps** (once, survives reboots):
 
@@ -61,25 +71,36 @@ layout pages give the settings that differ.
 
 ## Install
 
-All commands as a user in the `docker` group; the paths assume the clone in
-`/srv/lancy`.
+All commands as a user in the `docker` group. The paths assume `/srv/lancy`:
+`app/` with the Compose files, settings and data, `hf-cache/` with the model
+weights. Nothing depends on that path except `HF_CACHE` in `.env`.
 
 ### 1. Files
 
+The images come from GHCR; the host needs only four files of the release,
+from its tag:
+
 ```bash
-sudo mkdir -p /srv/lancy && sudo chown "$USER" /srv/lancy
-git clone https://github.com/rlei-odes/lancy.git /srv/lancy/lancy
-cd /srv/lancy/lancy
-git checkout v0.8.0            # a release tag: its Compose files
-cd deploy/app
-cp .env.example .env
-mkdir -p data certs /srv/lancy/hf-cache
+sudo mkdir -p /srv/lancy/app /srv/lancy/hf-cache && sudo chown -R "$USER" /srv/lancy
+cd /srv/lancy/app
+V=v0.10.0   # the release (x-release-please-version)
+B=https://raw.githubusercontent.com/rlei-odes/lancy/$V/deploy/app
+for f in compose.yaml Caddyfile .env.example qwen3_reranker.jinja; do curl -fsSLO "$B/$f"; done
+cp .env.example .env && chmod 600 .env
+mkdir -p data certs
 sudo chown 1000:1000 data      # the backend runs as UID 1000 (LANCY_UID)
 ```
 
-`data/` holds the app database, the pushed files and the parse cache. If the
-host's user that should own it has another UID, set `LANCY_UID` in `.env`
-(the API and the worker run as it) and `chown` to that UID.
+`.env` and `.env.example` start with a dot: `ls -la` lists them.
+
+`data/` holds the app database, the pushed files and the parse cache. The API
+and the worker run as `LANCY_UID` (1000); if the host's user that should own
+`data/` has another UID (`id -u`), set `LANCY_UID` in `.env` and `chown`
+`data/` to that UID.
+
+A clone of the repository (`git clone`, `git checkout $V`, then
+`deploy/app/`) works the same way, and is needed only to build the images
+yourself (step 5).
 
 ### 2. Certificate
 
@@ -87,10 +108,27 @@ host's user that should own it has another UID, set `LANCY_UID` in `.env`
 included, and its key into `certs/`:
 
 ```
-deploy/app/certs/lancy.crt     # certificate, then the intermediate certificates
-deploy/app/certs/lancy.key
-deploy/app/certs/ldap-ca.pem   # CA of the domain controllers' certificates (LDAPS)
+certs/lancy.crt     # certificate, then the intermediate certificates
+certs/lancy.key
+certs/ldap-ca.pem   # CA of the domain controllers' certificates (LDAPS)
 ```
+
+A certificate a web server on the host already serves for the same name is
+copied under these names (e.g. from `/etc/caddy/certs/`). Check it:
+
+```bash
+openssl x509 -in certs/lancy.crt -noout -subject -enddate -ext subjectAltName
+```
+
+`ldap-ca.pem` is the company CA that issued the domain controllers'
+certificates (Active Directory Certificate Services), in PEM: the text from
+`-----BEGIN CERTIFICATE-----`. On a Windows PC in the domain: "Manage
+computer certificates" › Trusted Root Certification Authorities › the CA ›
+Export › "Base-64 encoded X.509". A binary (DER) file is converted with
+`openssl x509 -inform der -in ca.cer -out certs/ldap-ca.pem`. It can also be
+pasted later in the administration (Administration › Login), and
+`LDAP_CA_FILE` left out until then: a file named there that does not exist
+stops the API.
 
 [`Caddyfile`](../../deploy/app/Caddyfile) uses `lancy.crt` and `lancy.key`.
 For a name with public DNS, remove the `tls` line and Caddy obtains a
@@ -126,7 +164,7 @@ there. `compose.yaml` fixes the ones that name this host's own services
 | `LANCY_HOST` | `lancy.corp.example` | the name users open; the certificate's name |
 | `PUBLIC_URL` | `https://lancy.corp.example` | where an OpenID Connect login returns to |
 | `HF_CACHE` | `/srv/lancy/hf-cache` | Hugging Face cache (step 3) |
-| `LANCY_VERSION` | `0.8` | the release of the backend and frontend images: a minor version receives its patches with each pull |
+| `LANCY_VERSION` | `0.10` | the release of the backend and frontend images: a minor version receives its patches with each pull |
 | `LANCY_UID` | `1000` | owner of `data/`; the API and the worker run as this UID |
 | `OPENSEARCH_HEAP`, `OPENSEARCH_MEM_LIMIT` | `12g`, `32g` | OpenSearch's heap, and its container's limit (heap, k-NN vectors, file cache) |
 | `COMPOSE_PROFILES` | `local-models` or empty | the layout: reranker and table reader here, or on the LLM host |
@@ -135,10 +173,11 @@ there. `compose.yaml` fixes the ones that name this host's own services
 | `RERANK_URL`, `TABLE_VLM_BASE_URL` | per layout | `http://reranker:8000/v1/rerank` and `http://table-reader:8000/v1` here, or the LLM host's ports 8002 and 8003 |
 | `LLM_BASE_URL`, `LLM_MODEL` | `http://spark.corp.example:8000/v1`, `qwen4-35b-a3b` | the LLM and its served name |
 | `LLM_API_KEY` | the LLM host's `LLM_API_KEY` | sent as Bearer token to the LLM; empty when it checks none |
+| `LLM_REASONING_EFFORT`, `LLM_THINKING_LEVELS` | `low`, `off,low,high` | the thinking level answers use, and those a person may choose, as the model's chat template names them; both empty for a model without thinking levels (Gemma 4), which hides the choice |
 | `WORKER_TOKEN` | `openssl rand -hex 32` | shared by API and worker; without it the worker is refused |
 | `LOGIN_METHOD` | `ldap` or `oidc` | how users log in (the administration can change it later) |
 | `ADMIN_GROUP` | `CN=Lancy-Admins,OU=Groups,DC=corp,DC=example` | members are admins |
-| `LDAP_URL`, `LDAP_CA_FILE`, `LDAP_BIND_TEMPLATE`, `LDAP_BASE_DN`, `LDAP_USER_ATTRIBUTE`, `LDAP_DISPLAY_NAME_ATTRIBUTE` | see `.env.example` | LDAPS against Active Directory; a CA file that does not exist stops the API at start ([LDAP login](#ldap-login)) |
+| `LDAP_URL`, `LDAP_CA_FILE`, `LDAP_BIND_TEMPLATE`, `LDAP_BASE_DN`, `LDAP_USER_ATTRIBUTE`, `LDAP_DISPLAY_NAME_ATTRIBUTE` | see `.env.example` | LDAPS against Active Directory; a CA file that does not exist stops the API at start. The user is searched by what they type: with `sAMAccountName` the short name and a template `{username}@<UPN suffix>`; with `userPrincipalName` the whole UPN and the template `{username}` ([LDAP login](#ldap-login)) |
 | `LDAP_SEARCH_BIND_DN`, `LDAP_SEARCH_BIND_PASSWORD` | a read-only service account | optional: the directory's groups to choose from when granting a KB |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_ADMIN_GROUP`, `OIDC_CA_FILE` | see `.env.example` | OpenID Connect (Keycloak, Entra ID); redirect URI `{PUBLIC_URL}/api/v1/auth/oidc/callback` |
 | `LOCAL_LOGIN` | `false` | local accounts; only for setting up |
@@ -162,12 +201,13 @@ frontend is about 300 MB. Each release's images are signed (keyless, with
 cosign) and carry an SBOM; to check the signature:
 
 ```bash
-cosign verify ghcr.io/rlei-odes/lancy-backend:0.8 \
+cosign verify ghcr.io/rlei-odes/lancy-backend:0.10 \
   --certificate-identity-regexp '^https://github.com/rlei-odes/lancy/\.github/workflows/release\.yml@' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-`docker compose build` builds both images from the checkout instead, under
+`docker compose build`, in a clone of the repository (`deploy/app/`), builds
+both images from the source instead, under
 the same names (15–30 minutes the first time; it needs internet access for
 the Python and npm packages, Docling's models and the frontend's fonts).
 
@@ -225,35 +265,38 @@ The DMS pushes each document version with its metadata to
 (PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EML, MD, TXT), with the API token as
 Bearer token. The worker indexes it; the job's state is at
 `GET /api/v1/kbs/{kb}/documents`. The API in full, with a sync job's steps:
-[../intake-api.md](../intake-api.md). A starting point for a connector:
-
-```bash
-uv run examples/push_document.py --help
-```
+[../intake-api.md](../intake-api.md). A starting point for a connector, in
+the repository: [examples/push_document.py](../../examples/push_document.py)
+(`uv run examples/push_document.py --help`).
 
 ## Upgrades
 
-Within a minor version (`LANCY_VERSION=0.8`), a pull brings the latest
+Within a minor version (`LANCY_VERSION=0.10`), a pull brings the latest
 patch:
 
 ```bash
-cd /srv/lancy/lancy/deploy/app
+cd /srv/lancy/app
 docker compose pull
 docker compose up -d           # recreates what changed
 ```
 
-To the next minor version, check out its release tag (its Compose files) and
-set `LANCY_VERSION` in `.env`:
+To the next minor version, fetch the new release's files (`.env`, `certs/`
+and `data/` stay), compare its `.env.example` with your `.env` for new
+settings, and set `LANCY_VERSION`:
 
 ```bash
-cd /srv/lancy/lancy
-git fetch --tags
-git checkout v0.9.0            # the next release
-cd deploy/app
-sed -i 's/^LANCY_VERSION=.*/LANCY_VERSION=0.9/' .env
+cd /srv/lancy/app
+V=v0.11.0                      # the next release
+B=https://raw.githubusercontent.com/rlei-odes/lancy/$V/deploy/app
+for f in compose.yaml Caddyfile .env.example qwen3_reranker.jinja; do curl -fsSLO "$B/$f"; done
+diff .env.example .env         # new settings show as lines only in .env.example
+sed -i 's/^LANCY_VERSION=.*/LANCY_VERSION=0.11/' .env
 docker compose pull
 docker compose up -d
 ```
+
+With a clone instead: `git fetch --tags`, `git checkout $V`, then the same in
+`deploy/app/`.
 
 An upgrade pulls only the image layers that changed, usually Lancy's code:
 PyTorch and the NVIDIA libraries are a layer of their own that changes only
@@ -264,8 +307,8 @@ added; nothing is removed). The release notes name anything beyond that, such
 as a new setting or documents to index again; a change of the embedder means a
 full re-embed.
 
-The LLM host is upgraded with the same checkout in `deploy/llm` when a release
-changes its Compose file; the LLM itself follows its image
+The LLM host's files are fetched the same way when a release changes its
+Compose file; the LLM itself follows its image
 ([LLM host: updates](llm-host.md#updates)).
 
 ## Backups
@@ -273,7 +316,7 @@ changes its Compose file; the LLM itself follows its image
 <a id="backups"></a>
 
 ```bash
-cd /srv/lancy/lancy/deploy/app
+cd /srv/lancy/app
 
 # App database, pushed files, configuration: a consistent copy with the API stopped
 docker compose stop api worker
@@ -300,7 +343,16 @@ docker compose logs -f api               # requests
 nvidia-smi                               # GPU memory per process; the worker's ~3 GB only while parsing
 docker compose restart api
 docker compose down                      # stop and remove the containers (data and volumes stay)
+docker compose up -d api worker          # after a change to .env
+docker compose exec api env | grep LDAP  # settings as the API sees them
 ```
+
+**Reboots:** every service has `restart: unless-stopped`, so Docker starts
+them at boot (with `docker.service` enabled, `systemctl is-enabled docker`)
+and a plain reboot needs no `docker compose down` first. At boot Docker
+starts them all at once, not in Compose's order: check `docker compose ps`
+after the first reboot. `docker compose stop` keeps them down across
+reboots.
 
 | Symptom | Cause |
 |---|---|

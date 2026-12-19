@@ -99,7 +99,9 @@ Lancy ships as images and Compose files:
 
 - **App host:** `ghcr.io/rlei-odes/lancy-backend` and
   `ghcr.io/rlei-odes/lancy-frontend`, public, for `linux/amd64` and
-  `linux/arm64`; the Compose files from a release tag of this repository.
+  `linux/arm64`; four files from a release tag of this repository
+  (`compose.yaml`, `Caddyfile`, `.env.example`, the reranker's template),
+  fetched with `curl`: no clone needed.
   vLLM, OpenSearch and Caddy come from Docker Hub, pinned by version or
   digest.
 - **LLM host:** upstream vLLM images.
@@ -109,8 +111,8 @@ Each release (`v0.8.0`, …, tagged by release-please; see
 `0.8` and `latest`, with an SBOM and build provenance, signed keyless with
 cosign. An installation follows a minor version (`LANCY_VERSION=0.8`) and
 receives its patches with `docker compose pull`
-([App host: upgrades](app-host.md#upgrades)). `docker compose build` still
-builds the images from the checkout. Running needs no internet access: Docling's
+([App host: upgrades](app-host.md#upgrades)). `docker compose build` in a
+clone builds the images from the source. Running needs no internet access: Docling's
 models are in the backend image, every other model loads from the local
 Hugging Face cache.
 
@@ -133,10 +135,10 @@ Hugging Face cache.
 
 | What | Where | How |
 |---|---|---|
-| App database (users, KBs, conversations, answer records = audit trail, batch jobs) | `deploy/app/data/lancy.db` | stop the API, copy the file, start the API ([App host: backups](app-host.md#backups)) |
-| Pushed originals | `deploy/app/data/intake/` | file backup |
+| App database (users, KBs, conversations, answer records = audit trail, batch jobs) | `app/data/lancy.db` | stop the API, copy the file, start the API ([App host: backups](app-host.md#backups)) |
+| Pushed originals | `app/data/intake/` | file backup |
 | Search index | Docker volume `lancy_opensearch_data` | volume copy while OpenSearch is stopped; or rebuilt by pushing the documents again |
-| Configuration | `deploy/app/.env`, `deploy/app/certs/`, `deploy/llm/.env` | file backup (contains secrets) |
+| Configuration | `app/.env`, `app/certs/` (app host), `llm/.env` (LLM host) | file backup (contains secrets) |
 
 The parse cache (`data/parsed/`) and the Hugging Face caches can be rebuilt
 and need no backup.

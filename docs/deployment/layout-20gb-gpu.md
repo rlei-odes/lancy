@@ -75,4 +75,6 @@ as the embedder still fits (weights 7.6 GiB, KV cache 2 GiB, runtime).
 ## Install
 
 The [LLM host](llm-host.md) first, with the profile `retrieval`, then the
-[App host](app-host.md) with the settings above.
+[App host](app-host.md) with the settings above. An LLM host that already
+serves an LLM of its own adds only the reranker and the table reader:
+[LLM host: next to an LLM of your own](llm-host.md#next-to-an-llm-of-your-own).

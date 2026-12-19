@@ -36,13 +36,23 @@ All commands run on the Spark as a user in the `docker` group.
 
 ### 1. Files
 
+The host needs the release's files for the LLM host, and the reranker's
+chat template from the app host's folder beside them (`../app/`), from the
+same release tag as the app host:
+
 ```bash
-git clone https://github.com/rlei-odes/lancy.git ~/lancy
-cd ~/lancy
-git checkout v0.8.0            # a release tag: the same one the app host runs
-cd deploy/llm
-cp .env.example .env
+sudo mkdir -p /srv/lancy/llm /srv/lancy/app && sudo chown -R "$USER" /srv/lancy
+cd /srv/lancy/llm
+V=v0.10.0   # the release (x-release-please-version)
+B=https://raw.githubusercontent.com/rlei-odes/lancy/$V/deploy
+for f in compose.yaml .env.example update-llm.sh; do curl -fsSLO "$B/llm/$f"; done
+curl -fsSL -o ../app/qwen3_reranker.jinja "$B/app/qwen3_reranker.jinja"
+chmod +x update-llm.sh
+cp .env.example .env && chmod 600 .env    # .env starts with a dot: ls -la lists it
 ```
+
+A clone of the repository works the same way (`git checkout $V`, then
+`deploy/llm/`).
 
 Edit `.env` ([`deploy/llm/.env.example`](../../deploy/llm/.env.example)):
 
@@ -150,6 +160,64 @@ limit is about 455 s of generation, within the app host's `LLM_TIMEOUT_S`
 `LLM_REASONING_EFFORT`, passed to its chat template (Qwen4: `xhigh`,
 `high`, `low`, `off`); unset, the model's own default, `high` for Qwen4.
 
+## Next to an LLM of your own
+
+When the Spark already serves an LLM outside this Compose project (a
+container of its own, such as an earlier Gemma), Lancy can use it and add
+only the reranker and the table reader. The LLM needs an OpenAI-compatible
+endpoint with tool calls (vLLM: `--enable-auto-tool-choice` and the model's
+`--tool-call-parser`) and JSON-schema output.
+
+**Memory:** the reranker and the table reader take 0.09 and 0.06 of the
+121.7 GiB (about 18.3 GiB together), and the system needs about 20 GiB.
+The own LLM's share (`--gpu-memory-utilization`) must leave that room: 0.6
+or less. A container's flags are fixed when it is created, so a change means
+creating it again (`docker run` with the new value).
+
+1. **Files** and **settings** as in [Install](#install), with
+   `COMPOSE_PROFILES=retrieval` and `HF_CACHE` in `.env`; the `LLM_…` lines
+   are not used.
+2. **Weights**: the loop of [step 2](#2-weights) with the two repositories
+   only: `Qwen/Qwen3-Reranker-4B PaddlePaddle/PaddleOCR-VL`.
+3. **The own LLM first**: start it, and wait until it answers:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8000/v1/models   # 200 when ready
+   free -g                                                                      # available: 25 GB or more
+   ```
+
+   A model loading next to another distorts the other's memory
+   measurement, so they start one after another.
+4. **The two services**, without Compose's own LLM (`--no-deps`, since both
+   wait for the `llm` service otherwise):
+
+   ```bash
+   cd /srv/lancy/llm
+   docker compose up -d --no-deps reranker table-reader
+   docker compose ps        # both healthy after 2–3 minutes
+   ```
+
+5. **Firewall** for ports 8002 and 8003 ([Firewall](#firewall)), and the
+   check from the app host:
+
+   ```bash
+   for p in 8000 8002 8003; do curl -s -o /dev/null -w "$p %{http_code}\n" http://spark.corp.example:$p/v1/models; done
+   ```
+
+On the app host, `LLM_MODEL` is the own LLM's served name (`id` in
+`/v1/models`), `LLM_API_KEY` its key or empty, and for a model without
+thinking levels `LLM_REASONING_EFFORT=` and `LLM_THINKING_LEVELS=` empty.
+Lancy reads the model's context length from the endpoint, so a model with
+another context needs no other setting.
+
+**Reboots:** the reranker and the table reader come back by their restart
+policy; the own LLM as its container is set up. If the LLM refuses to start
+for lack of memory, stop the two (`docker compose stop`), start the LLM,
+wait for 200, then `docker compose start`.
+
+`update-llm.sh` updates Compose's own LLM only; the own LLM is updated as it
+was set up.
+
 ## The LLM's flags
 
 | Flag | Why |
@@ -194,7 +262,7 @@ a connection error and can be asked again.
 By hand:
 
 ```bash
-cd ~/lancy/deploy/llm && ./update-llm.sh
+cd /srv/lancy/llm && ./update-llm.sh
 ```
 
 Weekly, with systemd (Sunday 04:00; `Persistent=true` catches up after the
@@ -209,8 +277,8 @@ After=network-online.target docker.service
 [Service]
 Type=oneshot
 User=lancy
-WorkingDirectory=/home/lancy/lancy/deploy/llm
-ExecStart=/home/lancy/lancy/deploy/llm/update-llm.sh
+WorkingDirectory=/srv/lancy/llm
+ExecStart=/srv/lancy/llm/update-llm.sh
 TimeoutStartSec=3h
 ```
 
@@ -228,7 +296,7 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-Adjust `User` and the paths to the clone, then:
+Adjust `User` and the paths to the files, then:
 
 ```bash
 sudo systemctl daemon-reload

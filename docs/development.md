@@ -292,7 +292,10 @@ pushed by hand starts it too): `ghcr.io/rlei-odes/lancy-backend` and
 signed keyless with cosign. It first checks that the tag matches
 `backend/pyproject.toml`'s version. While the release PR is open, a job sets
 `LANCY_VERSION` in `deploy/app/.env.example` and `compose.yaml` to the minor
-version it releases, so new installations start on it.
+version it releases, so new installations start on it. The release PR also
+sets the release tag the install guides fetch their files from (the lines
+marked `x-release-please-version` in `docs/deployment/app-host.md` and
+`llm-host.md`).
 
 ## Contents
 
