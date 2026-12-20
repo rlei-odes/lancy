@@ -369,6 +369,48 @@ export type IntakeJob = {
     queued_ahead?: number;
 };
 
+/** An intake job in the queue view, with its version's file name and title. Times are ISO 8601, UTC. */
+export type QueueJob = {
+    id: string;
+    kb: string;
+    doc_id: string;
+    revision: string;
+    version: string;
+    state: IntakeJob["state"];
+    /** push: a file pushed; reindex: the stored file indexed again. */
+    reason: "push" | "reindex";
+    step: string | null;
+    error: string | null;
+    cancel_requested: boolean;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+    filename: string | null;
+    title: string | null;
+};
+
+/** The intake queue (lancy.intake.queue_overview). */
+export type Queue = {
+    /** The server's time, to compare `worker_contact` with. */
+    now: string;
+    /** The ingest worker's last call to the API since the API started; null: none yet. */
+    worker_contact: string | null;
+    queued: { total: number; pushes: number; reindexes: number };
+    running: QueueJob[];
+    /** The queued jobs in the order the worker takes them: pushes, then re-indexes, each oldest first. */
+    next: QueueJob[];
+    last_day: {
+        done: number;
+        failed: number;
+        cancelled: number;
+        done_last_hour: number;
+        median_run_seconds: number | null;
+        median_wait_seconds: number | null;
+    };
+    /** Newest first. */
+    finished: QueueJob[];
+};
+
 /** One entry of the event log (lancy.events). */
 export type LogEvent = {
     id: number;
@@ -668,6 +710,8 @@ export const api = {
         return (await response.json()) as { job_id: string | null; unchanged: boolean };
     },
     job: (id: string) => request<IntakeJob>(`/jobs/${encodeURIComponent(id)}`),
+    queue: (finished: "" | "done" | "failed" | "cancelled") => request<Queue>(`/admin/jobs${finished ? `?finished=${finished}` : ""}`),
+    cancelJob: (id: string) => post<IntakeJob>(`/jobs/${encodeURIComponent(id)}/cancel`, {}),
     setVersionInvalid: (v: DocVersion, invalid: boolean) =>
         request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
     /** Index a KB's stale and failed versions again from their stored files; `everything`: all of them. */

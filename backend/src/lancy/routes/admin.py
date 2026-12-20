@@ -1,11 +1,12 @@
 """Administration: KBs and their groups, API tokens, accounts, the LLM-debug
 switch, the LLM, retrieval settings, data retention, document sources and the
-originals cache, statistics and the event log."""
+originals cache, the intake queue, statistics and the event log."""
 
 import asyncio
 import logging
 from datetime import UTC, datetime
 from importlib.metadata import version
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from ldap3.core.exceptions import LDAPException
@@ -20,6 +21,7 @@ from lancy import (
     directory,
     events,
     filters,
+    intake,
     kbs,
     llm_settings,
     originals,
@@ -437,6 +439,19 @@ async def admin_apply_retention(user: auth.User = Depends(admin_user)) -> Retent
     p = await asyncio.to_thread(retention.policy)
     await asyncio.to_thread(retention.apply, p, user.id, user.username)
     return await admin_retention()
+
+
+@router.get("/api/v1/admin/jobs", dependencies=ADMIN)
+async def admin_jobs(
+    finished: Literal["done", "failed", "cancelled"] | None = None, limit: int = Query(50, ge=1, le=500),
+) -> dict:
+    """The intake queue: the worker's last contact (with the server's time
+    to compare), queued jobs by kind, the running jobs, the next `limit`
+    queued in the order the worker takes them, the last day's outcomes with
+    the median run and wait time, and the last `limit` finished jobs
+    (`finished`: of that state only). Each job carries its version's file
+    name and title. A job is cancelled at POST /api/v1/jobs/{id}/cancel."""
+    return await asyncio.to_thread(intake.queue_overview, limit, finished)
 
 
 @router.get("/api/v1/admin/stats", dependencies=ADMIN)

@@ -335,6 +335,7 @@ def _worker_token(authorization: str = Header("")) -> None:
         raise HTTPException(status_code=503, detail="internal endpoints disabled: WORKER_TOKEN is not set")
     if not secrets.compare_digest(authorization, f"Bearer {token.get_secret_value()}"):
         raise HTTPException(status_code=401, detail="invalid worker token")
+    intake.worker_seen()
 
 
 _internal = [Depends(_worker_token)]

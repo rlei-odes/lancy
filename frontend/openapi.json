@@ -3893,6 +3893,72 @@
     "summary": "Admin Groups"
    }
   },
+  "/api/v1/admin/jobs": {
+   "get": {
+    "description": "The intake queue: the worker's last contact (with the server's time\nto compare), queued jobs by kind, the running jobs, the next `limit`\nqueued in the order the worker takes them, the last day's outcomes with\nthe median run and wait time, and the last `limit` finished jobs\n(`finished`: of that state only). Each job carries its version's file\nname and title. A job is cancelled at POST /api/v1/jobs/{id}/cancel.",
+    "operationId": "admin_jobs_api_v1_admin_jobs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "finished",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "done",
+          "failed",
+          "cancelled"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Finished"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Jobs Api V1 Admin Jobs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Jobs"
+   }
+  },
   "/api/v1/admin/kbs": {
    "get": {
     "description": "Every KB with the groups that may read it.",

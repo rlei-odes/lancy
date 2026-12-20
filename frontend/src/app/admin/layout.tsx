@@ -12,6 +12,7 @@ import {
     HardDrive,
     KeyRound,
     KeySquare,
+    ListOrdered,
     ScrollText,
     SlidersHorizontal,
     Users,
@@ -23,6 +24,7 @@ import { AppFrame, BackToChat, FrameContent, navItem, Sidebar } from "@/componen
 const pages = [
     { href: "/admin", key: "admin.kbs", icon: Database },
     { href: "/admin/documents", key: "documents.title", icon: FileText },
+    { href: "/admin/queue", key: "queue.title", icon: ListOrdered },
     { href: "/admin/originals", key: "originals.title", icon: HardDrive },
     { href: "/admin/accounts", key: "admin.accounts", icon: Users },
     { href: "/admin/tokens", key: "tokens.title", icon: KeySquare },

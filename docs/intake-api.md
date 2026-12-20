@@ -185,7 +185,8 @@ the worker takes before it, across all KBs), `running` (with `step`:
 `cancelled`. `reason` is `push` (a file pushed) or `reindex` (a stored file
 indexed again). One worker indexes one version at a time: pushes first,
 oldest first, then re-indexes, so re-indexing a KB never holds up what the
-DMS pushes. An Office file takes seconds, a large scanned PDF minutes. A
+DMS pushes. An Office file takes seconds, a large scanned PDF minutes.
+Admins see the whole queue on the administration's Queue page. A
 push the worker was running when it stopped is failed with `error`
 "interrupted: …"; push the version again.
 

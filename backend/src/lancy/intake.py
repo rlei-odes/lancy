@@ -43,7 +43,7 @@ import re
 import shutil
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import quote, unquote
@@ -539,6 +539,90 @@ def finish_job(job_id: str, state: str, error: str | None = None) -> None:
     db.run(lambda con: con.execute(
         "UPDATE intake_job SET state = ?, error = ?, step = NULL, finished_at = ? WHERE id = ?",
         (state, error, now(), job_id)))
+
+
+# When the ingest worker last called the API's internal endpoints, in this
+# API process: it polls while idle, so a long silence without a running job
+# means it is not running. None until its first call since the API started.
+_worker_contact: str | None = None
+
+
+def worker_seen() -> None:
+    global _worker_contact
+    _worker_contact = now()
+
+
+_QUEUE_COLUMNS = ", ".join(f"j.{c}" for c in _JOB_COLUMNS) + ", v.filename, v.metadata"
+_QUEUE_FROM = ("FROM intake_job j LEFT JOIN document_version v"
+               " ON v.kb = j.kb AND v.doc_id = j.doc_id AND v.revision = j.revision AND v.version = j.version")
+
+
+def _queue_job(row) -> dict:
+    """A job with its version's file name and title, for the queue view."""
+    job = _job(row[:len(_JOB_COLUMNS)])
+    filename, metadata = row[len(_JOB_COLUMNS):]
+    job["filename"] = filename
+    job["title"] = json.loads(metadata).get("title") if metadata else None
+    return job
+
+
+def _seconds(start: str, end: str) -> float:
+    return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    s = sorted(values)
+    mid = len(s) // 2
+    return s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2
+
+
+def queue_overview(limit: int, finished_state: str | None = None) -> dict:
+    """The intake queue as the admin sees it: the worker's last contact, the
+    running jobs, the next `limit` queued in the order the worker takes them
+    (`claim_job`), the last day's outcomes with the median time a job ran
+    and waited, and the last `limit` finished jobs (of `finished_state`
+    only, if given), newest first. Blocking."""
+    t = datetime.now(UTC)
+    day_ago = (t - timedelta(days=1)).isoformat(timespec="milliseconds")
+    hour_ago = (t - timedelta(hours=1)).isoformat(timespec="milliseconds")
+
+    def read(con):
+        running = con.execute(
+            f"SELECT {_QUEUE_COLUMNS} {_QUEUE_FROM} WHERE j.state = 'running' ORDER BY j.started_at").fetchall()
+        queued = dict(con.execute(
+            "SELECT reason, count(*) FROM intake_job WHERE state = 'queued' GROUP BY reason").fetchall())
+        upcoming = con.execute(
+            f"SELECT {_QUEUE_COLUMNS} {_QUEUE_FROM} WHERE j.state = 'queued'"
+            " ORDER BY j.reason = 'reindex', j.created_at LIMIT ?", (limit,)).fetchall()
+        day = con.execute(
+            "SELECT state, created_at, started_at, finished_at FROM intake_job WHERE finished_at >= ?",
+            (day_ago,)).fetchall()
+        where, args = ("j.finished_at IS NOT NULL", ()) if finished_state is None else \
+            ("j.finished_at IS NOT NULL AND j.state = ?", (finished_state,))
+        recent = con.execute(
+            f"SELECT {_QUEUE_COLUMNS} {_QUEUE_FROM} WHERE {where} ORDER BY j.finished_at DESC LIMIT ?",
+            (*args, limit)).fetchall()
+        return running, queued, upcoming, day, recent
+
+    running, queued, upcoming, day, recent = db.run(read)
+    done = [r for r in day if r[0] == "done" and r[2]]
+    return {
+        "now": t.isoformat(timespec="milliseconds"),
+        "worker_contact": _worker_contact,
+        "queued": {"total": sum(queued.values()), "pushes": sum(n for r, n in queued.items() if r != "reindex"),
+                   "reindexes": queued.get("reindex", 0)},
+        "running": [_queue_job(r) for r in running],
+        "next": [_queue_job(r) for r in upcoming],
+        "last_day": {
+            **{s: sum(1 for r in day if r[0] == s) for s in ("done", "failed", "cancelled")},
+            "done_last_hour": sum(1 for r in done if r[3] >= hour_ago),
+            "median_run_seconds": _median([_seconds(r[2], r[3]) for r in done]),
+            "median_wait_seconds": _median([_seconds(r[1], r[2]) for r in done]),
+        },
+        "finished": [_queue_job(r) for r in recent],
+    }
 
 
 # ── Document versions ────────────────────────────────────────────────────────

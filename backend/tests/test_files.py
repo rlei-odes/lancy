@@ -597,3 +597,43 @@ def test_index_file_preserves_write_error_when_rollback_fails(tmp_path, monkeypa
 
     with pytest.raises(RuntimeError, match="write timed out"):
         asyncio.run(ingest.index_file(doc_path, "a", "note.md", FailingStore(), Embedder(), object()))
+
+
+def test_the_queue_view_shows_the_worker_the_jobs_in_order_and_the_last_day(admin, monkeypatch):
+    client, headers = admin
+    monkeypatch.setenv("WORKER_TOKEN", "worker-secret")
+    settings.cache_clear()
+    monkeypatch.setattr(intake, "_worker_contact", None)
+    w = {"Authorization": "Bearer worker-secret"}
+    push = lambda doc, title: client.put(  # noqa: E731
+        f"/api/v1/kbs/a/documents/{doc}/revisions/A/versions/1", headers=headers,
+        data={"metadata": json.dumps({"title": title})},
+        files={"file": (f"{doc}.pdf", f"%PDF {doc}".encode(), "application/pdf")}).json()["job_id"]
+    first, second = push("J-1", "Erste"), push("J-2", "Zweite")
+    reindex = push("J-3", "Dritte")
+    intake.db.run(lambda con: con.execute("UPDATE intake_job SET reason = 'reindex' WHERE id = ?", (reindex,)))
+    later = push("J-4", "Vierte")
+
+    q = client.get("/api/v1/admin/jobs", headers=headers).json()
+    assert q["worker_contact"] is None and q["running"] == [] and q["finished"] == []
+    assert q["queued"] == {"total": 4, "pushes": 3, "reindexes": 1}
+    # The worker's order: pushes first, then re-indexes.
+    assert [j["id"] for j in q["next"]] == [first, second, later, reindex]
+    assert (q["next"][0]["title"], q["next"][0]["filename"]) == ("Erste", "J-1.pdf")
+
+    assert client.post("/api/v1/internal/jobs/claim", headers=w).json()["job"]["id"] == first
+    client.post(f"/api/v1/internal/jobs/{first}/step", headers=w, json={"step": "indexing"})
+    client.post(f"/api/v1/jobs/{second}/cancel", headers=headers)
+    q = client.get("/api/v1/admin/jobs", headers=headers).json()
+    assert q["worker_contact"] is not None and q["worker_contact"] <= q["now"]
+    assert [(j["id"], j["step"]) for j in q["running"]] == [(first, "indexing")]
+    assert [j["id"] for j in q["finished"]] == [second] and q["finished"][0]["state"] == "cancelled"
+    assert q["last_day"] == {"done": 0, "failed": 0, "cancelled": 1, "done_last_hour": 0,
+                             "median_run_seconds": None, "median_wait_seconds": None}
+
+    intake.finish_job(first, "done")
+    q = client.get("/api/v1/admin/jobs", params={"finished": "done", "limit": 1}, headers=headers).json()
+    assert [j["id"] for j in q["finished"]] == [first] and len(q["next"]) == 1
+    assert q["last_day"]["done"] == q["last_day"]["done_last_hour"] == 1
+    assert q["last_day"]["median_run_seconds"] >= 0 and q["last_day"]["median_wait_seconds"] >= 0
+    assert client.get("/api/v1/admin/jobs", params={"finished": "queued"}, headers=headers).status_code == 422

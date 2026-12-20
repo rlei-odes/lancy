@@ -131,6 +131,8 @@ _SCHEMA = [
         finished_at TEXT
     )""",
     "CREATE INDEX IF NOT EXISTS intake_job_state ON intake_job (state, created_at)",
+    # The queue view (lancy.intake.queue_overview): the jobs finished lately.
+    "CREATE INDEX IF NOT EXISTS intake_job_finished ON intake_job (finished_at)",
     # Accounts (lancy.auth): LDAP users are created at their first login;
     # local accounts, for development and the eval, carry a password hash.
     """CREATE TABLE IF NOT EXISTS app_user (
