@@ -84,28 +84,69 @@ again). A version deleted earlier can be pushed again.
 
 ### Metadata
 
-Fixed fields, stored on every chunk and shown with sources:
+`metadata` is one JSON object. Three kinds of keys:
 
-| Field | Content |
-|---|---|
-| `title` | The document's name (see below) |
-| `document_class` | The level above the document type |
-| `document_type` | The type (SOP, 8D, specification, …) |
-| `status` | The DMS's own status, as pushed (informational: what Lancy treats as current is decided as below) |
-| `author` | |
-| `document_created_at`, `document_released_at` | `YYYY-MM-DD` |
-| `language` | The document's language as the DMS knows it (Lancy also detects it) |
-| `external_url` | Link to the document in the DMS, readers get an "Open in DMS" link beside each source. Its scheme must be one the deployment allows (`EXTERNAL_URL_SCHEMES`, default `http,https`; add the DMS's own URL handler, e.g. `http,https,mydms`), else 422; `javascript:`, `data:` and `vbscript:` never. An http(s) link opens in a new tab, any other in place, for its registered handler |
+**Fixed fields**: stored on every passage, shown with sources, and offered
+as filters (Administration → Knowledge bases → Filters):
 
-- `related`: list of DMS document IDs this one links to (replaced by each
-  push of the document).
+| Field | Content | Filter |
+|---|---|---|
+| `title` | The document's name (see The document's name below) | |
+| `document_class` | The level above the document type | keyword |
+| `document_type` | The type (SOP, 8D, specification, …) | keyword |
+| `status` | The DMS's own status, as pushed. Informational: what Lancy treats as current is decided as below | keyword |
+| `author` | | keyword |
+| `document_created_at`, `document_released_at` | A date, `YYYY-MM-DD` | date: a range or years |
+| `language` | The document's language as the DMS knows it, e.g. `de`. Lancy also detects each part's language itself (`detected_language`, a filter that cannot be required) | keyword |
+| `external_url` | Link to the document in the DMS; readers get an "Open in DMS" link beside each source. Its scheme must be one the deployment allows (`EXTERNAL_URL_SCHEMES`, default `http,https`; add the DMS's own URL handler, e.g. `http,https,mydms`), else 422; `javascript:`, `data:` and `vbscript:` never. An http(s) link opens in a new tab, any other in place, for its registered handler | |
+
+Send the fixed fields as strings. A field that is `null` is left out. The
+dates are not checked at the push: a value the search index cannot read as a
+date (`15.05.2025`) fails the version's job when its passages are written,
+so send `YYYY-MM-DD` (a full ISO 8601 time is accepted too).
+
+**`related`**: a list of DMS document IDs (strings) this document links to.
+Replaced by each push of the document; `GET /kbs/{kb}/documents/{doc_id}/related`
+lists the links in both directions. Anything else than a list of strings: 422.
+
+**Anything else** goes into `extra`, stored as pushed (strings, numbers,
+lists, nested objects). An admin can offer an `extra` key as a keyword filter
+(`extra.<key>`, nested keys dotted: `extra.plant.site`).
+
+Rules:
+
 - Each push replaces the version's metadata as a whole: a field left out is
-  removed. A change of metadata alone (a new DMS status, a corrected link)
-  is a push of the same file with the new metadata; the file is not indexed
-  again. A changed `title` is the exception: the name is part of each
-  passage's embedding, so the version is indexed again from its stored file
-  (a re-index job; the response carries its `job_id` and
-  `metadata_updated: true`). It stays searchable as it was meanwhile.
+  removed.
+- A change of metadata alone (a new DMS status, a corrected link) is a push
+  of the same file with the new metadata; the file is not indexed again. A
+  changed `title` is the exception: the name is part of each passage's
+  embedding, so the version is indexed again (a re-index job; the response
+  carries its `job_id` and `metadata_updated: true`). It stays searchable as
+  it was meanwhile.
+- A KB can require fields (its filters marked required; `GET /kbs/{kb}/filters`
+  lists them). A push without one is refused with 422
+  (`missing required metadata: …`).
+- Do not put what readers must not see into metadata: every field is shown
+  to every reader of the KB with the document's sources.
+
+An example (a PRO.FILE PDF):
+
+```json
+{
+  "title": "Reinigung Mischer KM 200",
+  "document_class": "QM-Dokumente",
+  "document_type": "Arbeitsanweisung",
+  "status": "Released",
+  "author": "jdoe",
+  "document_created_at": "2024-03-04",
+  "document_released_at": "2025-05-15",
+  "language": "de",
+  "external_url": "https://app.example.local/dmsview/000015680",
+  "related": ["000015681"],
+  "dms_class": "/Document/dokTypDokumentation/",
+  "plant": {"site": "Thun"}
+}
+```
 
 ### The document's name
 
@@ -120,10 +161,6 @@ brackets, since DMS file names often carry the document number:
   documents with the same section text stay apart;
 - by the LLM: every passage an answer is written from, and every document a
   batch analysis reads, is labelled with it.
-- Any other key goes into `extra`, stored as pushed (nested objects allowed),
-  and can be offered as a filter by the KB's admin.
-- A KB can require fields (its filters marked required; `GET /kbs/{kb}/filters`
-  lists them). A push without one is refused with 422.
 
 ## What Lancy treats as current
 
