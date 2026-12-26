@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { AdminKb, api, EntityType, KbField, KbFilter } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { slugifyId } from "@/lib/slug";
 import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
 import { Select } from "@/components/select";
@@ -15,7 +16,7 @@ const DERIVED = new Set(["detected_language"]);
 /** The years proposed when a default period is first chosen. */
 const DEFAULT_YEARS = 6;
 
-const KB_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const KB_NAME = /^[a-z0-9][a-z0-9_-]{0,62}$/;
 
 /** The metadata fields a KB offers as filters: each field found on its documents, with how many carry it; offered
  *  or not, required at the intake or not, and optionally mapped to a registered master-data entity type. */
@@ -405,12 +406,13 @@ function KbCard({
     );
 }
 
-/** A new KB by name and title; readable by nobody until it has groups. */
+/** A new KB by display name and technical ID; readable by nobody until it has groups. */
 function NewKb({ existing, onCreated }: { existing: string[]; onCreated: (name: string) => void }) {
     const { t } = useI18n();
     const [open, setOpen] = useState(false);
-    const [name, setName] = useState("");
     const [title, setTitle] = useState("");
+    const [name, setName] = useState("");
+    const [idTouched, setIdTouched] = useState(false);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const valid = KB_NAME.test(name) && !existing.includes(name);
 
@@ -420,6 +422,7 @@ function NewKb({ existing, onCreated }: { existing: string[]; onCreated: (name: 
             setOpen(false);
             setName("");
             setTitle("");
+            setIdTouched(false);
             onCreated(name);
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
@@ -435,12 +438,28 @@ function NewKb({ existing, onCreated }: { existing: string[]; onCreated: (name: 
         );
     return (
         <Card>
-            <div className="grid grid-cols-2 gap-4">
-                <Field label={t("admin.kbName")} hint={existing.includes(name) ? t("admin.kbExists") : t("admin.kbNameHint")}>
-                    <input className={`${input} font-mono`} value={name} onChange={(e) => setName(e.target.value.toLowerCase())} />
-                </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("admin.kbTitle")}>
-                    <input className={input} value={title} onChange={(e) => setTitle(e.target.value)} />
+                    <input
+                        className={input}
+                        value={title}
+                        onChange={(e) => {
+                            const nextTitle = e.target.value;
+                            setTitle(nextTitle);
+                            if (!idTouched) setName(slugifyId(nextTitle, { separator: "-" }));
+                        }}
+                    />
+                </Field>
+                <Field label={t("admin.kbName")} hint={existing.includes(name) ? t("admin.kbExists") : t("admin.kbNameHint")}>
+                    <input
+                        className={`${input} font-mono`}
+                        value={name}
+                        onChange={(e) => {
+                            const next = e.target.value.toLowerCase();
+                            setName(next);
+                            setIdTouched(next.length > 0);
+                        }}
+                    />
                 </Field>
             </div>
             <div className="flex items-center gap-3">

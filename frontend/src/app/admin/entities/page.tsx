@@ -8,6 +8,7 @@ import { keepKb, pickKb } from "@/lib/answer-options";
 import { formatDateTime } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
 import { compileKeyPattern, inferKeyPattern, parseExamples } from "@/lib/key-pattern";
+import { slugifyId } from "@/lib/slug";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, Field, input, Notice, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
@@ -35,8 +36,9 @@ function EntityTypeForm({
 }) {
     const { t } = useI18n();
     const editing = initial !== null;
-    const [slug, setSlug] = useState(initial?.type ?? "");
     const [label, setLabel] = useState(initial?.label ?? "");
+    const [slug, setSlug] = useState(initial?.type ?? "");
+    const [slugTouched, setSlugTouched] = useState(editing);
     const [description, setDescription] = useState(initial?.description ?? "");
     const [pattern, setPattern] = useState(initial?.key_pattern ?? "");
     const [contextWords, setContextWords] = useState((initial?.context_words ?? []).join(", "));
@@ -78,6 +80,18 @@ function EntityTypeForm({
     return (
         <div className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-background/60 p-4">
             <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("adminEntities.typeLabel")}>
+                    <input
+                        className={input}
+                        value={label}
+                        placeholder="Project"
+                        onChange={(e) => {
+                            const nextLabel = e.target.value;
+                            setLabel(nextLabel);
+                            if (!editing && !slugTouched) setSlug(slugifyId(nextLabel, { requireLeadingLetter: true }));
+                        }}
+                    />
+                </Field>
                 <Field
                     label={t("adminEntities.typeSlug")}
                     hint={slugTaken ? t("adminEntities.typeSlugExists") : t("adminEntities.typeSlugHint")}
@@ -87,11 +101,12 @@ function EntityTypeForm({
                         value={slug}
                         disabled={editing}
                         placeholder="project"
-                        onChange={(e) => setSlug(e.target.value.toLowerCase())}
+                        onChange={(e) => {
+                            const next = e.target.value.toLowerCase();
+                            setSlug(next);
+                            setSlugTouched(next.length > 0);
+                        }}
                     />
-                </Field>
-                <Field label={t("adminEntities.typeLabel")}>
-                    <input className={input} value={label} placeholder="Project" onChange={(e) => setLabel(e.target.value)} />
                 </Field>
             </div>
 

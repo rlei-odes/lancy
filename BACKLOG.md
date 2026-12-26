@@ -1187,3 +1187,42 @@ it. Docling models (~3 GB) run on the dev machine for the dev corpora.
       boundaries and ZIP timestamps for unchanged sources (text unchanged),
       so every render shows all EML, DOCX and XLSX files as modified.
       Unchanged files were restored from git after the corpus extension.
+
+## Master-data entity graph (ADR 0005)
+
+Foundation + Mode 1 (`@` mention scoping, Entity Timeline view, ERP events,
+Night Window / Job settings, overnight structured Markdown briefs, Admin
+Entities overview, and 3-layer eval suite) are implemented and scored on
+`entities-dev` (see [docs/adr/0005-master-data-entity-graph.md](docs/adr/0005-master-data-entity-graph.md)
+and [docs/entities-api.md](docs/entities-api.md)). Open follow-ups:
+
+- [ ] **Mode 2 — Agentic entity tools for unscoped questions:** Expose
+      read-only `find_entity(query)` and `get_entity_timeline(type, key)` tools
+      to `lancy.agent` so unscoped questions (without an explicit `@` chip,
+      such as *"Welche Kunden haben ein Problem mit Beschichtungen?"* or
+      *"Was war bei M47119 los?"*) can discover entities, pull ERP events and
+      briefs, and narrow follow-up searches automatically. Measure lift on
+      `eval/golden/entities.yaml` (`--no-entity-scope`) plus a new cross-entity
+      eval slice.
+- [ ] **Customer-level brief roll-up across child projects:** When summarizing
+      a customer entity (e.g. `customer:C-1040`), include the latest status /
+      key briefs of child projects linked via `FOR_CUSTOMER` (strictly within
+      the same KB), so project-only documents (like `VR-2026-006`, which names
+      `M47119` but not `Helvetia MedTech`) roll up accurately into the
+      customer's current status.
+- [ ] **One-click "Re-link KB" after changing metadata-to-entity mappings:**
+      Saving a new `metadata_fields` mapping under Administration → Knowledge
+      bases → Filters applies to future ingests and entity syncs; add an
+      explicit action to queue retroactive re-linking for existing documents in
+      that KB without waiting for the next ERP push.
+- [ ] **Optional LLM-assisted regex mode in the Entity Type editor:** Keep the
+      instant deterministic example-to-regex generator as default, and add an
+      optional *"Suggest with AI"* button for complex irregular key formats
+      (e.g. optional revision suffixes or conditional segments).
+- [ ] **Direct CRUD for individual entities & ERP events in `/admin/entities`:**
+      Today entity types can be created/edited/deleted and entities can be
+      deactivated/reactivated/purged in the UI, while individual entity records,
+      aliases, relations, and ERP events are managed via the push API.
+- [ ] **Non-Latin / truncation hygiene check in `eval/score_entity_briefs.py`:**
+      Add an automated check flagging any stray boundary truncation or CJK
+      artifact at `maxLength` boundaries in Layer 3 brief scoring.

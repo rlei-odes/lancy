@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { Account, api } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
+import { slugifyId } from "@/lib/slug";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
 import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
@@ -163,12 +164,14 @@ function NewAccount({ onCreated }: { onCreated: () => void }) {
     const empty = { username: "", display_name: "", password: "", groups: [] as string[], is_admin: false };
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState(empty);
+    const [usernameTouched, setUsernameTouched] = useState(false);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
     const create = async () => {
         try {
             await api.createAccount(form);
             setForm(empty);
+            setUsernameTouched(false);
             setOpen(false);
             setNotice(null);
             onCreated();
@@ -187,15 +190,30 @@ function NewAccount({ onCreated }: { onCreated: () => void }) {
     return (
         <Card>
             <p className="text-sm text-muted-foreground">{t("admin.localHint")}</p>
-            <div className="grid grid-cols-2 gap-4">
-                <Field label={t("login.username")}>
-                    <input className={input} value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
-                </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("admin.displayName")}>
                     <input
                         className={input}
                         value={form.display_name}
-                        onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+                        onChange={(e) => {
+                            const nextName = e.target.value;
+                            setForm((f) => ({
+                                ...f,
+                                display_name: nextName,
+                                username: usernameTouched ? f.username : slugifyId(nextName),
+                            }));
+                        }}
+                    />
+                </Field>
+                <Field label={t("login.username")}>
+                    <input
+                        className={`${input} font-mono`}
+                        value={form.username}
+                        onChange={(e) => {
+                            const next = e.target.value;
+                            setForm((f) => ({ ...f, username: next }));
+                            setUsernameTouched(next.length > 0);
+                        }}
                     />
                 </Field>
                 <Field label={t("login.password")}>
