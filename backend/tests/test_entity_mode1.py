@@ -270,3 +270,102 @@ def test_entity_filter_clause_and_scoped_answer_includes_citable_erp_context(cli
     # KB `b` secret brief must never appear in KB `a`'s entity source.
     assert "SECRET HR BRIEF" not in ans["sources"][1]["text"]
     assert "KB A summary of M47119." in ans["sources"][1]["text"]
+
+
+def test_context_documents_keeps_old_erp_events_past_doc_event_limit(env):
+    """High-volume extracted document events must never truncate older ERP events."""
+    m47119 = entities.get_entity("project", "M47119")
+    assert m47119 is not None
+    eid = m47119["id"]
+    entities.bulk_upsert_erp_events([
+        {
+            "external_id": "SO-2023-OLDEST",
+            "event_date": "2023-01-15",
+            "category": "sales_order",
+            "summary": "Pilot order 50 pcs M47119",
+            "entities": [{"type": "project", "key": "M47119"}],
+            "references": [{"ref": "SO-2023-OLDEST", "ref_type": "sales_order"}],
+        }
+    ])
+
+    def insert_many(con):
+        for i in range(110):
+            con.execute(
+                """INSERT INTO entity_event
+                     (origin, external_id, kb, doc, chunk_id, event_date, date_source, category,
+                      summary, status, attributes, source_hash, created_at, updated_at)
+                   VALUES ('document', NULL, 'a', 'SPEC-1/A/1/Spec_M47119.md', ?, '2025-12-01',
+                           'event', 'note', ?, NULL, '{}', 'h', '2025-12-01T00:00:00Z', '2025-12-01T00:00:00Z')""",
+                (f"ch-{i}", f"Doc event {i}"),
+            )
+            ev_id = con.execute("SELECT last_insert_rowid()").fetchone()[0]
+            con.execute("INSERT INTO entity_event_entity VALUES (?, ?)", (ev_id, eid))
+
+    db.run(insert_many)
+    docs = entities.context_documents("a", [{"type": "project", "key": "M47119"}])
+    assert len(docs) == 1
+    assert "SO-2023-OLDEST" in docs[0].content
+    assert "Pilot order 50 pcs M47119" in docs[0].content
+
+
+def test_agent_and_answer_receive_entity_scope_and_seeded_erp_context(client: TestClient, env, monkeypatch):
+    """When agent=True with an @-entity scope, the agent sees entity_docs on turn 1
+    and both agent and answer prompts include the explicit Active master-data scope line."""
+    from haystack.dataclasses import ToolCall
+
+    seen_prompts: list[str] = []
+
+    class _FakeEmbedder:
+        async def run_async(self, text: str):
+            return {"embedding": [0.1] * 4}
+
+    class _FakeOS:
+        async def search(self, index: str, body: dict[str, Any], params: dict[str, Any] | None = None):
+            return {"hits": {"hits": []}}
+
+    class _FakeRanker:
+        async def rerank(self, query: str, docs: list[Document], top_k: int, instruction: str):
+            return docs[:top_k]
+
+    class _FakeLLM:
+        def run(self, messages, tools=None, generation_kwargs=None, streaming_callback=None):
+            raise NotImplementedError
+
+        async def run_async(self, messages, tools=None, generation_kwargs=None, streaming_callback=None):
+            seen_prompts.append(messages[-1].text or "")
+            if generation_kwargs and generation_kwargs.get("tool_choice") == "required":
+                # Agent immediately sees ERP event in seeded source and calls done with 0 extra searches!
+                tc = ToolCall(tool_name="done", arguments={"parts": [{"part": "qty", "source": "S1"}]})
+                return {"replies": [ChatMessage.from_assistant(tool_calls=[tc], meta={"finish_reason": "tool_calls"})]}
+            reply = (
+                '{"status": "answered", "claims": ['
+                '{"layout": "sentence", "text": "200 pcs of **M47119** were sold.", '
+                '"citations": [{"source": "S1", "quote": "200 pcs of M47119 sold to Helvetia MedTech AG"}]}'
+                '], "missing": ""}'
+            )
+            return {"replies": [ChatMessage.from_assistant(reply, meta={"finish_reason": "stop"})]}
+
+    monkeypatch.setattr(clients, "embedder", _FakeEmbedder())
+    monkeypatch.setattr(clients, "os_client", _FakeOS())
+    monkeypatch.setattr(clients, "ranker", _FakeRanker())
+    monkeypatch.setattr(clients, "llm", _FakeLLM())
+
+    resp = client.post(
+        "/api/v1/answer",
+        json={
+            "kb": "a",
+            "question": "How many of this did we sell?",
+            "agent": True,
+            "entities": [{"type": "project", "key": "M47119"}],
+        },
+        headers=env["anna"],
+    )
+    assert resp.status_code == 200, resp.text
+    ans = resp.json()
+    assert ans["status"] == "answered"
+    assert len(ans["steps"]) == 1  # 0 extra agent searches needed!
+    assert len(seen_prompts) == 2
+    # Both agent prompt and answer prompt received the scope header AND the ERP context source!
+    assert "Active master-data scope: Project M47119 — Valve Housing Titanium." in seen_prompts[0]
+    assert "SO-2025-88412" in seen_prompts[0]
+    assert "Active master-data scope: Project M47119 — Valve Housing Titanium." in seen_prompts[1]

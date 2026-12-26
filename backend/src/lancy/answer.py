@@ -532,21 +532,32 @@ def answer_language(question: str, previous_language: str | None = None) -> str:
     return previous_language if previous_language and not language.named(lang) else lang
 
 
-def prompt(question: str, documents: list[Document], conversation: str | None, lang: str) -> list[ChatMessage]:
+def prompt(
+    question: str, documents: list[Document], conversation: str | None, lang: str, entity_scope: str | None = None
+) -> list[ChatMessage]:
     """The answer's messages: the system prompt, then the sources, the
     conversation (a follow-up) and the question. The sources come first, so
     turns over the same sources share a prefix that vLLM's prefix cache keeps."""
     blocks = "\n\n".join(_source_block(handle(i), d) for i, d in enumerate(documents, start=1))
     today = date.today().isoformat()
+    user_text = (
+        USER_TEMPLATE.format(sources=blocks, today=today, question=question, language=language.name(lang))
+        if conversation is None
+        else FOLLOWUP_TEMPLATE.format(
+            sources=blocks, conversation=conversation, today=today, question=question, language=language.name(lang)
+        )
+    )
+    if entity_scope:
+        scope_line = (
+            f'Active master-data scope: {entity_scope}. Pronouns such as "this", "it" or "dieses Projekt" '
+            "refer to this scope."
+        )
+        # Insert after Today's date (and after {sources}) so prefix caching stays intact.
+        marker = f"Today's date: {today}."
+        user_text = user_text.replace(marker, f"{marker}\n{scope_line}", 1)
     return [
         ChatMessage.from_system(SYSTEM_PROMPT),
-        ChatMessage.from_user(
-            (USER_TEMPLATE.format(sources=blocks, today=today, question=question, language=language.name(lang))
-             if conversation is None else
-             FOLLOWUP_TEMPLATE.format(sources=blocks, conversation=conversation, today=today, question=question,
-                                      language=language.name(lang)))
-            + (SUPERSEDED_NOTE if any(_hidden(d) for d in documents) else "")
-        ),
+        ChatMessage.from_user(user_text + (SUPERSEDED_NOTE if any(_hidden(d) for d in documents) else "")),
     ]
 
 
@@ -554,7 +565,7 @@ async def answer(
     llm: OpenAIChatGenerator, question: str, documents: list[Document], conversation: str | None = None,
     previous_language: str | None = None, on_claim: Callable[[dict], Awaitable[None]] | None = None,
     max_tokens: int | None = None, on_phase: Callable[[dict], Awaitable[None]] | None = None,
-    thinking: str | None = None,
+    thinking: str | None = None, entity_scope: str | None = None,
 ) -> Answer:
     """Answer `question` from `documents` (ranked, best first). A follow-up
     passes the earlier turns' `conversation_block`, and the language of the
@@ -566,7 +577,7 @@ async def answer(
     lang = answer_language(question, previous_language)
     if not sources:
         return Answer("insufficient_evidence", [], "No passages were retrieved for the question.", {}, lang)
-    messages = prompt(question, documents, conversation, lang)
+    messages = prompt(question, documents, conversation, lang, entity_scope=entity_scope)
     response_format = {
         "type": "json_schema",
         "json_schema": {"name": "answer", "schema": _schema(list(sources)), "strict": True},

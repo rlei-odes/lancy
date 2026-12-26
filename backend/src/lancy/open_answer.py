@@ -66,15 +66,21 @@ class OpenAnswer:
     phases: dict = field(default_factory=dict)
 
 
-def prompt(question: str, documents: list[Document], conversation: str, lang: str) -> list[ChatMessage]:
+def prompt(
+    question: str, documents: list[Document], conversation: str, lang: str, entity_scope: str | None = None
+) -> list[ChatMessage]:
     """The open answer's messages: the sources first (as the answer's prompt
     has them, so a scope read in full shares its cached prefix), the
     conversation, the request."""
     blocks = "\n\n".join(answer._source_block(answer.handle(i), d) for i, d in enumerate(documents, start=1))
-    return [ChatMessage.from_system(SYSTEM_PROMPT),
-            ChatMessage.from_user(USER_TEMPLATE.format(sources=blocks, conversation=conversation,
-                                                       today=date.today().isoformat(), question=question,
-                                                       language=language.name(lang)))]
+    today = date.today().isoformat()
+    user_text = USER_TEMPLATE.format(
+        sources=blocks, conversation=conversation, today=today, question=question, language=language.name(lang)
+    )
+    if entity_scope:
+        marker = f"Today's date: {today}."
+        user_text = user_text.replace(marker, f"{marker}\nActive master-data scope: {entity_scope}.", 1)
+    return [ChatMessage.from_system(SYSTEM_PROMPT), ChatMessage.from_user(user_text)]
 
 
 def citations(text: str, issued: set[str]) -> tuple[str, list[str], int]:
@@ -101,12 +107,12 @@ def citations(text: str, issued: set[str]) -> tuple[str, list[str], int]:
 async def write(
     llm: OpenAIChatGenerator, question: str, documents: list[Document], conversation: str, lang: str,
     on_text: Callable[[str], Awaitable[None]] | None = None, on_phase: Callable[[dict], Awaitable[None]] | None = None,
-    thinking: str | None = None,
+    thinking: str | None = None, entity_scope: str | None = None,
 ) -> OpenAnswer:
     """The open answer, streamed: each piece of text passed to `on_text` as it
     is written, the phases to `on_phase`. A reply cut off at
     OPEN_ANSWER_MAX_TOKENS is kept as far as it got (`cut_off`)."""
-    messages = prompt(question, documents, conversation, lang)
+    messages = prompt(question, documents, conversation, lang, entity_scope=entity_scope)
     phases = answer.Phases(on_phase)
 
     async def on_chunk(chunk: StreamingChunk) -> None:

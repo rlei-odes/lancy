@@ -567,6 +567,11 @@ export const en = {
     "admin.filterDocuments": "Documents (of {total})",
     "admin.filterOffer": "Offer",
     "admin.filterRequired": "Required",
+    "admin.filterEntity": "Entity",
+    "admin.filterEntityField": "Map {field} to master-data object",
+    "admin.filterEntityNone": "—",
+    "admin.filterEntityHint":
+        "Mapping a field to a master-data object links matching documents automatically at ingest and during entity syncs (applies to the object type across KBs).",
     "admin.filterOfferField": "Offer {field} as a filter",
     "admin.filterRequiredField": "Require {field} in pushes",
     "admin.filterCount": "{count} filters",

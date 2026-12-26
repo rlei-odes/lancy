@@ -448,6 +448,19 @@ async def _answer(
         timings["read"] = round((time.perf_counter() - t0) * 1000, 1)
         reading = progress.reading = "full" if fits else "passages"
         logger.info("document scope of %d: %d chunks, %d tokens, %s", len(documents), len(whole), prompt_tokens, reading)
+    # Pre-load master-data / ERP context sources when an @-entity scope is active
+    # so both the agent loop (avoiding redundant searches) and the final answer
+    # see the entity's identity, brief and ERP events upfront.
+    entity_docs: list[Document] = []
+    entity_scope: str | None = None
+    if entity_refs:
+        entity_docs = await asyncio.to_thread(entities.context_documents, kb, entity_refs)
+        by_id = {d.id: d.meta.get("doc_title") or d.id for d in entity_docs}
+        entity_scope = ", ".join(
+            by_id.get(f"entity:{ref['type']}:{ref['key']}") or f"{ref['type']}:{ref['key']}"
+            for ref in entity_refs
+        )
+
     if open_followup:
         # The previous turn's passages, all it was shown, as they are in the index now; a scope read in full instead.
         previous = earlier[-1]
@@ -482,7 +495,8 @@ async def _answer(
         previous = (await carried(earlier[-1], kb, include_superseded, metadata or {}, tuning.answer_passages)
                     if earlier else None)
         gathered = await agent.gather(clients.llm, question, search_kb, conversation, previous, report,
-                                      tuning.answer_passages, tuning.agent_searches, thinking, enough)
+                                      tuning.answer_passages, tuning.agent_searches, thinking, enough,
+                                      seed=entity_docs or None, entity_scope=entity_scope)
         if keep_io:
             agent_messages = debug.messages(gathered.messages)
         documents_read, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]
@@ -503,8 +517,7 @@ async def _answer(
                          new=len(documents_read), ms=round(sum(found_timings.values()), 1),
                          candidates=agent.candidates(documents_read))]
         await report("step", steps[0].model_dump())
-    if entity_refs:
-        entity_docs = await asyncio.to_thread(entities.context_documents, kb, entity_refs)
+    if entity_docs:
         seen_ids = {d.id for d in documents_read}
         documents_read = list(documents_read) + [d for d in entity_docs if d.id not in seen_ids]
     progress.documents, progress.steps, progress.agent_run = documents_read, steps, agent_run
@@ -523,10 +536,24 @@ async def _answer(
         await report("text", {"text": text})
 
     t0 = time.perf_counter()
+    # Pre-load master-data / ERP context sources when an @-entity scope is active
+    # so both the agent loop (avoiding redundant searches) and the final answer
+    # see the entity's identity, brief and ERP events upfront.
+    entity_docs: list[Document] = []
+    entity_scope: str | None = None
+    if entity_refs:
+        entity_docs = await asyncio.to_thread(entities.context_documents, kb, entity_refs)
+        by_id = {d.id: d.meta.get("doc_title") or d.id for d in entity_docs}
+        entity_scope = ", ".join(
+            by_id.get(f"entity:{ref['type']}:{ref['key']}") or f"{ref['type']}:{ref['key']}"
+            for ref in entity_refs
+        )
+
     if open_followup:
         lang = _language(question, earlier)
         written = await open_answer.write(clients.llm, question, documents_read, conversation or "", lang,
-                                          on_text if emit else None, on_phase if emit else None, thinking)
+                                          on_text if emit else None, on_phase if emit else None, thinking,
+                                          entity_scope=entity_scope)
         result = answer.Answer(
             "partial" if written.cut_off else "answered", [],
             "The answer reached its output limit and ends there." if written.cut_off else "",
@@ -538,7 +565,8 @@ async def _answer(
         result = await answer.answer(clients.llm, question, documents_read, conversation,
                                      earlier[-1]["language"] if earlier else None, on_claim if emit else None,
                                      max_tokens=s.document_answer_max_tokens if reading == "full" else None,
-                                     on_phase=on_phase if emit else None, thinking=thinking)
+                                     on_phase=on_phase if emit else None, thinking=thinking,
+                                     entity_scope=entity_scope)
         prompt_version = answer.PROMPT_VERSION
     timings["generate"] = round((time.perf_counter() - t0) * 1000, 1)
     # Within it, for a streamed answer: the model reading the prompt and thinking (the rest is writing).

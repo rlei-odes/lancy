@@ -201,25 +201,30 @@ async def gather(
     llm: OpenAIChatGenerator, question: str, retrieve: Retrieve, conversation: str | None = None,
     carried: list[Document] | None = None, emit: Emit = _no_emit, answer_passages: int | None = None,
     agent_searches: int | None = None, thinking: str | None = None, enough: asyncio.Event | None = None,
+    seed: list[Document] | None = None, entity_scope: str | None = None,
 ) -> Gathered:
     """The evidence pool for `question`: the first search, then the agent's.
     For a follow-up, `conversation` is the earlier turns' block and `carried`
-    the previous turn's passages, which take the first search's place. `emit`
-    reports each search as it starts and ends, the LLM's turns with their
-    tokens, and the closing check. Setting `enough` ends the loop at once.
-    `answer_passages` and `agent_searches` default to the deployment's;
-    `thinking` is the level the agent's turns think at, as the answer's
-    (the deployment's without)."""
+    the previous turn's passages, which take the first search's place. `seed`
+    holds pre-loaded context documents (e.g. master-data / ERP entity sources)
+    that join the pool before the agent's first turn so it can inspect them
+    directly instead of searching for data already available. `emit` reports
+    each search as it starts and ends, the LLM's turns with their tokens, and
+    the closing check. Setting `enough` ends the loop at once."""
     s = settings()
     answer_passages = answer_passages or s.answer_passages
     agent_searches = s.agent_searches if agent_searches is None else agent_searches
     pool = _Pool()
     if conversation is None:
         first, _ = await _search(retrieve, pool, question, answer_passages, "question", emit)
+        if seed:
+            pool.add(seed)
         if not pool.documents:
             return Gathered(pool.documents, [first])
     else:
         handles, _ = pool.add(carried or [])
+        if seed:
+            pool.add(seed)
         first = Step("", "conversation", handles, len(handles), 0)
         await emit("step", vars(first))
     gathered = Gathered(pool.documents, [first])
@@ -308,10 +313,17 @@ async def gather(
                  max_agent_steps=agent_searches + 2, hooks={"before_llm": [turn_starts], "before_tool": [stop_on_repeat]})
     passages = pool.blocks(pool.documents) if pool.documents else "No passages yet."
     today = date.today().isoformat()
+    scope_note = (
+        f'\nActive master-data scope: {entity_scope}. Pronouns such as "this", "it" or "dieses Projekt" '
+        "refer to this scope; all searches are already filtered to it, and its master data, brief and ERP events "
+        "are included in the sources above."
+        if entity_scope
+        else ""
+    )
     message = (
-        f"{passages}\n\nToday's date: {today}.\n\nQuestion: {question}"
+        f"{passages}\n\nToday's date: {today}.{scope_note}\n\nQuestion: {question}"
         if conversation is None
-        else f"{passages}\n\n{conversation}\n\nToday's date: {today}.\n\nQuestion: {question}"
+        else f"{passages}\n\n{conversation}\n\nToday's date: {today}.{scope_note}\n\nQuestion: {question}"
     )
     t0 = time.perf_counter()
     # Streamed only for a live view, which shows the turn's tokens.

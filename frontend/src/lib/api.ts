@@ -168,6 +168,15 @@ export type Facet = { field: string; kind: "keyword" | "date"; required: boolean
 export type KbField = { field: string; kind: "keyword" | "date"; documents: number };
 export type KbFilter = Schemas["KbFilter"];
 
+export type EntityType = {
+    type: string;
+    label: string;
+    description: string;
+    key_pattern: string | null;
+    context_words: string[];
+    metadata_fields: string[];
+};
+
 export type EntityRef = {
     type: string;
     key: string;
@@ -735,6 +744,9 @@ export const api = {
             entities,
             include_entity_mentions: includeEntityMentions,
         }),
+    entityTypes: () => request<EntityType[]>("/entity-types"),
+    saveEntityType: (type: string, body: Omit<EntityType, "type">) =>
+        request<EntityType>(`/entity-types/${encodeURIComponent(type)}`, { method: "PUT", body: JSON.stringify(body) }),
     suggestEntities: (kb: string, q: string, type?: string, limit = 12) => {
         const params = new URLSearchParams({ q, limit: String(limit) });
         if (type) params.set("type", type);

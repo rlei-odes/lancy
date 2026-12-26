@@ -141,11 +141,12 @@ def test_summarize_document_and_entity_brief_idempotency_and_kb_isolation(env, m
                 })
             else:
                 reply = json.dumps({
-                    "summary": (
-                        "M47119 (Valve Housing Titanium) is supplied to Helvetia MedTech AG, with 200 pcs sold on "
-                        "2025-03-10 under SO-2025-88412. In August 2025 coating flaking occurred on batch B-2025-041 "
-                        "and was resolved by raising the ultrasonic bath temperature to 65 C."
-                    ),
+                    "overview": "M47119 (Valve Housing Titanium) is supplied to Helvetia MedTech AG.",
+                    "milestones": [
+                        "**2025-03-10**: 200 pcs sold under **SO-2025-88412** [C1].",
+                        "**2025-08-18**: Coating flaking on batch **B-2025-041** resolved by raising ultrasonic bath to **65 C** [C2].",
+                    ],
+                    "current_status": "Corrective action closed; production running normally.",
                     "cited_chunks": ["C1", "C2"],
                 })
             return {"replies": [ChatMessage.from_assistant(reply, meta={"finish_reason": "stop"})]}
@@ -181,11 +182,14 @@ def test_summarize_document_and_entity_brief_idempotency_and_kb_isolation(env, m
     assert "Secret.md" not in calls[1]["user"]
     assert "SO-2025-88412" in calls[1]["user"]
 
-    # Brief appears in KB `a`'s timeline with real chunk_id citations, and NOT in KB `b`'s timeline.
+    # Brief appears in KB `a`'s timeline as clean multi-block Markdown (handles stripped), NOT in KB `b`.
     tl_a = entities.timeline("a", "project", "M47119")
     tl_b = entities.timeline("b", "project", "M47119")
     assert tl_a["brief"] is not None
     assert "65 C" in tl_a["brief"]["summary"]
+    assert "\n\n- **2025-03-10**:" in tl_a["brief"]["summary"]
+    assert "[C1]" not in tl_a["brief"]["summary"] and "[C2]" not in tl_a["brief"]["summary"]
+    assert "this object FOR_CUSTOMER customer:C-1040" in calls[1]["user"]
     assert set(tl_a["brief"]["citations"]) == {"chunk-8d-0", "chunk-8d-1"}
     assert tl_b["brief"] is None
 
@@ -215,8 +219,9 @@ def test_summarize_document_and_entity_brief_idempotency_and_kb_isolation(env, m
     assert "unchanged" not in res2_de
     assert len(calls) == 3
     assert "German (Swiss spelling: use ss, never ß)" in calls[2]["system"]
-    assert "Markdown" in calls[2]["system"]
-    assert "bullet list" in calls[2]["system"]
+    assert "`milestones`" in calls[2]["system"]
+    tl_a_de = entities.timeline("a", "project", "M47119")
+    assert "**Aktueller Stand:**" in tl_a_de["brief"]["summary"]
     today_iso = date.today().isoformat()
     assert f"Today's date: {today_iso}" in calls[0]["user"]
     assert f"Today's date: {today_iso}." in calls[2]["user"]

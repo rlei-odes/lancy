@@ -1489,9 +1489,17 @@ def timeline(
         return ent, brief, subj_count, ment_count, documents[:cap]
 
     ent, brief, subj_count, ment_count, documents = db.run(tx)
-    ev_list = list_events(entity_type=type_, entity_key=key, kb=kb, limit=cap)
-    erp_count = sum(1 for e in ev_list if e["origin"] == "erp")
-    doc_ev_count = sum(1 for e in ev_list if e["origin"] == "document")
+    # Query ERP and document events with separate caps so high-volume extracted
+    # document events can never truncate older ERP transactions out of the timeline.
+    erp_ev_list = list_events(entity_type=type_, entity_key=key, origin="erp", kb=kb, limit=cap)
+    doc_ev_list = list_events(entity_type=type_, entity_key=key, origin="document", kb=kb, limit=cap)
+    ev_list = sorted(
+        erp_ev_list + doc_ev_list,
+        key=lambda e: (e["event_date"] or "", e["id"]),
+        reverse=True,
+    )
+    erp_count = len(erp_ev_list)
+    doc_ev_count = len(doc_ev_list)
 
     year_counts: dict[int, int] = {}
     for d in documents:
@@ -1530,11 +1538,13 @@ def context_documents(kb: str, entity_refs: list[dict[str, Any]]) -> list[Any]:
     out: list[Document] = []
     for ref in entity_refs:
         try:
-            tl = timeline(kb, ref["type"], ref["key"], include_mentions=False, limit=100)
+            tl = timeline(kb, ref["type"], ref["key"], include_mentions=False, limit=10)
         except LookupError:
             continue
         ent = tl["entity"]
-        erp_events = [e for e in tl["events"] if e["origin"] == "erp"]
+        # Fetch all ERP events directly (up to 200) so extracted document events
+        # never crowd out older sales orders, batches or RMAs.
+        erp_events = list_events(entity_type=ref["type"], entity_key=ref["key"], origin="erp", kb=kb, limit=200)
         brief = tl["brief"]
         if not erp_events and not brief and not ent["attributes"] and not ent["relations"] and not ent["aliases"]:
             continue
@@ -1551,12 +1561,15 @@ def context_documents(kb: str, entity_refs: list[dict[str, Any]]) -> list[Any]:
             attrs_str = ", ".join(f"{k}: {v}" for k, v in sorted(ent["attributes"].items()))
             lines.append(f"Attributes: {attrs_str}")
         if ent["relations"]:
-            rel_lines = [
-                f"{r['rel']} {r['target_type']}:{r['target_key']}"
-                + (f" ({r['target_label']})" if r["target_label"] else "")
-                for r in ent["relations"]
-                if r["direction"] == "out"
-            ]
+            rel_lines = []
+            for r in ent["relations"]:
+                target = f"{r['target_type']}:{r['target_key']}" + (
+                    f" ({r['target_label']})" if r.get("target_label") else ""
+                )
+                if r.get("direction") == "in":
+                    rel_lines.append(f"{target} {r['rel']} {ent['key']}")
+                else:
+                    rel_lines.append(f"{r['rel']} {target}")
             if rel_lines:
                 lines.append("Relations: " + "; ".join(rel_lines))
         if brief:

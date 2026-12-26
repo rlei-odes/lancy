@@ -580,6 +580,11 @@ export const de: Record<Key, string> = {
     "admin.filterDocuments": "Dokumente (von {total})",
     "admin.filterOffer": "Anbieten",
     "admin.filterRequired": "Pflicht",
+    "admin.filterEntity": "Stammdaten",
+    "admin.filterEntityField": "{field} einem Stammdaten-Objekt zuordnen",
+    "admin.filterEntityNone": "—",
+    "admin.filterEntityHint":
+        "Die Zuordnung eines Felds zu einem Stammdaten-Objekt verknüpft passende Dokumente automatisch beim Einlesen und bei Stammdaten-Abgleichen (gilt für den Objekttyp KB-übergreifend).",
     "admin.filterOfferField": "{field} als Filter anbieten",
     "admin.filterRequiredField": "{field} in Übermittlungen verlangen",
     "admin.filterCount": "{count} Filter",

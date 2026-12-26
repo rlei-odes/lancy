@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
-import { AdminKb, api, KbField, KbFilter } from "@/lib/api";
+import { AdminKb, api, EntityType, KbField, KbFilter } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, errorText, Field, input, Notice, PageTitle, SaveButton } from "@/components/admin-ui";
 import { GroupPicker } from "@/components/group-picker";
@@ -18,8 +18,22 @@ const DEFAULT_YEARS = 6;
 const KB_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 /** The metadata fields a KB offers as filters: each field found on its documents, with how many carry it; offered
- *  or not, and required at the intake or not. */
-function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; onChange: (f: KbFilter[]) => void }) {
+ *  or not, required at the intake or not, and optionally mapped to a registered master-data entity type. */
+function FilterFields({
+    kb,
+    value,
+    onChange,
+    entityTypes,
+    entityMap,
+    onEntityMap,
+}: {
+    kb: string;
+    value: KbFilter[];
+    onChange: (f: KbFilter[]) => void;
+    entityTypes: EntityType[];
+    entityMap: Record<string, string>;
+    onEntityMap: (field: string, entityType: string) => void;
+}) {
     const { t } = useI18n();
     const label = useFieldLabel();
     const [fields, setFields] = useState<{ documents: number; fields: KbField[] } | null>(null);
@@ -55,6 +69,12 @@ function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; 
         onChange(!field || offered.has(field) ? next : [...next, { field, required: false, last_years: years }]);
     };
 
+    const showEntities = entityTypes.length > 0;
+    const entityOptions = [
+        { value: "", label: t("admin.filterEntityNone") },
+        ...entityTypes.map((et) => ({ value: et.type, label: et.label })),
+    ];
+
     return (
         <div className="flex flex-col gap-1 text-sm">
             <span className="font-medium">{t("admin.filters")}</span>
@@ -68,11 +88,13 @@ function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; 
                             <th className="py-1 text-right font-medium">{t("admin.filterDocuments", { total: fields.documents })}</th>
                             <th className="w-24 py-1 text-center font-medium">{t("admin.filterOffer")}</th>
                             <th className="w-24 py-1 text-center font-medium">{t("admin.filterRequired")}</th>
+                            {showEntities && <th className="w-40 py-1 pl-2 font-medium">{t("admin.filterEntity")}</th>}
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
                         {rows.map((r) => {
                             const f = offered.get(r.field);
+                            const mappable = r.kind === "keyword" && !DERIVED.has(r.field);
                             return (
                                 <tr key={r.field} className={r.documents === 0 && !f ? "text-muted-foreground" : undefined}>
                                     <td className="py-1.5">
@@ -96,12 +118,28 @@ function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; 
                                             onChange={(e) => set(r.field, true, e.target.checked)}
                                         />
                                     </td>
+                                    {showEntities && (
+                                        <td className="py-1.5 pl-2">
+                                            {mappable ? (
+                                                <Select
+                                                    className="h-8 text-xs"
+                                                    label={t("admin.filterEntityField", { field: label(r.field) })}
+                                                    value={entityMap[r.field] ?? ""}
+                                                    onChange={(et) => onEntityMap(r.field, et)}
+                                                    options={entityOptions}
+                                                />
+                                            ) : (
+                                                <span className="px-2 text-xs text-muted-foreground">—</span>
+                                            )}
+                                        </td>
+                                    )}
                                 </tr>
                             );
                         })}
                     </tbody>
                 </table>
             )}
+            {showEntities && <span className="text-[12px] text-muted-foreground">{t("admin.filterEntityHint")}</span>}
             {dates.length > 0 && (
                 <div className="mt-3 flex flex-col gap-1">
                     <span className="font-medium">{t("admin.period")}</span>
@@ -202,12 +240,21 @@ function DeleteKb({ name, onDeleted }: { name: string; onDeleted: (text: string)
 
 type SourceOption = { name: string; title: string };
 
+function buildEntityMap(entityTypes: EntityType[]): Record<string, string> {
+    const map: Record<string, string> = {};
+    for (const et of entityTypes) {
+        for (const mf of et.metadata_fields) map[mf] = et.type;
+    }
+    return map;
+}
+
 /** One KB: title, the groups that read it, its reranker instruction, its filters, where its originals come from;
  *  delete it. */
 function KbCard({
     kb,
     defaultInstruction,
     sources,
+    entityTypes,
     open,
     onToggle,
     onSaved,
@@ -216,6 +263,7 @@ function KbCard({
     kb: AdminKb;
     defaultInstruction: string;
     sources: SourceOption[];
+    entityTypes: EntityType[];
     open: boolean;
     onToggle: () => void;
     onSaved: () => void;
@@ -227,15 +275,21 @@ function KbCard({
     const [instruction, setInstruction] = useState(kb.rerank_instruction ?? "");
     const [filters, setFilters] = useState(kb.filters);
     const [source, setSource] = useState(kb.document_source ?? "");
+    const [entityOverrides, setEntityOverrides] = useState<Record<string, string>>({});
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
+
+    const savedEntityMap = buildEntityMap(entityTypes);
+    const entityMap = { ...savedEntityMap, ...entityOverrides };
+    const entityDirty = Object.entries(entityOverrides).some(([field, next]) => (savedEntityMap[field] ?? "") !== next);
 
     const dirty =
         title.trim() !== kb.title ||
         (instruction.trim() || null) !== kb.rerank_instruction ||
         [...groups].sort().join("\n") !== [...kb.groups].sort().join("\n") ||
         JSON.stringify(filters) !== JSON.stringify(kb.filters) ||
-        (source || null) !== kb.document_source;
+        (source || null) !== kb.document_source ||
+        entityDirty;
     const sourceTitle = (name: string) => sources.find((s) => s.name === name)?.title ?? t("admin.documentSourceMissing", { source: name });
 
     const save = async () => {
@@ -245,6 +299,28 @@ function KbCard({
             await api.saveKbGroups(kb.name, groups);
             await api.saveKbFilters(kb.name, filters);
             if ((source || null) !== kb.document_source) await api.saveKbDocumentSource(kb.name, source || null);
+            if (entityDirty) {
+                for (const et of entityTypes) {
+                    const nextFields = new Set(et.metadata_fields);
+                    for (const [field, assigned] of Object.entries(entityOverrides)) {
+                        if (assigned === et.type) nextFields.add(field);
+                        else nextFields.delete(field);
+                    }
+                    const sortedNext = [...nextFields];
+                    const changed =
+                        sortedNext.length !== et.metadata_fields.length || sortedNext.some((f) => !et.metadata_fields.includes(f));
+                    if (changed) {
+                        await api.saveEntityType(et.type, {
+                            label: et.label,
+                            description: et.description,
+                            key_pattern: et.key_pattern,
+                            context_words: et.context_words,
+                            metadata_fields: sortedNext,
+                        });
+                    }
+                }
+                setEntityOverrides({});
+            }
             setNotice({ ok: true, text: t("admin.saved") });
             onSaved();
         } catch (e) {
@@ -291,7 +367,14 @@ function KbCard({
                             onChange={(e) => setInstruction(e.target.value)}
                         />
                     </Field>
-                    <FilterFields kb={kb.name} value={filters} onChange={setFilters} />
+                    <FilterFields
+                        kb={kb.name}
+                        value={filters}
+                        onChange={setFilters}
+                        entityTypes={entityTypes}
+                        entityMap={entityMap}
+                        onEntityMap={(field, et) => setEntityOverrides((prev) => ({ ...prev, [field]: et }))}
+                    />
                     {(sources.length > 0 || kb.document_source) && (
                         <div className="flex flex-col gap-1 text-sm">
                             <span className="font-medium">{t("admin.documentSource")}</span>
@@ -379,17 +462,19 @@ export default function KbsPage() {
     const [kbs, setKbs] = useState<AdminKb[] | null>(null);
     const [defaultInstruction, setDefaultInstruction] = useState("");
     const [sources, setSources] = useState<SourceOption[]>([]);
+    const [entityTypes, setEntityTypes] = useState<EntityType[]>([]);
     const [open, setOpen] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [deleted, setDeleted] = useState<string | null>(null);
 
     const load = useCallback(
         () =>
-            Promise.all([api.adminKbs(), api.adminDefaults()])
-                .then(([list, defaults]) => {
+            Promise.all([api.adminKbs(), api.adminDefaults(), api.entityTypes().catch(() => [] as EntityType[])])
+                .then(([list, defaults, types]) => {
                     setKbs(list);
                     setDefaultInstruction(defaults.rerank_instruction);
                     setSources(defaults.document_sources);
+                    setEntityTypes(types);
                     setError(null);
                 })
                 .catch((e) => setError(errorText(e))),
@@ -417,6 +502,7 @@ export default function KbsPage() {
                     kb={kb}
                     defaultInstruction={defaultInstruction}
                     sources={sources}
+                    entityTypes={entityTypes}
                     open={open === kb.name}
                     onToggle={() => setOpen((o) => (o === kb.name ? null : kb.name))}
                     onSaved={load}
