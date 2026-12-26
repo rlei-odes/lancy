@@ -19,6 +19,7 @@ from lancy import (
     db,
     debug,
     directory,
+    entity_queue,
     events,
     filters,
     intake,
@@ -500,6 +501,84 @@ async def admin_ingest(request: IngestRequest, user: auth.User = Depends(admin_u
         await asyncio.to_thread(events.record, "admin", "ingest_stopped" if request.stopped else "ingest_started",
                                 user_id=user.id, username=user.username)
     return {"stopped": await asyncio.to_thread(intake.stopped)}
+
+
+@router.get("/api/v1/admin/entity-queue", dependencies=ADMIN)
+async def admin_entity_queue(
+    finished: Literal["done", "failed", "cancelled"] | None = None, limit: int = Query(30, ge=1, le=500),
+) -> dict:
+    """The Entity & Timeline Queue (ADR 0005): night window status, pause
+    state, queued linking/summarization jobs, running jobs and recent outcomes."""
+    return await asyncio.to_thread(entity_queue.overview, limit, finished)
+
+
+class EntityQueuePauseRequest(BaseModel):
+    paused: bool
+
+
+@router.put("/api/v1/admin/entity-queue/paused")
+async def admin_entity_queue_pause(request: EntityQueuePauseRequest, user: auth.User = Depends(admin_user)) -> dict:
+    """Pause or resume the Entity & Timeline Queue."""
+    state = await asyncio.to_thread(entity_queue.set_paused, request.paused, user.username)
+    await asyncio.to_thread(
+        events.record,
+        "admin",
+        "entity_queue_paused" if request.paused else "entity_queue_resumed",
+        user_id=user.id,
+        username=user.username,
+    )
+    return {"paused": state}
+
+
+@router.post("/api/v1/admin/entity-queue/run-now")
+async def admin_entity_queue_run_now(user: auth.User = Depends(admin_user)) -> dict:
+    """Drain queued entity & timeline jobs immediately outside the night window."""
+    if await asyncio.to_thread(entity_queue.paused) is not None:
+        raise HTTPException(status_code=409, detail="entity queue is paused; resume it first")
+    req = await asyncio.to_thread(entity_queue.request_run_now, user.username)
+    await asyncio.to_thread(
+        events.record, "admin", "entity_queue_run_now", user_id=user.id, username=user.username
+    )
+    return {"run_now": True, "requested": req}
+
+
+@router.post("/api/v1/admin/entity-queue/jobs/{job_id}/cancel")
+async def admin_cancel_entity_job(job_id: str, user: auth.User = Depends(admin_user)) -> dict:
+    """Cancel a queued entity job."""
+    job = await asyncio.to_thread(entity_queue.cancel_job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="no entity job with this ID")
+    return job
+
+
+@router.get("/api/v1/admin/night-window", dependencies=ADMIN)
+async def admin_night_window() -> dict:
+    """Current night-window configuration and whether it is active now."""
+    cfg = await asyncio.to_thread(entity_queue.night_window)
+    return {
+        **cfg.model_dump(),
+        "active_now": entity_queue.in_window(cfg),
+        "next_start": entity_queue.next_window_start(cfg),
+    }
+
+
+@router.put("/api/v1/admin/night-window")
+async def admin_set_night_window(request: entity_queue.NightWindow, user: auth.User = Depends(admin_user)) -> dict:
+    """Update the night window for entity & timeline background work."""
+    cfg = await asyncio.to_thread(entity_queue.set_night_window, request)
+    await asyncio.to_thread(
+        events.record,
+        "admin",
+        "night_window_updated",
+        user_id=user.id,
+        username=user.username,
+        detail=cfg.model_dump(),
+    )
+    return {
+        **cfg.model_dump(),
+        "active_now": entity_queue.in_window(cfg),
+        "next_start": entity_queue.next_window_start(cfg),
+    }
 
 
 @router.get("/api/v1/admin/stats", dependencies=ADMIN)

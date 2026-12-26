@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
-from lancy import answer, batch, clients, db, llm_settings, originals, ranking, retention, search
+from lancy import answer, batch, clients, db, entity_queue, llm_settings, originals, ranking, retention, search
 from lancy.deps import SESSION_COOKIE  # noqa: F401  (the session cookie's name, also for tests)
 from lancy.embedding import query_embedder
 from lancy.routes import admin, auth, chat, directory, entities, intake, viewer
@@ -34,12 +34,13 @@ async def lifespan(app: FastAPI):
     retention_loop = asyncio.create_task(retention.loop())
     batch_loop = asyncio.create_task(batch.loop(clients.os_client))
     originals_loop = asyncio.create_task(originals.loop())
+    entity_queue_loop = asyncio.create_task(entity_queue.loop(clients.os_client))
     try:
         yield
     finally:
         # Background work ends before the clients it uses close: the runners,
         # and answers still being written for a client that went away.
-        tasks = [retention_loop, batch_loop, originals_loop, *chat.running_answers()]
+        tasks = [retention_loop, batch_loop, originals_loop, entity_queue_loop, *chat.running_answers()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

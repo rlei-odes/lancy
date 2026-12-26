@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from lancy import auth, clients, entities, entity_linker, kbs
+from lancy import auth, clients, entities, entity_linker, entity_queue, kbs
 from lancy.deps import caller, intake_caller, intake_kb, readable_kb
 
 router = APIRouter()
@@ -164,6 +164,9 @@ async def put_entity(
     if result["created"]:
         response.status_code = 201
     await entity_linker.sync_entities_to_index(clients.os_client, [result["entity"]])
+    if not result["unchanged"] and result["entity"]["active"]:
+        ent = result["entity"]
+        await asyncio.to_thread(entity_queue.enqueue_entity_link, ent["id"], ent["type"], ent["key"], ent["label"])
     return result
 
 
@@ -199,6 +202,14 @@ async def bulk_entities(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     await entity_linker.sync_type_to_index(clients.os_client, type)
+    if result["created"] + result["updated"] > 0:
+        pushed_keys = {item["key"] for item in raw_items if item["active"]}
+        rows, _ = await asyncio.to_thread(entities.list_entities, type, True)
+        for ent in rows:
+            if ent["key"] in pushed_keys:
+                await asyncio.to_thread(
+                    entity_queue.enqueue_entity_link, ent["id"], ent["type"], ent["key"], ent["label"]
+                )
     return result
 
 
@@ -302,9 +313,23 @@ async def bulk_erp_events(
             "references": [r.model_dump() if isinstance(r, EventRefIn) else r for r in item.references],
         })
     try:
-        return await asyncio.to_thread(entities.bulk_upsert_erp_events, raw_items)
+        result = await asyncio.to_thread(entities.bulk_upsert_erp_events, raw_items)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if result["created"] + result["updated"] > 0:
+        targets = {
+            (e["type"], e["key"])
+            for item in raw_items
+            if item["references"]
+            for e in item["entities"]
+        }
+        for etype, ekey in sorted(targets):
+            if ent := await asyncio.to_thread(entities.get_entity, etype, ekey):
+                if ent["active"]:
+                    await asyncio.to_thread(
+                        entity_queue.enqueue_entity_link, ent["id"], ent["type"], ent["key"], ent["label"]
+                    )
+    return result
 
 
 @router.delete("/api/v1/entity-events/{external_id}")

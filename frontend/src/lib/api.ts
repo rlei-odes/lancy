@@ -417,6 +417,45 @@ export type Queue = {
     finished: QueueJob[];
 };
 
+export type NightWindowConfig = {
+    enabled: boolean;
+    start: string;
+    end: string;
+    timezone: string;
+    mode: "all" | "summarize_only";
+};
+
+export type NightWindowStatus = NightWindowConfig & {
+    active_now: boolean;
+    next_start: string | null;
+};
+
+export type EntityQueueJob = {
+    id: string;
+    kind: "link_doc" | "link_entity" | "summarize_doc" | "summarize_entity";
+    kb: string | null;
+    target: Record<string, unknown>;
+    state: "queued" | "running" | "done" | "failed" | "cancelled";
+    error: string | null;
+    stats: Record<string, unknown>;
+    created_at: string;
+    started_at: string | null;
+    finished_at: string | null;
+};
+
+/** The Entity & Timeline Queue (lancy.entity_queue.overview). */
+export type EntityQueue = {
+    now: string;
+    paused: { by: string; at: string } | null;
+    run_now: boolean;
+    night_window: NightWindowStatus;
+    queued: { total: number; linking: number; summarizing: number };
+    running: EntityQueueJob[];
+    next: EntityQueueJob[];
+    last_day: { done: number; failed: number; cancelled: number };
+    finished: EntityQueueJob[];
+};
+
 /** Versions by what a re-index works from: the cached parse, the file here (parsed again), the file fetched from the
  *  document source first, or nothing (only a new push can index it). */
 export type ReindexOrigins = { parsed: number; file: number; fetch: number; missing: number };
@@ -751,6 +790,17 @@ export const api = {
     setIngestStopped: (stopped: boolean) =>
         request<Pick<Queue, "stopped">>("/admin/ingest", { method: "PUT", body: JSON.stringify({ stopped }) }),
     cancelJob: (id: string) => post<IntakeJob>(`/jobs/${encodeURIComponent(id)}/cancel`, {}),
+    entityQueue: (finished: "" | "done" | "failed" | "cancelled", limit = 30) =>
+        request<EntityQueue>(`/admin/entity-queue?limit=${limit}${finished ? `&finished=${finished}` : ""}`),
+    setEntityQueuePaused: (paused: boolean) =>
+        request<{ paused: { by: string; at: string } | null }>("/admin/entity-queue/paused", {
+            method: "PUT",
+            body: JSON.stringify({ paused }),
+        }),
+    runEntityQueueNow: () => post<{ run_now: boolean }>("/admin/entity-queue/run-now", {}),
+    cancelEntityJob: (id: string) => post<EntityQueueJob>(`/admin/entity-queue/jobs/${encodeURIComponent(id)}/cancel`, {}),
+    setNightWindow: (cfg: NightWindowConfig) =>
+        request<NightWindowStatus>("/admin/night-window", { method: "PUT", body: JSON.stringify(cfg) }),
     setVersionInvalid: (v: DocVersion, invalid: boolean) =>
         request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
     /** Index a KB's stale and failed versions again from their stored files; `everything`: all of them. */
