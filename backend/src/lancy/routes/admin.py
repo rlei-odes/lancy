@@ -19,6 +19,8 @@ from lancy import (
     db,
     debug,
     directory,
+    entities,
+    entity_linker,
     entity_queue,
     entity_summary,
     events,
@@ -620,6 +622,86 @@ async def admin_queue_kb_summaries(kb: str, user: auth.User = Depends(admin_user
         events.record, "admin", "entity_summaries_queued", user_id=user.id, username=user.username, kb=kb, detail=counts
     )
     return {"kb": kb, **counts}
+
+
+@router.get("/api/v1/admin/entities/overview", dependencies=ADMIN)
+async def admin_entities_overview(
+    kb: str | None = None,
+    type: str | None = None,
+    q: str = "",
+    include_inactive: bool = False,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+) -> dict:
+    """Admin summary of registered entity types, per-KB brief coverage, and
+    a filterable list of master-data objects."""
+    if kb and not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    return await asyncio.to_thread(entities.admin_overview, kb, type, q, include_inactive, limit, offset)
+
+
+class EntityActiveBody(BaseModel):
+    active: bool
+
+
+@router.patch("/api/v1/admin/entities/{type}/{key}")
+async def admin_set_entity_active(
+    type: str, key: str, body: EntityActiveBody, user: auth.User = Depends(admin_user)
+) -> dict:
+    """Activate or soft-deactivate one master-data entity without altering its fields."""
+    try:
+        ent = await asyncio.to_thread(entities.set_entity_active, type, key, body.active)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if ent is None:
+        raise HTTPException(status_code=404, detail=f"unknown {type} '{key}'")
+    await entity_linker.sync_entities_to_index(clients.os_client, [ent])
+    await asyncio.to_thread(
+        events.record,
+        "admin",
+        "entity_activated" if body.active else "entity_deactivated",
+        user_id=user.id,
+        username=user.username,
+        detail={"type": type, "key": key},
+    )
+    return ent
+
+
+@router.delete("/api/v1/admin/entities/{type}/{key}")
+async def admin_purge_entity(type: str, key: str, user: auth.User = Depends(admin_user)) -> dict:
+    """Permanently delete one master-data entity, its links, briefs, orphaned events,
+    and OpenSearch chunk tags."""
+    try:
+        res = await asyncio.to_thread(entities.purge_entity, type, key)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if res is None:
+        raise HTTPException(status_code=404, detail=f"unknown {type} '{key}'")
+    chunks_updated = await entity_linker.remove_entities_from_index(
+        clients.os_client, [entity_linker.entity_ref(res["type"], res["key"])]
+    )
+    out = {**res, "chunks_updated": chunks_updated}
+    await asyncio.to_thread(
+        events.record, "admin", "entity_purged", user_id=user.id, username=user.username, detail=out
+    )
+    return out
+
+
+@router.delete("/api/v1/admin/entity-types/{type}")
+async def admin_purge_entity_type(type: str, user: auth.User = Depends(admin_user)) -> dict:
+    """Permanently delete an entity type and all entities under it."""
+    try:
+        res = await asyncio.to_thread(entities.purge_entity_type, type)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if res is None:
+        raise HTTPException(status_code=404, detail=f"unknown entity type '{type}'")
+    chunks_updated = await entity_linker.remove_entities_from_index(clients.os_client, res["tags"])
+    out = {k: v for k, v in res.items() if k != "tags"} | {"chunks_updated": chunks_updated}
+    await asyncio.to_thread(
+        events.record, "admin", "entity_type_purged", user_id=user.id, username=user.username, detail=out
+    )
+    return out
 
 
 @router.get("/api/v1/admin/stats", dependencies=ADMIN)

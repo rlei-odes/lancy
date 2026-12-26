@@ -386,3 +386,70 @@ def test_explicit_document_links_and_kb_scope(client: TestClient, env):
     assert r2.status_code == 200 and r2.json()["removed"] == 2 and r2.json()["linked"] == 1
     docs2 = client.get("/api/v1/kbs/a/entities/project/M47119/documents", headers=env["anna"]).json()
     assert [d["doc_id"] for d in docs2] == ["SPEC-100"]
+
+
+def test_admin_entities_overview_toggle_and_purge(client: TestClient, env):
+    client.put("/api/v1/entity-types/customer", json={"label": "Customer", "description": "Cust"}, headers=env["write"])
+    client.put(
+        "/api/v1/entity-types/project",
+        json={"label": "Project", "description": "Proj", "metadata_fields": ["extra.project_id"]},
+        headers=env["write"],
+    )
+    client.put("/api/v1/entities/customer/C-1", json={"label": "Acme AG"}, headers=env["write"])
+    client.put(
+        "/api/v1/entities/project/M47119",
+        json={
+            "label": "Valve Housing",
+            "aliases": ["47119"],
+            "relations": [{"rel": "FOR_CUSTOMER", "target_type": "customer", "target_key": "C-1"}],
+        },
+        headers=env["write"],
+    )
+    client.post(
+        "/api/v1/entity-events/bulk",
+        json={
+            "items": [
+                {
+                    "external_id": "SO-1",
+                    "event_date": "2025-05-01",
+                    "category": "sales_order",
+                    "summary": "Order for M47119",
+                    "entities": [{"type": "project", "key": "M47119"}],
+                }
+            ]
+        },
+        headers=env["write"],
+    )
+
+    # Non-admin gets 403.
+    assert client.get("/api/v1/admin/entities/overview", headers=env["anna"]).status_code == 403
+
+    ov = client.get("/api/v1/admin/entities/overview?kb=a", headers=env["admin"]).json()
+    assert len(ov["types"]) == 2
+    proj_type = next(t for t in ov["types"] if t["type"] == "project")
+    assert proj_type["active_count"] == 1 and proj_type["alias_count"] == 1 and proj_type["erp_event_count"] == 1
+    assert ov["kb_summary"]["kb"] == "a"
+    assert ov["total"] == 2
+
+    # Soft-deactivate and reactivate via PATCH.
+    r_deact = client.patch("/api/v1/admin/entities/project/M47119", json={"active": False}, headers=env["admin"])
+    assert r_deact.status_code == 200 and r_deact.json()["active"] is False
+    ov_active = client.get("/api/v1/admin/entities/overview?type=project", headers=env["admin"]).json()
+    assert ov_active["total"] == 0
+    ov_all = client.get(
+        "/api/v1/admin/entities/overview?type=project&include_inactive=true", headers=env["admin"]
+    ).json()
+    assert ov_all["total"] == 1 and ov_all["items"][0]["active"] is False
+
+    r_act = client.patch("/api/v1/admin/entities/project/M47119", json={"active": True}, headers=env["admin"])
+    assert r_act.status_code == 200 and r_act.json()["active"] is True
+
+    # Permanently purge entity -> prunes orphaned event too.
+    r_del = client.delete("/api/v1/admin/entities/project/M47119", headers=env["admin"])
+    assert r_del.status_code == 200 and r_del.json()["events_deleted"] == 1
+    assert client.get("/api/v1/entities/project/M47119", headers=env["read"]).status_code == 404
+
+    # Permanently purge entity type -> deletes remaining entities under it.
+    r_del_t = client.delete("/api/v1/admin/entity-types/customer", headers=env["admin"])
+    assert r_del_t.status_code == 200 and r_del_t.json()["entities_deleted"] == 1
+    assert [t["type"] for t in client.get("/api/v1/entity-types", headers=env["read"]).json()] == ["project"]

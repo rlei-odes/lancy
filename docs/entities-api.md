@@ -34,8 +34,7 @@ No re-indexing or re-embedding of existing documents is required:
    tables automatically, and OpenSearch adds `entities_subject` and
    `entities_mention` to the existing index mapping in place plus creates
    `<index>-entities`.
-2. **Configure the Night Window first** (**Administration → Queue → Entity &
-   timeline**):
+2. **Configure Job settings first** (**Administration → Job settings**):
    - Enable the night window (e.g. `22:00–06:00`, `Europe/Zurich`).
    - Keep **Scope** on *All entity queue work only during the night window
      (recommended)* so bulk retroactive scans and overnight LLM summarization
@@ -244,14 +243,9 @@ When you push entities or ERP events:
    the document is immediately findable under `@<key>`; only LLM summarization
    waits for the night window.
 
-If you change **Context brief language** in the Night window card and want to
-refresh existing briefs across a KB, trigger:
-
-```bash
-curl -X POST "https://<lancy host>/api/v1/admin/kbs/<kb>/entities/summarize" \
-  -H "Authorization: Bearer $ADMIN_TOKEN"
-```
-
+If you change **Context brief language** under **Administration → Job settings**
+and want to refresh existing briefs across a KB, click **Refresh briefs** under
+**Administration → Entities** (or call `POST /api/v1/admin/kbs/<kb>/entities/summarize`),
 and either wait for the next night window or click **Run now** on
 **Administration → Queue → Entity & timeline**.
 

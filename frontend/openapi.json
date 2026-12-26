@@ -1671,6 +1671,19 @@
     "title": "DocumentSourceRequest",
     "type": "object"
    },
+   "EntityActiveBody": {
+    "properties": {
+     "active": {
+      "title": "Active",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "active"
+    ],
+    "title": "EntityActiveBody",
+    "type": "object"
+   },
    "EntityBulkBody": {
     "properties": {
      "items": {
@@ -4475,6 +4488,224 @@
     "summary": "Admin Test Directory"
    }
   },
+  "/api/v1/admin/entities/overview": {
+   "get": {
+    "description": "Admin summary of registered entity types, per-KB brief coverage, and\na filterable list of master-data objects.",
+    "operationId": "admin_entities_overview_api_v1_admin_entities_overview_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kb",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kb"
+      }
+     },
+     {
+      "in": "query",
+      "name": "type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Type"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "include_inactive",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Include Inactive",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Entities Overview Api V1 Admin Entities Overview Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Entities Overview"
+   }
+  },
+  "/api/v1/admin/entities/{type}/{key}": {
+   "delete": {
+    "description": "Permanently delete one master-data entity, its links, briefs, orphaned events,\nand OpenSearch chunk tags.",
+    "operationId": "admin_purge_entity_api_v1_admin_entities__type___key__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Purge Entity Api V1 Admin Entities  Type   Key  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Purge Entity"
+   },
+   "patch": {
+    "description": "Activate or soft-deactivate one master-data entity without altering its fields.",
+    "operationId": "admin_set_entity_active_api_v1_admin_entities__type___key__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityActiveBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Set Entity Active Api V1 Admin Entities  Type   Key  Patch",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Entity Active"
+   }
+  },
   "/api/v1/admin/entity-queue": {
    "get": {
     "description": "The Entity & Timeline Queue (ADR 0005): night window status, pause\nstate, queued linking/summarization jobs, running jobs and recent outcomes.",
@@ -4664,6 +4895,48 @@
      }
     },
     "summary": "Admin Entity Queue Run Now"
+   }
+  },
+  "/api/v1/admin/entity-types/{type}": {
+   "delete": {
+    "description": "Permanently delete an entity type and all entities under it.",
+    "operationId": "admin_purge_entity_type_api_v1_admin_entity_types__type__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Purge Entity Type Api V1 Admin Entity Types  Type  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Purge Entity Type"
    }
   },
   "/api/v1/admin/events": {

@@ -177,6 +177,41 @@ export type EntityType = {
     metadata_fields: string[];
 };
 
+export type AdminEntityTypeSummary = EntityType & {
+    active_count: number;
+    inactive_count: number;
+    alias_count: number;
+    erp_event_count: number;
+};
+
+export type AdminEntityItem = {
+    id: number;
+    type: string;
+    type_label: string;
+    key: string;
+    label: string | null;
+    status: string | null;
+    active: boolean;
+    updated_at: string;
+    aliases: string[];
+    docs: number;
+    erp_events: number;
+    brief_updated_at: string | null;
+};
+
+export type AdminEntitiesOverview = {
+    types: AdminEntityTypeSummary[];
+    kb_summary: {
+        kb: string;
+        linked_documents: number;
+        entities_linked: number;
+        briefs_ready: number;
+        doc_events: number;
+    } | null;
+    total: number;
+    items: AdminEntityItem[];
+};
+
 export type EntityRef = {
     type: string;
     key: string;
@@ -936,8 +971,55 @@ export const api = {
     runEntityQueueNow: () => post<{ run_now: boolean }>("/admin/entity-queue/run-now", {}),
     retryFailedEntityJobs: () => post<{ requeued: number }>("/admin/entity-queue/retry-failed", {}),
     cancelEntityJob: (id: string) => post<EntityQueueJob>(`/admin/entity-queue/jobs/${encodeURIComponent(id)}/cancel`, {}),
+    nightWindow: () => request<NightWindowStatus>("/admin/night-window"),
     setNightWindow: (cfg: NightWindowConfig) =>
         request<NightWindowStatus>("/admin/night-window", { method: "PUT", body: JSON.stringify(cfg) }),
+    adminEntitiesOverview: (params: {
+        kb?: string;
+        type?: string;
+        q?: string;
+        include_inactive?: boolean;
+        limit?: number;
+        offset?: number;
+    }) => {
+        const qs = new URLSearchParams();
+        if (params.kb) qs.set("kb", params.kb);
+        if (params.type) qs.set("type", params.type);
+        if (params.q) qs.set("q", params.q);
+        if (params.include_inactive) qs.set("include_inactive", "true");
+        if (params.limit !== undefined) qs.set("limit", String(params.limit));
+        if (params.offset !== undefined) qs.set("offset", String(params.offset));
+        return request<AdminEntitiesOverview>(`/admin/entities/overview${qs.size ? `?${qs}` : ""}`);
+    },
+    adminSetEntityActive: (type: string, key: string, active: boolean) =>
+        request<EntityRef>(`/admin/entities/${encodeURIComponent(type)}/${encodeURIComponent(key)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ active }),
+        }),
+    adminPurgeEntity: (type: string, key: string) =>
+        request<{
+            id: number;
+            type: string;
+            key: string;
+            docs_unlinked: number;
+            briefs_deleted: number;
+            events_deleted: number;
+            chunks_updated: number;
+        }>(`/admin/entities/${encodeURIComponent(type)}/${encodeURIComponent(key)}`, { method: "DELETE" }),
+    adminPurgeEntityType: (type: string) =>
+        request<{
+            type: string;
+            entities_deleted: number;
+            docs_unlinked: number;
+            briefs_deleted: number;
+            events_deleted: number;
+            chunks_updated: number;
+        }>(`/admin/entity-types/${encodeURIComponent(type)}`, { method: "DELETE" }),
+    adminQueueKbSummaries: (kb: string) =>
+        post<{ kb: string; documents_queued: number; entities_queued: number }>(
+            `/admin/kbs/${encodeURIComponent(kb)}/entities/summarize`,
+            {},
+        ),
     setVersionInvalid: (v: DocVersion, invalid: boolean) =>
         request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
     /** Index a KB's stale and failed versions again from their stored files; `everything`: all of them. */

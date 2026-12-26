@@ -137,6 +137,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/entities/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Entities Overview
+         * @description Admin summary of registered entity types, per-KB brief coverage, and
+         *     a filterable list of master-data objects.
+         */
+        get: operations["admin_entities_overview_api_v1_admin_entities_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/entities/{type}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Purge Entity
+         * @description Permanently delete one master-data entity, its links, briefs, orphaned events,
+         *     and OpenSearch chunk tags.
+         */
+        delete: operations["admin_purge_entity_api_v1_admin_entities__type___key__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Admin Set Entity Active
+         * @description Activate or soft-deactivate one master-data entity without altering its fields.
+         */
+        patch: operations["admin_set_entity_active_api_v1_admin_entities__type___key__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/entity-queue": {
         parameters: {
             query?: never;
@@ -233,6 +279,26 @@ export interface paths {
          */
         post: operations["admin_entity_queue_run_now_api_v1_admin_entity_queue_run_now_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/entity-types/{type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Admin Purge Entity Type
+         * @description Permanently delete an entity type and all entities under it.
+         */
+        delete: operations["admin_purge_entity_type_api_v1_admin_entity_types__type__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3092,6 +3158,11 @@ export interface components {
             /** Source */
             source?: string | null;
         };
+        /** EntityActiveBody */
+        EntityActiveBody: {
+            /** Active */
+            active: boolean;
+        };
         /** EntityBulkBody */
         EntityBulkBody: {
             /** Items */
@@ -4288,6 +4359,116 @@ export interface operations {
             };
         };
     };
+    admin_entities_overview_api_v1_admin_entities_overview_get: {
+        parameters: {
+            query?: {
+                kb?: string | null;
+                type?: string | null;
+                q?: string;
+                include_inactive?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_purge_entity_api_v1_admin_entities__type___key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_set_entity_active_api_v1_admin_entities__type___key__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityActiveBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_entity_queue_api_v1_admin_entity_queue_get: {
         parameters: {
             query?: {
@@ -4430,6 +4611,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    admin_purge_entity_type_api_v1_admin_entity_types__type__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

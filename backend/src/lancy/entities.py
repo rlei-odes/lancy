@@ -1604,3 +1604,277 @@ def context_documents(kb: str, entity_refs: list[dict[str, Any]]) -> list[Any]:
         )
     return out
 
+
+# ── Admin overview & lifecycle management ────────────────────────────────────
+
+
+def admin_overview(
+    kb: str | None = None,
+    type_: str | None = None,
+    q: str = "",
+    include_inactive: bool = False,
+    limit: int = 100,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """Admin overview of registered entity types, per-KB brief coverage, and
+    a filterable/paginated table of master-data objects. Blocking."""
+    limit = max(1, min(limit, 500))
+    offset = max(0, offset)
+
+    def tx(con):
+        type_rows = con.execute(
+            "SELECT type, label, description, key_pattern, context_words, metadata_fields"
+            " FROM entity_type ORDER BY type"
+        ).fetchall()
+        counts_by_type: dict[str, dict[str, int]] = {}
+        for t, active, n in con.execute(
+            "SELECT type, active, COUNT(*) FROM entity GROUP BY type, active"
+        ).fetchall():
+            d = counts_by_type.setdefault(t, {"active": 0, "inactive": 0})
+            d["active" if active else "inactive"] = n
+
+        aliases_by_type = dict(
+            con.execute(
+                "SELECT e.type, COUNT(*) FROM entity_alias a JOIN entity e ON e.id = a.entity_id GROUP BY e.type"
+            ).fetchall()
+        )
+        erp_by_type = dict(
+            con.execute(
+                """SELECT e.type, COUNT(DISTINCT ev.id)
+                   FROM entity_event_entity ee
+                   JOIN entity e ON e.id = ee.entity_id
+                   JOIN entity_event ev ON ev.id = ee.event_id
+                   WHERE ev.origin = 'erp'
+                   GROUP BY e.type"""
+            ).fetchall()
+        )
+
+        types_out = [
+            {
+                "type": r[0],
+                "label": r[1],
+                "description": r[2],
+                "key_pattern": r[3],
+                "context_words": json.loads(r[4]),
+                "metadata_fields": json.loads(r[5]),
+                "active_count": counts_by_type.get(r[0], {}).get("active", 0),
+                "inactive_count": counts_by_type.get(r[0], {}).get("inactive", 0),
+                "alias_count": aliases_by_type.get(r[0], 0),
+                "erp_event_count": erp_by_type.get(r[0], 0),
+            }
+            for r in type_rows
+        ]
+
+        kb_summary = None
+        if kb:
+            linked_docs = con.execute(
+                "SELECT COUNT(DISTINCT doc) FROM entity_document WHERE kb = ?", (kb,)
+            ).fetchone()[0]
+            ents_linked = con.execute(
+                """SELECT COUNT(DISTINCT e.id) FROM entity e
+                   WHERE e.active = 1 AND (
+                     e.id IN (SELECT entity_id FROM entity_document WHERE kb = ?)
+                     OR e.id IN (
+                       SELECT ee.entity_id FROM entity_event_entity ee
+                       JOIN entity_event ev ON ev.id = ee.event_id
+                       WHERE ev.kb IS NULL OR ev.kb = ?
+                     )
+                   )""",
+                (kb, kb),
+            ).fetchone()[0]
+            briefs_ready = con.execute(
+                "SELECT COUNT(*) FROM entity_brief b JOIN entity e ON e.id = b.entity_id"
+                " WHERE b.kb = ? AND e.active = 1",
+                (kb,),
+            ).fetchone()[0]
+            doc_events = con.execute(
+                "SELECT COUNT(*) FROM entity_event WHERE origin = 'document' AND kb = ?", (kb,)
+            ).fetchone()[0]
+            kb_summary = {
+                "kb": kb,
+                "linked_documents": linked_docs,
+                "entities_linked": ents_linked,
+                "briefs_ready": briefs_ready,
+                "doc_events": doc_events,
+            }
+
+        where = ["1 = 1"]
+        params: list[Any] = []
+        if type_:
+            where.append("e.type = ?")
+            params.append(type_)
+        if not include_inactive:
+            where.append("e.active = 1")
+        q_clean = q.strip()
+        if q_clean:
+            like = f"%{q_clean.lower()}%"
+            where.append(
+                "(LOWER(e.key) LIKE ? OR LOWER(COALESCE(e.label, '')) LIKE ?"
+                " OR EXISTS (SELECT 1 FROM entity_alias a WHERE a.entity_id = e.id AND LOWER(a.alias) LIKE ?))"
+            )
+            params.extend([like, like, like])
+        clause = " AND ".join(where)
+
+        total = con.execute(f"SELECT COUNT(*) FROM entity e WHERE {clause}", tuple(params)).fetchone()[0]
+        rows = con.execute(
+            f"""SELECT e.id, e.type, t.label, e.key, e.label, e.status, e.active, e.updated_at
+                FROM entity e JOIN entity_type t ON t.type = e.type
+                WHERE {clause}
+                ORDER BY e.active DESC, e.type ASC, e.key ASC
+                LIMIT ? OFFSET ?""",
+            (*params, limit, offset),
+        ).fetchall()
+
+        eids = [r[0] for r in rows]
+        aliases_map: dict[int, list[str]] = {eid: [] for eid in eids}
+        docs_map: dict[int, int] = {}
+        erp_map: dict[int, int] = {}
+        brief_map: dict[int, str] = {}
+        if eids:
+            ph = ",".join("?" for _ in eids)
+            for eid, alias in con.execute(
+                f"SELECT entity_id, alias FROM entity_alias WHERE entity_id IN ({ph}) ORDER BY alias",
+                tuple(eids),
+            ).fetchall():
+                aliases_map[eid].append(alias)
+            if kb:
+                docs_map = dict(
+                    con.execute(
+                        f"SELECT entity_id, COUNT(DISTINCT doc) FROM entity_document"
+                        f" WHERE kb = ? AND entity_id IN ({ph}) GROUP BY entity_id",
+                        (kb, *eids),
+                    ).fetchall()
+                )
+                brief_map = dict(
+                    con.execute(
+                        f"SELECT entity_id, updated_at FROM entity_brief WHERE kb = ? AND entity_id IN ({ph})",
+                        (kb, *eids),
+                    ).fetchall()
+                )
+                erp_map = dict(
+                    con.execute(
+                        f"""SELECT ee.entity_id, COUNT(DISTINCT ev.id)
+                            FROM entity_event_entity ee JOIN entity_event ev ON ev.id = ee.event_id
+                            WHERE ev.origin = 'erp' AND (ev.kb IS NULL OR ev.kb = ?)
+                              AND ee.entity_id IN ({ph})
+                            GROUP BY ee.entity_id""",
+                        (kb, *eids),
+                    ).fetchall()
+                )
+            else:
+                docs_map = dict(
+                    con.execute(
+                        f"SELECT entity_id, COUNT(*) FROM entity_document WHERE entity_id IN ({ph}) GROUP BY entity_id",
+                        tuple(eids),
+                    ).fetchall()
+                )
+                erp_map = dict(
+                    con.execute(
+                        f"""SELECT ee.entity_id, COUNT(DISTINCT ev.id)
+                            FROM entity_event_entity ee JOIN entity_event ev ON ev.id = ee.event_id
+                            WHERE ev.origin = 'erp' AND ee.entity_id IN ({ph})
+                            GROUP BY ee.entity_id""",
+                        tuple(eids),
+                    ).fetchall()
+                )
+
+        items = [
+            {
+                "id": r[0],
+                "type": r[1],
+                "type_label": r[2],
+                "key": r[3],
+                "label": r[4],
+                "status": r[5],
+                "active": bool(r[6]),
+                "updated_at": r[7],
+                "aliases": aliases_map[r[0]],
+                "docs": docs_map.get(r[0], 0),
+                "erp_events": erp_map.get(r[0], 0),
+                "brief_updated_at": brief_map.get(r[0]),
+            }
+            for r in rows
+        ]
+        return {"types": types_out, "kb_summary": kb_summary, "total": total, "items": items}
+
+    return db.run(tx)
+
+
+def set_entity_active(type_: str, key: str, active: bool) -> dict[str, Any] | None:
+    """Activate or deactivate one entity without touching its aliases, attributes or relations. Blocking."""
+    t = check_type(type_)
+    k = key.strip()
+    now = _now()
+
+    def tx(con):
+        cur = con.execute(
+            "UPDATE entity SET active = ?, updated_at = ? WHERE type = ? AND key = ?",
+            (1 if active else 0, now, t, k),
+        )
+        return cur.rowcount > 0
+
+    if not db.run(tx):
+        return None
+    return get_entity(t, k)
+
+
+def _delete_entity_ids(con, eids: list[int]) -> dict[str, int]:
+    """Delete all Turso rows owned by `eids` and prune orphaned events."""
+    if not eids:
+        return {"docs_unlinked": 0, "briefs_deleted": 0, "events_deleted": 0}
+    ph = ",".join("?" for _ in eids)
+    t_eids = tuple(eids)
+    touched_events = [
+        r[0]
+        for r in con.execute(
+            f"SELECT DISTINCT event_id FROM entity_event_entity WHERE entity_id IN ({ph})", t_eids
+        ).fetchall()
+    ]
+    con.execute(f"DELETE FROM entity_alias WHERE entity_id IN ({ph})", t_eids)
+    con.execute(f"DELETE FROM entity_edge WHERE src_id IN ({ph}) OR dst_id IN ({ph})", (*t_eids, *t_eids))
+    docs_unlinked = con.execute(f"DELETE FROM entity_document WHERE entity_id IN ({ph})", t_eids).rowcount
+    con.execute(f"DELETE FROM entity_chunk WHERE entity_id IN ({ph})", t_eids)
+    briefs_deleted = con.execute(f"DELETE FROM entity_brief WHERE entity_id IN ({ph})", t_eids).rowcount
+    con.execute(f"DELETE FROM entity_event_entity WHERE entity_id IN ({ph})", t_eids)
+    events_deleted = 0
+    for ev_id in touched_events:
+        still = con.execute("SELECT 1 FROM entity_event_entity WHERE event_id = ? LIMIT 1", (ev_id,)).fetchone()
+        if still is None:
+            con.execute("DELETE FROM entity_event_ref WHERE event_id = ?", (ev_id,))
+            con.execute("DELETE FROM entity_event WHERE id = ?", (ev_id,))
+            events_deleted += 1
+    con.execute(f"DELETE FROM entity WHERE id IN ({ph})", t_eids)
+    return {"docs_unlinked": docs_unlinked, "briefs_deleted": briefs_deleted, "events_deleted": events_deleted}
+
+
+def purge_entity(type_: str, key: str) -> dict[str, Any] | None:
+    """Permanently delete one entity and all its links, briefs, and orphaned events in Turso. Blocking."""
+    t = check_type(type_)
+    k = key.strip()
+
+    def tx(con):
+        row = con.execute("SELECT id FROM entity WHERE type = ? AND key = ?", (t, k)).fetchone()
+        if row is None:
+            return None
+        stats = _delete_entity_ids(con, [row[0]])
+        return {"id": row[0], "type": t, "key": k, **stats}
+
+    return db.run(tx)
+
+
+def purge_entity_type(type_: str) -> dict[str, Any] | None:
+    """Permanently delete an entity type and every entity belonging to it in Turso. Blocking."""
+    t = check_type(type_)
+
+    def tx(con):
+        if con.execute("SELECT 1 FROM entity_type WHERE type = ?", (t,)).fetchone() is None:
+            return None
+        rows = con.execute("SELECT id, key FROM entity WHERE type = ?", (t,)).fetchall()
+        eids = [r[0] for r in rows]
+        tags = [f"{t}:{r[1]}" for r in rows]
+        stats = _delete_entity_ids(con, eids)
+        con.execute("DELETE FROM entity_type WHERE type = ?", (t,))
+        return {"type": t, "entities_deleted": len(eids), "tags": tags, **stats}
+
+    return db.run(tx)
+

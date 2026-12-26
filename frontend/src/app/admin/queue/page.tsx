@@ -1,12 +1,13 @@
 "use client";
 
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { ChevronRight, Moon, OctagonX, Play, RotateCcw } from "lucide-react";
-import { api, EntityQueue, EntityQueueJob, NightWindowConfig, Queue, QueueJob } from "@/lib/api";
+import Link from "next/link";
+import { ChevronRight, Clock, OctagonX, Play, RotateCcw } from "lucide-react";
+import { api, EntityQueue, EntityQueueJob, Queue, QueueJob } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, Field, input, Notice, PageTitle } from "@/components/admin-ui";
+import { Button, Card, errorText, Notice, PageTitle } from "@/components/admin-ui";
 import { duration, JobStep, seconds, SegmentBar } from "@/components/job-progress";
 import { Select } from "@/components/select";
 
@@ -192,42 +193,51 @@ export default function QueuePage() {
     return (
         <>
             <PageTitle title={t("queue.title")} hint={t("queue.hint")} />
-            <div className="flex w-fit gap-1 rounded-lg bg-muted p-1 text-sm">
-                <button
-                    type="button"
-                    onClick={() => setTab("intake")}
-                    className={cn(
-                        "flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors",
-                        tab === "intake" ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
-                    )}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex w-fit gap-1 rounded-lg bg-muted p-1 text-sm">
+                    <button
+                        type="button"
+                        onClick={() => setTab("intake")}
+                        className={cn(
+                            "flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors",
+                            tab === "intake" ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+                        )}
+                    >
+                        {t("entityQueue.tabIntake")}
+                        {intakeActive > 0 && (
+                            <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
+                                {intakeActive}
+                            </span>
+                        )}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setTab("entities")}
+                        className={cn(
+                            "flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors",
+                            tab === "entities" ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+                        )}
+                    >
+                        {t("entityQueue.tabEntities")}
+                        {entityActive > 0 && (
+                            <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
+                                {entityActive}
+                            </span>
+                        )}
+                        {entityFailed > 0 && (
+                            <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-medium tabular-nums text-destructive">
+                                {entityFailed}
+                            </span>
+                        )}
+                    </button>
+                </div>
+                <Link
+                    href="/admin/jobs"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                    {t("entityQueue.tabIntake")}
-                    {intakeActive > 0 && (
-                        <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
-                            {intakeActive}
-                        </span>
-                    )}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => setTab("entities")}
-                    className={cn(
-                        "flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors",
-                        tab === "entities" ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
-                    )}
-                >
-                    {t("entityQueue.tabEntities")}
-                    {entityActive > 0 && (
-                        <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
-                            {entityActive}
-                        </span>
-                    )}
-                    {entityFailed > 0 && (
-                        <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-medium tabular-nums text-destructive">
-                            {entityFailed}
-                        </span>
-                    )}
-                </button>
+                    <Clock className="h-4 w-4" />
+                    {t("jobSettings.title")}
+                </Link>
             </div>
 
             {tab === "entities" ? (
@@ -470,7 +480,7 @@ function entityStatsSummary(stats: Record<string, unknown>): string {
     return parts.join(" · ");
 }
 
-/** Entity & Timeline Queue section + Night Window configuration (ADR 0005). */
+/** Entity & Timeline Queue live view (ADR 0005). Schedule settings live on /admin/jobs. */
 function EntityQueueSection({
     eq,
     finished,
@@ -486,35 +496,7 @@ function EntityQueueSection({
     const [showAllFinished, setShowAllFinished] = useState(false);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
-    const [savingWindow, setSavingWindow] = useState(false);
     const [cancelling, setCancelling] = useState<string | null>(null);
-    const [windowForm, setWindowForm] = useState<NightWindowConfig | null>(() =>
-        eq
-            ? {
-                  enabled: eq.night_window.enabled,
-                  start: eq.night_window.start,
-                  end: eq.night_window.end,
-                  timezone: eq.night_window.timezone,
-                  mode: eq.night_window.mode,
-                  include_intake: !!eq.night_window.include_intake,
-                  brief_language: eq.night_window.brief_language ?? "auto",
-              }
-            : null,
-    );
-
-    useEffect(() => {
-        if (eq && !windowForm) {
-            setWindowForm({
-                enabled: eq.night_window.enabled,
-                start: eq.night_window.start,
-                end: eq.night_window.end,
-                timezone: eq.night_window.timezone,
-                mode: eq.night_window.mode,
-                include_intake: !!eq.night_window.include_intake,
-                brief_language: eq.night_window.brief_language ?? "auto",
-            });
-        }
-    }, [eq, windowForm]);
 
     const togglePause = async (pause: boolean) => {
         setBusy(true);
@@ -563,20 +545,7 @@ function EntityQueueSection({
         setCancelling(null);
     };
 
-    const saveWindow = async () => {
-        if (!windowForm) return;
-        setSavingWindow(true);
-        try {
-            await api.setNightWindow(windowForm);
-            setNotice({ ok: true, text: t("entityQueue.saved") });
-            await onReload();
-        } catch (e) {
-            setNotice({ ok: false, text: errorText(e) });
-        }
-        setSavingWindow(false);
-    };
-
-    if (!eq || !windowForm) return null;
+    if (!eq) return null;
 
     const nw = eq.night_window;
     const status = eq.paused
@@ -588,15 +557,6 @@ function EntityQueueSection({
             : nw.enabled && !nw.active_now && eq.queued.total > 0
               ? { ok: true, text: t("entityQueue.statusWaiting", { time: nw.next_start ? formatDateTime(nw.next_start) : nw.start }) }
               : { ok: true, text: t("entityQueue.statusIdle") };
-
-    const windowDirty =
-        windowForm.enabled !== nw.enabled ||
-        windowForm.start !== nw.start ||
-        windowForm.end !== nw.end ||
-        windowForm.timezone !== nw.timezone ||
-        windowForm.mode !== nw.mode ||
-        windowForm.include_intake !== !!nw.include_intake ||
-        windowForm.brief_language !== (nw.brief_language ?? "auto");
 
     const hasFailed = eq.last_day.failed > 0 || eq.finished.some((j) => j.state === "failed");
     const shownFinished = showAllFinished ? eq.finished : eq.finished.slice(0, FINISHED_COMPACT);
@@ -684,122 +644,6 @@ function EntityQueueSection({
                     </Stage>
                 </div>
                 <Notice notice={notice} />
-            </Card>
-
-            <Card>
-                <div className="flex items-start justify-between gap-3">
-                    <div>
-                        <h3 className="flex items-center gap-2 font-semibold">
-                            <Moon className="h-4 w-4 text-muted-foreground" />
-                            {t("entityQueue.nightWindow")}
-                        </h3>
-                        <p className="mt-1 text-[13px] text-muted-foreground">{t("entityQueue.nightWindowHint")}</p>
-                    </div>
-                    <span
-                        className={cn(
-                            chip,
-                            !nw.enabled
-                                ? "bg-muted text-muted-foreground"
-                                : nw.active_now
-                                  ? "bg-primary/10 text-primary"
-                                  : "bg-muted text-muted-foreground",
-                        )}
-                    >
-                        {!nw.enabled
-                            ? t("entityQueue.windowOff")
-                            : nw.active_now
-                              ? t("entityQueue.windowActive")
-                              : t("entityQueue.windowNext", { time: nw.next_start ? formatDateTime(nw.next_start) : nw.start })}
-                    </span>
-                </div>
-
-                <label className="flex items-center gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-primary"
-                        checked={windowForm.enabled}
-                        onChange={(e) => setWindowForm({ ...windowForm, enabled: e.target.checked })}
-                    />
-                    {t("entityQueue.nightWindowEnabled")}
-                </label>
-
-                <div className="grid gap-4 sm:grid-cols-3">
-                    <Field label={t("entityQueue.nightWindowStart")}>
-                        <input
-                            type="time"
-                            className={input}
-                            value={windowForm.start}
-                            disabled={!windowForm.enabled}
-                            onChange={(e) => setWindowForm({ ...windowForm, start: e.target.value })}
-                        />
-                    </Field>
-                    <Field label={t("entityQueue.nightWindowEnd")}>
-                        <input
-                            type="time"
-                            className={input}
-                            value={windowForm.end}
-                            disabled={!windowForm.enabled}
-                            onChange={(e) => setWindowForm({ ...windowForm, end: e.target.value })}
-                        />
-                    </Field>
-                    <Field label={t("entityQueue.nightWindowTimezone")}>
-                        <input
-                            type="text"
-                            className={input}
-                            value={windowForm.timezone}
-                            disabled={!windowForm.enabled}
-                            onChange={(e) => setWindowForm({ ...windowForm, timezone: e.target.value })}
-                        />
-                    </Field>
-                </div>
-
-                <Field label={t("entityQueue.nightWindowMode")}>
-                    <Select
-                        label={t("entityQueue.nightWindowMode")}
-                        value={windowForm.mode}
-                        disabled={!windowForm.enabled}
-                        onChange={(v) => setWindowForm({ ...windowForm, mode: v as NightWindowConfig["mode"] })}
-                        options={[
-                            { value: "all", label: t("entityQueue.modeAll") },
-                            { value: "summarize_only", label: t("entityQueue.modeSummarizeOnly") },
-                        ]}
-                    />
-                </Field>
-
-                <label className="flex items-start gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 accent-primary"
-                        checked={windowForm.include_intake}
-                        disabled={!windowForm.enabled}
-                        onChange={(e) => setWindowForm({ ...windowForm, include_intake: e.target.checked })}
-                    />
-                    <span className="flex flex-col gap-0.5">
-                        <span>{t("entityQueue.nightWindowIncludeIntake")}</span>
-                        <span className="text-[12px] text-muted-foreground">{t("entityQueue.nightWindowIncludeIntakeHint")}</span>
-                    </span>
-                </label>
-
-                <Field label={t("entityQueue.briefLanguage")} hint={t("entityQueue.briefLanguageHint")}>
-                    <Select
-                        label={t("entityQueue.briefLanguage")}
-                        value={windowForm.brief_language}
-                        onChange={(v) => setWindowForm({ ...windowForm, brief_language: v as NightWindowConfig["brief_language"] })}
-                        options={[
-                            { value: "auto", label: t("entityQueue.briefLang.auto") },
-                            { value: "de", label: t("entityQueue.briefLang.de") },
-                            { value: "en", label: t("entityQueue.briefLang.en") },
-                            { value: "fr", label: t("entityQueue.briefLang.fr") },
-                            { value: "it", label: t("entityQueue.briefLang.it") },
-                        ]}
-                    />
-                </Field>
-
-                <div>
-                    <Button busy={savingWindow} disabled={!windowDirty} onClick={saveWindow}>
-                        {t("setup.save")}
-                    </Button>
-                </div>
             </Card>
 
             <Card>

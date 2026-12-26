@@ -603,6 +603,51 @@ async def sync_type_to_index(os_client: AsyncOpenSearch | None, type_: str) -> i
     return await sync_entities_to_index(os_client, rows)
 
 
+async def remove_entities_from_index(os_client: AsyncOpenSearch | None, tags: list[str]) -> int:
+    """Remove deleted entity tags from `<index>-entities` and strip them from
+    `entities_subject` / `entities_mention` on chunks in OpenSearch. No-op when
+    `os_client` is None or `tags` is empty."""
+    if os_client is None or not tags:
+        return 0
+    ent_index = search.entities_index()
+    try:
+        actions = [{"delete": {"_index": ent_index, "_id": tag}} for tag in tags]
+        await os_client.bulk(body=actions, params={"refresh": "true"}, request_timeout=_OS_TIMEOUT_S)
+    except NotFoundError:
+        pass
+
+    try:
+        resp = await os_client.update_by_query(
+            index=settings().index,
+            body={
+                "query": {
+                    "bool": {
+                        "should": [
+                            {"terms": {"entities_subject": tags}},
+                            {"terms": {"entities_mention": tags}},
+                        ],
+                        "minimum_should_match": 1,
+                    }
+                },
+                "script": {
+                    "lang": "painless",
+                    "source": (
+                        "if (ctx._source.entities_subject != null) "
+                        "{ ctx._source.entities_subject.removeAll(params.tags); } "
+                        "if (ctx._source.entities_mention != null) "
+                        "{ ctx._source.entities_mention.removeAll(params.tags); }"
+                    ),
+                    "params": {"tags": tags},
+                },
+            },
+            params={"refresh": "true", "conflicts": "proceed"},
+            request_timeout=_OS_TIMEOUT_S,
+        )
+        return int(resp.get("updated", 0))
+    except NotFoundError:
+        return 0
+
+
 _OS_TIMEOUT_S = 60
 
 
