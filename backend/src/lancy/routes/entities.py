@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-from lancy import auth, entities, kbs
+from lancy import auth, clients, entities, entity_linker, kbs
 from lancy.deps import caller, intake_caller, intake_kb, readable_kb
 
 router = APIRouter()
@@ -163,6 +163,7 @@ async def put_entity(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result["created"]:
         response.status_code = 201
+    await entity_linker.sync_entities_to_index(clients.os_client, [result["entity"]])
     return result
 
 
@@ -188,7 +189,7 @@ async def bulk_entities(
         for item in body.items
     ]
     try:
-        return await asyncio.to_thread(
+        result = await asyncio.to_thread(
             entities.bulk_upsert_entities, type, raw_items, body.mode, body.max_drop_percent
         )
     except LookupError as exc:
@@ -197,6 +198,8 @@ async def bulk_entities(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    await entity_linker.sync_type_to_index(clients.os_client, type)
+    return result
 
 
 @router.delete("/api/v1/entities/{type}/{key}")
@@ -212,6 +215,8 @@ async def delete_entity(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not deactivated:
         raise HTTPException(status_code=404, detail=f"unknown {type} '{key}'")
+    if ent := await asyncio.to_thread(entities.get_entity, type, key):
+        await entity_linker.sync_entities_to_index(clients.os_client, [ent])
     return {"deactivated": True, "type": type, "key": key}
 
 
@@ -354,11 +359,16 @@ async def put_explicit_documents(
     if not await asyncio.to_thread(kbs.exists, kb):
         raise HTTPException(status_code=404, detail="no such KB")
     try:
-        return await asyncio.to_thread(entities.set_explicit_documents, kb, type, key, body.doc_ids)
+        result = await asyncio.to_thread(entities.set_explicit_documents, kb, type, key, body.doc_ids)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if clients.os_client is not None:
+        affected = [d["doc"] for d in result["documents"]] + result["removed_docs"]
+        for doc in dict.fromkeys(affected):
+            await entity_linker.link_document(clients.os_client, kb, doc)
+    return result
 
 
 @router.get("/api/v1/kbs/{kb}/entities/{type}/{key}/documents")

@@ -50,7 +50,7 @@ from urllib.parse import quote, unquote
 
 from opensearchpy import AsyncOpenSearch
 
-from lancy import db, originals
+from lancy import db, entity_linker, originals
 from lancy.config import settings
 from lancy.parsing import profile_id as parsing_profile_id
 from lancy.parsing import with_parse
@@ -492,6 +492,8 @@ async def update_metadata(
     both and the same push can be repeated. Returns the chunks updated."""
     n = await _set_chunk_metadata(os_client, kb, doc_id, revision, version, metadata)
     await db.run_async(lambda con: _store_metadata(con, kb, doc_id, revision, version, metadata))
+    if v := await asyncio.to_thread(get_version, kb, doc_id, revision, version):
+        await entity_linker.link_document(os_client, kb, doc_path(doc_id, revision, version, v["filename"]))
     return n
 
 
@@ -962,6 +964,7 @@ async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, relat
     await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related, checks, profile)
     await asyncio.to_thread(release_stored, kb, doc_id, revision, version)
     current = await refresh(os_client, kb, doc_id)
+    await entity_linker.link_document(os_client, kb, doc_path(doc_id, revision, version, v["filename"]))
     if job["delete_previous"]:
         for other in await asyncio.to_thread(list_versions, kb, doc_id):
             if (other["revision"], other["version"]) != (revision, version) and other["status"] != "deleted":
@@ -1015,15 +1018,20 @@ async def delete(
         if revision is not None:
             where += " AND revision = ? AND version = ?"
             args += (revision, version)
-        n = con.execute(f"SELECT count(*) FROM document_version WHERE {where}", args).fetchone()[0]
+        gone_docs = [
+            doc_path(doc_id, r[0], r[1], r[2])
+            for r in con.execute(f"SELECT revision, version, filename FROM document_version WHERE {where}", args).fetchall()
+        ]
         t = now()
         con.execute(f"UPDATE document_version SET status = 'deleted', current = 0, deleted_at = ?, updated_at = ?"
                     f" WHERE {where}", (t, t, *args))
         # Nothing indexes a deleted version again.
         con.execute(f"UPDATE intake_job SET state = 'cancelled', finished_at = ? WHERE state = 'queued' AND"
                     f" {where.replace(" AND status != 'deleted'", '')}", (t, *args))
-        return n
-    n = await db.run_async(tx)
+        return len(gone_docs), gone_docs
+    n, gone_docs = await db.run_async(tx)
+    if gone_docs:
+        await asyncio.to_thread(entity_linker.unlink_documents, kb, gone_docs)
     await refresh(os_client, kb, doc_id)
     return n
 
@@ -1070,6 +1078,8 @@ async def delete_documents(os_client: AsyncOpenSearch, kb: str, docs: list[str])
                         f" WHERE state = 'queued' AND {where}", (t, *key))
             con.execute(f"UPDATE intake_job SET cancel_requested = 1 WHERE state = 'running' AND {where}", key)
     await db.run_async(tx)
+    if names:
+        await asyncio.to_thread(entity_linker.unlink_documents, kb, names)
     left = {v["doc_id"] for v in versions if v["status"] in ("indexed", "invalid") and v["doc"] not in wanted}
     for doc_id in sorted({v["doc_id"] for v in gone if v["current"]} & left):
         await refresh(os_client, kb, doc_id)

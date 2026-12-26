@@ -1138,6 +1138,13 @@ def set_explicit_documents(kb: str, type_: str, key: str, doc_ids: list[str]) ->
             doc = intake.doc_path(did, ver[0], ver[1], ver[2])
             resolved.append((doc, did, _doc_date_from_meta(ver[3])))
 
+        prev_docs = [
+            r[0]
+            for r in con.execute(
+                "SELECT doc FROM entity_document WHERE kb = ? AND entity_id = ? AND source = 'api'",
+                (kb, entity_id),
+            ).fetchall()
+        ]
         removed = con.execute(
             "DELETE FROM entity_document WHERE kb = ? AND entity_id = ? AND source = 'api'",
             (kb, entity_id),
@@ -1165,6 +1172,7 @@ def set_explicit_documents(kb: str, type_: str, key: str, doc_ids: list[str]) ->
             "linked": len(resolved),
             "removed": removed,
             "documents": [{"doc_id": did, "doc": doc, "doc_date": doc_date} for doc, did, doc_date in resolved],
+            "removed_docs": sorted(set(prev_docs) - {doc for doc, _, _ in resolved}),
             "unresolved_doc_ids": unresolved,
         }
 

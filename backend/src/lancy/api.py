@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(llm_settings.load)  # the administration's LLM over the deployment's
     clients.llm = answer.generator()
     await search.ensure_mapping(clients.os_client)
+    await search.ensure_entities_index(clients.os_client)
     await search.ensure_search_pipelines(clients.os_client)
     retention_loop = asyncio.create_task(retention.loop())
     batch_loop = asyncio.create_task(batch.loop(clients.os_client))

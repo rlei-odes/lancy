@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 from opensearchpy import AsyncOpenSearch
 
-from lancy import db, filters, intake, originals, tokens
+from lancy import db, entity_linker, filters, intake, originals, tokens
 from lancy.auth import User
 from lancy.config import settings
 
@@ -176,6 +176,7 @@ async def delete(os_client: AsyncOpenSearch, name: str) -> dict | None:
         con.execute("DELETE FROM batch_item WHERE job_id IN (SELECT id FROM batch_job WHERE kb = ?)", (name,))
         for table in ("batch_job", "intake_job", "document_link", "document_version", "api_token_kb", "kb_access"):
             con.execute(f"DELETE FROM {table} WHERE kb = ?", (name,))
+        entity_linker.unlink_kb(con, name)
         con.execute("DELETE FROM kb WHERE name = ?", (name,))
         return versions, jobs, own
     versions, jobs, own = await db.run_async(tx)

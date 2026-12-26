@@ -91,6 +91,10 @@ def mappings() -> dict[str, Any]:
                 # ingests) are searched.
                 "superseded": {"type": "boolean"},
                 "invalid": {"type": "boolean"},
+                # Master-data entity links (ADR 0005), e.g. "project:M47119".
+                # Updated in place via bulk/update_by_query without re-embedding.
+                "entities_subject": {"type": "keyword"},
+                "entities_mention": {"type": "keyword"},
                 # For the citation viewer: page boxes (lancy.parsing.boxes) and the
                 # Docling items of the chunk; stored, not indexed.
                 "boxes": {"type": "object", "enabled": False},
@@ -102,7 +106,7 @@ def mappings() -> dict[str, Any]:
 # Added to an index created before them; OpenSearch adds new fields to an
 # existing mapping in place.
 _ADDED_FIELDS = ("extra", "superseded", "invalid", "boxes", "refs", "document_created_at", "document_released_at",
-                 "detected_language")
+                 "detected_language", "entities_subject", "entities_mention")
 
 SEARCH_PIPELINES: dict[str, dict[str, Any]] = {
     "lancy-rrf": {
@@ -173,6 +177,81 @@ async def ensure_mapping(os_client: AsyncOpenSearch) -> None:
                 raise
     properties = {f: mappings()["properties"][f] for f in _ADDED_FIELDS}
     await os_client.indices.put_mapping(index=index, body={"properties": properties})
+
+
+def entities_index() -> str:
+    """Small OpenSearch index for fast prefix/fuzzy entity autocomplete (`@` mentions, find_entity)."""
+    return f"{settings().index}-entities"
+
+
+def entities_settings() -> dict[str, Any]:
+    return {
+        "analysis": {
+            "tokenizer": {
+                "lancy_edge_ngram": {
+                    "type": "edge_ngram",
+                    "min_gram": 1,
+                    "max_gram": 20,
+                    "token_chars": ["letter", "digit"],
+                }
+            },
+            "analyzer": {
+                "lancy_prefix": {
+                    "type": "custom",
+                    "tokenizer": "lancy_edge_ngram",
+                    "filter": ["lowercase"],
+                },
+                "lancy_prefix_search": {
+                    "type": "custom",
+                    "tokenizer": "standard",
+                    "filter": ["lowercase"],
+                },
+            },
+        }
+    }
+
+
+def entities_mappings() -> dict[str, Any]:
+    prefix_fields = {
+        "prefix": {"type": "text", "analyzer": "lancy_prefix", "search_analyzer": "lancy_prefix_search"},
+        "text": {"type": "text", "analyzer": "standard"},
+    }
+    return {
+        "properties": {
+            "entity_id": {"type": "long"},
+            "type": {"type": "keyword"},
+            "key": {"type": "keyword", "fields": prefix_fields},
+            "key_norm": {"type": "keyword", "fields": prefix_fields},
+            "aliases": {"type": "keyword", "fields": prefix_fields},
+            "aliases_norm": {"type": "keyword", "fields": prefix_fields},
+            "label": {
+                **_multilingual(),
+                "fields": {
+                    **_multilingual()["fields"],
+                    "prefix": {"type": "text", "analyzer": "lancy_prefix", "search_analyzer": "lancy_prefix_search"},
+                },
+            },
+            "status": {"type": "keyword"},
+            "active": {"type": "boolean"},
+            "attributes": {"type": "flat_object"},
+            "updated_at": {"type": "date"},
+        }
+    }
+
+
+async def ensure_entities_index(os_client: AsyncOpenSearch) -> None:
+    """Create the small `<index>-entities` lookup index if it does not exist yet."""
+    index = entities_index()
+    if await os_client.indices.exists(index=index):
+        return
+    try:
+        await os_client.indices.create(
+            index=index,
+            body={"mappings": entities_mappings(), "settings": entities_settings()},
+        )
+    except RequestError as exc:
+        if exc.error != "resource_already_exists_exception":
+            raise
 
 
 async def ensure_search_pipelines(os_client: AsyncOpenSearch) -> None:
