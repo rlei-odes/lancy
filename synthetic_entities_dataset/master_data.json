@@ -138,8 +138,8 @@
       "relations": [
         {
           "rel": "FOR_CUSTOMER",
-          "type": "customer",
-          "key": "C-1040"
+          "target_type": "customer",
+          "target_key": "C-1040"
         }
       ]
     },
@@ -167,8 +167,8 @@
       "relations": [
         {
           "rel": "FOR_CUSTOMER",
-          "type": "customer",
-          "key": "C-1085"
+          "target_type": "customer",
+          "target_key": "C-1085"
         }
       ]
     },
@@ -185,13 +185,13 @@
       "relations": [
         {
           "rel": "FOR_CUSTOMER",
-          "type": "customer",
-          "key": "C-1040"
+          "target_type": "customer",
+          "target_key": "C-1040"
         },
         {
           "rel": "DERIVED_FROM",
-          "type": "project",
-          "key": "M47119"
+          "target_type": "project",
+          "target_key": "M47119"
         }
       ]
     },
@@ -214,8 +214,8 @@
       "relations": [
         {
           "rel": "FOR_CUSTOMER",
-          "type": "customer",
-          "key": "C-1120"
+          "target_type": "customer",
+          "target_key": "C-1120"
         }
       ]
     },
@@ -238,8 +238,8 @@
       "relations": [
         {
           "rel": "FOR_CUSTOMER",
-          "type": "customer",
-          "key": "C-1190"
+          "target_type": "customer",
+          "target_key": "C-1190"
         }
       ]
     },
@@ -256,8 +256,8 @@
       "relations": [
         {
           "rel": "FOR_CUSTOMER",
-          "type": "customer",
-          "key": "C-1085"
+          "target_type": "customer",
+          "target_key": "C-1085"
         }
       ]
     }
