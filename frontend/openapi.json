@@ -1705,6 +1705,19 @@
       "title": "Field",
       "type": "string"
      },
+     "last_years": {
+      "anyOf": [
+       {
+        "maximum": 100.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Years"
+     },
      "required": {
       "default": false,
       "title": "Required",
@@ -1719,6 +1732,12 @@
    },
    "KbOut": {
     "properties": {
+     "default_filters": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Default Filters",
+      "type": "object"
+     },
      "name": {
       "title": "Name",
       "type": "string"

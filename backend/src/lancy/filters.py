@@ -11,6 +11,11 @@ inside both sub-queries of the hybrid search next to the KB filter, so a
 chunk outside it is never a candidate; a chunk without the field does not
 match. A conversation keeps the filter it was started with.
 
+A KB can start new inquiries with the last so many years of one of its date
+filters (`KbFilter.last_years`, `default_filters`): the chat and the document
+search set it beforehand, and the user can change or clear it. Only the UI
+does: a request to the API is filtered by what it names, nothing else.
+
 The values offered come from OpenSearch aggregations over the KB's current
 versions, with document counts; for `extra` keys from the pushed metadata in
 the app database, since OpenSearch cannot aggregate the keys of a
@@ -57,6 +62,8 @@ class KbFilter(BaseModel):
     """A field a KB offers as a filter."""
     field: str
     required: bool = False
+    # A date field, one per KB: new inquiries start with its last so many years.
+    last_years: int | None = Field(default=None, ge=1, le=100)
 
 
 class DateFilter(BaseModel):
@@ -77,7 +84,8 @@ def kind(field: str) -> Kind:
 
 def check_config(offered: list[KbFilter]) -> None:
     """Raise ValueError for a field that is not a filter field, one listed
-    twice, or a derived field required at the intake."""
+    twice, a derived field required at the intake, or a default period on
+    a field that is no date or on more than one."""
     seen = set()
     for f in offered:
         if f.field not in FIELDS and not _EXTRA.fullmatch(f.field):
@@ -86,7 +94,23 @@ def check_config(offered: list[KbFilter]) -> None:
             raise ValueError(f"{f.field} is listed twice")
         if f.required and f.field in DERIVED:
             raise ValueError(f"{f.field} is set by Lancy and cannot be required at the intake")
+        if f.last_years and kind(f.field) != "date":
+            raise ValueError(f"{f.field} is not a date: it has no last years")
         seen.add(f.field)
+    if sum(1 for f in offered if f.last_years) > 1:
+        raise ValueError("only one date field can preselect its last years")
+
+
+def default_filters(offered: list[KbFilter], today: date) -> Filters:
+    """The filter a new inquiry starts with: the last years of the date field
+    chosen for it, up to `today`; empty without one."""
+    out: Filters = {}
+    for f in offered:
+        if f.last_years:
+            year = today.year - f.last_years
+            leap_day = (today.month, today.day) == (2, 29)
+            out[f.field] = DateFilter(from_=date(year, 2, 28) if leap_day else today.replace(year=year))
+    return out
 
 
 def check(filters: Filters, offered: list[KbFilter]) -> Filters:

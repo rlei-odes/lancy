@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { FilterButton } from "@/components/filter-bar";
 import { Select } from "@/components/select";
 import { cn } from "@/lib/cn";
+import { startFilters } from "@/lib/default-filters";
 
 /** `documents`: a document scope (every answer from these documents alone), in place of `filters`; `thinking`: a
  *  thinking level chosen for the answers (null: the deployment's default). */
@@ -291,7 +292,7 @@ export function Composer({
                             className="h-full"
                             value={options.kb}
                             disabled={kbLocked}
-                            onChange={(kb) => onOptions({ ...options, kb, filters: {} })}
+                            onChange={(kb) => onOptions({ ...options, kb, filters: startFilters(kbs, kb) })}
                             options={kbs.map((kb) => ({ value: kb.name, label: kb.title }))}
                             label={t("chat.kb")}
                             icon={<Database className="h-4 w-4 shrink-0 text-muted-foreground" />}

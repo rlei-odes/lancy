@@ -162,7 +162,8 @@ async def admin_kb_fields(kb: str) -> dict:
 
 
 class FiltersRequest(BaseModel):
-    # In the order the UI shows them; `required`: a push must carry the field.
+    # In the order the UI shows them; `required`: a push must carry the field;
+    # `last_years`: new inquiries start with the last so many years of this date.
     filters: list[KbFilter]
 
 

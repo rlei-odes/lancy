@@ -61,7 +61,7 @@ def test_login_me_and_logout(client, setup):
     _, anna = setup
     me = client.get("/api/v1/auth/me", headers=anna).json()
     assert (me["username"], me["groups"], me["is_admin"]) == ("anna", ["qm"], False)
-    assert me["kbs"] == [{"name": "a", "title": "A"}]
+    assert me["kbs"] == [{"name": "a", "title": "A", "default_filters": {}}]
     assert client.post("/api/v1/auth/login", json={"username": "anna", "password": "wrong"}).status_code == 401
     assert client.get("/api/v1/auth/me").status_code == 401
     client.post("/api/v1/auth/logout", headers=anna)
@@ -76,7 +76,7 @@ def test_cookie_session(client, setup):
 
 def test_kb_access(client, setup):
     admin, anna = setup
-    assert client.get("/api/v1/kbs", headers=anna).json() == [{"name": "a", "title": "A"}]
+    assert client.get("/api/v1/kbs", headers=anna).json() == [{"name": "a", "title": "A", "default_filters": {}}]
     # A KB the user may not read looks like one that does not exist.
     for kb in ("b", "nonexistent"):
         assert client.post("/api/v1/retrieve", json={"query": "x", "kb": kb}, headers=anna).status_code == 404

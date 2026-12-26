@@ -95,7 +95,11 @@ it does with versions and how a sync job uses it:
 Metadata filters: an admin chooses per KB which metadata fields it offers as
 filters (`PUT /api/v1/admin/kbs/{kb}/filters`; candidates with their document
 counts at `GET …/fields`) and which of them a push must carry (a push
-without one is refused with 422). `GET /api/v1/kbs/{kb}/filters` lists each
+without one is refused with 422). One date field can carry `last_years`: new
+chats and searches in the UI then start with that period, from today back
+(`default_filters` of each KB in `GET /api/v1/kbs` and `/auth/me`); users can
+change or clear it, documents without the date are outside it, and requests
+to the API are not filtered by it. `GET /api/v1/kbs/{kb}/filters` lists each
 filter with its values and document counts (years for a date). A filter
 (`{"document_type": ["SOP"], "document_released_at": {"years": [2025, 2026]}}`)
 is taken by `/answer`, `/retrieve` and a new conversation (fixed for its

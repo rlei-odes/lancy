@@ -8,8 +8,9 @@ import { readEvents } from "@/lib/sse";
 
 type Schemas = components["schemas"];
 
-export type Kb = Schemas["KbOut"];
-export type Me = Schemas["Me"];
+/** `default_filters`: what a new inquiry's filter starts with, set by an admin. */
+export type Kb = Omit<Schemas["KbOut"], "default_filters"> & { default_filters?: Filters };
+export type Me = Omit<Schemas["Me"], "kbs"> & { kbs: Kb[] };
 
 export type Citation = Schemas["CitationOut"];
 /** How a claim is set: continuing the paragraph, starting one, a bulleted item, a numbered step. */

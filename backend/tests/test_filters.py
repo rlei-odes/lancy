@@ -29,6 +29,20 @@ def test_config_takes_fixed_fields_and_extra_keys_only():
             filters.check_config(bad)
 
 
+def test_the_default_period_is_the_last_years_of_one_date_field():
+    released = KbFilter(field="document_released_at", last_years=6)
+    offered = [KbFilter(field="document_type"), released]
+    filters.check_config(offered)
+    assert filters.dump(filters.default_filters(offered, date(2026, 12, 26))) == {"document_released_at": {"from": "2020-12-26"}}
+    assert filters.default_filters([KbFilter(field="document_released_at", last_years=1)], date(2028, 2, 29)) == {
+        "document_released_at": DateFilter(from_=date(2027, 2, 28))}
+    assert filters.default_filters([KbFilter(field="document_released_at")], date(2026, 12, 26)) == {}
+    for bad in ([KbFilter(field="document_type", last_years=6)],
+                [released, KbFilter(field="document_created_at", last_years=2)]):
+        with pytest.raises(ValueError):
+            filters.check_config(bad)
+
+
 def test_a_filter_names_only_offered_fields_with_values_of_their_kind():
     offered = [KbFilter(field="document_type"), KbFilter(field="document_released_at")]
     assert filters.check({"document_type": ["SOP"], "document_released_at": DateFilter(years=[2026])}, offered) == {
@@ -70,6 +84,27 @@ def test_required_fields_are_checked_in_the_pushed_metadata():
         "document_type", "extra.plant.site"]
 
 
+def test_readers_get_the_default_period_with_the_kb_and_api_requests_do_not(app_db):
+    client = TestClient(api.app)
+    auth.create_local_user("admin", PASSWORD, "Admin", ["qm"], is_admin=True)
+    admin = _login(client, "admin")
+    client.put("/api/v1/admin/kbs/a", json={"title": "A"}, headers=admin)
+    client.put("/api/v1/admin/kbs/a/groups", json={"groups": ["qm"]}, headers=admin)
+    assert client.get("/api/v1/auth/me", headers=admin).json()["kbs"] == [{"name": "a", "title": "A", "default_filters": {}}]
+    offered = {"filters": [{"field": "document_released_at", "last_years": 6}]}
+    assert client.put("/api/v1/admin/kbs/a/filters", headers=admin, json=offered).status_code == 200
+    [kb] = client.get("/api/v1/auth/me", headers=admin).json()["kbs"]
+    assert set(kb["default_filters"]) == {"document_released_at"}
+    assert date.fromisoformat(kb["default_filters"]["document_released_at"]["from"]).year == date.today().year - 6
+    assert client.get("/api/v1/kbs", headers=admin).json() == [kb]
+    # It is taken as given by a new conversation; one without it has no filter.
+    r = client.post("/api/v1/conversations", headers=admin, json={"kb": "a", "filters": kb["default_filters"]})
+    assert r.json()["filters"] == kb["default_filters"]
+    assert client.post("/api/v1/conversations", headers=admin, json={"kb": "a"}).json()["filters"] == {}
+    assert client.put("/api/v1/admin/kbs/a/filters", headers=admin,
+                      json={"filters": [{"field": "document_released_at", "last_years": 0}]}).status_code == 422
+
+
 def test_pasted_lines_match_dms_numbers_paths_and_file_names():
     documents = [
         {"doc": "SPEC-1/B/1/Spec%20%C3%96l.pdf", "doc_id": "SPEC-1", "current": True},
@@ -107,7 +142,8 @@ def test_admin_sets_filters_and_requests_are_checked_against_them(app_db, monkey
         {"field": "document_type", "required": True}, {"field": "document_released_at"}]})
     assert r.status_code == 200
     assert client.get("/api/v1/admin/kbs", headers=admin).json()[0]["filters"] == [
-        {"field": "document_type", "required": True}, {"field": "document_released_at", "required": False}]
+        {"field": "document_type", "required": True, "last_years": None},
+        {"field": "document_released_at", "required": False, "last_years": None}]
     assert client.put("/api/v1/admin/kbs/a/filters", headers=admin,
                       json={"filters": [{"field": "content"}]}).status_code == 422
     assert client.put("/api/v1/admin/kbs/x/filters", headers=admin, json={"filters": []}).status_code == 404

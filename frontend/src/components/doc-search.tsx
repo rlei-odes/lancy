@@ -18,6 +18,7 @@ import {
 import { api, DocumentHit, DocumentSearch, Facet, Filters, Kb, MAX_SCOPE_DOCUMENTS, SavedSearch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { startFilters } from "@/lib/default-filters";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { dmsLinkTarget, dmsUrl, fileName, markedWords, snippet } from "@/lib/sources";
 import { Button, errorText } from "@/components/admin-ui";
@@ -297,7 +298,7 @@ export function SearchBar({
                             bare
                             className="h-full"
                             value={options.kb}
-                            onChange={(kb) => onOptions({ ...options, kb, filters: {} })}
+                            onChange={(kb) => onOptions({ ...options, kb, filters: startFilters(kbs, kb) })}
                             options={kbs.map((kb) => ({ value: kb.name, label: kb.title }))}
                             label={t("chat.kb")}
                             icon={<Database className="h-4 w-4 shrink-0 text-muted-foreground" />}

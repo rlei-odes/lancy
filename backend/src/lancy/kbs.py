@@ -41,7 +41,11 @@ def rerank_instruction(name: str) -> str:
 def kb_filters(name: str) -> list[filters.KbFilter]:
     """The metadata fields the KB offers as filters (lancy.filters). Blocking."""
     row = db.run(lambda con: con.execute("SELECT filters FROM kb WHERE name = ?", (name,)).fetchone())
-    return [filters.KbFilter(**f) for f in json.loads(row[0])] if row and row[0] else []
+    return _offered(row[0] if row else None)
+
+
+def _offered(value: str | None) -> list[filters.KbFilter]:
+    return [filters.KbFilter(**f) for f in json.loads(value)] if value else []
 
 
 def set_filters(name: str, offered: list[filters.KbFilter]) -> bool:
@@ -108,20 +112,23 @@ def known_groups() -> list[str]:
 
 
 def readable(user: User) -> list[dict]:
-    """The KBs the user may read, by name and title: by their groups, or an
-    API token's KBs. Blocking."""
+    """The KBs the user may read, by name, title and the filter a new inquiry
+    in them starts with: by their groups, or an API token's KBs. Blocking."""
     if user.token is not None:
         names = set(tokens.kbs_of(user.token))
-        return [kb for kb in db.run(lambda con: [{"name": n, "title": t} for n, t in con.execute(
-            "SELECT name, title FROM kb ORDER BY name").fetchall()]) if kb["name"] in names]
-    if not user.groups:
+        rows = [r for r in db.run(lambda con: con.execute(
+            "SELECT name, title, filters FROM kb ORDER BY name").fetchall()) if r[0] in names]
+    elif not user.groups:
         return []
-    groups = sorted(user.groups)
-    rows = db.run(lambda con: con.execute(
-        f"SELECT DISTINCT kb.name, kb.title FROM kb JOIN kb_access ON kb_access.kb = kb.name"
-        f" WHERE kb_access.group_name IN ({', '.join('?' * len(groups))}) ORDER BY kb.name",
-        groups).fetchall())
-    return [{"name": n, "title": t} for n, t in rows]
+    else:
+        groups = sorted(user.groups)
+        rows = db.run(lambda con: con.execute(
+            f"SELECT DISTINCT kb.name, kb.title, kb.filters FROM kb JOIN kb_access ON kb_access.kb = kb.name"
+            f" WHERE kb_access.group_name IN ({', '.join('?' * len(groups))}) ORDER BY kb.name",
+            groups).fetchall())
+    today = datetime.now().astimezone().date()
+    return [{"name": n, "title": t, "default_filters": filters.dump(filters.default_filters(_offered(f), today))}
+            for n, t, f in rows]
 
 
 def can_read(user: User, name: str) -> bool:

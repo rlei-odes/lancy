@@ -14,6 +14,7 @@ import { ChatSidebar, HistoryItem } from "@/components/chat-sidebar";
 import { Composer, Options } from "@/components/composer";
 import { InquiryChoice, SearchBar, searchHref, SearchPanel, SearchResults, useDocSearch } from "@/components/doc-search";
 import { DocumentsPanel } from "@/components/documents-panel";
+import { startFilters } from "@/lib/default-filters";
 import { useFacets } from "@/components/filter-bar";
 import { applyEvent, emptyLive, Live, LiveAnswer } from "@/components/live-answer";
 import { LoadingState } from "@/components/loading-state";
@@ -155,7 +156,10 @@ export function Chat() {
 
     useEffect(() => {
         // The first page: the first KB, and the options of the last question asked in this browser.
-        if (me && !options.kb && me.kbs.length) setOptions((o) => allowed({ ...o, kb: me.kbs[0].name, ...lastOptions() }));
+        if (me && !options.kb && me.kbs.length) {
+            const kb = me.kbs[0].name;
+            setOptions((o) => allowed({ ...o, kb, filters: startFilters(me.kbs, kb), ...lastOptions() }));
+        }
     }, [me, options.kb, allowed]);
 
     // The address names the conversation; after the first answer this
@@ -312,7 +316,7 @@ export function Chat() {
 
     const newChat = () => {
         show(null);
-        setOptions((o) => allowed({ ...o, documents: [], ...lastOptions() }));
+        setOptions((o) => allowed({ ...o, documents: [], filters: startFilters(me.kbs, o.kb, o.filters), ...lastOptions() }));
         router.push("/");
     };
 

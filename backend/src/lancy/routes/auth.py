@@ -30,6 +30,8 @@ class LoginRequest(BaseModel):
 class KbOut(BaseModel):
     name: str
     title: str
+    # What a new inquiry's filter starts with (lancy.filters.default_filters); empty: nothing.
+    default_filters: dict = {}
 
 
 class Me(BaseModel):

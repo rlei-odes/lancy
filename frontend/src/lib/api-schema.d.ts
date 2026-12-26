@@ -2670,6 +2670,8 @@ export interface components {
         KbFilter: {
             /** Field */
             field: string;
+            /** Last Years */
+            last_years?: number | null;
             /**
              * Required
              * @default false
@@ -2678,6 +2680,13 @@ export interface components {
         };
         /** KbOut */
         KbOut: {
+            /**
+             * Default Filters
+             * @default {}
+             */
+            default_filters: {
+                [key: string]: unknown;
+            };
             /** Name */
             name: string;
             /** Title */

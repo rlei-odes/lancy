@@ -12,6 +12,9 @@ import { useFieldLabel } from "@/components/filter-bar";
 /** Set by Lancy at ingest: offered as a filter, never required of a push. */
 const DERIVED = new Set(["detected_language"]);
 
+/** The years proposed when a default period is first chosen. */
+const DEFAULT_YEARS = 6;
+
 const KB_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 /** The metadata fields a KB offers as filters: each field found on its documents, with how many carry it; offered
@@ -40,8 +43,17 @@ function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; 
             rows
                 .map((r) => r.field)
                 .filter((f) => (f === field ? offer : offered.has(f)))
-                .map((f) => (f === field ? { field, required: offer && required } : offered.get(f)!)),
+                .map((f) => (f === field ? { ...offered.get(f), field, required: offer && required } : offered.get(f)!)),
         );
+
+    // The date whose last years a new inquiry starts with: one field at most, offered as a filter with it.
+    const period = value.find((f) => f.last_years);
+    const dates = (fields?.fields ?? []).filter((f) => f.kind === "date" && (f.documents > 0 || f.field === period?.field));
+    const undated = fields && period ? fields.documents - (dates.find((f) => f.field === period.field)?.documents ?? 0) : 0;
+    const setPeriod = (field: string, years: number) => {
+        const next = value.map((f) => ({ ...f, last_years: f.field === field ? years : null }));
+        onChange(!field || offered.has(field) ? next : [...next, { field, required: false, last_years: years }]);
+    };
 
     return (
         <div className="flex flex-col gap-1 text-sm">
@@ -89,6 +101,46 @@ function FilterFields({ kb, value, onChange }: { kb: string; value: KbFilter[]; 
                         })}
                     </tbody>
                 </table>
+            )}
+            {dates.length > 0 && (
+                <div className="mt-3 flex flex-col gap-1">
+                    <span className="font-medium">{t("admin.period")}</span>
+                    <span className="text-[12px] text-muted-foreground">{t("admin.periodHint")}</span>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <Select
+                            className="w-56"
+                            label={t("admin.period")}
+                            value={period?.field ?? ""}
+                            onChange={(field) => setPeriod(field, period?.last_years ?? DEFAULT_YEARS)}
+                            options={[
+                                { value: "", label: t("admin.periodAll") },
+                                ...dates.map((f) => ({ value: f.field, label: label(f.field) })),
+                            ]}
+                        />
+                        {period && (
+                            <label className="flex items-center gap-2">
+                                {t("admin.periodLast")}
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={100}
+                                    className={`${input} w-20!`}
+                                    value={period.last_years ?? ""}
+                                    onChange={(e) => {
+                                        const years = Math.round(Number(e.target.value));
+                                        if (years >= 1 && years <= 100) setPeriod(period.field, years);
+                                    }}
+                                />
+                                {t("admin.periodYears")}
+                            </label>
+                        )}
+                    </div>
+                    {undated > 0 && (
+                        <span className="text-[12px] text-warning">
+                            {t("admin.periodUndated", { count: undated, total: fields!.documents })}
+                        </span>
+                    )}
+                </div>
             )}
         </div>
     );
