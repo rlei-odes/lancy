@@ -83,8 +83,9 @@ export default function QueuePage() {
     const { t } = useI18n();
     const [tab, setTab] = useState<QueueTab>("intake");
     const [queue, setQueue] = useState<Queue | null>(null);
-    const [entityBadge, setEntityBadge] = useState<{ active: number; failed: number }>({ active: 0, failed: 0 });
+    const [entityQueue, setEntityQueue] = useState<EntityQueue | null>(null);
     const [finished, setFinished] = useState<Finished>("");
+    const [entityFinished, setEntityFinished] = useState<Finished>("");
     const [showAllFinished, setShowAllFinished] = useState(false);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [switching, setSwitching] = useState(false);
@@ -92,14 +93,14 @@ export default function QueuePage() {
 
     const load = useCallback(
         () =>
-            Promise.all([api.queue(finished), api.entityQueue("", 5).catch(() => null)])
+            Promise.all([api.queue(finished), api.entityQueue(entityFinished, 50).catch(() => null)])
                 .then(([q, eq]) => {
                     setQueue(q);
-                    if (eq) setEntityBadge({ active: eq.queued.total + eq.running.length, failed: eq.last_day.failed });
+                    if (eq) setEntityQueue(eq);
                     setNotice((n) => (n?.ok === false ? null : n));
                 })
                 .catch((e) => setNotice({ ok: false, text: errorText(e) })),
-        [finished],
+        [finished, entityFinished],
     );
     useEffect(() => {
         load();
@@ -114,6 +115,18 @@ export default function QueuePage() {
         try {
             await api.setIngestStopped(stop);
             setNotice(null);
+            await load();
+        } catch (e) {
+            setNotice({ ok: false, text: errorText(e) });
+        }
+        setSwitching(false);
+    };
+
+    const runIntakeNow = async () => {
+        setSwitching(true);
+        try {
+            await api.runIngestNow();
+            setNotice({ ok: true, text: t("entityQueue.intakeRunNowStarted") });
             await load();
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
@@ -158,11 +171,22 @@ export default function QueuePage() {
               ? { ok: false, text: t(running.length > 0 ? "queue.workerStopping" : "queue.workerStopped") }
               : running.length > 0
                 ? { ok: true, text: t("queue.workerBusy") }
-                : silent === null
-                  ? { ok: queue.queued.total === 0, text: t("queue.workerUnseen") }
-                  : { ok: true, text: t("queue.workerIdle") };
+                : queue.run_now
+                  ? { ok: true, text: t("entityQueue.statusDraining") }
+                  : queue.night_window_holding
+                    ? {
+                          ok: true,
+                          text: t("entityQueue.statusWaiting", {
+                              time: queue.night_window_next_start ? formatDateTime(queue.night_window_next_start) : "",
+                          }),
+                      }
+                    : silent === null
+                      ? { ok: queue.queued.total === 0, text: t("queue.workerUnseen") }
+                      : { ok: true, text: t("queue.workerIdle") };
 
     const intakeActive = queue.queued.total + running.length;
+    const entityActive = entityQueue ? entityQueue.queued.total + entityQueue.running.length : 0;
+    const entityFailed = entityQueue ? entityQueue.last_day.failed : 0;
     const shownFinished = showAllFinished ? queue.finished : queue.finished.slice(0, FINISHED_COMPACT);
 
     return (
@@ -193,25 +217,25 @@ export default function QueuePage() {
                     )}
                 >
                     {t("entityQueue.tabEntities")}
-                    {entityBadge.active > 0 && (
+                    {entityActive > 0 && (
                         <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
-                            {entityBadge.active}
+                            {entityActive}
                         </span>
                     )}
-                    {entityBadge.failed > 0 && (
+                    {entityFailed > 0 && (
                         <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-medium tabular-nums text-destructive">
-                            {entityBadge.failed}
+                            {entityFailed}
                         </span>
                     )}
                 </button>
             </div>
 
             {tab === "entities" ? (
-                <EntityQueueSection onCounts={setEntityBadge} />
+                <EntityQueueSection eq={entityQueue} finished={entityFinished} onFinished={setEntityFinished} onReload={load} />
             ) : (
                 <>
                     <Card>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                        <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-3">
                             <div className="flex min-w-60 flex-1 items-center gap-2">
                                 <span
                                     aria-hidden
@@ -220,22 +244,30 @@ export default function QueuePage() {
                                 <h2 className="font-semibold">{t("queue.worker")}</h2>
                                 <span className={cn("text-sm", worker.ok ? "text-muted-foreground" : "text-warning")}>{worker.text}</span>
                             </div>
-                            {stopped ? (
-                                <Button className="px-5! py-2.5! text-base!" busy={switching} onClick={() => setStopped(false)}>
-                                    <Play className="h-5 w-5" />
-                                    {t("queue.start")}
-                                </Button>
-                            ) : (
-                                <Button
-                                    variant="stop"
-                                    className="px-5! py-2.5! text-base!"
-                                    busy={switching}
-                                    onClick={() => setStopped(true)}
-                                >
-                                    <OctagonX className="h-5 w-5" />
-                                    {t("queue.stop")}
-                                </Button>
-                            )}
+                            <div className="flex flex-wrap items-center gap-2">
+                                {queue.night_window_holding && (
+                                    <Button
+                                        variant="secondary"
+                                        busy={switching}
+                                        disabled={!!stopped || queue.queued.total === 0 || !!queue.run_now}
+                                        onClick={runIntakeNow}
+                                    >
+                                        <Play className="h-4 w-4" />
+                                        {queue.run_now ? t("entityQueue.draining") : t("entityQueue.runNow")}
+                                    </Button>
+                                )}
+                                {stopped ? (
+                                    <Button busy={switching} onClick={() => setStopped(false)}>
+                                        <Play className="h-4 w-4" />
+                                        {t("queue.start")}
+                                    </Button>
+                                ) : (
+                                    <Button variant="stop" busy={switching} onClick={() => setStopped(true)}>
+                                        <OctagonX className="h-4 w-4" />
+                                        {t("queue.stop")}
+                                    </Button>
+                                )}
+                            </div>
                         </div>
                         {stopped && (
                             <p className="rounded-lg bg-warning-background px-3 py-2 text-sm text-warning">
@@ -439,53 +471,55 @@ function entityStatsSummary(stats: Record<string, unknown>): string {
 }
 
 /** Entity & Timeline Queue section + Night Window configuration (ADR 0005). */
-function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; failed: number }) => void }) {
+function EntityQueueSection({
+    eq,
+    finished,
+    onFinished,
+    onReload,
+}: {
+    eq: EntityQueue | null;
+    finished: Finished;
+    onFinished: (f: Finished) => void;
+    onReload: () => Promise<void>;
+}) {
     const { t } = useI18n();
-    const [eq, setEq] = useState<EntityQueue | null>(null);
-    const [finished, setFinished] = useState<Finished>("");
     const [showAllFinished, setShowAllFinished] = useState(false);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
     const [savingWindow, setSavingWindow] = useState(false);
     const [cancelling, setCancelling] = useState<string | null>(null);
-    const [windowForm, setWindowForm] = useState<NightWindowConfig | null>(null);
-
-    const load = useCallback(
-        () =>
-            api
-                .entityQueue(finished, 50)
-                .then((data) => {
-                    setEq(data);
-                    onCounts?.({ active: data.queued.total + data.running.length, failed: data.last_day.failed });
-                    setWindowForm(
-                        (prev) =>
-                            prev ?? {
-                                enabled: data.night_window.enabled,
-                                start: data.night_window.start,
-                                end: data.night_window.end,
-                                timezone: data.night_window.timezone,
-                                mode: data.night_window.mode,
-                            },
-                    );
-                })
-                .catch((e) => setNotice({ ok: false, text: errorText(e) })),
-        [finished, onCounts],
+    const [windowForm, setWindowForm] = useState<NightWindowConfig | null>(() =>
+        eq
+            ? {
+                  enabled: eq.night_window.enabled,
+                  start: eq.night_window.start,
+                  end: eq.night_window.end,
+                  timezone: eq.night_window.timezone,
+                  mode: eq.night_window.mode,
+                  include_intake: !!eq.night_window.include_intake,
+              }
+            : null,
     );
 
     useEffect(() => {
-        load();
-        const timer = setInterval(() => {
-            if (!document.hidden) load();
-        }, REFRESH_MS);
-        return () => clearInterval(timer);
-    }, [load]);
+        if (eq && !windowForm) {
+            setWindowForm({
+                enabled: eq.night_window.enabled,
+                start: eq.night_window.start,
+                end: eq.night_window.end,
+                timezone: eq.night_window.timezone,
+                mode: eq.night_window.mode,
+                include_intake: !!eq.night_window.include_intake,
+            });
+        }
+    }, [eq, windowForm]);
 
     const togglePause = async (pause: boolean) => {
         setBusy(true);
         try {
             await api.setEntityQueuePaused(pause);
             setNotice(null);
-            await load();
+            await onReload();
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
         }
@@ -497,7 +531,7 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
         try {
             await api.runEntityQueueNow();
             setNotice({ ok: true, text: t("entityQueue.runNowStarted") });
-            await load();
+            await onReload();
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
         }
@@ -509,7 +543,7 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
         try {
             const res = await api.retryFailedEntityJobs();
             setNotice({ ok: true, text: t("entityQueue.retriedFailed", { count: res.requeued }) });
-            await load();
+            await onReload();
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
         }
@@ -520,7 +554,7 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
         setCancelling(job.id);
         try {
             await api.cancelEntityJob(job.id);
-            await load();
+            await onReload();
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
         }
@@ -533,7 +567,7 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
         try {
             await api.setNightWindow(windowForm);
             setNotice({ ok: true, text: t("entityQueue.saved") });
-            await load();
+            await onReload();
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
         }
@@ -558,18 +592,19 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
         windowForm.start !== nw.start ||
         windowForm.end !== nw.end ||
         windowForm.timezone !== nw.timezone ||
-        windowForm.mode !== nw.mode;
+        windowForm.mode !== nw.mode ||
+        windowForm.include_intake !== !!nw.include_intake;
 
     const hasFailed = eq.last_day.failed > 0 || eq.finished.some((j) => j.state === "failed");
     const shownFinished = showAllFinished ? eq.finished : eq.finished.slice(0, FINISHED_COMPACT);
 
     return (
-        <div className="flex flex-col gap-6">
+        <>
             <Card>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-3">
                     <div className="flex min-w-60 flex-1 items-center gap-2">
                         <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", status.ok ? "bg-primary" : "bg-warning")} />
-                        <h3 className="font-semibold">{t("entityQueue.title")}</h3>
+                        <h2 className="font-semibold">{t("entityQueue.title")}</h2>
                         <span className={cn("text-sm", status.ok ? "text-muted-foreground" : "text-warning")}>{status.text}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -728,6 +763,20 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
                     />
                 </Field>
 
+                <label className="flex items-start gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 accent-primary"
+                        checked={windowForm.include_intake}
+                        disabled={!windowForm.enabled}
+                        onChange={(e) => setWindowForm({ ...windowForm, include_intake: e.target.checked })}
+                    />
+                    <span className="flex flex-col gap-0.5">
+                        <span>{t("entityQueue.nightWindowIncludeIntake")}</span>
+                        <span className="text-[12px] text-muted-foreground">{t("entityQueue.nightWindowIncludeIntakeHint")}</span>
+                    </span>
+                </label>
+
                 <div>
                     <Button busy={savingWindow} disabled={!windowDirty} onClick={saveWindow}>
                         {t("setup.save")}
@@ -784,7 +833,7 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
                     <Select
                         label={t("queue.finished")}
                         value={finished}
-                        onChange={(v) => setFinished(v as Finished)}
+                        onChange={(v) => onFinished(v as Finished)}
                         options={[
                             { value: "", label: t("queue.all") },
                             { value: "done", label: t("entityQueue.state.done") },
@@ -849,6 +898,6 @@ function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; fai
                     </>
                 )}
             </Card>
-        </div>
+        </>
     );
 }

@@ -695,8 +695,8 @@ export const en = {
     "queue.workerUnseen": "no contact since the API started",
     "queue.workerStopped": "stopped",
     "queue.workerStopping": "stopping",
-    "queue.stop": "Stop ingest",
-    "queue.start": "Start ingest",
+    "queue.stop": "Stop worker",
+    "queue.start": "Start worker",
     "queue.stoppedBy":
         "Stopped by {user}, {time}. No job starts until the ingest is started again; the running job goes back to its place in the queue. Pushes are still accepted and wait.",
     "queue.queued": "Queued",
@@ -764,6 +764,10 @@ export const en = {
     "entityQueue.nightWindow": "Night window",
     "entityQueue.nightWindowHint": "Schedule heavy retroactive linking and LLM summarization during idle night hours.",
     "entityQueue.nightWindowEnabled": "Enable night window",
+    "entityQueue.nightWindowIncludeIntake": "Also route Document intake queue into the night window",
+    "entityQueue.nightWindowIncludeIntakeHint":
+        "Pushes are still accepted during the day, but the ingest worker waits until the night window (unless you click Run now).",
+    "entityQueue.intakeRunNowStarted": "Started draining queued document intake jobs.",
     "entityQueue.nightWindowStart": "Start",
     "entityQueue.nightWindowEnd": "End",
     "entityQueue.nightWindowTimezone": "Timezone",

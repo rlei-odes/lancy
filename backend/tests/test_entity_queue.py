@@ -223,3 +223,40 @@ def test_summarize_only_mode_cancel_and_recovery(client: TestClient, env):
     assert r_retry.status_code == 200 and r_retry.json() == {"requeued": 1}
     ov = client.get("/api/v1/admin/entity-queue", headers=env["admin"]).json()
     assert ov["queued"]["summarizing"] == 1 and ov["next"][0]["id"] == bad_id
+
+
+def test_night_window_include_intake_and_run_now(client: TestClient, env, monkeypatch, tmp_path):
+    import io
+
+    from lancy import intake
+    from lancy.config import settings
+
+    monkeypatch.setenv("INTAKE_DIR", str(tmp_path / "intake"))
+    settings.cache_clear()
+    try:
+        intake.push("a", "DOC-NW", "1", "1", "a.md", io.BytesIO(b"hello"), {"title": "Doc"}, False)
+        daytime = datetime(2026, 12, 26, 14, 0, tzinfo=UTC)
+        night = datetime(2026, 12, 26, 23, 0, tzinfo=UTC)
+
+        # With include_intake=True outside the window, claim_job holds the job.
+        r = client.put(
+            "/api/v1/admin/night-window",
+            json={"enabled": True, "start": "22:00", "end": "06:00", "timezone": "UTC", "mode": "all", "include_intake": True},
+            headers=env["admin"],
+        )
+        assert r.status_code == 200 and r.json()["include_intake"] is True
+        assert intake.claim_job(now_utc=daytime) is None
+
+        # Admin clicks Run now on Document intake -> claims immediately during daytime, then auto-clears when drained.
+        assert client.post("/api/v1/admin/ingest/run-now", headers=env["admin"]).status_code == 200
+        claimed = intake.claim_job(now_utc=daytime)
+        assert claimed is not None and claimed["doc_id"] == "DOC-NW"
+        assert intake.claim_job(now_utc=daytime) is None
+        assert entity_queue.is_intake_run_now() is False
+
+        # Inside the night window, claim_job works normally without Run now.
+        intake.push("a", "DOC-NW2", "1", "1", "b.md", io.BytesIO(b"world"), {"title": "Doc 2"}, False)
+        claimed2 = intake.claim_job(now_utc=night)
+        assert claimed2 is not None and claimed2["doc_id"] == "DOC-NW2"
+    finally:
+        settings.cache_clear()

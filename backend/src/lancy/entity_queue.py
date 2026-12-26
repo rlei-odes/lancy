@@ -46,6 +46,7 @@ FINISHED_STATES: frozenset[str] = frozenset({"done", "failed", "cancelled"})
 _NIGHT_WINDOW_KEY = "entity_night_window"
 _PAUSED_KEY = "entity_queue_paused"
 _RUN_NOW_KEY = "entity_queue_run_now"
+_INTAKE_RUN_NOW_KEY = "intake_queue_run_now"
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _POLL_S = 3.0
 
@@ -88,6 +89,9 @@ class NightWindow(BaseModel):
     end: str = "06:00"
     timezone: str = "Europe/Zurich"
     mode: Literal["all", "summarize_only"] = "all"
+    # When True (and enabled=True), the Document Intake worker also waits for
+    # the night window unless an admin triggers "Run now".
+    include_intake: bool = False
 
     @model_validator(mode="after")
     def _validate(self) -> NightWindow:
@@ -197,6 +201,33 @@ def request_run_now(by: str) -> dict[str, Any]:
 def clear_run_now() -> None:
     """Clear the manual drain flag once the queue is empty. Blocking."""
     db.run(lambda con: _put_setting(con, _RUN_NOW_KEY, None))
+
+
+def is_intake_run_now() -> bool:
+    """Whether an admin triggered a manual out-of-window drain for Document intake. Blocking."""
+    return db.run(lambda con: _get_setting(con, _INTAKE_RUN_NOW_KEY)) is not None
+
+
+def request_intake_run_now(by: str) -> dict[str, Any]:
+    """Trigger immediate processing of queued document intake jobs outside the night window. Blocking."""
+    val = {"by": by, "at": _iso()}
+    db.run(lambda con: _put_setting(con, _INTAKE_RUN_NOW_KEY, val))
+    return val
+
+
+def clear_intake_run_now() -> None:
+    """Clear the document intake manual drain flag once its queue is empty. Blocking."""
+    db.run(lambda con: _put_setting(con, _INTAKE_RUN_NOW_KEY, None))
+
+
+def intake_allowed(now_utc: datetime | None = None) -> bool:
+    """Whether the Document intake worker may claim a new job right now. Blocking."""
+    cfg = night_window()
+    if not cfg.enabled or not cfg.include_intake:
+        return True
+    if in_window(cfg, now_utc):
+        return True
+    return is_intake_run_now()
 
 
 # ── Queue CRUD ───────────────────────────────────────────────────────────────

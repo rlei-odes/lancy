@@ -2654,6 +2654,11 @@
       "title": "End",
       "type": "string"
      },
+     "include_intake": {
+      "default": false,
+      "title": "Include Intake",
+      "type": "boolean"
+     },
      "mode": {
       "default": "all",
       "enum": [
@@ -4837,6 +4842,27 @@
      }
     },
     "summary": "Admin Ingest"
+   }
+  },
+  "/api/v1/admin/ingest/run-now": {
+   "post": {
+    "description": "Drain queued document intake jobs immediately outside the night window.",
+    "operationId": "admin_ingest_run_now_api_v1_admin_ingest_run_now_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Ingest Run Now Api V1 Admin Ingest Run Now Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Ingest Run Now"
    }
   },
   "/api/v1/admin/jobs": {

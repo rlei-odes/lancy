@@ -710,8 +710,8 @@ export const de: Record<Key, string> = {
     "queue.workerUnseen": "kein Kontakt seit dem Start der API",
     "queue.workerStopped": "angehalten",
     "queue.workerStopping": "wird angehalten",
-    "queue.stop": "Ingest anhalten",
-    "queue.start": "Ingest starten",
+    "queue.stop": "Worker anhalten",
+    "queue.start": "Worker starten",
     "queue.stoppedBy":
         "Angehalten von {user}, {time}. Kein Auftrag beginnt, bis der Ingest wieder gestartet wird; der laufende geht an seinen Platz in der Warteschlange zurück. Übermittlungen werden weiterhin angenommen und warten.",
     "queue.queued": "Wartend",
@@ -780,6 +780,10 @@ export const de: Record<Key, string> = {
     "entityQueue.nightWindow": "Nachtfenster",
     "entityQueue.nightWindowHint": "Nachträgliche Verknüpfung und LLM-Zusammenfassungen in ruhige Nachtstunden legen.",
     "entityQueue.nightWindowEnabled": "Nachtfenster aktivieren",
+    "entityQueue.nightWindowIncludeIntake": "Dokument-Einlesen ebenfalls ins Nachtfenster legen",
+    "entityQueue.nightWindowIncludeIntakeHint":
+        "Übermittlungen werden tagsüber weiterhin angenommen, aber der Worker wartet bis zum Nachtfenster (ausser bei «Jetzt ausführen»).",
+    "entityQueue.intakeRunNowStarted": "Wartende Dokument-Aufträge wurden gestartet.",
     "entityQueue.nightWindowStart": "Beginn",
     "entityQueue.nightWindowEnd": "Ende",
     "entityQueue.nightWindowTimezone": "Zeitzone",

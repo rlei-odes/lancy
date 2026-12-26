@@ -504,6 +504,18 @@ async def admin_ingest(request: IngestRequest, user: auth.User = Depends(admin_u
     return {"stopped": await asyncio.to_thread(intake.stopped)}
 
 
+@router.post("/api/v1/admin/ingest/run-now")
+async def admin_ingest_run_now(user: auth.User = Depends(admin_user)) -> dict:
+    """Drain queued document intake jobs immediately outside the night window."""
+    if await asyncio.to_thread(intake.stopped) is not None:
+        raise HTTPException(status_code=409, detail="worker is stopped; start it first")
+    req = await asyncio.to_thread(entity_queue.request_intake_run_now, user.username)
+    await asyncio.to_thread(
+        events.record, "admin", "ingest_run_now", user_id=user.id, username=user.username
+    )
+    return {"run_now": True, "requested": req}
+
+
 @router.get("/api/v1/admin/entity-queue", dependencies=ADMIN)
 async def admin_entity_queue(
     finished: Literal["done", "failed", "cancelled"] | None = None, limit: int = Query(30, ge=1, le=500),

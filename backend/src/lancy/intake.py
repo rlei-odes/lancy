@@ -542,11 +542,15 @@ def cancel_job(job_id: str) -> dict | None:
     return get_job(job_id)
 
 
-def claim_job() -> dict | None:
+def claim_job(now_utc: datetime | None = None) -> dict | None:
     """Take the next queued job and mark it running (worker): the oldest
     push, else the oldest re-index, so re-indexing a KB never holds up what
-    the DMS pushes. None while the ingest is stopped. One worker takes jobs,
-    so a document is never indexed by two jobs at once."""
+    the DMS pushes. None while the worker is stopped or held by the night
+    window. One worker takes jobs, so a document is never indexed by two jobs
+    at once."""
+    if not entity_queue.intake_allowed(now_utc):
+        return None
+
     def tx(con):
         if _stopped(con):
             return None
@@ -558,7 +562,11 @@ def claim_job() -> dict | None:
             return None
         con.execute("UPDATE intake_job SET state = 'running', started_at = ? WHERE id = ?", (now(), row[0]))
         return _job(row)
-    return db.run(tx)
+
+    job = db.run(tx)
+    if job is None and entity_queue.is_intake_run_now():
+        entity_queue.clear_intake_run_now()
+    return job
 
 
 _STOPPED_KEY = "ingest_stopped"
@@ -700,9 +708,14 @@ def queue_overview(limit: int, finished_state: str | None = None) -> dict:
 
     stop, running, queued, upcoming, day, recent = db.run(read)
     done = [r for r in day if r[0] == "done" and r[2]]
+    nw = entity_queue.night_window()
+    nw_holding = bool(nw.enabled and nw.include_intake and not entity_queue.in_window(nw, t))
     return {
         "now": t.isoformat(timespec="milliseconds"),
         "stopped": stop,
+        "run_now": entity_queue.is_intake_run_now(),
+        "night_window_holding": nw_holding,
+        "night_window_next_start": entity_queue.next_window_start(nw, t) if nw_holding else None,
         "worker_contact": _worker_contact,
         "queued": {"total": sum(queued.values()), "pushes": sum(n for r, n in queued.items() if r != "reindex"),
                    "reindexes": queued.get("reindex", 0)},

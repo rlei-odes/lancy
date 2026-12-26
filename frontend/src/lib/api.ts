@@ -494,6 +494,11 @@ export type Queue = {
     now: string;
     /** Who stopped the ingest and when; null while it is on. */
     stopped: { by: string; at: string } | null;
+    /** Manual out-of-window drain active for document intake. */
+    run_now?: boolean;
+    /** True while document intake jobs are held until the night window. */
+    night_window_holding?: boolean;
+    night_window_next_start?: string | null;
     /** The ingest worker's last call to the API since the API started; null: none yet. */
     worker_contact: string | null;
     queued: { total: number; pushes: number; reindexes: number };
@@ -518,6 +523,7 @@ export type NightWindowConfig = {
     end: string;
     timezone: string;
     mode: "all" | "summarize_only";
+    include_intake: boolean;
 };
 
 export type NightWindowStatus = NightWindowConfig & {
@@ -905,6 +911,7 @@ export const api = {
     /** Stop the ingest across all KBs (the running job goes back into the queue), or start it again. */
     setIngestStopped: (stopped: boolean) =>
         request<Pick<Queue, "stopped">>("/admin/ingest", { method: "PUT", body: JSON.stringify({ stopped }) }),
+    runIngestNow: () => post<{ run_now: boolean }>("/admin/ingest/run-now", {}),
     cancelJob: (id: string) => post<IntakeJob>(`/jobs/${encodeURIComponent(id)}/cancel`, {}),
     entityQueue: (finished: "" | "done" | "failed" | "cancelled", limit = 30) =>
         request<EntityQueue>(`/admin/entity-queue?limit=${limit}${finished ? `&finished=${finished}` : ""}`),
