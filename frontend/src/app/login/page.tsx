@@ -16,9 +16,9 @@ export default function LoginPage() {
     const [methods, setMethods] = useState<{ method: "ldap" | "oidc"; local_login: boolean } | null>(null);
 
     useEffect(() => {
-        // Back from the OIDC provider without a session: say why.
+        // Sent here by an ended session, or back from the OIDC provider without one: say why.
         const back = new URLSearchParams(window.location.search).get("error");
-        if (back) setError(t(back === "disabled" ? "login.disabled" : "login.providerFailed"));
+        if (back) setError(t(back === "session" ? "error.session" : back === "disabled" ? "login.disabled" : "login.providerFailed"));
         api.loginMethods()
             .then(setMethods)
             .catch(() => setMethods({ method: "ldap", local_login: false }));

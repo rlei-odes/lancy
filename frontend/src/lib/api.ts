@@ -483,13 +483,30 @@ async function apiError(response: Response): Promise<ApiError> {
     return new ApiError(response.status, detail, Number.isFinite(retry) && retry > 0 ? retry : null);
 }
 
+/** Set once the page is being left for the login page: a page's requests fail
+ *  together, and each further redirect would abort the one before. */
+let leaving = false;
+
+/** The error of a failed response. A session that has ended leads to the login
+ *  page instead: the page is being left, so the caller gets no error to show.
+ *  A 401 of /auth/me (useSession: maybe never logged in) or of the login
+ *  itself is the caller's. */
+async function failure(path: string, response: Response): Promise<ApiError> {
+    if (response.status === 401 && path !== "/auth/me" && path !== "/auth/login") {
+        if (!leaving) window.location.replace("/login?error=session");
+        leaving = true;
+        return new Promise<never>(() => {});
+    }
+    return apiError(response);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const response = await fetch(`/api/v1${path}`, {
         ...init,
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", ...init?.headers },
     });
-    if (!response.ok) throw await apiError(response);
+    if (!response.ok) throw await failure(path, response);
     return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
 
@@ -520,7 +537,7 @@ async function streamAnswer(path: string, body: unknown, onEvent: (e: AnswerEven
         headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify(body),
     });
-    if (!response.ok) throw await apiError(response);
+    if (!response.ok) throw await failure(path, response);
     let answer: Answer | null = null;
     for await (const { event, data } of readEvents(response.body!.pipeThrough(new TextDecoderStream()))) {
         const e = { event, data: JSON.parse(data) } as AnswerEvent;
@@ -701,12 +718,13 @@ export const api = {
         form.append("file", file);
         form.append("metadata", JSON.stringify(metadata));
         form.append("delete_previous", String(deletePrevious));
-        const response = await fetch(`/api/v1${versionPath({ kb, doc_id: docId, revision, version })}`, {
+        const path = versionPath({ kb, doc_id: docId, revision, version });
+        const response = await fetch(`/api/v1${path}`, {
             method: "PUT",
             credentials: "same-origin",
             body: form,
         });
-        if (!response.ok) throw await apiError(response);
+        if (!response.ok) throw await failure(path, response);
         return (await response.json()) as { job_id: string | null; unchanged: boolean };
     },
     job: (id: string) => request<IntakeJob>(`/jobs/${encodeURIComponent(id)}`),

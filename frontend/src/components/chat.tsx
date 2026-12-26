@@ -37,7 +37,6 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function answerError(e: unknown, t: ReturnType<typeof useI18n>["t"]): string {
     const detail = errorText(e);
     if (e instanceof ApiError) {
-        if (e.status === 401) return t("error.session");
         if (e.status === 404) return t("error.gone", { detail });
         if (e.status >= 500) return t("error.server", { detail });
         return t("error.refused", { detail });

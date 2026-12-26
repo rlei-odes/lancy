@@ -147,7 +147,8 @@ cd frontend && npm ci
 BACKEND_URL=http://localhost:8090 npm run dev   # http://localhost:3000
 ```
 
-It has the login page, the chat (the user's conversations by period in the
+It has the login page (a session that ends while a page is open leads back
+to it, with a message), the chat (the user's conversations by period in the
 sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker and
 the KB's metadata filters, both fixed once the chat has a question, the
 agent and superseded options, answers streamed and set as paragraphs and
