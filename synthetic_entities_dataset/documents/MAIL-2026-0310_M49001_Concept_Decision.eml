@@ -1,0 +1,48 @@
+From: Lars =?utf-8?q?Engstr=C3=B6m?= <lars.engstrom@nordic-robotics.example>
+To: Jonas Eriksen <jonas.eriksen@corvantis.example>
+Cc: Selina Brunner <selina.brunner@corvantis.example>
+Subject: M49001 prototype manifold: concept decision
+Date: Tue, 10 Mar 2026 09:05:00 +0100
+Message-ID: <20260310090500.engstrom@nordic-robotics.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hello Jonas,
+
+Thank you for the feasibility review of the manifold from December. We discussed it in our design team last week and can now give you our decision and the answers to your open questions.
+
+Decision
+
+We follow your recommendation: two prototypes as a milled block and three made by laser powder bed fusion. Please keep M49001 as a prototype project for now. We will decide on a series only after our gripper tests in the summer.
+
+Answers to your questions
+
+1. Weight: 380 g is a target, not a fixed limit. We can accept up to 420 g for the milled version. For the additive version we would like to stay below 300 g.
+2. Valves: we will use a 3/2-way cartridge valve with an M5 thread. The tightening torque is 2.5 Nm, plus or minus 0.3 Nm.
+3. Material: AlSi10Mg is acceptable for the prototypes. Please provide tensile test results from the same build job, with at least three test bars.
+
+Changes to the design
+
+- We agree to increase the wall between the channels from 1.5 to 2.0 mm. The overall width may grow from 80 to 83 mm.
+- The supply port moves from the front to the left side, because the gripper cable now occupies the front.
+- We need an additional G1/8 port for a pressure sensor at the end of the supply channel.
+
+Tests we expect from you
+
+- Pressure test of all five parts at 10.5 bar for two minutes, without visible bubbles under water
+- Pressure drop measurement at 200 litres per minute on one part of each version; the limit remains 0.40 bar
+- Burst test on one milled part. We need only four parts for our own tests, so one can be sacrificed.
+
+Schedule
+
+We would like to receive the four parts by 29 May 2026. Our test bench is reserved from 8 to 26 June. If additive manufacturing takes longer, please send the milled part first.
+
+Please send us an updated quotation that covers the extra port and the burst test. The 3D model with all changes will be ready on 17 March 2026; I will upload it to the exchange folder and let you know.
+
+Best regards,
+
+Lars Engström
+Senior Mechanical Engineer
+Nordic Robotics AB
+Västerås, Sweden

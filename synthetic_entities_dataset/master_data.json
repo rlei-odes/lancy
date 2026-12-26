@@ -1,0 +1,265 @@
+{
+  "entity_types": [
+    {
+      "type": "project",
+      "label": "Project",
+      "description": "Project ID, roughly equivalent to a sold part number",
+      "key_pattern": "^(M\\d{5}|\\d{6}_[A-Z]_\\d{3})$",
+      "context_words": [
+        "Projekt",
+        "Project",
+        "Art.",
+        "Artikel",
+        "Article",
+        "Part",
+        "Teil"
+      ],
+      "metadata_fields": [
+        "extra.project_id"
+      ]
+    },
+    {
+      "type": "customer",
+      "label": "Customer",
+      "description": "Customer in the ERP system",
+      "key_pattern": "^C-\\d{4}$",
+      "context_words": [
+        "Kunde",
+        "Customer"
+      ],
+      "metadata_fields": [
+        "extra.customer_id"
+      ]
+    }
+  ],
+  "entities": [
+    {
+      "type": "customer",
+      "key": "C-1040",
+      "label": "Helvetia MedTech AG",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "Helvetia MedTech",
+          "kind": "name",
+          "match_mode": "any"
+        }
+      ],
+      "attributes": {
+        "city": "Beispielwil",
+        "country": "CH",
+        "segment": "Medical devices"
+      },
+      "relations": []
+    },
+    {
+      "type": "customer",
+      "key": "C-1085",
+      "label": "Nordic Robotics AB",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "Nordic Robotics",
+          "kind": "name",
+          "match_mode": "any"
+        }
+      ],
+      "attributes": {
+        "city": "Västerås",
+        "country": "SE",
+        "segment": "Robotics"
+      },
+      "relations": []
+    },
+    {
+      "type": "customer",
+      "key": "C-1120",
+      "label": "AlpenDrive GmbH",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "AlpenDrive",
+          "kind": "name",
+          "match_mode": "any"
+        }
+      ],
+      "attributes": {
+        "city": "Dornbirn",
+        "country": "AT",
+        "segment": "E-mobility"
+      },
+      "relations": []
+    },
+    {
+      "type": "customer",
+      "key": "C-1190",
+      "label": "RheinPack Systems AG",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "RheinPack",
+          "kind": "name",
+          "match_mode": "any"
+        }
+      ],
+      "attributes": {
+        "city": "Beispielhausen",
+        "country": "CH",
+        "segment": "Packaging machinery"
+      },
+      "relations": []
+    },
+    {
+      "type": "project",
+      "key": "M47119",
+      "label": "Valve Housing Titanium",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "47119",
+          "kind": "short_no",
+          "match_mode": "metadata_or_context"
+        },
+        {
+          "alias": "HMT-9920-V2",
+          "kind": "customer_part_no",
+          "match_mode": "any"
+        }
+      ],
+      "attributes": {
+        "material": "Titanium Grade 23",
+        "drawing_index": "C"
+      },
+      "relations": [
+        {
+          "rel": "FOR_CUSTOMER",
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ]
+    },
+    {
+      "type": "project",
+      "key": "123456_A_003",
+      "label": "Linear Actuator Shaft",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "NR-ACT-300",
+          "kind": "customer_part_no",
+          "match_mode": "any"
+        },
+        {
+          "alias": "123456",
+          "kind": "legacy_id",
+          "match_mode": "metadata_or_context"
+        }
+      ],
+      "attributes": {
+        "material": "42CrMo4+QT"
+      },
+      "relations": [
+        {
+          "rel": "FOR_CUSTOMER",
+          "type": "customer",
+          "key": "C-1085"
+        }
+      ]
+    },
+    {
+      "type": "project",
+      "key": "M47205",
+      "label": "Sensor Bracket PEEK",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [],
+      "attributes": {
+        "material": "PEEK"
+      },
+      "relations": [
+        {
+          "rel": "FOR_CUSTOMER",
+          "type": "customer",
+          "key": "C-1040"
+        },
+        {
+          "rel": "DERIVED_FROM",
+          "type": "project",
+          "key": "M47119"
+        }
+      ]
+    },
+    {
+      "type": "project",
+      "key": "M48010",
+      "label": "Gearbox Flange Alu",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "AD-GF-88",
+          "kind": "customer_part_no",
+          "match_mode": "any"
+        }
+      ],
+      "attributes": {
+        "material": "EN AW-6082 T6"
+      },
+      "relations": [
+        {
+          "rel": "FOR_CUSTOMER",
+          "type": "customer",
+          "key": "C-1120"
+        }
+      ]
+    },
+    {
+      "type": "project",
+      "key": "204910_B_001",
+      "label": "Sealing Piston",
+      "status": "active",
+      "match_mode": "any",
+      "aliases": [
+        {
+          "alias": "RP-SP-12",
+          "kind": "customer_part_no",
+          "match_mode": "any"
+        }
+      ],
+      "attributes": {
+        "material": "1.4404"
+      },
+      "relations": [
+        {
+          "rel": "FOR_CUSTOMER",
+          "type": "customer",
+          "key": "C-1190"
+        }
+      ]
+    },
+    {
+      "type": "project",
+      "key": "M49001",
+      "label": "Prototype Manifold",
+      "status": "draft",
+      "match_mode": "any",
+      "aliases": [],
+      "attributes": {
+        "material": "EN AW-7075 T6 / AlSi10Mg"
+      },
+      "relations": [
+        {
+          "rel": "FOR_CUSTOMER",
+          "type": "customer",
+          "key": "C-1085"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+VERSUCHSNOTIZ VN-2025-058
+=========================
+
+Dauerdruckprüfung Ventilgehäuse mit DLC-Schicht
+
+Bearbeitung: Marek Nowak, Qualität
+Datum: 12.11.2025
+Zuordnung: Projekt 47119
+Prüfstand: DP-02, Labor Halle 3
+
+1. ZIEL
+-------
+
+Nach der Reklamation vom August soll geprüft werden, ob Gehäuse mit korrekter Schichtdicke in der Bohrung die geforderten 100'000 Druckzyklen ohne Anstieg der Leckrate überstehen. Zusätzlich wird ein Gehäuse mit zu dicker Schicht als Vergleich mitgeprüft.
+
+2. PRÜFLINGE
+------------
+
+Für das Projekt 47119 wurden 10 Gehäuse aus dem ersten Beschichtungslauf verwendet. Die Bohrungen lagen zwischen 12.004 und 12.012 mm. Prüfling 11 stammt aus den gesperrten Teilen und hat eine Bohrung von 11.997 mm. Alle Prüflinge wurden mit einem Keramiksitz bestückt, Einpresskraft 420 bis 510 N. Bei Prüfling 11 betrug die Einpresskraft 890 N.
+
+3. BEDINGUNGEN
+--------------
+
+- Druck 0 bis 6 bar, Frequenz 2 Hz
+- Medium: gefilterte Druckluft, 23 °C
+- Leckratenmessung mit Helium nach 0, 25'000, 50'000 und 100'000 Zyklen
+- Grenzwert: 1 x 10^-6 mbar l/s
+
+4. ERGEBNISSE
+-------------
+
+| Zyklen | Prüflinge 1 bis 10 (höchster Wert) | Prüfling 11 |
+|---|---|---|
+| 0 | 2.1 x 10^-7 | 6.0 x 10^-6 |
+| 25'000 | 2.2 x 10^-7 | 8.5 x 10^-6 |
+| 50'000 | 2.4 x 10^-7 | 1.3 x 10^-5 |
+| 100'000 | 2.9 x 10^-7 | abgebrochen bei 62'000 Zyklen |
+
+Alle 10 Gehäuse mit korrekter Bohrung bestehen den Versuch. Die Sichtprüfung unter dem Mikroskop bei 40-facher Vergrösserung zeigt keine Abplatzungen an der Dichtkante. Bei Prüfling 11 waren im Bereich des Sitzes auf 3 mm Länge Schichtpartikel abgeschert.
+
+5. BEURTEILUNG
+--------------
+
+Die DLC-Schicht ist für die geforderte Lebensdauer geeignet, solange die Bohrung nach dem Beschichten mindestens 12.000 mm misst. Eine Einpresskraft über 650 N ist ein brauchbarer Hinweis auf eine zu enge Bohrung und soll in der Montageanweisung als Warngrenze stehen.
+
+6. WEITERES VORGEHEN
+--------------------
+
+- Warngrenze 650 N in die Montageanweisung aufnehmen: D. Lüthi, bis 28.11.2025
+- Ersatzlos nach dem Beschichten zu 100 % messen: M. Nowak, Januar 2026
+- Ergebnis im Ordner Projekt 47119 ablegen und den Kunden informieren: P. Zollinger, bis 21.11.2025

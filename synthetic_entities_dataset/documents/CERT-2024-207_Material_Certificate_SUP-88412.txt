@@ -1,0 +1,68 @@
+INSPECTION CERTIFICATE 3.1 ACCORDING TO EN 10204
+================================================
+
+Certificate no.: FN-2024-20714
+Issued by: Ferrum Nordwest GmbH, Walzwerkstrasse 8, 44999 Nordhafen, Germany
+Date of issue: 2024-09-12
+Supplier item: SUP-88412
+Product: Round bar, stainless steel 1.4301 (X5CrNi18-10), diameter 30 mm, length 3,000 mm
+Condition: solution annealed, cold drawn, tolerance h9
+Quantity: 48 bars, 799 kg
+
+1. APPLICABLE STANDARDS
+-----------------------
+
+- EN 10088-3 (technical delivery conditions, stainless steel)
+- EN 10278 (dimensions and tolerances of bright steel products)
+- EN ISO 6892-1 (tensile test at room temperature)
+- EN ISO 6506-1 (Brinell hardness test)
+
+2. CHEMICAL COMPOSITION
+-----------------------
+
+Heat analysis in percent by mass, heat number 730518.
+
+| Element | Minimum | Maximum | Measured |
+|---|---|---|---|
+| Carbon | - | 0.07 | 0.042 |
+| Silicon | - | 1.00 | 0.41 |
+| Manganese | - | 2.00 | 1.36 |
+| Phosphorus | - | 0.045 | 0.029 |
+| Sulphur | - | 0.030 | 0.018 |
+| Chromium | 17.5 | 19.5 | 18.2 |
+| Nickel | 8.0 | 10.5 | 8.1 |
+| Nitrogen | - | 0.10 | 0.061 |
+
+3. MECHANICAL PROPERTIES
+------------------------
+
+Two test pieces were taken in the longitudinal direction.
+
+| Property | Requirement | Test piece 1 | Test piece 2 |
+|---|---|---|---|
+| Yield strength Rp0.2 | min. 400 MPa | 468 MPa | 473 MPa |
+| Tensile strength | 600 to 850 MPa | 688 MPa | 694 MPa |
+| Elongation A5 | min. 25 % | 38 % | 37 % |
+| Hardness | max. 260 HBW | 212 HBW | 214 HBW |
+
+4. FURTHER TESTS
+----------------
+
+- Intergranular corrosion according to EN ISO 3651-2, method A: no attack found
+- Ultrasonic test according to EN 10308, quality class 3: no indications
+- Material identity check by X-ray fluorescence: 100 % of the bars, no mix-up
+- Radioactivity check at the works gate: below 0.1 Bq/g
+- Straightness: max. 0.6 mm per metre, limit 1.0 mm per metre
+
+5. MARKING AND PACKAGING
+------------------------
+
+Each bar is marked with the steel grade, heat number and dimension by inkjet. The bars are bundled in units of 12 and wrapped in film. The bundles must be stored dry and separate from carbon steel to avoid ferrite contamination.
+
+6. DECLARATION
+--------------
+
+We confirm that the delivered material was manufactured, tested and found to comply with the standards listed above. The bars are general stock material and are not assigned to any specific end use. The product contains no substances of very high concern above 0.1 % by mass.
+
+Works inspector: Henrik Sandmann
+This certificate was created electronically and is valid without a signature.

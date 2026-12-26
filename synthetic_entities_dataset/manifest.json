@@ -1,0 +1,892 @@
+{
+  "documents": [
+    {
+      "file": "documents/SPEC-2023-041_M47119_Valve_Housing_Titanium.md",
+      "doc_id": "SPEC-2023-041",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Customer Specification: Valve Housing Titanium M47119",
+        "document_type": "Specification",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Selina Brunner",
+        "document_created_at": "2023-04-24",
+        "document_released_at": "2023-05-16",
+        "language": "en",
+        "project_id": "M47119"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/ECN-2024-012_Rev1_Werkstoff_und_Beschichtung.md",
+      "doc_id": "ECN-2024-012",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Änderungsmitteilung ECN-2024-012: Werkstoff und Beschichtung Ventilgehäuse M47119",
+        "document_type": "Change note",
+        "document_class": "Engineering",
+        "status": "superseded",
+        "author": "Selina Brunner",
+        "document_created_at": "2024-02-26",
+        "document_released_at": "2024-03-14",
+        "language": "de",
+        "project_id": "M47119"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/ECN-2024-012_Rev2_Werkstoff_und_Beschichtung.md",
+      "doc_id": "ECN-2024-012",
+      "revision": "2",
+      "version": "1",
+      "metadata": {
+        "title": "Änderungsmitteilung ECN-2024-012: Werkstoff und Beschichtung Ventilgehäuse M47119",
+        "document_type": "Change note",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Selina Brunner",
+        "document_created_at": "2025-01-08",
+        "document_released_at": "2025-01-22",
+        "language": "de",
+        "project_id": "M47119"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/FAI-2024-017_M47119_First_Article_Inspection.md",
+      "doc_id": "FAI-2024-017",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "First-Article Inspection Report M47119",
+        "document_type": "Inspection report",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Marek Nowak",
+        "document_created_at": "2024-06-10",
+        "document_released_at": "2024-06-18",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/MAIL-2025-0408_HMT-9920-V2_Jahresbedarf.eml",
+      "doc_id": "MAIL-2025-0408",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "HMT-9920-V2: Jahresbedarf 2025 und Fragen zur neuen Beschichtung",
+        "document_type": "Email",
+        "document_class": "Correspondence",
+        "status": "filed",
+        "author": "Claire Rochat",
+        "document_created_at": "2025-04-08",
+        "document_released_at": "2025-04-08",
+        "language": "de"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/8D-2025-031_Leakage_at_Valve_Bore.md",
+      "doc_id": "8D-2025-031",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "8D Report 8D-2025-031: Leakage at the Valve Bore",
+        "document_type": "8D report",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Marek Nowak",
+        "document_created_at": "2025-08-05",
+        "document_released_at": "2025-08-29",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/VN-2025-058_Dauerdruckpruefung_Ventilgehaeuse.txt",
+      "doc_id": "VN-2025-058",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Versuchsnotiz VN-2025-058: Dauerdruckprüfung Ventilgehäuse mit DLC-Schicht",
+        "document_type": "Test note",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Marek Nowak",
+        "document_created_at": "2025-11-12",
+        "document_released_at": "2025-11-12",
+        "language": "de"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/VR-2026-006_Verification_Bore_after_Coating.md",
+      "doc_id": "VR-2026-006",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Verification Report VR-2026-006: Bore Diameter after DLC Coating",
+        "document_type": "Verification report",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Marek Nowak",
+        "document_created_at": "2026-02-09",
+        "document_released_at": "2026-02-17",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "project",
+          "key": "M47205",
+          "role": "mention"
+        }
+      ]
+    },
+    {
+      "file": "documents/SPEC-2024-009_123456_A_003_Linear_Actuator_Shaft.md",
+      "doc_id": "SPEC-2024-009",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Specification: Linear Actuator Shaft 123456_A_003",
+        "document_type": "Specification",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Jonas Eriksen",
+        "document_created_at": "2024-01-29",
+        "document_released_at": "2024-02-19",
+        "language": "en",
+        "project_id": "123456_A_003"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/DEV-2024-033_123456_A_003_Geradheit_Stangenmaterial.md",
+      "doc_id": "DEV-2024-033",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Abweichungsantrag DEV-2024-033: Geradheit Stangenmaterial für 123456_A_003",
+        "document_type": "Deviation permit",
+        "document_class": "Purchasing",
+        "status": "released",
+        "author": "Anita Vogt",
+        "document_created_at": "2024-08-19",
+        "document_released_at": "2024-08-26",
+        "language": "de"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/MAIL-2025-0311_Tighter_Runout_Request.eml",
+      "doc_id": "MAIL-2025-0311",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Request for a tighter runout on the actuator shaft",
+        "document_type": "Email",
+        "document_class": "Correspondence",
+        "status": "filed",
+        "author": "Lars Engström",
+        "document_created_at": "2025-03-11",
+        "document_released_at": "2025-03-11",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/CMP-2025-044_Corrosion_on_Delivered_Shafts.md",
+      "doc_id": "CMP-2025-044",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Complaint Report CMP-2025-044: Corrosion on Delivered Shafts",
+        "document_type": "Complaint report",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Marek Nowak",
+        "document_created_at": "2025-10-08",
+        "document_released_at": "2025-10-17",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/PB-2025-061_Salzspruehtest_und_Verpackung.txt",
+      "doc_id": "PB-2025-061",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Prüfbericht PB-2025-061: Salzsprühtest und Verpackungsprüfung Aktuatorwelle",
+        "document_type": "Test report",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Marek Nowak",
+        "document_created_at": "2025-12-05",
+        "document_released_at": "2025-12-09",
+        "language": "de"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/REL-2026-011_123456_A_003_Series_Release.md",
+      "doc_id": "REL-2026-011",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Final Sign-off and Series Release 123456_A_003",
+        "document_type": "Series release",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Jonas Eriksen",
+        "document_created_at": "2026-03-16",
+        "document_released_at": "2026-03-24",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/MIN-2025-KW25_Produktionssitzung.md",
+      "doc_id": "MIN-2025-KW25",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Protokoll der wöchentlichen Produktionssitzung, Kalenderwoche 25",
+        "document_type": "Meeting minutes",
+        "document_class": "Production",
+        "status": "released",
+        "author": "Anita Vogt",
+        "document_created_at": "2025-06-17",
+        "document_released_at": "2025-06-18",
+        "language": "de"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "M47205",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "M48010",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1120",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "mention"
+        }
+      ]
+    },
+    {
+      "file": "documents/MIN-2025-W47_Production_Meeting.md",
+      "doc_id": "MIN-2025-W47",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Minutes of the Weekly Production Meeting, Calendar Week 47",
+        "document_type": "Meeting minutes",
+        "document_class": "Production",
+        "status": "released",
+        "author": "Petra Zollinger",
+        "document_created_at": "2025-11-18",
+        "document_released_at": "2025-11-19",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "204910_B_001",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "M47205",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1190",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "mention"
+        }
+      ]
+    },
+    {
+      "file": "documents/QRR-2025-Q4_Quality_Review_Register.md",
+      "doc_id": "QRR-2025-Q4",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Quality Review Register, Fourth Quarter 2025",
+        "document_type": "Quality register",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Regula Imhof",
+        "document_created_at": "2026-01-08",
+        "document_released_at": "2026-01-20",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "M47205",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "123456_A_003",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "M48010",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "204910_B_001",
+          "role": "mention"
+        },
+        {
+          "type": "project",
+          "key": "M49001",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1120",
+          "role": "mention"
+        },
+        {
+          "type": "customer",
+          "key": "C-1190",
+          "role": "mention"
+        }
+      ]
+    },
+    {
+      "file": "documents/CR-2025-014_M47119_vs_M47205_Interface_Comparison.md",
+      "doc_id": "CR-2025-014",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Comparison Report: Mounting Interface M47119 vs M47205",
+        "document_type": "Comparison report",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Selina Brunner",
+        "document_created_at": "2025-11-20",
+        "document_released_at": "2025-12-02",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "subject"
+        },
+        {
+          "type": "project",
+          "key": "M47205",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/SPEC-2024-052_M47205_Sensorhalter_PEEK.md",
+      "doc_id": "SPEC-2024-052",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Spezifikation Sensorhalter PEEK M47205",
+        "document_type": "Specification",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Selina Brunner",
+        "document_created_at": "2024-10-28",
+        "document_released_at": "2024-11-19",
+        "language": "de",
+        "project_id": "M47205"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47205",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        },
+        {
+          "type": "project",
+          "key": "M47119",
+          "role": "mention"
+        }
+      ]
+    },
+    {
+      "file": "documents/TR-2025-037_M47205_Annealing_Trial.md",
+      "doc_id": "TR-2025-037",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Test Report TR-2025-037: Annealing Trial for Sensor Bracket M47205",
+        "document_type": "Test report",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Selina Brunner",
+        "document_created_at": "2025-10-13",
+        "document_released_at": "2025-10-28",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M47205",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/SPEC-2024-031_M48010_Getriebeflansch_Alu.md",
+      "doc_id": "SPEC-2024-031",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Spezifikation Getriebeflansch Aluminium M48010",
+        "document_type": "Specification",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Selina Brunner",
+        "document_created_at": "2024-06-17",
+        "document_released_at": "2024-07-09",
+        "language": "de",
+        "project_id": "M48010"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M48010",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1120",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/REK-2025-012_AD-GF-88_Planheit_Dichtflaeche.md",
+      "doc_id": "REK-2025-012",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Reklamationsbericht REK-2025-012: Ebenheit der Dichtfläche AD-GF-88",
+        "document_type": "Complaint report",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Marek Nowak",
+        "document_created_at": "2025-03-04",
+        "document_released_at": "2025-03-20",
+        "language": "de"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M48010",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1120",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/SPEC-2025-003_204910_B_001_Sealing_Piston.md",
+      "doc_id": "SPEC-2025-003",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Specification: Sealing Piston 204910_B_001",
+        "document_type": "Specification",
+        "document_class": "Engineering",
+        "status": "released",
+        "author": "Jonas Eriksen",
+        "document_created_at": "2025-01-06",
+        "document_released_at": "2025-01-28",
+        "language": "en",
+        "project_id": "204910_B_001"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "204910_B_001",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1190",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/8D-2025-046_Undichtigkeit_am_Dosierkopf.md",
+      "doc_id": "8D-2025-046",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "8D-Bericht 8D-2025-046: Undichtigkeit am Dosierkopf",
+        "document_type": "8D report",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Regula Imhof",
+        "document_created_at": "2025-10-21",
+        "document_released_at": "2025-11-21",
+        "language": "de"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "204910_B_001",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1190",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/DR-2025-022_M49001_Feasibility_Review.md",
+      "doc_id": "DR-2025-022",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Feasibility Review: Prototype Manifold M49001",
+        "document_type": "Design review",
+        "document_class": "Engineering",
+        "status": "draft",
+        "author": "Jonas Eriksen",
+        "document_created_at": "2025-12-16",
+        "language": "en",
+        "project_id": "M49001"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M49001",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/MAIL-2026-0310_M49001_Concept_Decision.eml",
+      "doc_id": "MAIL-2026-0310",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "M49001 prototype manifold: concept decision",
+        "document_type": "Email",
+        "document_class": "Correspondence",
+        "status": "filed",
+        "author": "Lars Engström",
+        "document_created_at": "2026-03-10",
+        "document_released_at": "2026-03-10",
+        "language": "en"
+      },
+      "expected_links": [
+        {
+          "type": "project",
+          "key": "M49001",
+          "role": "subject"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085",
+          "role": "subject"
+        }
+      ]
+    },
+    {
+      "file": "documents/SOP-0118_Drehmomentkalibrierung_Endmontage.md",
+      "doc_id": "SOP-0118",
+      "revision": "4",
+      "version": "1",
+      "metadata": {
+        "title": "Drehmomentkalibrierung in der Endmontage",
+        "document_type": "SOP",
+        "document_class": "Quality",
+        "status": "released",
+        "author": "Regula Imhof",
+        "document_created_at": "2025-01-13",
+        "document_released_at": "2025-02-03",
+        "language": "de"
+      },
+      "expected_links": []
+    },
+    {
+      "file": "documents/CERT-2024-207_Material_Certificate_SUP-88412.txt",
+      "doc_id": "CERT-2024-207",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Inspection Certificate 3.1 for Round Bar 1.4301, SUP-88412",
+        "document_type": "Material certificate",
+        "document_class": "Purchasing",
+        "status": "released",
+        "author": "Henrik Sandmann",
+        "document_created_at": "2024-09-12",
+        "document_released_at": "2024-09-12",
+        "language": "en"
+      },
+      "expected_links": []
+    },
+    {
+      "file": "documents/SI-0007_General_Plant_Safety_Instruction.md",
+      "doc_id": "SI-0007",
+      "revision": "6",
+      "version": "1",
+      "metadata": {
+        "title": "General Plant Safety Instruction",
+        "document_type": "Safety instruction",
+        "document_class": "Safety",
+        "status": "released",
+        "author": "Regula Imhof",
+        "document_created_at": "2023-12-11",
+        "document_released_at": "2024-01-15",
+        "language": "en"
+      },
+      "expected_links": []
+    },
+    {
+      "file": "documents/MAIL-2025-0926_Abschaltung_Druckluft.eml",
+      "doc_id": "MAIL-2025-0926",
+      "revision": "1",
+      "version": "1",
+      "metadata": {
+        "title": "Abschaltung der Druckluft am Samstag, 4. Oktober 2025",
+        "document_type": "Email",
+        "document_class": "Correspondence",
+        "status": "filed",
+        "author": "Technischer Dienst",
+        "document_created_at": "2025-09-26",
+        "document_released_at": "2025-09-26",
+        "language": "de"
+      },
+      "expected_links": []
+    }
+  ]
+}

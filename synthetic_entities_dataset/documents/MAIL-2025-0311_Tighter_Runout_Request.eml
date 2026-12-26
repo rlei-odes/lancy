@@ -1,0 +1,43 @@
+From: Lars =?utf-8?q?Engstr=C3=B6m?= <lars.engstrom@nordic-robotics.example>
+To: Jonas Eriksen <jonas.eriksen@corvantis.example>
+Cc: Marek Nowak <marek.nowak@corvantis.example>
+Subject: Request for a tighter runout on the actuator shaft
+Date: Tue, 11 Mar 2025 14:32:00 +0100
+Message-ID: <20250311143200.engstrom@nordic-robotics.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hello Jonas,
+
+The 150 shafts from the first call-off are now installed and we have good news and one request.
+
+The good news: we have had no failures of the NR-ACT-300 after a total of 1.9 million strokes in the field. The chrome surface looks new, and the wear of the bronze bushings is below 5 µm.
+
+Now the request. We are increasing the speed of the palletising robot from 0.8 to 1.2 m/s. At the higher speed we measure vibration at the gripper on some machines. We compared the machines with your list of runout values and found a clear link:
+
+- Shafts with a runout of up to 0.012 mm: vibration below 1.5 mm/s
+- Shafts with a runout of 0.013 to 0.015 mm: vibration 1.5 to 2.2 mm/s
+- Shafts with a runout of 0.016 to 0.020 mm: vibration 2.4 to 3.6 mm/s
+
+Our internal limit is 2.3 mm/s. We would therefore like to reduce the permitted runout from 0.020 to 0.015 mm, if possible from the second call-off in autumn 2025 onwards.
+
+My questions:
+
+1. Can you hold 0.015 mm in series production, and what share of the shafts from the first call-off would have met this value?
+2. Does the tighter limit change the price? Our budget allows an increase of up to 3 percent.
+3. If you cannot guarantee the value contractually, could you sort the shafts and mark those above 0.015 mm? We could still use them in the slower machine type.
+4. Is there a risk that additional grinding reduces the chrome layer below 10 µm? Corrosion resistance remains important to us, because many of our customers run their machines in cold stores.
+
+We do not want to change the drawing before we know your answer. The diameter, the length and the hardness stay as they are.
+
+One more remark on logistics: please keep the cartons of 20 shafts and the VCI film. Our warehouse in Västerås is not heated, and parts are sometimes stored there for up to eight weeks before we unpack them.
+
+Could you send me a first assessment by 28 March 2025? I am also available for a call next Thursday between 09:00 and 11:00.
+
+Best regards,
+
+Lars Engström
+Senior Mechanical Engineer
+Nordic Robotics AB
+Västerås, Sweden

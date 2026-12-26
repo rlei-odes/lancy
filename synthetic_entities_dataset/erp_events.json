@@ -1,0 +1,494 @@
+{
+  "events": [
+    {
+      "external_id": "SO-2023-70112",
+      "event_date": "2023-09-18",
+      "category": "sales_order",
+      "summary": "Pilot order: 50 pcs of M47119 for Helvetia MedTech AG",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47119"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "SO-2023-70112",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "SO-2024-81230",
+      "event_date": "2024-03-11",
+      "category": "sales_order",
+      "summary": "Frame order: 270 pcs of 123456_A_003 for Nordic Robotics AB, call-offs of 150 and 120 pcs",
+      "entities": [
+        {
+          "type": "project",
+          "key": "123456_A_003"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085"
+        }
+      ],
+      "references": [
+        {
+          "ref": "SO-2024-81230",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2024-018",
+      "event_date": "2024-05-27",
+      "category": "production_batch",
+      "summary": "Pilot lot of 56 pcs of M47119, Titanium Grade 23 with TiN coating",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47119"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2024-018",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "SO-2023-70112",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "SO-2024-79015",
+      "event_date": "2024-07-22",
+      "category": "sales_order",
+      "summary": "500 pcs of M48010 ordered by AlpenDrive GmbH",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M48010"
+        },
+        {
+          "type": "customer",
+          "key": "C-1120"
+        }
+      ],
+      "references": [
+        {
+          "ref": "SO-2024-79015",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2024-077",
+      "event_date": "2024-09-16",
+      "category": "production_batch",
+      "summary": "150 pcs of 123456_A_003 produced for the first call-off",
+      "entities": [
+        {
+          "type": "project",
+          "key": "123456_A_003"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2024-077",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "SO-2024-81230",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2024-092",
+      "event_date": "2024-10-21",
+      "category": "production_batch",
+      "summary": "500 pcs of M48010 produced on BAZ-4",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M48010"
+        },
+        {
+          "type": "customer",
+          "key": "C-1120"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2024-092",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "SO-2024-79015",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "RMA-2025-008",
+      "event_date": "2025-03-06",
+      "category": "rma",
+      "summary": "64 pcs of M48010 returned by AlpenDrive GmbH, sealing face not flat",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M48010"
+        },
+        {
+          "type": "customer",
+          "key": "C-1120"
+        }
+      ],
+      "references": [
+        {
+          "ref": "RMA-2025-008",
+          "ref_type": "rma"
+        },
+        {
+          "ref": "SO-2024-79015",
+          "ref_type": "sales_order"
+        },
+        {
+          "ref": "B-2024-092",
+          "ref_type": "batch"
+        }
+      ]
+    },
+    {
+      "external_id": "SO-2025-88412",
+      "event_date": "2025-05-12",
+      "category": "sales_order",
+      "summary": "200 pcs of M47119 ordered by Helvetia MedTech AG",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47119"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "SO-2025-88412",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2025-041",
+      "event_date": "2025-06-16",
+      "category": "production_batch",
+      "summary": "204 pcs of M47119 started, DLC coating in two runs, 200 pcs good",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47119"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2025-041",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "SO-2025-88412",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "SO-2025-90177",
+      "event_date": "2025-06-23",
+      "category": "sales_order",
+      "summary": "80 pcs of M47205 ordered by Helvetia MedTech AG",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47205"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "SO-2025-90177",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "DN-2025-1187",
+      "event_date": "2025-07-03",
+      "category": "delivery",
+      "summary": "200 pcs of M47119 delivered to Helvetia MedTech AG",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47119"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "DN-2025-1187",
+          "ref_type": "delivery_note"
+        },
+        {
+          "ref": "SO-2025-88412",
+          "ref_type": "sales_order"
+        },
+        {
+          "ref": "B-2025-041",
+          "ref_type": "batch"
+        }
+      ]
+    },
+    {
+      "external_id": "RMA-2025-019",
+      "event_date": "2025-08-11",
+      "category": "rma",
+      "summary": "38 pcs of M47119 returned by Helvetia MedTech AG, valve bore undersized",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47119"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "RMA-2025-019",
+          "ref_type": "rma"
+        },
+        {
+          "ref": "SO-2025-88412",
+          "ref_type": "sales_order"
+        },
+        {
+          "ref": "B-2025-041",
+          "ref_type": "batch"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2025-052",
+      "event_date": "2025-08-18",
+      "category": "production_batch",
+      "summary": "1000 pcs of 204910_B_001 produced for RheinPack Systems AG",
+      "entities": [
+        {
+          "type": "project",
+          "key": "204910_B_001"
+        },
+        {
+          "type": "customer",
+          "key": "C-1190"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2025-052",
+          "ref_type": "batch"
+        }
+      ]
+    },
+    {
+      "external_id": "DN-2025-1266",
+      "event_date": "2025-09-02",
+      "category": "delivery",
+      "summary": "1000 pcs of 204910_B_001 delivered to RheinPack Systems AG",
+      "entities": [
+        {
+          "type": "project",
+          "key": "204910_B_001"
+        },
+        {
+          "type": "customer",
+          "key": "C-1190"
+        }
+      ],
+      "references": [
+        {
+          "ref": "DN-2025-1266",
+          "ref_type": "delivery_note"
+        },
+        {
+          "ref": "B-2025-052",
+          "ref_type": "batch"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2025-063",
+      "event_date": "2025-09-08",
+      "category": "production_batch",
+      "summary": "120 pcs of 123456_A_003 produced for the second call-off",
+      "entities": [
+        {
+          "type": "project",
+          "key": "123456_A_003"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2025-063",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "SO-2024-81230",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "DN-2025-1342",
+      "event_date": "2025-09-24",
+      "category": "delivery",
+      "summary": "120 pcs of 123456_A_003 delivered to Nordic Robotics AB, 6 cartons",
+      "entities": [
+        {
+          "type": "project",
+          "key": "123456_A_003"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085"
+        }
+      ],
+      "references": [
+        {
+          "ref": "DN-2025-1342",
+          "ref_type": "delivery_note"
+        },
+        {
+          "ref": "SO-2024-81230",
+          "ref_type": "sales_order"
+        },
+        {
+          "ref": "B-2025-063",
+          "ref_type": "batch"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2025-071",
+      "event_date": "2025-10-06",
+      "category": "production_batch",
+      "summary": "84 pcs of M47205 started, 36 pcs used for the annealing trial",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47205"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2025-071",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "SO-2025-90177",
+          "ref_type": "sales_order"
+        }
+      ]
+    },
+    {
+      "external_id": "RMA-2025-027",
+      "event_date": "2025-10-13",
+      "category": "rma",
+      "summary": "17 pcs of 123456_A_003 returned by Nordic Robotics AB, corrosion on journals",
+      "entities": [
+        {
+          "type": "project",
+          "key": "123456_A_003"
+        },
+        {
+          "type": "customer",
+          "key": "C-1085"
+        }
+      ],
+      "references": [
+        {
+          "ref": "RMA-2025-027",
+          "ref_type": "rma"
+        },
+        {
+          "ref": "B-2025-063",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "DN-2025-1342",
+          "ref_type": "delivery_note"
+        }
+      ]
+    },
+    {
+      "external_id": "B-2026-008",
+      "event_date": "2026-01-19",
+      "category": "production_batch",
+      "summary": "Replacement lot of 40 pcs of M47119, bore measured 100 % after coating",
+      "entities": [
+        {
+          "type": "project",
+          "key": "M47119"
+        },
+        {
+          "type": "customer",
+          "key": "C-1040"
+        }
+      ],
+      "references": [
+        {
+          "ref": "B-2026-008",
+          "ref_type": "batch"
+        },
+        {
+          "ref": "RMA-2025-019",
+          "ref_type": "rma"
+        }
+      ]
+    }
+  ]
+}

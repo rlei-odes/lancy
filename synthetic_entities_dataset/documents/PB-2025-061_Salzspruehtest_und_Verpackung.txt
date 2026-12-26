@@ -1,0 +1,52 @@
+PRÜFBERICHT PB-2025-061
+=======================
+
+Salzsprühtest und Verpackungsprüfung Aktuatorwelle
+
+Geprüft wurde: Artikel 123456
+Prüfer: Marek Nowak, Qualität
+Prüfzeitraum: 24.11.2025 bis 05.12.2025
+Freigabe: 09.12.2025
+
+1. AUFGABE
+----------
+
+Nach den Korrosionsbefunden an ausgelieferten Wellen war nachzuweisen, dass die Chromschicht der Spezifikation entspricht und die neue, blau eingefärbte VCI-Folie die unbeschichteten Flächen schützt. Der Bericht schliesst die offene Massnahme 3 aus der Reklamation vom Oktober 2025 ab.
+
+2. SALZSPRÜHTEST NACH ISO 9227
+------------------------------
+
+Fünf Wellen (Artikel 123456, Schichtdicke 11 bis 14 µm) wurden während 96 Stunden im neutralen Salzsprühnebel geprüft. Die Zapfen waren mit Wachs abgedeckt. Zulässig sind höchstens zwei Korrosionspunkte pro 100 cm².
+
+| Welle | Schichtdicke | Korrosionspunkte pro 100 cm² | Ergebnis |
+|---|---|---|---|
+| 1 | 12 µm | 0 | bestanden |
+| 2 | 11 µm | 1 | bestanden |
+| 3 | 14 µm | 0 | bestanden |
+| 4 | 13 µm | 0 | bestanden |
+| 5 | 11 µm | 1 | bestanden |
+
+3. VERPACKUNGSPRÜFUNG
+---------------------
+
+Je sechs geölte Wellen wurden in VCI-Folie und in normaler Polyethylenfolie verpackt und 240 Stunden bei 40 °C und 90 % relativer Feuchte gelagert.
+
+- VCI-Folie blau: 0 von 6 Wellen mit Korrosion
+- Polyethylenfolie: 4 von 6 Wellen mit Korrosion am Zapfen, Flecken bis 2.5 mm
+
+Damit ist das Schadensbild der Reklamation nachgestellt und die Ursache bestätigt.
+
+4. PRÜFUNG DER SCANSPERRE
+-------------------------
+
+Am 04.12.2025 wurde an der Packstation dreimal absichtlich eine falsche Folienrolle eingelegt. Der Etikettendrucker blieb in allen drei Fällen gesperrt. Nach dem Scannen der richtigen Rolle liess er sich sofort wieder verwenden.
+
+5. BEURTEILUNG
+--------------
+
+Die Chromschicht erfüllt die Vorgabe. Die VCI-Folie schützt die Zapfen auch unter Bedingungen, die strenger sind als die gemessenen Transportbedingungen (88 % Feuchte während 31 Stunden). Für den Artikel 123456 ist ausschliesslich die blaue VCI-Folie zugelassen.
+
+6. FOLGERUNG
+------------
+
+Die Reklamation kann aus Sicht der Qualität geschlossen werden. Die Packanweisung ist seit dem 14.11.2025 angepasst. Eine Wiederholung des Verpackungstests ist nur bei einem Wechsel des Folienlieferanten nötig.
