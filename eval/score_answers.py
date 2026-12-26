@@ -38,6 +38,7 @@ import yaml
 from score import group_ranks, normalize
 
 COLUMNS = ["Abstain", "Answered", "Complete", "Facts", "Correct", "Lang", "Shown R", "Cited R", "Quote", "Cit. doc"]
+ENTITY_COLUMNS = ["Scope leak", "Entity cite"]
 DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
 # Function words per language of the golden sets: enough to tell which of the
 # four an answer is written in.
@@ -74,12 +75,23 @@ def facts_found(q: dict, text: str) -> list[bool]:
     return [any(fact_text(alt) in haystack for alt in (f if isinstance(f, list) else [f])) for f in q.get("key_facts", [])]
 
 
-def score_question(q: dict, r: dict) -> dict:
+def _entity_doc_map(manifest_path: str) -> dict[tuple[str, str, str], set[str]]:
+    """Map (entity_type, entity_key, role) -> set of corpus-relative doc paths."""
+    raw = json.loads(Path(manifest_path).read_text())
+    mapping: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    for d in raw["documents"]:
+        rel = d.get("doc") or d["file"]
+        for lk in d.get("expected_links", []):
+            mapping[(lk["type"], lk["key"], lk["role"])].add(rel)
+    return mapping
+
+
+def score_question(q: dict, r: dict, entity_docs: dict[tuple[str, str, str], set[str]] | None = None) -> dict:
     sources = {s["handle"]: s for s in r["sources"]}
     cited = list(dict.fromkeys(x["source"] for c in r["claims"] for x in c["citations"]))
     citations = [x for c in r["claims"] for x in c["citations"]]
     abstained = r["status"] == "insufficient_evidence"
-    out: dict = {k: None for k in COLUMNS}
+    out: dict = {k: None for k in COLUMNS + ENTITY_COLUMNS}
     if q.get("must_abstain"):
         out["Abstain"] = float(abstained)
     else:
@@ -103,26 +115,39 @@ def score_question(q: dict, r: dict) -> dict:
         used = [(docs(sources[h]), normalize(sources[h]["text"])) for h in cited]
         out["Shown R"] = mean([float(group_ranks(g, shown).full is not None) for g in q["evidence"]])
         out["Cited R"] = mean([float(group_ranks(g, used).full is not None) for g in q["evidence"]])
-        docs = {i["doc"] for g in q["evidence"] for i in g["any_of"]}
-        out["Cit. doc"] = mean([float(sources[x["source"]]["doc"] in docs) for x in citations])
+        ev_docs = {i["doc"] for g in q["evidence"] for i in g["any_of"]}
+        out["Cit. doc"] = mean([float(sources[x["source"]]["doc"] in ev_docs) for x in citations])
+        if any(d.startswith("entity:") for d in ev_docs):
+            out["Entity cite"] = float(
+                any(sources[x["source"]]["doc"].startswith("entity:") and x["quote_found"] for x in citations)
+            )
+    if entity_docs is not None and q.get("entities"):
+        allowed: set[str] = set()
+        roles = ("subject", "mention") if q.get("include_entity_mentions") else ("subject",)
+        for ref in q["entities"]:
+            for role in roles:
+                allowed |= entity_docs.get((ref["type"], ref["key"], role), set())
+        doc_cites = [x for x in citations if not sources[x["source"]]["doc"].startswith("entity:")]
+        if doc_cites:
+            out["Scope leak"] = mean([float(sources[x["source"]]["doc"] not in allowed) for x in doc_cites])
     out["Quote"] = mean([float(x["quote_found"]) for x in citations])
     return out
 
 
-def table_rows(groups: dict[str, list[dict]]) -> list[tuple[str, int, dict]]:
+def table_rows(groups: dict[str, list[dict]], cols: list[str] = COLUMNS) -> list[tuple[str, int, dict]]:
     rows = []
     for label, items in sorted(groups.items()):
-        rows.append((label, len(items), {c: mean([i[c] for i in items]) for c in COLUMNS}))
+        rows.append((label, len(items), {c: mean([i[c] for i in items]) for c in cols}))
     return rows
 
 
-def print_rows(title: str, rows: list[tuple[str, int, dict]]) -> None:
+def print_rows(title: str, rows: list[tuple[str, int, dict]], cols: list[str] = COLUMNS) -> None:
     """As score.print_table; a column without values for a group shows "—"."""
     print(f"\n### {title}\n")
-    print("| | n | " + " | ".join(COLUMNS) + " |")
-    print("|---|---|" + "---|" * len(COLUMNS))
+    print("| | n | " + " | ".join(cols) + " |")
+    print("|---|---|" + "---|" * len(cols))
     for label, n, m in rows:
-        print(f"| {label} | {n} | " + " | ".join("—" if m[c] is None else f"{m[c]:.2f}" for c in COLUMNS) + " |")
+        print(f"| {label} | {n} | " + " | ".join("—" if m[c] is None else f"{m[c]:.2f}" for c in cols) + " |")
 
 
 def review(golden: dict, run: dict) -> str:
@@ -153,27 +178,32 @@ def main() -> int:
     ap.add_argument("golden")
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--review", help="write the answers of the last run next to the golden answers")
+    ap.add_argument("--entity-manifest", help="JSON manifest with expected_links to also score Scope leak & Entity cite")
     args = ap.parse_args()
 
     golden = yaml.safe_load(Path(args.golden).read_text())
+    entity_docs = _entity_doc_map(args.entity_manifest) if args.entity_manifest else None
+    cols = COLUMNS + ENTITY_COLUMNS if entity_docs is not None else COLUMNS
     overall = []
     for run_path in args.runs:
         run = json.loads(Path(run_path).read_text())
         qs = [q for q in golden["questions"] if q["id"] in run["results"]]
-        per_q = {q["id"]: score_question(q, run["results"][q["id"]]) for q in qs}
+        per_q = {q["id"]: score_question(q, run["results"][q["id"]], entity_docs) for q in qs}
         by_type: dict[str, list[dict]] = defaultdict(list)
         for q in qs:
             by_type[q["type"]].append(per_q[q["id"]])
         name = run["system"]
-        print_rows(f"{name}: by type", table_rows(by_type))
-        overall += table_rows({name: list(per_q.values())})
+        print_rows(f"{name}: by type", table_rows(by_type, cols), cols)
+        overall += table_rows({name: list(per_q.values())}, cols)
 
         results = [run["results"][q["id"]] for q in qs]
         gen = [r["timings_ms"]["generate"] for r in results]
         claims = [len(r["claims"]) for r in results]
         cites = [len(c["citations"]) for r in results for c in r["claims"]]
+        agent_searches = [sum(1 for st in r["steps"] if st["by"] == "agent") for r in results]
         print(f"\nGenerate: median {median(gen) / 1000:.1f}s, max {max(gen) / 1000:.1f}s; "
-              f"claims per answer median {median(claims)}, citations per claim median {median(cites) if cites else 0}")
+              f"claims per answer median {median(claims)}, citations per claim median {median(cites) if cites else 0}; "
+              f"agent searches mean {sum(agent_searches) / max(1, len(agent_searches)):.2f} (max {max(agent_searches, default=0)})")
         wrong = [q["id"] for q in qs if per_q[q["id"]]["Abstain"] == 0 or per_q[q["id"]]["Answered"] == 0]
         print(f"Abstention wrong (answered a must-abstain, or abstained on an answerable): {', '.join(wrong) or 'none'}")
         incorrect = [q["id"] for q in qs if per_q[q["id"]]["Correct"] == 0]
@@ -185,7 +215,7 @@ def main() -> int:
         if args.review:
             Path(args.review).write_text(review(golden, run))
 
-    print_rows("Overall", overall)
+    print_rows("Overall", overall, cols)
     return 0
 
 

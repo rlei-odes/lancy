@@ -41,14 +41,22 @@ def main() -> None:
                     help="ask as conversation turns; a question with `follows` continues that question's conversation")
     ap.add_argument("--scope", action="store_true",
                     help="ask each question scoped to the documents its evidence names (a document scope)")
-    ap.add_argument("--manifest", help="map pushed documents back to corpus paths by file name (a KB from push_dms.py)")
+    ap.add_argument("--entities", action="store_true",
+                    help="ask each question in a conversation scoped to its `entities` and `include_entity_mentions`")
+    ap.add_argument("--no-entity-scope", action="store_true",
+                    help="ignore `entities` on golden questions (for unscoped A/B baseline runs)")
+    ap.add_argument("--manifest", help="map pushed documents back to corpus paths by file name (YAML or JSON manifest)")
     args = ap.parse_args()
 
     golden = yaml.safe_load(Path(args.golden).read_text())
     types = set(args.types.split(",")) if args.types else None
     by_name = {}
     if args.manifest:
-        by_name = {Path(d["doc"]).name: d["doc"] for d in yaml.safe_load(Path(args.manifest).read_text())["documents"]}
+        mpath = Path(args.manifest)
+        raw = json.loads(mpath.read_text()) if mpath.suffix == ".json" else yaml.safe_load(mpath.read_text())
+        for d in raw["documents"]:
+            rel = d.get("doc") or d["file"]
+            by_name[Path(rel).name] = rel
     results = {}
     # A question whose answer failed on the server (HTTP 5xx: the LLM ran out of tokens, a
     # timeout): named in the run and left unscored, so the run goes on.
@@ -67,6 +75,18 @@ def main() -> None:
                     continue
                 conversation = client.post("/conversations", json={"kb": args.kb, "documents": documents}
                                            ).raise_for_status().json()["id"]
+                r = client.post(f"/conversations/{conversation}/answer", json=body)
+            elif args.entities or args.no_entity_scope:
+                conversation = conversation_of.get(q["follows"]) if "follows" in q else None
+                if "follows" in q and conversation is None:
+                    sys.exit(f"{q['id']} follows {q['follows']}, which was not asked before it")
+                if conversation is None:
+                    conv_body: dict = {"kb": args.kb}
+                    if args.entities and q.get("entities"):
+                        conv_body["entities"] = q["entities"]
+                        conv_body["include_entity_mentions"] = bool(q.get("include_entity_mentions", False))
+                    conversation = client.post("/conversations", json=conv_body).raise_for_status().json()["id"]
+                conversation_of[q["id"]] = conversation
                 r = client.post(f"/conversations/{conversation}/answer", json=body)
             elif args.conversations:
                 conversation = conversation_of.get(q["follows"]) if "follows" in q else None
@@ -96,7 +116,8 @@ def main() -> None:
         "system": f"lancy-answer{'-' + args.label if args.label else ''}",
         "config": {"kb": args.kb, "model": first["model"], "prompt_version": first["prompt_version"],
                    "include_superseded": args.include_superseded, "agent": args.agent,
-                   "conversations": args.conversations, "scope": args.scope},
+                   "conversations": args.conversations, "scope": args.scope,
+                   "entities": args.entities, "no_entity_scope": args.no_entity_scope},
         "results": results,
         "failed": failed,
     }

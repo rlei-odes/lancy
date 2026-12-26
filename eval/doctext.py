@@ -11,9 +11,6 @@ from email import policy
 from functools import cache
 from pathlib import Path
 
-import docx
-import openpyxl
-import pdfplumber
 import yaml
 
 
@@ -23,6 +20,8 @@ def pdf_pages(data: bytes) -> list[str]:
     Page text interleaves the lines of wrapped table cells; the row form keeps
     each cell's text contiguous, as table-aware parsers do.
     """
+    import pdfplumber
+
     pages = []
     with pdfplumber.open(io.BytesIO(data)) as pdf:
         for p in pdf.pages:
@@ -32,6 +31,8 @@ def pdf_pages(data: bytes) -> list[str]:
 
 
 def docx_text(data: bytes) -> str:
+    import docx
+
     d = docx.Document(io.BytesIO(data))
     parts = [p.text for s in d.sections for p in s.header.paragraphs]
     parts += [p.text for p in d.paragraphs]
@@ -41,6 +42,8 @@ def docx_text(data: bytes) -> str:
 
 
 def xlsx_text(data: bytes) -> str:
+    import openpyxl
+
     wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     lines = []
     for ws in wb.worksheets:
@@ -68,6 +71,8 @@ def text_of(name: str, data: bytes) -> str:
             return xlsx_text(data)
         case ".eml":
             return eml_text(data)
+        case ".md" | ".txt":
+            return data.decode("utf-8", errors="replace")
         case _:
             return ""  # images and anything else carry no text
 

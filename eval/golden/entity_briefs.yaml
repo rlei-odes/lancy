@@ -1,0 +1,97 @@
+# Golden milestone/key-fact expectations for overnight context briefs (Layer 3,
+# scored by eval/score_entity_briefs.py) over synthetic_entities_dataset/.
+#
+# Each entity lists key milestones/facts that a high-quality context brief
+# should cover (each entry is a string or list of acceptable alternatives,
+# matched with the same normalizer as score_answers.py).
+
+entities:
+  - type: project
+    key: M47119
+    min_doc_events: 5
+    key_facts:
+      - "Helvetia MedTech"
+      - ["Grade 23", "Ti-6Al-4V"]
+      - "DLC"
+      - ["SO-2025-88412", "200"]
+      - ["8D-2025-031", "RMA-2025-019", "38"]
+      - ["VR-2026-006", "1.61", "closed", "geschlossen", "abgeschlossen"]
+
+  - type: project
+    key: 123456_A_003
+    min_doc_events: 4
+    key_facts:
+      - "Nordic Robotics"
+      - ["SO-2024-81230", "270"]
+      - ["DEV-2024-033", "0.42", "straightness", "Geradheit"]
+      - ["CMP-2025-044", "RMA-2025-027", "17", "corrosion", "Korrosion"]
+      - ["VCI", "PB-2025-061"]
+      - ["REL-2026-011", "series", "Serie"]
+
+  - type: project
+    key: M47205
+    min_doc_events: 2
+    key_facts:
+      - "Helvetia MedTech"
+      - "PEEK"
+      - ["SO-2025-90177", "80"]
+      - ["200", "annealing", "Tempern", "Wärmebehandlung", "TR-2025-037"]
+
+  - type: project
+    key: M48010
+    min_doc_events: 2
+    key_facts:
+      - "AlpenDrive"
+      - ["SO-2024-79015", "500"]
+      - ["RMA-2025-008", "REK-2025-012", "64"]
+      - ["45", "30", "flatness", "Ebenheit", "Spanndruck", "clamping"]
+
+  - type: project
+    key: 204910_B_001
+    min_doc_events: 2
+    key_facts:
+      - "RheinPack"
+      - ["B-2025-052", "DN-2025-1266", "1000", "1'000", "1,000"]
+      - ["8D-2025-046", "112", "27"]
+      - ["groove", "Nut", "wear offset", "Verschleiss"]
+
+  - type: project
+    key: M49001
+    min_doc_events: 2
+    key_facts:
+      - "Nordic Robotics"
+      - ["prototype", "Prototyp", "draft", "Entwurf"]
+      - ["AlSi10Mg", "additive", "laser", "milled", "gefräst"]
+      - ["29 May 2026", "May 29, 2026", "2026-05-29", "29.05.2026", "May 2026", "Mai 2026"]
+
+  - type: customer
+    key: C-1040
+    min_doc_events: 3
+    key_facts:
+      - "Helvetia MedTech"
+      - "M47119"
+      - "M47205"
+
+  - type: customer
+    key: C-1085
+    min_doc_events: 3
+    key_facts:
+      - "Nordic Robotics"
+      - "123456_A_003"
+      - "M49001"
+
+  - type: customer
+    key: C-1120
+    min_doc_events: 1
+    key_facts:
+      - "AlpenDrive"
+      - "M48010"
+      - ["RMA-2025-008", "64", "flatness", "Ebenheit"]
+
+  - type: customer
+    key: C-1190
+    min_doc_events: 1
+    key_facts:
+      - "RheinPack"
+      - "204910_B_001"
+      - ["8D-2025-046", "112", "DN-2025-1266"]

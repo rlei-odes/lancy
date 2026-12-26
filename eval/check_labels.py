@@ -7,7 +7,9 @@ parser markup do not cause misses. Supported formats: see doctext.py. Also
 checks that each golden answer contains its own `key_facts`.
 """
 
+import json
 import sys
+from functools import cache
 from pathlib import Path
 
 import yaml
@@ -17,6 +19,28 @@ from score import normalize
 from score_answers import facts_found
 
 
+@cache
+def _entity_texts(root: Path) -> dict[str, str]:
+    """Searchable master-data + ERP-event text per `entity:<type>:<key>`."""
+    out: dict[str, list[str]] = {}
+    master_path = root / "master_data.json"
+    if master_path.exists():
+        for e in json.loads(master_path.read_text()).get("entities", []):
+            key = f"entity:{e['type']}:{e['key']}"
+            parts = [e["key"], e.get("label") or "", e.get("status") or ""]
+            parts += [a["alias"] for a in e.get("aliases", [])]
+            parts += [f"{k}: {v}" for k, v in (e.get("attributes") or {}).items()]
+            out.setdefault(key, []).extend(parts)
+    events_path = root / "erp_events.json"
+    if events_path.exists():
+        for ev in json.loads(events_path.read_text()).get("events", []):
+            refs = ", ".join(r["ref"] for r in ev.get("references", []))
+            line = f"{ev.get('event_date', '')} [{ev.get('category', '')}]: {ev.get('summary', '')} (Ref: {refs})"
+            for ref in ev.get("entities", []):
+                out.setdefault(f"entity:{ref['type']}:{ref['key']}", []).append(line)
+    return {k: "\n".join(v) for k, v in out.items()}
+
+
 def main(golden_path: str, corpus_root: str) -> int:
     root = Path(corpus_root)
     golden = yaml.safe_load(Path(golden_path).read_text())
@@ -24,9 +48,13 @@ def main(golden_path: str, corpus_root: str) -> int:
     for q in golden["questions"]:
         for group in q.get("evidence", []):
             for item in group["any_of"]:
-                pages = [normalize(p) for p in document_pages(root, item["doc"])]
-                page = item.get("page")
-                haystack = pages[page - 1] if page else "".join(pages)
+                if item["doc"].startswith("entity:"):
+                    haystack = normalize(_entity_texts(root).get(item["doc"], ""))
+                    page = None
+                else:
+                    pages = [normalize(p) for p in document_pages(root, item["doc"])]
+                    page = item.get("page")
+                    haystack = pages[page - 1] if page else "".join(pages)
                 checked += 1
                 if normalize(item["quote"]) not in haystack:
                     failures += 1

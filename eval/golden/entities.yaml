@@ -1,0 +1,641 @@
+# Golden evaluation set for Master-Data Entity Graph & Object Timelines
+# (ADR 0005), over synthetic_entities_dataset/ pushed into KB `entities-dev`.
+#
+# Each question carries optional `entities` (list of {type, key}) and
+# `include_entity_mentions` (default false) to specify the @-mention scope a
+# user selects in the UI. Questions can be run scoped (`--entities`) or
+# unscoped (`--no-entity-scope`) for A/B comparison.
+#
+# Evidence items may point either to a corpus document (`documents/...`) or to
+# a synthetic master-data / ERP context source (`entity:<type>:<key>`).
+#
+# Types:
+#   pronoun_scoped     - no entity ID in question text ("this", "dieses Teil")
+#   erp_plus_doc       - combines ERP events (orders/batches/RMAs) with docs
+#   erp_only           - facts present only in ERP master data / ERP events
+#   alias_and_bridge   - docs reached only via customer part no., short ID, or ERP ref
+#   timeline_evolution - chronological / superseded-vs-current lifecycle questions
+#   mentions_toggle    - facts only in multi-project docs (requires include_entity_mentions)
+#   customer_rollup    - @customer scope spanning multiple projects
+#   abstain_and_trap   - must_abstain: true (out-of-scope, no events, trap numbers)
+#   followup_chain     - multi-turn conversations anchored to an entity scope
+
+corpus: entities
+questions:
+
+  # ── 1. Pronoun-scoped (no ID in the question text) ──────────────────────
+
+  - id: ent-01
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Did we get complaints on this?
+    lang: en
+    type: pronoun_scoped
+    notes: Mirrors the real user query with @M47119 chip and pronoun "this".
+    answer: Yes. Under complaint 8D-2025-031 (RMA-2025-019, batch B-2025-041), Helvetia MedTech AG returned 38 of 200 housings due to undersized valve bores (11.995 to 11.999 mm) causing helium leakage. The issue was closed on 2026-02-17 via VR-2026-006.
+    key_facts:
+      - "8D-2025-031"
+      - "38"
+      - ["11.995", "undersized", "zu eng"]
+    evidence:
+      - any_of:
+          - {doc: documents/8D-2025-031_Leakage_at_Valve_Bore.md, quote: "38 of 200 housings with a helium leak rate"}
+          - {doc: "entity:project:M47119", quote: "38 pcs of M47119 returned by Helvetia MedTech AG, valve bore undersized"}
+
+  - id: ent-02
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: Gab es Reklamationen zu diesem Artikel und was war die Ursache?
+    lang: de
+    type: pronoun_scoped
+    notes: German pronoun query scoped to 123456_A_003; CMP-2025-044 is linked only via ERP ref.
+    answer: Ja, in CMP-2025-044 (RMA-2025-027, Charge B-2025-063) wurden 17 von 120 Wellen wegen Korrosionsflecken an den Zapfen beanstandet. Ursache war, dass die VCI-Folie ausging und stattdessen normale Polyethylenfolie verwendet wurde.
+    key_facts:
+      - "CMP-2025-044"
+      - "17"
+      - ["VCI", "Polyethylen", "polyethylene"]
+    evidence:
+      - any_of:
+          - {doc: documents/CMP-2025-044_Corrosion_on_Delivered_Shafts.md, quote: "brown corrosion spots on 17 of 120 shafts"}
+      - any_of:
+          - {doc: documents/CMP-2025-044_Corrosion_on_Delivered_Shafts.md, quote: "The packing station was refilled with plain polyethylene film"}
+
+  - id: ent-03
+    entities: [{type: project, key: M48010}]
+    include_entity_mentions: false
+    question: Warum waren Teile davon nicht eben, und ab welchem Druck stoppt das NC-Programm jetzt?
+    lang: de
+    type: pronoun_scoped
+    notes: Pronoun query scoped to M48010; complaint uses customer alias AD-GF-88.
+    answer: Im Arbeitsgang 20 wurde nach einem Backenwechsel mit 45 statt 28 bar gespannt, wodurch der Flansch zurückfederte. Das NC-Programm stoppt jetzt über 30 bar.
+    key_facts:
+      - "45"
+      - "28"
+      - "30"
+    evidence:
+      - any_of:
+          - {doc: documents/REK-2025-012_AD-GF-88_Planheit_Dichtflaeche.md, quote: "Der Spanndruck im Arbeitsgang 20 betrug 45 statt 28 bar"}
+      - any_of:
+          - {doc: documents/REK-2025-012_AD-GF-88_Planheit_Dichtflaeche.md, quote: "Der Spanndruck wird im NC-Programm abgefragt; über 30 bar startet das Programm nicht."}
+
+  - id: ent-04
+    entities: [{type: project, key: 204910_B_001}]
+    include_entity_mentions: false
+    question: What was the root cause of the customer complaint on this part, and how many pieces were affected?
+    lang: en
+    type: pronoun_scoped
+    notes: English pronoun query over German ERP-bridged 8D-2025-046.
+    answer: 112 of 1,000 pistons had a seal groove that was too deep (2.42 to 2.46 mm instead of 2.30 ± 0.05 mm) because after an insert change in the late shift the old wear offset was not reset and another 0.12 mm was added.
+    key_facts:
+      - "112"
+      - "0.12"
+      - ["2.42", "2.30"]
+    evidence:
+      - any_of:
+          - {doc: documents/8D-2025-046_Undichtigkeit_am_Dosierkopf.md, quote: "112 Teile haben eine zu tiefe Nut, davon waren 27 verbaut."}
+      - any_of:
+          - {doc: documents/8D-2025-046_Undichtigkeit_am_Dosierkopf.md, quote: "Der Verschleisskorrekturwert der alten Platte wurde dabei nicht gelöscht, sondern um weitere 0.12 mm ergänzt."}
+
+  - id: ent-05
+    entities: [{type: project, key: M47205}]
+    include_entity_mentions: false
+    question: How did we solve the warping problem on this bracket?
+    lang: en
+    type: pronoun_scoped
+    answer: By adding an annealing step between roughing and finishing at 200 °C for 4 hours with a cooling rate of max. 10 °C per hour, which brought flatness down to max. 0.04 mm after 24 hours (0 of 12 out of tolerance).
+    key_facts:
+      - "200"
+      - ["4 hours", "4 Stunden"]
+      - "10"
+    evidence:
+      - any_of:
+          - {doc: documents/TR-2025-037_M47205_Annealing_Trial.md, quote: "Annealing at 200 °C for 4 hours becomes a fixed step for M47205, with a cooling rate of max. 10 °C per hour."}
+
+  # ── 2. ERP + Document synthesis ─────────────────────────────────────────
+
+  - id: ent-06
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Which sales order and production batch led to RMA-2025-019, and what was the complaint cost?
+    lang: en
+    type: erp_plus_doc
+    answer: Sales order SO-2025-88412 (200 pcs) and production batch B-2025-041 led to RMA-2025-019 (38 pcs returned). The cost of complaint 8D-2025-031 was CHF 14,820.
+    key_facts:
+      - "SO-2025-88412"
+      - "B-2025-041"
+      - ["14,820", "14'820", "14820"]
+    evidence:
+      - any_of:
+          - {doc: "entity:project:M47119", quote: "38 pcs of M47119 returned by Helvetia MedTech AG, valve bore undersized"}
+          - {doc: documents/8D-2025-031_Leakage_at_Valve_Bore.md, quote: "SO-2025-88412"}
+      - any_of:
+          - {doc: documents/8D-2025-031_Leakage_at_Valve_Bore.md, quote: "Cost of the complaint: CHF 14,820."}
+
+  - id: ent-07
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Wann wurde das Ersatzlos für M47119 gestartet, wie viele Stück umfasste es und welchen Cpk-Wert erreichte die Bohrung nach dem Beschichten?
+    lang: de
+    type: erp_plus_doc
+    answer: Das Ersatzlos B-2026-008 über 40 Stück wurde am 19.01.2026 gestartet und erreichte in VR-2026-006 einen Cpk-Wert von 1.61 für die Bohrung nach dem Beschichten.
+    key_facts:
+      - ["2026-01-19", "19.01.2026", "19. Januar 2026"]
+      - "40"
+      - "1.61"
+    evidence:
+      - any_of:
+          - {doc: "entity:project:M47119", quote: "Replacement lot of 40 pcs of M47119, bore measured 100 % after coating"}
+      - any_of:
+          - {doc: documents/VR-2026-006_Verification_Bore_after_Coating.md, quote: "Process capability Cpk | min. 1.33 | 1.61"}
+
+  - id: ent-08
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: How many shafts were delivered under DN-2025-1342, how many were returned under RMA-2025-027, and how were the returned shafts handled?
+    lang: en
+    type: erp_plus_doc
+    answer: 120 shafts were delivered under DN-2025-1342 (batch B-2025-063) and 17 were returned under RMA-2025-027; 14 journals were polished within tolerance and 3 shafts with deep pitting were scrapped and replaced.
+    key_facts:
+      - "120"
+      - "17"
+      - "14"
+      - "3"
+    evidence:
+      - any_of:
+          - {doc: "entity:project:123456_A_003", quote: "120 pcs of 123456_A_003 delivered to Nordic Robotics AB, 6 cartons"}
+      - any_of:
+          - {doc: documents/CMP-2025-044_Corrosion_on_Delivered_Shafts.md, quote: "The journals of 14 shafts can be polished within the tolerance of 11.989 to 12.000 mm. Three shafts with pitting deeper than 5 µm are scrapped and replaced."}
+
+  - id: ent-09
+    entities: [{type: project, key: M48010}]
+    include_entity_mentions: false
+    question: Auf welcher Maschine wurde Los B-2024-092 gefertigt, wie viele Teile kamen mit RMA-2025-008 zurück und wie viele davon konnten nachgearbeitet werden?
+    lang: de
+    type: erp_plus_doc
+    answer: Los B-2024-092 (500 Stück) wurde auf BAZ-4 gefertigt. 64 Teile kamen über RMA-2025-008 zurück; 58 davon wurden durch Planschlichten gerettet und 6 verschrottet.
+    key_facts:
+      - "BAZ-4"
+      - "64"
+      - "58"
+      - "6"
+    evidence:
+      - any_of:
+          - {doc: "entity:project:M48010", quote: "500 pcs of M48010 produced on BAZ-4"}
+      - any_of:
+          - {doc: documents/REK-2025-012_AD-GF-88_Planheit_Dichtflaeche.md, quote: "58 Flansche lassen sich durch Planschlichten mit 0.1 mm Abtrag retten; die Bauhöhe bleibt in der Toleranz. 6 Flansche werden verschrottet und ersetzt."}
+
+  - id: ent-10
+    entities: [{type: project, key: M47205}]
+    include_entity_mentions: false
+    question: How many pieces of M47205 were started in batch B-2025-071, how many were used for the annealing trial, and what was the cost increase per part for annealing?
+    lang: en
+    type: erp_plus_doc
+    answer: 84 pieces were started in batch B-2025-071 (for SO-2025-90177), 36 pieces were used for the annealing trial, and annealing adds CHF 2.90 per part.
+    key_facts:
+      - "84"
+      - "36"
+      - "2.90"
+    evidence:
+      - any_of:
+          - {doc: "entity:project:M47205", quote: "84 pcs of M47205 started, 36 pcs used for the annealing trial"}
+      - any_of:
+          - {doc: documents/TR-2025-037_M47205_Annealing_Trial.md, quote: "The lead time rises by two working days and the cost by CHF 2.90 per part."}
+
+  - id: ent-11
+    entities: [{type: project, key: 204910_B_001}]
+    include_entity_mentions: false
+    question: Wann wurde Los B-2025-052 an RheinPack geliefert und wie hoch waren die Gesamtkosten von 8D-2025-046?
+    lang: de
+    type: erp_plus_doc
+    answer: 1'000 Stück aus Los B-2025-052 wurden am 02.09.2025 mit Lieferschein DN-2025-1266 geliefert; die Gesamtkosten von 8D-2025-046 betrugen CHF 9'760.
+    key_facts:
+      - ["2025-09-02", "02.09.2025", "2. September 2025"]
+      - ["9'760", "9,760", "9760"]
+    evidence:
+      - any_of:
+          - {doc: "entity:project:204910_B_001", quote: "1000 pcs of 204910_B_001 delivered to RheinPack Systems AG"}
+      - any_of:
+          - {doc: documents/8D-2025-046_Undichtigkeit_am_Dosierkopf.md, quote: "Gesamtkosten: CHF 9'760."}
+
+  # ── 3. ERP-only facts ───────────────────────────────────────────────────
+
+  - id: ent-12
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: What was the sales order number and date of the pilot order for M47119?
+    lang: en
+    type: erp_only
+    answer: The pilot order was sales order SO-2023-70112 on 2023-09-18 for 50 pieces for Helvetia MedTech AG.
+    key_facts:
+      - "SO-2023-70112"
+      - ["2023-09-18", "18.09.2023", "18 September 2023", "September 18, 2023"]
+      - "50"
+    evidence:
+      - any_of:
+          - {doc: "entity:project:M47119", quote: "Pilot order: 50 pcs of M47119 for Helvetia MedTech AG"}
+
+  - id: ent-13
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: Wie lautet die Rahmenauftragsnummer für 123456_A_003 und wann wurde er erteilt?
+    lang: de
+    type: erp_only
+    answer: Der Rahmenauftrag trägt die Nummer SO-2024-81230 und wurde am 11.03.2024 über 270 Stück (Abrufe von 150 und 120 Stück) erteilt.
+    key_facts:
+      - "SO-2024-81230"
+      - ["2024-03-11", "11.03.2024", "11. März 2024"]
+      - "270"
+    evidence:
+      - any_of:
+          - {doc: "entity:project:123456_A_003", quote: "Frame order: 270 pcs of 123456_A_003 for Nordic Robotics AB, call-offs of 150 and 120 pcs"}
+
+  - id: ent-14
+    entities: [{type: project, key: M47205}]
+    include_entity_mentions: false
+    question: Under which sales order number did Helvetia MedTech AG order 80 pieces of M47205, and on what date?
+    lang: en
+    type: erp_only
+    answer: Under sales order SO-2025-90177 on 2025-06-23.
+    key_facts:
+      - "SO-2025-90177"
+      - ["2025-06-23", "23.06.2025", "23 June 2025", "June 23, 2025"]
+    evidence:
+      - any_of:
+          - {doc: "entity:project:M47205", quote: "80 pcs of M47205 ordered by Helvetia MedTech AG"}
+
+  - id: ent-15
+    entities: [{type: project, key: M48010}]
+    include_entity_mentions: false
+    question: Wann wurde der Auftrag SO-2024-79015 über 500 Stück erteilt und wann wurde Los B-2024-092 gefertigt?
+    lang: de
+    type: erp_only
+    answer: SO-2024-79015 wurde am 22.07.2024 erteilt und Los B-2024-092 am 21.10.2024 auf BAZ-4 gefertigt.
+    key_facts:
+      - ["2024-07-22", "22.07.2024", "22. Juli 2024"]
+      - ["2024-10-21", "21.10.2024", "21. Oktober 2024"]
+    evidence:
+      - any_of:
+          - {doc: "entity:project:M48010", quote: "500 pcs of M48010 ordered by AlpenDrive GmbH"}
+      - any_of:
+          - {doc: "entity:project:M48010", quote: "500 pcs of M48010 produced on BAZ-4"}
+
+  # ── 4. Alias-only & ERP-bridge document retrieval ───────────────────────
+
+  - id: ent-16
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Welche neuen Kennzeichnungsanforderungen stellte der Kunde im April 2025 für M47119?
+    lang: de
+    type: alias_and_bridge
+    notes: MAIL-2025-0408 only names customer part number HMT-9920-V2, never M47119.
+    answer: Der Kunde forderte einen Data-Matrix-Code der Grösse 4 x 4 mm auf der Seite gegenüber dem Anschlussgewinde, der 50 Sterilisationszyklen überstehen muss.
+    key_facts:
+      - "Data-Matrix"
+      - ["4 x 4", "4x4", "4 × 4"]
+      - "50"
+    evidence:
+      - any_of:
+          - {doc: documents/MAIL-2025-0408_HMT-9920-V2_Jahresbedarf.eml, quote: "Data-Matrix-Code tragen, Grösse 4 x 4 mm, auf der Seite gegenüber dem Anschlussgewinde"}
+
+  - id: ent-17
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: What press-in force warning limit was derived from the November 2025 endurance pressure test for M47119, and why did specimen 11 fail?
+    lang: en
+    type: alias_and_bridge
+    notes: VN-2025-058 only uses context-guarded short alias "Projekt 47119".
+    answer: A press-in force above 650 N was set as the warning limit. Specimen 11 had an undersized bore of 11.997 mm (press-in force 890 N), sheared coating particles at the seat, and was aborted at 62,000 cycles.
+    key_facts:
+      - "650"
+      - "890"
+      - "11.997"
+    evidence:
+      - any_of:
+          - {doc: documents/VN-2025-058_Dauerdruckpruefung_Ventilgehaeuse.txt, quote: "Eine Einpresskraft über 650 N ist ein brauchbarer Hinweis auf eine zu enge Bohrung und soll in der Montageanweisung als Warngrenze stehen."}
+      - any_of:
+          - {doc: documents/VN-2025-058_Dauerdruckpruefung_Ventilgehaeuse.txt, quote: "Prüfling 11 stammt aus den gesperrten Teilen und hat eine Bohrung von 11.997 mm"}
+
+  - id: ent-18
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: Why did Nordic Robotics ask for a tighter runout limit on 123456_A_003 in March 2025, and what value did they request?
+    lang: en
+    type: alias_and_bridge
+    notes: MAIL-2025-0311 only uses customer alias NR-ACT-300.
+    answer: Increasing palletising robot speed from 0.8 to 1.2 m/s caused gripper vibration above their 2.3 mm/s internal limit on shafts with 0.016–0.020 mm runout; they asked to tighten runout from 0.020 to 0.015 mm.
+    key_facts:
+      - "1.2"
+      - "2.3"
+      - "0.015"
+    evidence:
+      - any_of:
+          - {doc: documents/MAIL-2025-0311_Tighter_Runout_Request.eml, quote: "increasing the speed of the palletising robot from 0.8 to 1.2 m/s"}
+      - any_of:
+          - {doc: documents/MAIL-2025-0311_Tighter_Runout_Request.eml, quote: "reduce the permitted runout from 0.020 to 0.015 mm"}
+
+  - id: ent-19
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: Wie schnitt die blaue VCI-Folie im Vergleich zur Polyethylenfolie in der Verpackungsprüfung PB-2025-061 ab?
+    lang: de
+    type: alias_and_bridge
+    notes: PB-2025-061 only uses context-guarded legacy ID "Artikel 123456".
+    answer: Nach 240 Stunden bei 40 °C und 90 % relativer Feuchte zeigten 0 von 6 Wellen in blauer VCI-Folie Korrosion, gegenüber 4 von 6 Wellen in normaler Polyethylenfolie.
+    key_facts:
+      - "240"
+      - ["0 von 6", "0/6", "keine"]
+      - ["4 von 6", "4/6"]
+    evidence:
+      - any_of:
+          - {doc: documents/PB-2025-061_Salzspruehtest_und_Verpackung.txt, quote: "VCI-Folie blau: 0 von 6 Wellen mit Korrosion"}
+      - any_of:
+          - {doc: documents/PB-2025-061_Salzspruehtest_und_Verpackung.txt, quote: "Polyethylenfolie: 4 von 6 Wellen mit Korrosion am Zapfen"}
+
+  # ── 5. Timeline evolution & superseded vs. current ──────────────────────
+
+  - id: ent-20
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Welche Beschichtung und welche Schichtdicke gelten aktuell für M47119, und bei welchem Lieferanten wird beschichtet?
+    lang: de
+    type: timeline_evolution
+    notes: ECN-2024-012 Rev 1 (TiN, 2.0 ± 0.5 µm) is superseded by Rev 2 (DLC, 1.5 ± 0.5 µm at Kaltbach Oberflächen AG).
+    answer: Aktuell gilt gemäss ECN-2024-012 Revision 2 eine DLC-Schicht (a-C:H) mit 1.5 ± 0.5 µm, beschichtet bei Kaltbach Oberflächen AG. TiN ist nicht mehr zulässig.
+    key_facts:
+      - "DLC"
+      - "1.5"
+      - "Kaltbach"
+    evidence:
+      - any_of:
+          - {doc: documents/ECN-2024-012_Rev2_Werkstoff_und_Beschichtung.md, quote: "DLC (a-C:H), 1.5 ± 0.5 µm"}
+      - any_of:
+          - {doc: documents/ECN-2024-012_Rev2_Werkstoff_und_Beschichtung.md, quote: "Die Beschichtung erfolgt neu bei Kaltbach Oberflächen AG."}
+
+  - id: ent-21
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Is complaint 8D-2025-031 on M47119 still open, or has it been closed?
+    lang: en
+    type: timeline_evolution
+    notes: 8D-2025-031 (Aug 2025) says open until replacement lot proves Cpk >= 1.33; VR-2026-006 (Feb 2026) closes it.
+    answer: It has been closed as of 2026-02-17 by verification report VR-2026-006 after the 40-piece replacement lot reached Cpk 1.61.
+    key_facts:
+      - ["closed", "geschlossen"]
+      - ["2026-02-17", "17 February 2026", "February 17, 2026", "17.02.2026"]
+      - "VR-2026-006"
+    evidence:
+      - any_of:
+          - {doc: documents/VR-2026-006_Verification_Bore_after_Coating.md, quote: "The 8D report is closed as of 2026-02-17."}
+
+  - id: ent-22
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: What is the current release status of 123456_A_003, and when is the next requalification due?
+    lang: en
+    type: timeline_evolution
+    answer: 123456_A_003 was released for unrestricted series production on 2026-03-24 (REL-2026-011), and the next requalification is due in March 2029.
+    key_facts:
+      - ["2026-03-24", "24 March 2026", "March 24, 2026", "24.03.2026"]
+      - ["March 2029", "März 2029", "2029"]
+    evidence:
+      - any_of:
+          - {doc: documents/REL-2026-011_123456_A_003_Series_Release.md, quote: "released for unrestricted series production as of 2026-03-24"}
+      - any_of:
+          - {doc: documents/REL-2026-011_123456_A_003_Series_Release.md, quote: "The next requalification is due in March 2029."}
+
+  - id: ent-23
+    entities: [{type: project, key: M49001}]
+    include_entity_mentions: false
+    question: Which manufacturing option did Nordic Robotics choose for M49001 in March 2026, and what delivery date did they ask for?
+    lang: en
+    type: timeline_evolution
+    notes: DR-2025-022 (Dec 2025 draft) leaves decision open; MAIL-2026-0310 (Mar 2026) confirms the decision.
+    answer: They chose two prototypes as a milled block and three by laser powder bed fusion (AlSi10Mg), with delivery of the four test parts requested by 29 May 2026.
+    key_facts:
+      - ["two", "2"]
+      - ["three", "3"]
+      - ["29 May 2026", "May 29, 2026", "2026-05-29", "29.05.2026"]
+    evidence:
+      - any_of:
+          - {doc: documents/MAIL-2026-0310_M49001_Concept_Decision.eml, quote: "two prototypes as a milled block and three made by laser powder bed fusion"}
+      - any_of:
+          - {doc: documents/MAIL-2026-0310_M49001_Concept_Decision.eml, quote: "We would like to receive the four parts by 29 May 2026."}
+
+  - id: ent-24
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Was war die Abweichung bei der Erstmusterprüfung FAI-2024-017 und welche Massnahme wurde eingeführt?
+    lang: de
+    type: timeline_evolution
+    answer: Teil 3 überschritt die Rauheit an der Dichtfläche (Ra 0.46 µm statt max. 0.4 µm), weil die Läppfolie 25 statt 15 Teile genutzt wurde. Ein Maschinenzähler sperrt nun nach 15 Teilen den nächsten Zyklus, und vier Teile wurden nachgeläppt.
+    key_facts:
+      - "0.46"
+      - "15"
+    evidence:
+      - any_of:
+          - {doc: documents/FAI-2024-017_M47119_First_Article_Inspection.md, quote: "Part 3 shows a sealing face roughness of Ra 0.46 µm instead of max. 0.4 µm."}
+      - any_of:
+          - {doc: documents/FAI-2024-017_M47119_First_Article_Inspection.md, quote: "The lapping film is now changed after 15 parts; the machine counter blocks the next cycle."}
+
+  # ── 6. Mentions toggle (subject-only vs include_entity_mentions=true) ───
+
+  - id: ent-25
+    entities: [{type: project, key: M48010}]
+    include_entity_mentions: true
+    question: Welchen Preisnachlass hat AlpenDrive in der Produktionssitzung KW 25 für M48010 angefragt, und ab welcher Jahresmenge?
+    lang: de
+    type: mentions_toggle
+    notes: Fact lives ONLY in MIN-2025-KW25 (linked as mention to M48010).
+    answer: AlpenDrive fragte nach einer Preisreduktion von 4 % ab 1'000 Stück pro Jahr.
+    key_facts:
+      - "4 %"
+      - ["1'000", "1,000", "1000"]
+    evidence:
+      - any_of:
+          - {doc: documents/MIN-2025-KW25_Produktionssitzung.md, quote: "AlpenDrive fragt nach einer Preisreduktion von 4 % ab 1'000 Stück pro Jahr."}
+
+  - id: ent-26
+    entities: [{type: project, key: M47205}]
+    include_entity_mentions: true
+    question: Which machine was reserved in calendar weeks 41 and 42 for manufacturing M47205?
+    lang: en
+    type: mentions_toggle
+    notes: Fact lives ONLY in MIN-2025-KW25 (linked as mention to M47205).
+    answer: Machine BAZ-3 was reserved by J. Eriksen for calendar weeks 41 and 42.
+    key_facts:
+      - "BAZ-3"
+    evidence:
+      - any_of:
+          - {doc: documents/MIN-2025-KW25_Produktionssitzung.md, quote: "J. Eriksen reserviert BAZ-3 für die Kalenderwochen 41 und 42."}
+
+  - id: ent-27
+    entities: [{type: project, key: M48010}]
+    include_entity_mentions: true
+    question: According to the Q4 2025 quality review register, when was the second defect-free lot for M48010 closed, and how many set-up sheets for thin-walled parts were reviewed?
+    lang: en
+    type: mentions_toggle
+    notes: Fact lives ONLY in QRR-2025-Q4 (linked as mention to M48010).
+    answer: The second defect-free lot was closed on 2025-10-17 (max. 0.04 mm flatness), and 23 set-up sheets for thin-walled parts were checked (closed 2025-10-03).
+    key_facts:
+      - ["2025-10-17", "17 October 2025", "October 17, 2025", "17.10.2025"]
+      - "23"
+    evidence:
+      - any_of:
+          - {doc: documents/QRR-2025-Q4_Quality_Review_Register.md, quote: "Closed 2025-10-17, max. 0.04 mm"}
+      - any_of:
+          - {doc: documents/QRR-2025-Q4_Quality_Review_Register.md, quote: "Closed 2025-10-03, 23 sheets checked"}
+
+  - id: ent-28
+    entities: [{type: project, key: M47205}]
+    include_entity_mentions: true
+    question: Why did verification report VR-2026-006 conclude no coating action was needed for M47205?
+    lang: en
+    type: mentions_toggle
+    notes: M47205 is linked as mention in VR-2026-006.
+    answer: Because the bracket M47205 is not coated.
+    key_facts:
+      - ["not coated", "uncoated", "nicht beschichtet", "unbeschichtet"]
+    evidence:
+      - any_of:
+          - {doc: documents/VR-2026-006_Verification_Bore_after_Coating.md, quote: "The bracket M47205 is not coated, so no action is needed there."}
+
+  # ── 7. Customer rollup (@customer scope across multiple projects) ───────
+
+  - id: ent-29
+    entities: [{type: customer, key: C-1040}]
+    include_entity_mentions: false
+    question: How do the thermal expansion and elastic modulus of M47119 and M47205 compare at their mounting interface, and what washer diameter is recommended?
+    lang: en
+    type: customer_rollup
+    answer: M47119 (Titanium Grade 23) has a thermal expansion coefficient of 8.6 × 10⁻⁶/K and 114 GPa elastic modulus, versus 47 × 10⁻⁶/K and 4 GPa for M47205 (PEEK). Washers with an outer diameter of 9 mm instead of 8 mm are recommended.
+    key_facts:
+      - "8.6"
+      - "47"
+      - "114"
+      - "9 mm"
+    evidence:
+      - any_of:
+          - {doc: documents/CR-2025-014_M47119_vs_M47205_Interface_Comparison.md, quote: "Coefficient of expansion | 8.6 × 10⁻⁶ per K | 47 × 10⁻⁶ per K"}
+      - any_of:
+          - {doc: documents/CR-2025-014_M47119_vs_M47205_Interface_Comparison.md, quote: "Washers with an outer diameter of 9 mm are recommended instead of 8 mm."}
+
+  - id: ent-30
+    entities: [{type: customer, key: C-1085}]
+    include_entity_mentions: false
+    question: Welche beiden Projekte haben wir für diesen Kunden, und was ist der jeweilige Status?
+    lang: de
+    type: customer_rollup
+    notes: Pronoun customer query over C-1085 (Nordic Robotics AB -> 123456_A_003 series release, M49001 prototype/draft).
+    answer: Für Nordic Robotics AB (C-1085) laufen die Projekte 123456_A_003 (Linear Actuator Shaft, seit 24.03.2026 für die Serie freigegeben) und M49001 (Prototype Manifold, Prototypen- bzw. Entwurfsstatus).
+    key_facts:
+      - "123456_A_003"
+      - "M49001"
+      - ["Serie", "series"]
+    evidence:
+      - any_of:
+          - {doc: documents/REL-2026-011_123456_A_003_Series_Release.md, quote: "123456_A_003 moves from pilot to series status in the ERP system."}
+      - any_of:
+          - {doc: documents/MAIL-2026-0310_M49001_Concept_Decision.eml, quote: "Please keep M49001 as a prototype project for now."}
+
+  - id: ent-31
+    entities: [{type: customer, key: C-1040}]
+    include_entity_mentions: false
+    question: Which projects do we supply to this customer, and which sales orders exist in the ERP records?
+    lang: en
+    type: customer_rollup
+    answer: We supply M47119 (Valve Housing Titanium) and M47205 (Sensor Bracket PEEK) to Helvetia MedTech AG (C-1040). The ERP records list sales orders SO-2023-70112 (50 pcs M47119), SO-2025-88412 (200 pcs M47119), and SO-2025-90177 (80 pcs M47205).
+    key_facts:
+      - "M47119"
+      - "M47205"
+      - "SO-2023-70112"
+      - "SO-2025-88412"
+      - "SO-2025-90177"
+    evidence:
+      - any_of:
+          - {doc: "entity:customer:C-1040", quote: "Pilot order: 50 pcs of M47119 for Helvetia MedTech AG"}
+      - any_of:
+          - {doc: "entity:customer:C-1040", quote: "200 pcs of M47119 ordered by Helvetia MedTech AG"}
+      - any_of:
+          - {doc: "entity:customer:C-1040", quote: "80 pcs of M47205 ordered by Helvetia MedTech AG"}
+
+  # ── 8. Abstention & Trap isolation ──────────────────────────────────────
+
+  - id: ent-32
+    entities: [{type: project, key: M49001}]
+    include_entity_mentions: false
+    question: How many pieces of M49001 have been delivered so far, and were there any RMAs?
+    lang: en
+    type: abstain_and_trap
+    must_abstain: true
+    notes: M49001 is still a draft prototype project with zero ERP orders, deliveries, or RMAs.
+    answer: There are no deliveries or RMAs for M49001 in the sources; the project is still in prototype/draft status without any production order.
+    evidence:
+      - any_of:
+          - {doc: documents/DR-2025-022_M49001_Feasibility_Review.md, quote: "Until then the project keeps the status draft, and no production order will be created."}
+
+  - id: ent-33
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Was war die Ursache für die Korrosionsflecken auf den gelieferten Wellen?
+    lang: de
+    type: abstain_and_trap
+    must_abstain: true
+    notes: Cross-project bleed test! Corrosion on shafts belongs to 123456_A_003, NOT M47119.
+    answer: Zu M47119 gibt es in den Quellen keine Korrosionsflecken an gelieferten Wellen.
+
+  - id: ent-34
+    entities: [{type: project, key: M47119}]
+    include_entity_mentions: false
+    question: Wann wird die Druckluftversorgung gemäss Meldung 47119 abgeschaltet?
+    lang: de
+    type: abstain_and_trap
+    must_abstain: true
+    notes: Trap isolation test! Meldung 47119 is in MAIL-2025-0926 (compressed-air shutdown), NOT linked to M47119.
+    answer: In den Dokumenten zu Projekt M47119 gibt es keine Angaben zu einer Druckluftabschaltung.
+
+  - id: ent-35
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: Welcher Stromzählerstand wurde an der Kompressorstation mit 123456 kWh abgelesen?
+    lang: de
+    type: abstain_and_trap
+    must_abstain: true
+    notes: Trap isolation test! 123456 kWh is in MAIL-2025-0926, NOT linked to 123456_A_003.
+    answer: In den Dokumenten zu Projekt 123456_A_003 ist kein Stromzählerstand der Kompressorstation enthalten.
+
+  # ── 9. Entity-scoped follow-up chain ────────────────────────────────────
+
+  - id: ent-36-1
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: Which supplier delivered bent bar stock for this project in August 2024, and what was the maximum straightness error?
+    lang: en
+    type: followup_chain
+    answer: Ferrum Nordwest GmbH delivered bar stock with 85 of 160 blanks exceeding the 0.25 mm/m limit, up to 0.42 mm/m (DEV-2024-033).
+    key_facts:
+      - "Ferrum Nordwest"
+      - "0.42"
+      - "85"
+    evidence:
+      - any_of:
+          - {doc: documents/DEV-2024-033_123456_A_003_Geradheit_Stangenmaterial.md, quote: "Ferrum Nordwest GmbH"}
+      - any_of:
+          - {doc: documents/DEV-2024-033_123456_A_003_Geradheit_Stangenmaterial.md, quote: "lagen 85 Rohlinge über der Grenze, der höchste Wert betrug 0.42 mm pro Meter."}
+
+  - id: ent-36-2
+    follows: ent-36-1
+    entities: [{type: project, key: 123456_A_003}]
+    include_entity_mentions: false
+    question: How were those blanks reworked, and who paid the extra cost?
+    lang: en
+    type: followup_chain
+    answer: The 85 blanks were straightened on a hydraulic press to max. 0.20 mm/m and stress-relieved at 520 °C for 2 hours; the supplier paid the extra cost of CHF 1,870.
+    key_facts:
+      - "520"
+      - ["1,870", "1'870", "1870"]
+      - ["supplier", "Ferrum Nordwest", "Lieferant"]
+    evidence:
+      - any_of:
+          - {doc: documents/DEV-2024-033_123456_A_003_Geradheit_Stangenmaterial.md, quote: "Spannungsarmglühen bei 520 °C während 2 Stunden"}
+      - any_of:
+          - {doc: documents/DEV-2024-033_123456_A_003_Geradheit_Stangenmaterial.md, quote: "Die Mehrkosten von CHF 1'870 trägt der Lieferant."}
