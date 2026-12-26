@@ -2,16 +2,219 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AtSign, Clock, ExternalLink, RefreshCw, Search, Trash2 } from "lucide-react";
+import { AtSign, Check, Clock, ExternalLink, Pencil, Plus, RefreshCw, Search, Trash2, Wand2, X } from "lucide-react";
 import { AdminEntitiesOverview, AdminEntityItem, AdminEntityTypeSummary, AdminKb, api } from "@/lib/api";
 import { keepKb, pickKb } from "@/lib/answer-options";
 import { formatDateTime } from "@/lib/dates";
 import { useI18n } from "@/lib/i18n";
+import { compileKeyPattern, inferKeyPattern, parseExamples } from "@/lib/key-pattern";
 import { cn } from "@/lib/cn";
-import { Button, Card, errorText, input, Notice, PageTitle } from "@/components/admin-ui";
+import { Button, Card, errorText, Field, input, Notice, PageTitle } from "@/components/admin-ui";
 import { Select } from "@/components/select";
 
 const chip = "rounded px-1.5 py-0.5 text-[12px] font-medium";
+const TYPE_SLUG_RE = /^[a-z][a-z0-9_-]{0,63}$/;
+
+const splitList = (raw: string) =>
+    raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+/** Inline form to create or edit an entity type, including an example-driven regex helper & live tester. */
+function EntityTypeForm({
+    initial,
+    existingSlugs,
+    onSaved,
+    onCancel,
+}: {
+    initial: AdminEntityTypeSummary | null;
+    existingSlugs: string[];
+    onSaved: () => void;
+    onCancel: () => void;
+}) {
+    const { t } = useI18n();
+    const editing = initial !== null;
+    const [slug, setSlug] = useState(initial?.type ?? "");
+    const [label, setLabel] = useState(initial?.label ?? "");
+    const [description, setDescription] = useState(initial?.description ?? "");
+    const [pattern, setPattern] = useState(initial?.key_pattern ?? "");
+    const [contextWords, setContextWords] = useState((initial?.context_words ?? []).join(", "));
+    const [metadataFields, setMetadataFields] = useState((initial?.metadata_fields ?? []).join(", "));
+    const [examplesRaw, setExamplesRaw] = useState("");
+    const [testSample, setTestSample] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const { regex, error: regexError } = compileKeyPattern(pattern);
+    const examples = parseExamples(examplesRaw);
+    const slugTaken = !editing && existingSlugs.includes(slug);
+    const valid = (editing || (TYPE_SLUG_RE.test(slug) && !slugTaken)) && !!label.trim() && !!description.trim() && !regexError;
+
+    const generatePattern = () => {
+        const inferred = inferKeyPattern(examples);
+        if (inferred) setPattern(inferred);
+    };
+
+    const submit = async () => {
+        if (!valid) return;
+        setBusy(true);
+        setError(null);
+        try {
+            await api.saveEntityType(slug.trim(), {
+                label: label.trim(),
+                description: description.trim(),
+                key_pattern: pattern.trim() || null,
+                context_words: splitList(contextWords),
+                metadata_fields: splitList(metadataFields),
+            });
+            onSaved();
+        } catch (e) {
+            setError(errorText(e));
+        }
+        setBusy(false);
+    };
+
+    return (
+        <div className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-background/60 p-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                    label={t("adminEntities.typeSlug")}
+                    hint={slugTaken ? t("adminEntities.typeSlugExists") : t("adminEntities.typeSlugHint")}
+                >
+                    <input
+                        className={`${input} font-mono`}
+                        value={slug}
+                        disabled={editing}
+                        placeholder="project"
+                        onChange={(e) => setSlug(e.target.value.toLowerCase())}
+                    />
+                </Field>
+                <Field label={t("adminEntities.typeLabel")}>
+                    <input className={input} value={label} placeholder="Project" onChange={(e) => setLabel(e.target.value)} />
+                </Field>
+            </div>
+
+            <Field label={t("adminEntities.typeDescription")}>
+                <input
+                    className={input}
+                    value={description}
+                    placeholder="Sold part number / project ID"
+                    onChange={(e) => setDescription(e.target.value)}
+                />
+            </Field>
+
+            <div className="flex flex-col gap-2 rounded-lg border border-border bg-card/70 p-3">
+                <Field label={t("adminEntities.keyPattern")} hint={t("adminEntities.keyPatternHint")}>
+                    <input
+                        className={`${input} font-mono ${regexError ? "!border-destructive" : ""}`}
+                        value={pattern}
+                        placeholder="^(M\d{5}|\d{6}_[A-Z]_\d{3})$"
+                        onChange={(e) => setPattern(e.target.value)}
+                    />
+                    {regexError && <span className="text-xs text-destructive">{regexError}</span>}
+                </Field>
+
+                <div className="flex flex-col gap-2 border-t border-border pt-2">
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                        <Wand2 className="h-3.5 w-3.5 text-primary" aria-hidden />
+                        {t("adminEntities.patternHelper")}
+                    </span>
+                    <div className="flex flex-wrap items-start gap-2">
+                        <input
+                            className={`${input} min-w-56 flex-1 font-mono text-xs`}
+                            placeholder={t("adminEntities.patternExamplesPlaceholder")}
+                            value={examplesRaw}
+                            onChange={(e) => setExamplesRaw(e.target.value)}
+                        />
+                        <Button variant="secondary" className="h-9 text-xs" disabled={examples.length === 0} onClick={generatePattern}>
+                            <Wand2 className="h-3.5 w-3.5" />
+                            {t("adminEntities.patternGenerate")}
+                        </Button>
+                    </div>
+                    {examples.length > 0 && regex && (
+                        <div className="flex flex-wrap gap-1.5">
+                            {examples.map((ex) => {
+                                const ok = regex.test(ex);
+                                return (
+                                    <span
+                                        key={ex}
+                                        className={cn(
+                                            "inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-xs",
+                                            ok ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive",
+                                        )}
+                                    >
+                                        {ok ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                                        {ex}
+                                    </span>
+                                );
+                            })}
+                        </div>
+                    )}
+                    {regex && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <input
+                                className={`${input} w-64 max-w-full font-mono text-xs`}
+                                placeholder={t("adminEntities.patternTestPlaceholder")}
+                                value={testSample}
+                                onChange={(e) => setTestSample(e.target.value)}
+                            />
+                            {testSample.trim() && (
+                                <span
+                                    className={cn(
+                                        "inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium",
+                                        regex.test(testSample.trim()) ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive",
+                                    )}
+                                >
+                                    {regex.test(testSample.trim()) ? (
+                                        <>
+                                            <Check className="h-3 w-3" />
+                                            {t("adminEntities.patternMatch")}
+                                        </>
+                                    ) : (
+                                        <>
+                                            <X className="h-3 w-3" />
+                                            {t("adminEntities.patternNoMatch")}
+                                        </>
+                                    )}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t("adminEntities.contextWords")} hint={t("adminEntities.contextWordsHint")}>
+                    <input
+                        className={input}
+                        value={contextWords}
+                        placeholder="Projekt, Project, Art., Artikel"
+                        onChange={(e) => setContextWords(e.target.value)}
+                    />
+                </Field>
+                <Field label={t("adminEntities.metadataFields")} hint={t("adminEntities.metadataFieldsHint")}>
+                    <input
+                        className={`${input} font-mono`}
+                        value={metadataFields}
+                        placeholder="extra.project_id"
+                        onChange={(e) => setMetadataFields(e.target.value)}
+                    />
+                </Field>
+            </div>
+
+            {error && <p className="text-sm text-destructive">{error}</p>}
+            <div className="flex items-center gap-2">
+                <Button busy={busy} disabled={!valid} onClick={submit}>
+                    {t("setup.save")}
+                </Button>
+                <Button variant="secondary" disabled={busy} onClick={onCancel}>
+                    {t("chat.cancel")}
+                </Button>
+            </div>
+        </div>
+    );
+}
 
 /** Admin overview of master-data entity types, per-KB brief coverage, and lifecycle management. */
 export default function AdminEntitiesPage() {
@@ -25,6 +228,7 @@ export default function AdminEntitiesPage() {
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busyKey, setBusyKey] = useState<string | null>(null);
     const [refreshingBriefs, setRefreshingBriefs] = useState(false);
+    const [editingType, setEditingType] = useState<"new" | AdminEntityTypeSummary | null>(null);
 
     useEffect(() => {
         api.adminKbs()
@@ -117,9 +321,30 @@ export default function AdminEntitiesPage() {
             <Notice notice={notice} />
 
             <Card>
-                <h2 className="font-semibold">{t("adminEntities.types")}</h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h2 className="font-semibold">{t("adminEntities.types")}</h2>
+                    {editingType === null && (
+                        <Button variant="secondary" onClick={() => setEditingType("new")}>
+                            <Plus className="h-4 w-4" />
+                            {t("adminEntities.newType")}
+                        </Button>
+                    )}
+                </div>
+                {editingType !== null && (
+                    <EntityTypeForm
+                        key={editingType === "new" ? "new" : editingType.type}
+                        initial={editingType === "new" ? null : editingType}
+                        existingSlugs={(overview?.types ?? []).map((x) => x.type)}
+                        onSaved={() => {
+                            setEditingType(null);
+                            setNotice({ ok: true, text: t("adminEntities.typeSaved") });
+                            load();
+                        }}
+                        onCancel={() => setEditingType(null)}
+                    />
+                )}
                 {!overview || overview.types.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("adminEntities.noTypes")}</p>
+                    editingType === null && <p className="text-sm text-muted-foreground">{t("adminEntities.noTypes")}</p>
                 ) : (
                     <div className="flex flex-col divide-y divide-border">
                         {overview.types.map((et) => (
@@ -158,15 +383,21 @@ export default function AdminEntitiesPage() {
                                         {et.context_words.length > 0 && <span>Context: {et.context_words.join(", ")}</span>}
                                     </div>
                                 </div>
-                                <Button
-                                    variant="secondary"
-                                    className="px-2.5 py-1 text-xs text-destructive hover:bg-destructive/10"
-                                    busy={busyKey === `type:${et.type}`}
-                                    onClick={() => purgeType(et)}
-                                >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                    {t("adminEntities.deleteType")}
-                                </Button>
+                                <div className="flex items-center gap-1.5">
+                                    <Button variant="secondary" className="px-2.5 py-1 text-xs" onClick={() => setEditingType(et)}>
+                                        <Pencil className="h-3.5 w-3.5" />
+                                        {t("adminEntities.editType")}
+                                    </Button>
+                                    <Button
+                                        variant="secondary"
+                                        className="px-2.5 py-1 text-xs text-destructive hover:bg-destructive/10"
+                                        busy={busyKey === `type:${et.type}`}
+                                        onClick={() => purgeType(et)}
+                                    >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                        {t("adminEntities.deleteType")}
+                                    </Button>
+                                </div>
                             </div>
                         ))}
                     </div>
