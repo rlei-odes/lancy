@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
-import { conversationOptions, keepOptions, lastOptions } from "@/lib/answer-options";
+import { conversationOptions, keepKb, keepOptions, lastOptions, pickKb } from "@/lib/answer-options";
 import { usePathname, useRouter } from "next/navigation";
 import { PanelRight, RotateCcw } from "lucide-react";
 import { api, Answer, ApiError, Conversation, ScopeSize, SearchSummary } from "@/lib/api";
@@ -127,7 +127,21 @@ export function Chat() {
         [],
     );
 
-    const search = useDocSearch(mode === "search", (o) => setOptions((current) => ({ ...current, ...o })), refreshList);
+    const changeOptions = useCallback((next: Options) => {
+        setOptions((current) => {
+            if (next.kb && next.kb !== current.kb) keepKb(next.kb);
+            return next;
+        });
+    }, []);
+
+    const search = useDocSearch(
+        mode === "search",
+        (o) => {
+            if (o.kb) keepKb(o.kb);
+            setOptions((current) => ({ ...current, ...o }));
+        },
+        refreshList,
+    );
 
     const show = useCallback((id: string | null) => {
         viewRef.current += 1;
@@ -157,12 +171,13 @@ export function Chat() {
     );
 
     useEffect(() => {
-        // The first page: the first KB, and the options of the last question asked in this browser.
+        // The first page: URL preference, else last selected KB, else the first KB, plus the last question's options.
         // Also honours `/?kb=...&entity=type:key` links from the Entity Timeline view.
         if (me && !options.kb && me.kbs.length) {
             const params = new URLSearchParams(window.location.search);
             const paramKb = params.get("kb");
-            const kb = paramKb && me.kbs.some((k) => k.name === paramKb) ? paramKb : me.kbs[0].name;
+            const kb = pickKb(me.kbs, paramKb);
+            if (paramKb && kb === paramKb) keepKb(kb);
             const entityParam = params.get("entity");
             const entityLabel = params.get("entity_label");
             const parsedEntity =
@@ -292,6 +307,7 @@ export function Chat() {
                 setConversationId(conversation);
                 window.history.replaceState(null, "", `/c/${conversation}`);
             }
+            keepKb(kb);
             keepOptions({ agent: options.agent, includeSuperseded: options.includeSuperseded, thinking: options.thinking });
             const answer = await api.turn(conversation, question, options.agent, options.includeSuperseded, options.thinking, open, (e) => {
                 if (viewRef.current !== view) return;
@@ -361,6 +377,7 @@ export function Chat() {
 
     // A new inquiry about chosen documents of a KB (a document scope): from the search or an answer's documents.
     const askAbout = (kb: string, documents: string[]) => {
+        keepKb(kb);
         show(null);
         setOptions((o) => allowed({ ...o, kb, documents, entities: [], includeEntityMentions: false, filters: {}, ...lastOptions() }));
         router.push("/");
@@ -391,7 +408,10 @@ export function Chat() {
         mode === "search"
             ? searchList.find((s) => s.id === search.id)?.title || search.query || t("search.title")
             : list.find((c) => c.id === conversationId)?.title || turns[0]?.question || "";
-    const startSearch = (query: string) => search.run(query, options);
+    const startSearch = (query: string) => {
+        keepKb(options.kb);
+        return search.run(query, options);
+    };
 
     return (
         <AppFrame
@@ -461,7 +481,7 @@ export function Chat() {
                         facets={facets}
                         facetsLoaded={facetsLoaded}
                         options={options}
-                        onOptions={setOptions}
+                        onOptions={changeOptions}
                         initial={search.query}
                         busy={search.busy}
                         onSearch={startSearch}
@@ -565,7 +585,7 @@ export function Chat() {
                                 facets={facets}
                                 facetsLoaded={facetsLoaded}
                                 options={options}
-                                onOptions={setOptions}
+                                onOptions={changeOptions}
                                 kbLocked={!!conversationId || turns.length > 0 || options.documents.length > 0}
                                 followUp={turns.some((turn) => turn.answer && turn.answer.status !== "stopped")}
                                 busy={busy}

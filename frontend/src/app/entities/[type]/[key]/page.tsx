@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { AtSign, Calendar, ExternalLink, FileText, GitBranch, MessageSquarePlus, Sparkles } from "lucide-react";
 import { api, ApiError, EntityTimeline, EntityTimelineDocument, EntityTimelineEvent } from "@/lib/api";
+import { keepKb, pickKb } from "@/lib/answer-options";
 import { formatDate, formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -41,7 +42,9 @@ function EntityTimelineContent() {
     useEffect(() => {
         if (!me || me.kbs.length === 0) return;
         if (!kb || !me.kbs.some((k) => k.name === kb)) {
-            setKb(paramKb && me.kbs.some((k) => k.name === paramKb) ? paramKb : me.kbs[0].name);
+            const next = pickKb(me.kbs, paramKb);
+            setKb(next);
+            if (paramKb && next === paramKb) keepKb(next);
         }
     }, [me, kb, paramKb]);
 
@@ -99,6 +102,7 @@ function EntityTimelineContent() {
                                 label={t("chat.kb")}
                                 value={kb}
                                 onChange={(nextKb) => {
+                                    keepKb(nextKb);
                                     setKb(nextKb);
                                     router.replace(
                                         `/entities/${encodeURIComponent(entityType)}/${encodeURIComponent(entityKey)}?kb=${encodeURIComponent(nextKb)}`,

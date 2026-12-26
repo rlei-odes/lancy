@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { api, BatchAsk, BatchJob, Me, QuestionSet } from "@/lib/api";
+import { keepKb, pickKb } from "@/lib/answer-options";
 import { formatDate } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -17,7 +18,7 @@ import { JobView, Progress, done, total } from "@/components/batch/job-view";
 
 function NewJob({ kbs, onStarted }: { kbs: Me["kbs"]; onStarted: (job: BatchJob) => void }) {
     const { t } = useI18n();
-    const [kb, setKb] = useState(kbs[0]?.name ?? "");
+    const [kb, setKb] = useState(() => pickKb(kbs));
     const [docs, setDocs] = useState<Set<string>>(new Set());
     const [direct, setDirect] = useState(false);
     const [rows, setRows] = useState<Row[]>([emptyRow()]);
@@ -62,6 +63,7 @@ function NewJob({ kbs, onStarted }: { kbs: Me["kbs"]; onStarted: (job: BatchJob)
                     value={kb}
                     label={t("chat.kb")}
                     onChange={(v) => {
+                        keepKb(v);
                         setKb(v);
                         setDocs(new Set());
                     }}

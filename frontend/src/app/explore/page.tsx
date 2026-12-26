@@ -3,6 +3,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, ChevronLeft, ChevronRight, ExternalLink, Layers, Search } from "lucide-react";
 import { api, Chunk, ChunkDocument, ChunkPage, Filters, Me, Passage, ProbePassage, ProbeResult } from "@/lib/api";
+import { keepKb, pickKb } from "@/lib/answer-options";
 import { useI18n } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
@@ -608,7 +609,7 @@ export default function ExplorePage() {
     const { facets, error: facetsError } = useFacets(kb);
 
     useEffect(() => {
-        if (me && !kb && me.kbs.length) setKb(me.kbs[0].name);
+        if (me && !kb && me.kbs.length) setKb(pickKb(me.kbs));
     }, [me, kb]);
 
     if (!me) return null;
@@ -651,6 +652,7 @@ export default function ExplorePage() {
                             className="w-64"
                             value={kb}
                             onChange={(next) => {
+                                keepKb(next);
                                 setKb(next);
                                 setFilters({});
                             }}

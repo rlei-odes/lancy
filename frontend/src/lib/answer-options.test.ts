@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Answer } from "@/lib/api";
-import { conversationOptions, keepOptions, lastOptions } from "@/lib/answer-options";
+import { conversationOptions, keepKb, keepOptions, lastKb, lastOptions, pickKb } from "@/lib/answer-options";
 
 const answer = (over: Partial<Answer>): Answer =>
     ({ status: "answered", agent: null, thinking: null, include_superseded: false, ...over }) as Answer;
@@ -30,5 +30,24 @@ describe("lastOptions", () => {
         expect(lastOptions()).toEqual({ agent: false, includeSuperseded: true, thinking: "high" });
         store.set("lancy.answer-options", "{not json");
         expect(lastOptions()).toEqual({});
+    });
+});
+
+describe("lastKb / pickKb", () => {
+    afterEach(() => vi.unstubAllGlobals());
+    it("prefers explicit param, then remembered KB, then first readable KB", () => {
+        const kbs = [{ name: "dms-intake" }, { name: "entities-dev" }];
+        expect(lastKb()).toBeNull();
+        expect(pickKb(kbs)).toBe("dms-intake");
+
+        const store = new Map<string, string>();
+        vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+
+        keepKb("entities-dev");
+        expect(lastKb()).toBe("entities-dev");
+        expect(pickKb(kbs)).toBe("entities-dev");
+        expect(pickKb(kbs, "dms-intake")).toBe("dms-intake");
+        expect(pickKb(kbs, "missing-kb")).toBe("entities-dev");
+        expect(pickKb([{ name: "dms-intake" }])).toBe("dms-intake");
     });
 });
