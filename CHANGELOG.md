@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.12.0](https://github.com/rlei-odes/lancy/compare/v0.11.0...v0.12.0) (2026-12-26)
+
+
+### Features
+
+* **ingest:** delete documents by filter, re-index shows what it works from ([8a5c918](https://github.com/rlei-odes/lancy/commit/8a5c9186d2cbd06b8a8d46b53213eb0bbdbc28ae)), closes [#14](https://github.com/rlei-odes/lancy/issues/14)
+* **ingest:** time limit per job, page progress, stop and start of the ingest ([2749eb7](https://github.com/rlei-odes/lancy/commit/2749eb7954134e4fadc58bc07822b411891d6cb7)), closes [#16](https://github.com/rlei-odes/lancy/issues/16)
+* **retrieval:** agent progress, "Answer now" and a time budget in the chat ([9ce9c63](https://github.com/rlei-odes/lancy/commit/9ce9c63eea5d86935c615fa58bc24f713634c85d)), closes [#17](https://github.com/rlei-odes/lancy/issues/17)
+* **retrieval:** default period per KB for new chats and searches ([398cf90](https://github.com/rlei-odes/lancy/commit/398cf9082ec4595ae5b42245ca3e72d125fa698a)), closes [#12](https://github.com/rlei-odes/lancy/issues/12)
+
+
+### Bug Fixes
+
+* **backend:** a push without source_ref keeps its file in a KB with a document source ([02f0535](https://github.com/rlei-odes/lancy/commit/02f0535dab9df9ebb3cf46fdc356037258b2632c))
+* **backend:** transformers 5.27.1, no kernels from the Hugging Face Hub ([32d2198](https://github.com/rlei-odes/lancy/commit/32d2198800929a59035f6277f282f3437ab4f947))
+* **backend:** unused import and a polling loop in a test, for ruff ([18d6717](https://github.com/rlei-odes/lancy/commit/18d6717c67e0f43628e66409178ea51d4af3a464))
+* **frontend:** an ended session leads to the login page ([dd5b929](https://github.com/rlei-odes/lancy/commit/dd5b929ac2f6a0a18850c0a14453764fc3096ffa)), closes [#11](https://github.com/rlei-odes/lancy/issues/11)
+* **frontend:** queue page in the administration, with the intake queue's worker, jobs and last day ([43e0cfc](https://github.com/rlei-odes/lancy/commit/43e0cfcb03da2f7b36fd2d953770defb9b10212a))
+* **frontend:** rare detected languages grouped as "Others" in the filter ([628acaa](https://github.com/rlei-odes/lancy/commit/628acaa2600ff8bc0e763e9b26c3eafc83cecc61)), closes [#15](https://github.com/rlei-odes/lancy/issues/15)
+
 ## [0.11.0](https://github.com/rlei-odes/lancy/compare/v0.10.0...v0.11.0) (2026-12-19)
 
 

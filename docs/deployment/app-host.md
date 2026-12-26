@@ -83,7 +83,7 @@ from its tag:
 ```bash
 sudo mkdir -p /srv/lancy/app /srv/lancy/hf-cache && sudo chown -R "$USER" /srv/lancy
 cd /srv/lancy/app
-V=v0.11.0   # the release (x-release-please-version)
+V=v0.12.0   # the release (x-release-please-version)
 B=https://raw.githubusercontent.com/rlei-odes/lancy/$V/deploy/app
 for f in compose.yaml Caddyfile .env.example qwen3_reranker.jinja; do curl -fsSLO "$B/$f"; done
 cp .env.example .env && chmod 600 .env
