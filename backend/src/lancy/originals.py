@@ -307,6 +307,11 @@ def cached(content_hash: str, filename: str) -> Path | None:
     return path
 
 
+def is_cached(content_hash: str, filename: str) -> bool:
+    """Whether the file is cached, without counting as a use. Blocking."""
+    return _path(content_hash, filename).is_file()
+
+
 def keep(path: Path, content_hash: str, filename: str) -> Path:
     """Move a file whose hash is known (a pushed one, once indexed) into the
     cache, replacing nothing that is there already. Blocking."""
@@ -356,9 +361,11 @@ def fetch(source_name: str | None, record: dict) -> Path:
         return path
     source = sources().get(source_name or "")
     if source is None:
-        raise OriginalUnavailable("no_source", f"no document source {source_name!r} is configured")
+        raise OriginalUnavailable("no_source", "the file is not kept here, and its knowledge base has no document source to "
+                                               "fetch it from: push the version again")
     if not record.get("source_ref"):
-        raise OriginalUnavailable("no_source", "the version has no reference in the document source")
+        raise OriginalUnavailable("no_source", "the file is not kept here, and it was pushed without a reference to fetch "
+                                               "it by (source_ref): push the version again")
     incoming = _root() / ".incoming"
     incoming.mkdir(parents=True, exist_ok=True)
     part = incoming / f"{uuid.uuid4().hex}.part"

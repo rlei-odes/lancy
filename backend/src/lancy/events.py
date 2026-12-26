@@ -14,7 +14,8 @@ One row per event, of one `kind`:
   `success` with the counts removed, or `error`. `user_id` is the admin who
   applied it, empty for an automatic run.
 - `admin`: an admin's change that affects everyone or cannot be undone; outcome `kb_deleted`
-  (the KB, with what was removed), `ingest_stopped`, `ingest_started` or `password_set` (a local account's
+  (the KB, with what was removed), `documents_deleted` (many at once,
+  with the counts), `ingest_stopped`, `ingest_started` or `password_set` (a local account's
   password reset; `subject` the account's user name). `user_id` and
   `username` are the admin's.
 

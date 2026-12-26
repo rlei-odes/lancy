@@ -53,6 +53,7 @@ from opensearchpy import AsyncOpenSearch
 from lancy import db, originals
 from lancy.config import settings
 from lancy.parsing import profile_id as parsing_profile_id
+from lancy.parsing import with_parse
 
 _BLOCK = 1 << 20
 
@@ -399,6 +400,39 @@ def _queue_reindex(
     return job_id, True
 
 
+def _outdated(status: str, profile_id: str | None, current_profile_id: str) -> bool:
+    """Failed, or indexed under another ingest profile."""
+    return status == "failed" or profile_id != current_profile_id
+
+
+def reindex_preview(kb: str, current_profile_id: str) -> dict[str, dict[str, int]]:
+    """What a re-index would work from, for the `outdated` (and failed)
+    versions and for `all`: `parsed` (the parse cache holds the parse, so
+    only chunks and embeddings are made again), `file` (the file is here and
+    is parsed again), `fetch` (fetched from the KB's document source first)
+    and `missing` (neither: only a new push can index it). Blocking."""
+    def tx(con):
+        source = con.execute("SELECT document_source FROM kb WHERE name = ?", (kb,)).fetchone()
+        return source[0] if source else None, con.execute(
+            "SELECT doc_id, revision, version, filename, content_hash, source_ref, status, profile_id"
+            " FROM document_version WHERE kb = ? AND status IN ('indexed', 'invalid', 'failed')", (kb,)).fetchall()
+    source, rows = db.run(tx)
+    parsed = with_parse({(r[4], Path(r[3]).suffix) for r in rows})
+    fetchable = source in originals.sources()
+    counts = {k: {"parsed": 0, "file": 0, "fetch": 0, "missing": 0} for k in ("outdated", "all")}
+    for doc_id, revision, version, filename, content_hash, source_ref, status, profile_id in rows:
+        if (content_hash, Path(filename).suffix) in parsed:
+            origin = "parsed"
+        elif (file_path(kb, doc_id, revision, version, filename).is_file()
+              or originals.is_cached(content_hash, filename)):
+            origin = "file"
+        else:
+            origin = "fetch" if fetchable and source_ref else "missing"
+        counts["all"][origin] += 1
+        counts["outdated"][origin] += _outdated(status, profile_id, current_profile_id)
+    return counts
+
+
 def queue_reindex(kb: str, current_profile_id: str, everything: bool) -> int:
     """Queue the KB's versions to be indexed again from their stored files:
     those indexed (or invalid) under another ingest profile than
@@ -411,7 +445,7 @@ def queue_reindex(kb: str, current_profile_id: str, everything: bool) -> int:
             " WHERE kb = ? AND status IN ('indexed', 'invalid', 'failed')", (kb,)).fetchall()
         n = 0
         for doc_id, revision, version, status, pid in rows:
-            if everything or status == "failed" or pid != current_profile_id:
+            if everything or _outdated(status, pid, current_profile_id):
                 _, created = _queue_reindex(con, (kb, doc_id, revision, version), skip_running=True)
                 if created:
                     n += 1
@@ -831,7 +865,7 @@ def mark_indexed(kb: str, doc_id: str, revision: str, version: str, chunks: int,
 def mark_failed(kb: str, doc_id: str, revision: str, version: str, error: str) -> None:
     db.run(lambda con: con.execute(
         "UPDATE document_version SET status = 'failed', error = ?, updated_at = ?"
-        " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ?",
+        " WHERE kb = ? AND doc_id = ? AND revision = ? AND version = ? AND status != 'deleted'",
         (error, now(), kb, doc_id, revision, version)))
 
 
@@ -992,3 +1026,51 @@ async def delete(
     n = await db.run_async(tx)
     await refresh(os_client, kb, doc_id)
     return n
+
+
+# Documents per delete-by-query call of `delete_documents`.
+_DELETE_BATCH = 500
+
+
+async def delete_documents(os_client: AsyncOpenSearch, kb: str, docs: list[str]) -> dict[str, int]:
+    """Delete many documents at once, each by its `doc` in the index: pushed
+    versions, as `delete` does (a queued one never starts, a running one is
+    cancelled), and documents of the corpus ingest, which have no record.
+    Where a deleted version was the current one and others remain, the
+    current version is decided again. Returns the versions, corpus documents
+    and chunks deleted. The chunks go first, so a failure leaves the records
+    in place to delete again."""
+    wanted = set(docs)
+    versions = await asyncio.to_thread(list_versions, kb)
+    gone = [v for v in versions if v["doc"] in wanted and v["status"] != "deleted"]
+    names = sorted(wanted - {v["doc"] for v in versions if v["status"] == "deleted"})
+    chunks, corpus = 0, 0
+    recorded = {v["doc"] for v in gone}
+    for i in range(0, len(names), _DELETE_BATCH):
+        batch = names[i:i + _DELETE_BATCH]
+        query = {"bool": {"filter": [{"term": {"kb": kb}}, {"terms": {"doc": batch}}]}}
+        if unrecorded := [d for d in batch if d not in recorded]:
+            found = await os_client.search(
+                index=settings().index, params={"ignore_unavailable": "true"},
+                body={"size": 0, "query": {"bool": {"filter": [{"term": {"kb": kb}}, {"terms": {"doc": unrecorded}}]}},
+                      "aggs": {"docs": {"terms": {"field": "doc", "size": _DELETE_BATCH}}}})
+            corpus += len(found["aggregations"]["docs"]["buckets"])
+        chunks += _checked("delete chunks", await os_client.delete_by_query(
+            index=settings().index, body={"query": query}, params={"refresh": "true", "ignore_unavailable": "true"},
+        ))["deleted"]
+
+    def tx(con) -> None:
+        t = now()
+        for v in gone:
+            key = (kb, v["doc_id"], v["revision"], v["version"])
+            where = "kb = ? AND doc_id = ? AND revision = ? AND version = ?"
+            con.execute("UPDATE document_version SET status = 'deleted', current = 0, deleted_at = ?, updated_at = ?"
+                        f" WHERE {where}", (t, t, *key))
+            con.execute("UPDATE intake_job SET state = 'cancelled', finished_at = ?"
+                        f" WHERE state = 'queued' AND {where}", (t, *key))
+            con.execute(f"UPDATE intake_job SET cancel_requested = 1 WHERE state = 'running' AND {where}", key)
+    await db.run_async(tx)
+    left = {v["doc_id"] for v in versions if v["status"] in ("indexed", "invalid") and v["doc"] not in wanted}
+    for doc_id in sorted({v["doc_id"] for v in gone if v["current"]} & left):
+        await refresh(os_client, kb, doc_id)
+    return {"versions": len(gone), "corpus_documents": corpus, "chunks": chunks}

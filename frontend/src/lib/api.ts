@@ -416,6 +416,10 @@ export type Queue = {
     finished: QueueJob[];
 };
 
+/** Versions by what a re-index works from: the cached parse, the file here (parsed again), the file fetched from the
+ *  document source first, or nothing (only a new push can index it). */
+export type ReindexOrigins = { parsed: number; file: number; fetch: number; missing: number };
+
 /** One entry of the event log (lancy.events). */
 export type LogEvent = {
     id: number;
@@ -434,6 +438,7 @@ export type LogEvent = {
         duration_ms?: number;
         error?: string;
         versions?: number;
+        corpus_documents?: number;
         same_file_as?: string[];
     } & Partial<RetentionCounts>;
 };
@@ -749,6 +754,11 @@ export const api = {
         request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),
     /** Index a KB's stale and failed versions again from their stored files; `everything`: all of them. */
     reindex: (kb: string, everything: boolean) => post<{ queued: number }>(`${kbPath(kb)}/reindex`, { everything }),
+    /** What a re-index would work from, for the outdated (and failed) versions and for all. */
+    reindexPreview: (kb: string) => request<Record<"outdated" | "all", ReindexOrigins>>(`/admin${kbPath(kb)}/reindex`),
+    /** Delete chosen documents at once, by `doc`: pushed versions and corpus documents. */
+    deleteDocuments: (kb: string, docs: string[]) =>
+        post<{ versions: number; corpus_documents: number; chunks: number }>(`/admin${kbPath(kb)}/documents/delete`, { docs }),
     deleteVersion: (v: DocVersion) => request<{ deleted_versions: number }>(versionPath(v), { method: "DELETE" }),
     events: (f: LogFilter) => {
         const q = new URLSearchParams();

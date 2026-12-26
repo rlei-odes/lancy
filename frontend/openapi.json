@@ -925,6 +925,23 @@
     "title": "DebugSetting",
     "type": "object"
    },
+   "DeleteDocumentsRequest": {
+    "properties": {
+     "docs": {
+      "items": {
+       "type": "string"
+      },
+      "minItems": 1,
+      "title": "Docs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "docs"
+    ],
+    "title": "DeleteDocumentsRequest",
+    "type": "object"
+   },
    "DirectoryOut": {
     "properties": {
      "admin_group": {
@@ -4202,6 +4219,58 @@
     "summary": "Admin Kb Document Source"
    }
   },
+  "/api/v1/admin/kbs/{kb}/documents/delete": {
+   "post": {
+    "description": "Delete chosen documents of a KB at once: pushed versions (their records\nstay as tombstones, queued and running jobs are cancelled) and documents\nthe corpus ingest loaded. The chosen ones only: what is pushed meanwhile\nstays. Logged as one event.",
+    "operationId": "admin_delete_documents_api_v1_admin_kbs__kb__documents_delete_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteDocumentsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Delete Documents Api V1 Admin Kbs  Kb  Documents Delete Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Delete Documents"
+   }
+  },
   "/api/v1/admin/kbs/{kb}/fields": {
    "get": {
     "description": "The metadata fields the KB could offer as filters, each with the number\nof current documents that carry it, and the KB's current documents.",
@@ -4346,6 +4415,53 @@
      }
     },
     "summary": "Admin Kb Groups"
+   }
+  },
+  "/api/v1/admin/kbs/{kb}/reindex": {
+   "get": {
+    "description": "What `POST /api/v1/kbs/{kb}/reindex` would work from, for the outdated\nand failed versions (`outdated`) and for all: how many from the cached\nparse (`parsed`), parsed again from the file (`file`), fetched from the\ndocument source first (`fetch`), or not at all (`missing`).",
+    "operationId": "admin_reindex_preview_api_v1_admin_kbs__kb__reindex_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "additionalProperties": {
+           "type": "integer"
+          },
+          "type": "object"
+         },
+         "title": "Response Admin Reindex Preview Api V1 Admin Kbs  Kb  Reindex Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Reindex Preview"
    }
   },
   "/api/v1/admin/llm": {
@@ -6848,7 +6964,7 @@
   },
   "/api/v1/kbs/{kb}/documents": {
    "get": {
-    "description": "The pushed versions of the KB's documents, tombstones included, with\nstatus, current flag, content hash, dates (`updated_at`: the last change\nof any kind), metadata as pushed, links and quality checks: what the\npushing side reconciles against and polls. `stale`: an indexed (or\ninvalid) version indexed under another ingest profile than the current\none (an earlier parser, chunker or embedder; `POST /kbs/{kb}/reindex`).\nNarrowed by document, status, current, stale, a change after `since`, or\na metadata filter (only indexed versions that match it); paged with\n`limit` and `cursor`.",
+    "description": "The pushed versions of the KB's documents, tombstones included, with\nstatus, current flag, content hash, dates (`updated_at`: the last change\nof any kind), metadata as pushed, links and quality checks: what the\npushing side reconciles against and polls. `stale`: an indexed (or\ninvalid) version indexed under another ingest profile than the current\none (an earlier parser, chunker or embedder; `POST /kbs/{kb}/reindex`).\nNarrowed by document, status, current, stale, a change after `since`, or\na metadata filter (a queued or failed version by its pushed metadata; not\ndeleted ones); paged with\n`limit` and `cursor`.",
     "operationId": "kb_documents_api_v1_kbs__kb__documents_get",
     "parameters": [
      {

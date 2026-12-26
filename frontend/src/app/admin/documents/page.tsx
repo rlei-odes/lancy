@@ -1,8 +1,8 @@
 "use client";
 
 import { ChangeEvent, useCallback, useEffect, useState } from "react";
-import { RefreshCw, Upload } from "lucide-react";
-import { AdminKb, api, DocVersion, Facet, Filters, IntakeJob, QualityChecks, QualityWarning } from "@/lib/api";
+import { RefreshCw, Trash2, Upload } from "lucide-react";
+import { AdminKb, api, DocVersion, Facet, Filters, IntakeJob, QualityChecks, QualityWarning, ReindexOrigins } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -13,6 +13,8 @@ import { DateInput } from "@/components/date-input";
 import { LoadingState } from "@/components/loading-state";
 import { useLatest } from "@/lib/latest";
 import { fileName } from "@/lib/sources";
+
+const ORIGINS = ["parsed", "file", "fetch", "missing"] as const;
 
 /** The count each warning names. */
 const WARNING_COUNT: Record<QualityWarning, (c: QualityChecks) => number> = {
@@ -58,12 +60,20 @@ function Warnings({ checks }: { checks: QualityChecks }) {
     );
 }
 
-/** Index the KB's pushed versions again from their stored files: the outdated and failed ones, or all after a
- *  confirmation. The versions stay searchable until each job replaces their passages. */
-function ReindexCard({ kb, outdated, failed, onDone }: { kb: string; outdated: number; failed: number; onDone: () => void }) {
+/** Index the KB's pushed versions again from what Lancy holds: the outdated and failed ones, or all after a
+ *  confirmation; with what each version is indexed from. */
+function ReindexCard({ kb, rows, onDone }: { kb: string; rows: Row[]; onDone: () => void }) {
     const { t } = useI18n();
     const [confirmAll, setConfirmAll] = useState(false);
+    const [preview, setPreview] = useState<Record<"outdated" | "all", ReindexOrigins> | null>(null);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+    // Asked again with each load of the list.
+    useEffect(() => {
+        api.reindexPreview(kb)
+            .then(setPreview)
+            .catch((e) => setNotice({ ok: false, text: errorText(e) }));
+    }, [kb, rows]);
 
     const run = async (everything: boolean) => {
         try {
@@ -76,15 +86,51 @@ function ReindexCard({ kb, outdated, failed, onDone }: { kb: string; outdated: n
         }
     };
 
+    const sum = (o: ReindexOrigins) => o.parsed + o.file + o.fetch + o.missing;
     return (
         <Card>
             <div>
                 <span className="text-sm font-medium">{t("documents.reindex")}</span>
-                <p className="mt-1 text-[12px] text-muted-foreground">{t("documents.reindexHint", { outdated, failed })}</p>
+                <p className="mt-1 text-[12px] text-muted-foreground">{t("documents.reindexHint")}</p>
             </div>
+            {preview && (
+                <table className="w-full text-left text-sm">
+                    <thead className="text-[12px] text-muted-foreground">
+                        <tr>
+                            <th />
+                            <th className="py-1 pl-4 text-right font-medium">{t("documents.reindexVersions")}</th>
+                            {ORIGINS.map((o) => (
+                                <th key={o} className="py-1 pl-4 text-right font-medium" title={t(`documents.origin.${o}Hint` as Key)}>
+                                    {t(`documents.origin.${o}` as Key)}
+                                </th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                        {(["outdated", "all"] as const).map((k) => (
+                            <tr key={k}>
+                                <td className="py-1.5">{t(`documents.reindexRow.${k}`)}</td>
+                                <td className="py-1.5 pl-4 text-right tabular-nums">{sum(preview[k])}</td>
+                                {ORIGINS.map((o) => (
+                                    <td
+                                        key={o}
+                                        className={cn(
+                                            "py-1.5 pl-4 text-right tabular-nums",
+                                            o === "missing" && preview[k][o] > 0 ? "text-warning" : "text-muted-foreground",
+                                        )}
+                                    >
+                                        {preview[k][o]}
+                                    </td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            )}
+            {preview && preview.all.missing > 0 && <p className="text-[12px] text-warning">{t("documents.reindexMissing")}</p>}
             <div className="flex flex-wrap items-center gap-2">
-                <Button onClick={() => run(false)} disabled={outdated + failed === 0}>
-                    {t("documents.reindex")}
+                <Button onClick={() => run(false)} disabled={!preview || sum(preview.outdated) === 0}>
+                    {t("documents.reindexOutdated")}
                 </Button>
                 {confirmAll ? (
                     <>
@@ -103,6 +149,68 @@ function ReindexCard({ kb, outdated, failed, onDone }: { kb: string; outdated: n
                 <Notice notice={notice} />
             </div>
         </Card>
+    );
+}
+
+/** Delete the documents the list is narrowed to, once the KB's name is typed. */
+function DeleteShown({ kb, rows, onDone }: { kb: string; rows: Row[]; onDone: (text: string) => void }) {
+    const { t } = useI18n();
+    // The documents as they were when the dialog opened: exactly those are deleted.
+    const [chosen, setChosen] = useState<Row[] | null>(null);
+    const [typed, setTyped] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const remove = async () => {
+        if (!chosen) return;
+        setBusy(true);
+        setError(null);
+        try {
+            const r = await api.deleteDocuments(
+                kb,
+                chosen.map((row) => row.doc),
+            );
+            onDone(t("documents.deletedMany", { count: r.versions + r.corpus_documents, chunks: r.chunks }));
+        } catch (e) {
+            setError(errorText(e));
+            setBusy(false);
+        }
+    };
+
+    if (!chosen)
+        return (
+            <Button variant="danger" onClick={() => setChosen(rows)}>
+                <Trash2 className="h-4 w-4" />
+                {t("documents.deleteShown", { count: rows.length })}
+            </Button>
+        );
+    return (
+        <div className="flex w-full flex-col gap-3 rounded-lg border border-destructive/40 p-4">
+            <div>
+                <span className="text-sm font-medium text-destructive">
+                    {t("documents.deleteShownTitle", {
+                        count: chosen.length,
+                        chunks: chosen.reduce((n, r) => n + (r.chunks ?? 0), 0),
+                    })}
+                </span>
+                <p className="mt-1 text-[12px] text-muted-foreground">{t("documents.deleteShownHint")}</p>
+                {chosen.some((r) => r.state === "corpus") && (
+                    <p className="mt-1 text-[12px] text-warning">{t("documents.deleteCorpusHint")}</p>
+                )}
+            </div>
+            <Field label={t("admin.deleteKbConfirm", { name: kb })}>
+                <input className={`${input} max-w-xs font-mono`} value={typed} onChange={(e) => setTyped(e.target.value)} />
+            </Field>
+            <div className="flex items-center gap-2">
+                <Button variant="danger" busy={busy} disabled={typed !== kb} onClick={remove}>
+                    {t("chat.delete")}
+                </Button>
+                <Button variant="secondary" disabled={busy} onClick={() => setChosen(null)}>
+                    {t("chat.cancel")}
+                </Button>
+                {error && <span className="text-sm text-destructive">{error}</span>}
+            </div>
+        </div>
     );
 }
 
@@ -322,6 +430,7 @@ export default function DocumentsPage() {
     const [filters, setFilters] = useState<Filters>({});
     const { facets } = useFacets(kb);
     const [confirm, setConfirm] = useState<string | null>(null);
+    const [removed, setRemoved] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -362,6 +471,7 @@ export default function DocumentsPage() {
 
     useEffect(() => {
         setRows(null);
+        setRemoved(null);
         if (kb) window.history.replaceState(null, "", `/admin/documents?kb=${encodeURIComponent(kb)}`);
         load();
     }, [kb, load]);
@@ -375,7 +485,10 @@ export default function DocumentsPage() {
             .catch((e) => setError(errorText(e)));
 
     const q = filter.trim().toLowerCase();
-    const shown = (rows ?? []).filter((r) => (!state || r.state === state) && (!q || r.doc.toLowerCase().includes(q)));
+    const shown = (rows ?? []).filter(
+        (r) => (state ? r.state === state : r.state !== "deleted") && (!q || r.doc.toLowerCase().includes(q)),
+    );
+    const narrowed = q !== "" || state !== "" || Object.keys(filters).length > 0;
     const live = (rows ?? []).filter((r) => r.state === "current" || r.state === "corpus");
     const failed = (rows ?? []).filter((r) => r.state === "failed").length;
 
@@ -400,15 +513,7 @@ export default function DocumentsPage() {
                 )}
             </div>
             {kb && <UploadCard key={kb} kb={kb} facets={facets} onDone={load} />}
-            {kb && rows && rows.some((r) => r.version) && (
-                <ReindexCard
-                    key={`reindex-${kb}`}
-                    kb={kb}
-                    outdated={rows.filter((r) => r.version?.stale).length}
-                    failed={failed}
-                    onDone={load}
-                />
-            )}
+            {kb && rows && rows.some((r) => r.version) && <ReindexCard key={`reindex-${kb}`} kb={kb} rows={rows} onDone={load} />}
             <FilterBar facets={facets} value={filters} onChange={setFilters} />
             <div className="flex flex-wrap items-center gap-2">
                 <div className="w-72">
@@ -439,6 +544,18 @@ export default function DocumentsPage() {
                 </button>
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
+            {removed && <p className="text-sm text-primary">{removed}</p>}
+            {kb && narrowed && shown.length > 0 && state !== "deleted" && (
+                <DeleteShown
+                    key={`${kb} ${q} ${state} ${JSON.stringify(filters)}`}
+                    kb={kb}
+                    rows={shown}
+                    onDone={(text) => {
+                        setRemoved(text);
+                        load();
+                    }}
+                />
+            )}
             {rows && shown.length === 0 && <p className="text-sm text-muted-foreground">{t("documents.none")}</p>}
             {shown.length > 0 && (
                 <div className="overflow-x-auto rounded-xl border border-border bg-card">

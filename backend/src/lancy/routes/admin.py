@@ -25,6 +25,7 @@ from lancy import (
     kbs,
     llm_settings,
     originals,
+    parsing,
     retention,
     retrieval_settings,
     stats,
@@ -113,6 +114,34 @@ async def admin_delete_kb(kb: str, user: auth.User = Depends(admin_user)) -> dic
     await asyncio.to_thread(events.record, "admin", "kb_deleted", user_id=user.id, username=user.username, kb=kb,
                             detail=removed)
     return {"name": kb} | removed
+
+
+class DeleteDocumentsRequest(BaseModel):
+    # As `doc` names them in the lists of the KB's documents.
+    docs: list[str] = Field(min_length=1)
+
+
+@router.post("/api/v1/admin/kbs/{kb}/documents/delete")
+async def admin_delete_documents(kb: str, request: DeleteDocumentsRequest, user: auth.User = Depends(admin_user)) -> dict:
+    """Delete chosen documents of a KB at once: pushed versions (their records
+    stay as tombstones, queued and running jobs are cancelled) and documents
+    the corpus ingest loaded. The chosen ones only: what is pushed meanwhile
+    stays. Logged as one event."""
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    removed = await intake.delete_documents(clients.os_client, kb, request.docs)
+    await asyncio.to_thread(events.record, "admin", "documents_deleted", user_id=user.id, username=user.username, kb=kb,
+                            detail=removed)
+    return removed
+
+
+@router.get("/api/v1/admin/kbs/{kb}/reindex", dependencies=ADMIN)
+async def admin_reindex_preview(kb: str) -> dict[str, dict[str, int]]:
+    """What `POST /api/v1/kbs/{kb}/reindex` would work from, for the outdated
+    and failed versions (`outdated`) and for all: how many from the cached
+    parse (`parsed`), parsed again from the file (`file`), fetched from the
+    document source first (`fetch`), or not at all (`missing`)."""
+    return await asyncio.to_thread(intake.reindex_preview, kb, parsing.profile_id(parsing.profile()))
 
 
 @router.put("/api/v1/admin/kbs/{kb}/groups", dependencies=ADMIN)

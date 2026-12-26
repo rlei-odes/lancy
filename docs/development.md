@@ -169,7 +169,8 @@ administration at `/admin`: knowledge bases (title, the groups that read
 each, its reranker instruction, its filters), documents per KB (pushed
 versions with their state and error, documents loaded by the corpus ingest,
 both under the KB's filters; upload by hand through the intake with the
-KB's filter fields, set invalid or valid, delete), the intake queue
+KB's filter fields, set invalid or valid, delete one or all a filter leaves;
+re-index, with what each version is indexed from), the intake queue
 (the jobs queued, running and finished in the last day as a flow, with the
 running one's step and pages; whether the ingest worker is running; stop and
 start the ingest; the queued ones in the worker's order, the last day's outcomes with median
@@ -210,6 +211,10 @@ pages read, the next `limit`
 queued in the worker's order, the last 24 hours' outcomes with median run
 and wait times, and the last `limit` finished jobs (`finished=done|failed|cancelled`
 for one state); each job with its version's file name and title.
+`POST /api/v1/admin/kbs/{kb}/documents/delete` deletes the documents named in
+`docs` at once, pushed or loaded by the corpus ingest; `GET
+/api/v1/admin/kbs/{kb}/reindex` says what a re-index would work from (cached
+parse, file, document source, or nothing).
 `PUT /api/v1/admin/ingest` with `{"stopped": true}` stops the ingest across
 all KBs, `false` starts it again; it holds through restarts. The running job
 goes back to its place in the queue, unless its chunks are being written.

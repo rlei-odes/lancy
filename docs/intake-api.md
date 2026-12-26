@@ -173,7 +173,11 @@ brackets, since DMS file names often carry the document number:
   withdrawn document; `false` restores it.
 - **Deleting** removes the version's passages from search and keeps its record
   as a tombstone (`status: "deleted"`) for the audit trail. Use it for what
-  must not be found any more.
+  must not be found any more. The record holds the IDs, file name, metadata
+  and dates; a pushed file kept in the intake folder stays there. An admin
+  deletes many documents at once on the Documents page, by filter: queued and
+  running ones are cancelled. Pushing a deleted version again indexes it
+  again, so a document type to be kept out is left out on the pushing side.
 - `delete_previous` on a push deletes the document's other versions after the
   new one is indexed (a DMS that keeps only the current version).
 
@@ -201,8 +205,15 @@ push the worker was running when it stopped is failed with `error`
 for each version that is **stale** (indexed under another ingest profile:
 an earlier Docling, other chunk settings, another embedder; the version's
 `stale` field) or **failed**; `{"everything": true}` for every version that
-is not deleted (a full re-index). Lancy reads each version's stored file and
-metadata, so the DMS sends nothing again. Returns `{"queued": n}`; a version
+is not deleted (a full re-index). The DMS sends nothing again: each version
+is made anew from its stored metadata and, in this order, its cached parse
+(only passages and embeddings are made again), its file kept or cached at
+Lancy, or its file fetched from the KB's document source by `source_ref`. A
+version with none of these fails with the reason in `error` and keeps its
+passages; push it again. The Documents page of the administration shows
+beforehand how many versions each applies to. A re-index brings no new
+documents, newer versions or changed metadata, and no deleted version back.
+Returns `{"queued": n}`; a version
 queued already counts once.
 
 During a re-index each version stays searchable as it was. Its job writes
@@ -301,7 +312,7 @@ the cache.
 | `sort` | `doc_id` (default): by document, then revision and version in natural order; `updated`: oldest change first |
 | `limit` | At most this many (1 to 1000); without it, all |
 | `cursor` | Continue after the previous page: the value of its `X-Next-Cursor` response header |
-| `filters` | JSON metadata filter, as the KB offers (only indexed versions that match) |
+| `filters` | JSON metadata filter, as the KB offers (a queued or failed version matches by its pushed metadata; deleted ones never) |
 
 Paging: a response with more to come carries the `X-Next-Cursor` header;
 pass it as `cursor` with the same other parameters for the next page. The

@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from lancy import auth, clients, events, intake, kbs, originals, parsing, search, stats, tokens
 from lancy.config import settings
 from lancy.deps import intake_caller, intake_kb, query_filter
-from lancy.filters import clauses, missing
+from lancy.filters import clauses, matches, missing
 from lancy.parsing import SUFFIXES
 
 router = APIRouter()
@@ -179,7 +179,8 @@ async def kb_documents(
     invalid) version indexed under another ingest profile than the current
     one (an earlier parser, chunker or embedder; `POST /kbs/{kb}/reindex`).
     Narrowed by document, status, current, stale, a change after `since`, or
-    a metadata filter (only indexed versions that match it); paged with
+    a metadata filter (a queued or failed version by its pushed metadata; not
+    deleted ones); paged with
     `limit` and `cursor`."""
     await intake_kb(user, kb)
     statuses = [s.strip() for s in status.split(",") if s.strip()] if status else None
@@ -188,8 +189,11 @@ async def kb_documents(
     metadata = await query_filter(kb, filters)
     versions = await asyncio.to_thread(intake.list_versions, kb, doc_id, statuses, current, _since(since))
     if metadata:
-        docs = await search.matching_docs(clients.os_client, settings().index, kb, clauses(metadata))
-        versions = [v for v in versions if v["doc"] in docs]
+        indexed, _ = await stats.indexed_documents(clients.os_client, settings().index, kb, clauses(metadata))
+        docs = {d["doc"] for d in indexed}
+        # A queued or failed version is not in the index: by the metadata it was pushed with.
+        versions = [v for v in versions if v["doc"] in docs
+                    or (v["status"] in ("pending", "failed") and matches(v["metadata"], metadata))]
     current_profile = parsing.profile_id(parsing.profile())
     for v in versions:
         v["stale"] = v["status"] in ("indexed", "invalid") and v["profile_id"] != current_profile

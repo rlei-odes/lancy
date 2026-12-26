@@ -186,7 +186,15 @@ def _key(content_hash: str, suffix: str) -> str:
     """The parse cache's key: the file's SHA-256 (as stored with a pushed
     version, so a parse is found without the file: lancy.originals) with the
     parser's versions."""
-    return hashlib.sha256(f"{content_hash}:{version('docling')}:{_reader(suffix)}".encode()).hexdigest()
+    return _digest(content_hash, _parser(suffix))
+
+
+def _parser(suffix: str) -> str:
+    return f"{version('docling')}:{_reader(suffix)}"
+
+
+def _digest(content_hash: str, parser: str) -> str:
+    return hashlib.sha256(f"{content_hash}:{parser}".encode()).hexdigest()
 
 
 def _cache_key(path: Path) -> str:
@@ -237,6 +245,17 @@ def is_cached(path: Path, content_hash: str) -> bool:
     `path`'s suffix (the file need not be there). Blocking."""
     cache_dir = settings().parse_cache_dir
     return cache_dir is not None and _entry(cache_dir, path, content_hash).exists()
+
+
+def with_parse(files: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """Those of the files (SHA-256, suffix) whose parse the cache holds; the
+    files need not be there. Blocking."""
+    cache_dir = settings().parse_cache_dir
+    if cache_dir is None:
+        return set()
+    # The parser's versions looked up once per suffix: slow, and there may be thousands of files.
+    parsers = {suffix: _parser(suffix) for _, suffix in files}
+    return {(h, suffix) for h, suffix in files if (cache_dir / f"{_digest(h, parsers[suffix])}.json").exists()}
 
 
 def parse(path: Path, content_hash: str | None = None) -> ParseResult:

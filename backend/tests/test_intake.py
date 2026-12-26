@@ -299,3 +299,26 @@ def test_a_document_indexed_again_holds_one_set_of_chunks(test_index, tmp_path):
             await store.close_async()
 
     asyncio.run(run())
+
+
+def test_deleting_many_documents_leaves_the_others_and_a_new_current_version(test_index):
+    async def run():
+        await db.init()
+        store, os_client = search.document_store(), search.client()
+        try:
+            await search.ensure_search_pipelines(os_client)
+            await _index(store, os_client, "B", "1")
+            await _index(store, os_client, "C", "1")
+            await store.write_documents_async([Document(content="Klingenhärte im Korpus", embedding=[1.0] * settings().embed_dim,
+                                                        meta={"kb": KB, "doc": "corpus/old.pdf", "chunk_index": 0})])
+            await os_client.indices.flush(index=settings().index)
+            gone = [intake.doc_path(DOC, "C", "1", "Spec_RevC.pdf"), "corpus/old.pdf"]
+            assert await intake.delete_documents(os_client, KB, gone) == {"versions": 1, "corpus_documents": 1, "chunks": 3}
+            # B is current again, in the records and in search.
+            assert _status() == {"B/1": ("indexed", True), "C/1": ("deleted", False)}
+            assert await _found(os_client) == {"B/1": (False, False)}
+        finally:
+            await os_client.close()
+            await store.close_async()
+
+    asyncio.run(run())

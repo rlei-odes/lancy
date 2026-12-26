@@ -528,11 +528,3 @@ def match_lines(lines: list[str], documents: list[dict]) -> dict:
         else:
             missing.append(line)
     return {"found": found, "missing": missing}
-
-
-async def matching_docs(os_client: AsyncOpenSearch, index: str, kb: str, filters: list[dict]) -> set[str]:
-    """The KB's documents (any version) with chunks under the filter."""
-    body = {"size": 0, "query": {"bool": {"filter": [{"term": {"kb": kb}}, *filters]}},
-            "aggs": {"docs": {"terms": {"field": "doc", "size": BROWSE_DOCUMENTS}}}}
-    response = await os_client.search(index=index, body=body)
-    return {b["key"] for b in response["aggregations"]["docs"]["buckets"]}

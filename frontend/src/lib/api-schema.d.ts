@@ -302,6 +302,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/kbs/{kb}/documents/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Delete Documents
+         * @description Delete chosen documents of a KB at once: pushed versions (their records
+         *     stay as tombstones, queued and running jobs are cancelled) and documents
+         *     the corpus ingest loaded. The chosen ones only: what is pushed meanwhile
+         *     stays. Logged as one event.
+         */
+        post: operations["admin_delete_documents_api_v1_admin_kbs__kb__documents_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/kbs/{kb}/fields": {
         parameters: {
             query?: never;
@@ -357,6 +380,29 @@ export interface paths {
          * @description Replace the groups that may read the KB.
          */
         put: operations["admin_kb_groups_api_v1_admin_kbs__kb__groups_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/kbs/{kb}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Reindex Preview
+         * @description What `POST /api/v1/kbs/{kb}/reindex` would work from, for the outdated
+         *     and failed versions (`outdated`) and for all: how many from the cached
+         *     parse (`parsed`), parsed again from the file (`file`), fetched from the
+         *     document source first (`fetch`), or not at all (`missing`).
+         */
+        get: operations["admin_reindex_preview_api_v1_admin_kbs__kb__reindex_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1496,7 +1542,8 @@ export interface paths {
          *     invalid) version indexed under another ingest profile than the current
          *     one (an earlier parser, chunker or embedder; `POST /kbs/{kb}/reindex`).
          *     Narrowed by document, status, current, stale, a change after `since`, or
-         *     a metadata filter (only indexed versions that match it); paged with
+         *     a metadata filter (a queued or failed version by its pushed metadata; not
+         *     deleted ones); paged with
          *     `limit` and `cursor`.
          */
         get: operations["kb_documents_api_v1_kbs__kb__documents_get"];
@@ -2297,6 +2344,11 @@ export interface components {
         DebugSetting: {
             /** On */
             on: boolean;
+        };
+        /** DeleteDocumentsRequest */
+        DeleteDocumentsRequest: {
+            /** Docs */
+            docs: string[];
         };
         /** DirectoryOut */
         DirectoryOut: {
@@ -3791,6 +3843,43 @@ export interface operations {
             };
         };
     };
+    admin_delete_documents_api_v1_admin_kbs__kb__documents_delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteDocumentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_kb_fields_api_v1_admin_kbs__kb__fields_get: {
         parameters: {
             query?: never;
@@ -3884,6 +3973,41 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_reindex_preview_api_v1_admin_kbs__kb__reindex_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: {
+                            [key: string]: number;
+                        };
                     };
                 };
             };

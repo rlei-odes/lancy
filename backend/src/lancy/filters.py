@@ -129,6 +129,27 @@ def clauses(filters: Filters) -> list[dict]:
     return out
 
 
+def matches(metadata: dict, filters: Filters) -> bool:
+    """Whether pushed metadata is under the filter, as `clauses` decides it
+    for a version's chunks: for versions the index does not hold yet, or not
+    any more (queued, failed). A field Lancy sets itself is not in it."""
+    for field, value in filters.items():
+        found = (_extra_values(metadata, field.split(".")[1:]) if field.startswith("extra.")
+                 else [str(v) for v in [metadata.get(field)] if v is not None])
+        if isinstance(value, list):
+            if not set(found) & set(value):
+                return False
+            continue
+        try:
+            day = date.fromisoformat(found[0][:10])
+        except (IndexError, ValueError):
+            return False
+        if (value.from_ and day < value.from_) or (value.to and day > value.to) or (
+                value.years and day.year not in value.years):
+            return False
+    return True
+
+
 def dump(filters: Filters) -> dict:
     """The filter as JSON, for the app database and responses."""
     return {k: v if isinstance(v, list) else v.model_dump(mode="json", by_alias=True, exclude_defaults=True)
