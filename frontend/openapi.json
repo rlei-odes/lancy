@@ -1,6 +1,46 @@
 {
  "components": {
   "schemas": {
+   "AliasIn": {
+    "properties": {
+     "alias": {
+      "title": "Alias",
+      "type": "string"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
+     "match_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "any",
+         "metadata_or_context",
+         "metadata_only"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match Mode"
+     }
+    },
+    "required": [
+     "alias"
+    ],
+    "title": "AliasIn",
+    "type": "object"
+   },
    "AnalyzeRequest": {
     "properties": {
      "doc": {
@@ -1577,6 +1617,452 @@
     "title": "DocumentSourceRequest",
     "type": "object"
    },
+   "EntityBulkBody": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/EntityBulkItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "max_drop_percent": {
+      "default": 20,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Max Drop Percent",
+      "type": "integer"
+     },
+     "mode": {
+      "default": "upsert",
+      "enum": [
+       "upsert",
+       "snapshot"
+      ],
+      "title": "Mode",
+      "type": "string"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "EntityBulkBody",
+    "type": "object"
+   },
+   "EntityBulkItem": {
+    "properties": {
+     "active": {
+      "default": true,
+      "title": "Active",
+      "type": "boolean"
+     },
+     "aliases": {
+      "default": [],
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/AliasIn"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "title": "Aliases",
+      "type": "array"
+     },
+     "attributes": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Attributes",
+      "type": "object"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "match_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "any",
+         "metadata_or_context",
+         "metadata_only"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match Mode"
+     },
+     "relations": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/RelationIn"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relations"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "title": "EntityBulkItem",
+    "type": "object"
+   },
+   "EntityQueuePauseRequest": {
+    "properties": {
+     "paused": {
+      "title": "Paused",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "paused"
+    ],
+    "title": "EntityQueuePauseRequest",
+    "type": "object"
+   },
+   "EntityTypeBody": {
+    "properties": {
+     "context_words": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Context Words",
+      "type": "array"
+     },
+     "description": {
+      "title": "Description",
+      "type": "string"
+     },
+     "key_pattern": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key Pattern"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "metadata_fields": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Metadata Fields",
+      "type": "array"
+     }
+    },
+    "required": [
+     "label",
+     "description"
+    ],
+    "title": "EntityTypeBody",
+    "type": "object"
+   },
+   "EntityUpsertBody": {
+    "properties": {
+     "active": {
+      "default": true,
+      "title": "Active",
+      "type": "boolean"
+     },
+     "aliases": {
+      "default": [],
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/AliasIn"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "title": "Aliases",
+      "type": "array"
+     },
+     "attributes": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Attributes",
+      "type": "object"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "match_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "any",
+         "metadata_or_context",
+         "metadata_only"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match Mode"
+     },
+     "relations": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/RelationIn"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relations"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     }
+    },
+    "title": "EntityUpsertBody",
+    "type": "object"
+   },
+   "ErpEventBulkBody": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/ErpEventIn"
+      },
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "ErpEventBulkBody",
+    "type": "object"
+   },
+   "ErpEventIn": {
+    "properties": {
+     "attributes": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Attributes",
+      "type": "object"
+     },
+     "category": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Category"
+     },
+     "entities": {
+      "items": {
+       "$ref": "#/components/schemas/EventEntityRef"
+      },
+      "title": "Entities",
+      "type": "array"
+     },
+     "event_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Event Date"
+     },
+     "external_id": {
+      "title": "External Id",
+      "type": "string"
+     },
+     "kb": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kb"
+     },
+     "references": {
+      "default": [],
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/components/schemas/EventRefIn"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "title": "References",
+      "type": "array"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "summary": {
+      "title": "Summary",
+      "type": "string"
+     }
+    },
+    "required": [
+     "external_id",
+     "summary",
+     "entities"
+    ],
+    "title": "ErpEventIn",
+    "type": "object"
+   },
+   "EventEntityRef": {
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "key"
+    ],
+    "title": "EventEntityRef",
+    "type": "object"
+   },
+   "EventRefIn": {
+    "properties": {
+     "match_mode": {
+      "anyOf": [
+       {
+        "enum": [
+         "any",
+         "metadata_or_context",
+         "metadata_only"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Match Mode"
+     },
+     "ref": {
+      "title": "Ref",
+      "type": "string"
+     },
+     "ref_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Type"
+     }
+    },
+    "required": [
+     "ref"
+    ],
+    "title": "EventRefIn",
+    "type": "object"
+   },
+   "ExplicitDocumentsBody": {
+    "properties": {
+     "doc_ids": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Doc Ids",
+      "type": "array"
+     }
+    },
+    "required": [
+     "doc_ids"
+    ],
+    "title": "ExplicitDocumentsBody",
+    "type": "object"
+   },
    "FailedRequest": {
     "properties": {
      "cancelled": {
@@ -2060,6 +2546,41 @@
      "kbs"
     ],
     "title": "Me",
+    "type": "object"
+   },
+   "NightWindow": {
+    "properties": {
+     "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "end": {
+      "default": "06:00",
+      "title": "End",
+      "type": "string"
+     },
+     "mode": {
+      "default": "all",
+      "enum": [
+       "all",
+       "summarize_only"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "start": {
+      "default": "22:00",
+      "title": "Start",
+      "type": "string"
+     },
+     "timezone": {
+      "default": "Europe/Zurich",
+      "title": "Timezone",
+      "type": "string"
+     }
+    },
+    "title": "NightWindow",
     "type": "object"
    },
    "OtherDocument": {
@@ -2651,6 +3172,35 @@
      }
     },
     "title": "ReindexRequest",
+    "type": "object"
+   },
+   "RelationIn": {
+    "properties": {
+     "attributes": {
+      "additionalProperties": true,
+      "default": {},
+      "title": "Attributes",
+      "type": "object"
+     },
+     "rel": {
+      "title": "Rel",
+      "type": "string"
+     },
+     "target_key": {
+      "title": "Target Key",
+      "type": "string"
+     },
+     "target_type": {
+      "title": "Target Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "rel",
+     "target_type",
+     "target_key"
+    ],
+    "title": "RelationIn",
     "type": "object"
    },
    "RenameRequest": {
@@ -3814,6 +4364,176 @@
     "summary": "Admin Test Directory"
    }
   },
+  "/api/v1/admin/entity-queue": {
+   "get": {
+    "description": "The Entity & Timeline Queue (ADR 0005): night window status, pause\nstate, queued linking/summarization jobs, running jobs and recent outcomes.",
+    "operationId": "admin_entity_queue_api_v1_admin_entity_queue_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "finished",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "done",
+          "failed",
+          "cancelled"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Finished"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Entity Queue Api V1 Admin Entity Queue Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Entity Queue"
+   }
+  },
+  "/api/v1/admin/entity-queue/jobs/{job_id}/cancel": {
+   "post": {
+    "description": "Cancel a queued entity job.",
+    "operationId": "admin_cancel_entity_job_api_v1_admin_entity_queue_jobs__job_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Cancel Entity Job Api V1 Admin Entity Queue Jobs  Job Id  Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Cancel Entity Job"
+   }
+  },
+  "/api/v1/admin/entity-queue/paused": {
+   "put": {
+    "description": "Pause or resume the Entity & Timeline Queue.",
+    "operationId": "admin_entity_queue_pause_api_v1_admin_entity_queue_paused_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityQueuePauseRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Entity Queue Pause Api V1 Admin Entity Queue Paused Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Entity Queue Pause"
+   }
+  },
+  "/api/v1/admin/entity-queue/run-now": {
+   "post": {
+    "description": "Drain queued entity & timeline jobs immediately outside the night window.",
+    "operationId": "admin_entity_queue_run_now_api_v1_admin_entity_queue_run_now_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Entity Queue Run Now Api V1 Admin Entity Queue Run Now Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Entity Queue Run Now"
+   }
+  },
   "/api/v1/admin/events": {
    "get": {
     "description": "The event log, newest first: logins and ingestion results (lancy.events),\nfiltered by kind, outcome, KB and the last so many days.",
@@ -4653,6 +5373,66 @@
      }
     },
     "summary": "Admin Check Llm"
+   }
+  },
+  "/api/v1/admin/night-window": {
+   "get": {
+    "description": "Current night-window configuration and whether it is active now.",
+    "operationId": "admin_night_window_api_v1_admin_night_window_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Night Window Api V1 Admin Night Window Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Night Window"
+   },
+   "put": {
+    "description": "Update the night window for entity & timeline background work.",
+    "operationId": "admin_set_night_window_api_v1_admin_night_window_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NightWindow"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Set Night Window Api V1 Admin Night Window Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Night Window"
    }
   },
   "/api/v1/admin/originals": {
@@ -6297,6 +7077,714 @@
     "summary": "Stream In Conversation"
    }
   },
+  "/api/v1/entities/{type}": {
+   "get": {
+    "description": "List master data objects of one type for reconciliation (cursor-paged).",
+    "operationId": "list_entities_api_v1_entities__type__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "description": "true: active only; false: inactive only",
+      "in": "query",
+      "name": "active",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "true: active only; false: inactive only",
+       "title": "Active"
+      }
+     },
+     {
+      "description": "ISO 8601: only entities updated after it",
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "ISO 8601: only entities updated after it",
+       "title": "Since"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "default": "key",
+       "enum": [
+        "key",
+        "updated"
+       ],
+       "title": "Sort",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 1000,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Limit"
+      }
+     },
+     {
+      "description": "X-Next-Cursor of the previous page",
+      "in": "query",
+      "name": "cursor",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "X-Next-Cursor of the previous page",
+       "title": "Cursor"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response List Entities Api V1 Entities  Type  Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Entities"
+   }
+  },
+  "/api/v1/entities/{type}/bulk": {
+   "post": {
+    "description": "Upsert a batch of master data objects, or apply a full snapshot that\nsoft-deactivates missing keys (guarded by `max_drop_percent`).",
+    "operationId": "bulk_entities_api_v1_entities__type__bulk_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityBulkBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bulk Entities Api V1 Entities  Type  Bulk Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bulk Entities"
+   }
+  },
+  "/api/v1/entities/{type}/{key}": {
+   "delete": {
+    "description": "Soft-deactivate a master data object (historical links are preserved).",
+    "operationId": "delete_entity_api_v1_entities__type___key__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Entity Api V1 Entities  Type   Key  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Entity"
+   },
+   "get": {
+    "description": "One master data object with its aliases and relations.",
+    "operationId": "get_entity_api_v1_entities__type___key__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Entity Api V1 Entities  Type   Key  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Entity"
+   },
+   "put": {
+    "description": "Idempotently create or update one master data object with its aliases\nand outgoing relations.",
+    "operationId": "put_entity_api_v1_entities__type___key__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityUpsertBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Entity Api V1 Entities  Type   Key  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Entity"
+   }
+  },
+  "/api/v1/entities/{type}/{key}/related": {
+   "get": {
+    "description": "Entities connected to this one through `entity_edge`, up to 3 hops.",
+    "operationId": "get_related_entities_api_v1_entities__type___key__related_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "target_type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Target Type"
+      }
+     },
+     {
+      "in": "query",
+      "name": "max_hops",
+      "required": false,
+      "schema": {
+       "default": 1,
+       "maximum": 3,
+       "minimum": 1,
+       "title": "Max Hops",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Related Entities Api V1 Entities  Type   Key  Related Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Related Entities"
+   }
+  },
+  "/api/v1/entity-events": {
+   "get": {
+    "description": "List timeline events, optionally narrowed to one entity, origin or KB.",
+    "operationId": "get_entity_events_api_v1_entity_events_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "entity_type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Entity Type"
+      }
+     },
+     {
+      "in": "query",
+      "name": "entity_key",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Entity Key"
+      }
+     },
+     {
+      "in": "query",
+      "name": "origin",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "erp",
+          "document"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Origin"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kb",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kb"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Get Entity Events Api V1 Entity Events Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Entity Events"
+   }
+  },
+  "/api/v1/entity-events/bulk": {
+   "post": {
+    "description": "Idempotently push ERP timeline events (sales orders, deliveries, batches)\nlinked to one or more master data objects, with optional transaction\nreferences for automatic document bridging.",
+    "operationId": "bulk_erp_events_api_v1_entity_events_bulk_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ErpEventBulkBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bulk Erp Events Api V1 Entity Events Bulk Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bulk Erp Events"
+   }
+  },
+  "/api/v1/entity-events/{external_id}": {
+   "delete": {
+    "description": "Delete a pushed ERP event and its references.",
+    "operationId": "delete_erp_event_api_v1_entity_events__external_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "external_id",
+      "required": true,
+      "schema": {
+       "title": "External Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Erp Event Api V1 Entity Events  External Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Erp Event"
+   }
+  },
+  "/api/v1/entity-types": {
+   "get": {
+    "description": "List registered master data types.",
+    "operationId": "get_entity_types_api_v1_entity_types_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Get Entity Types Api V1 Entity Types Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Get Entity Types"
+   }
+  },
+  "/api/v1/entity-types/{type}": {
+   "put": {
+    "description": "Register or update a master data type (e.g. project, customer).",
+    "operationId": "put_entity_type_api_v1_entity_types__type__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntityTypeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Entity Type Api V1 Entity Types  Type  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Entity Type"
+   }
+  },
   "/api/v1/internal/jobs/claim": {
    "post": {
     "description": "The oldest queued job, now running, with its version (file name and\nmetadata as pushed) and the KB's document source (where the original is\nfetched from when it is not kept); 204 when the queue is empty or the\ningest is stopped.",
@@ -7561,6 +9049,137 @@
      }
     },
     "summary": "Push Document"
+   }
+  },
+  "/api/v1/kbs/{kb}/entities/{type}/{key}/documents": {
+   "get": {
+    "description": "Documents linked to an entity within one KB.",
+    "operationId": "get_entity_documents_api_v1_kbs__kb__entities__type___key__documents_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Get Entity Documents Api V1 Kbs  Kb  Entities  Type   Key  Documents Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Entity Documents"
+   },
+   "put": {
+    "description": "Push explicit `(entity -> doc_id)` subject links for a KB when an\nexternal system already knows which documents belong to an entity.",
+    "operationId": "put_explicit_documents_api_v1_kbs__kb__entities__type___key__documents_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExplicitDocumentsBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Explicit Documents Api V1 Kbs  Kb  Entities  Type   Key  Documents Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Explicit Documents"
    }
   },
   "/api/v1/kbs/{kb}/file": {

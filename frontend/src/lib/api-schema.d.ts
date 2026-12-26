@@ -137,6 +137,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/entity-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Entity Queue
+         * @description The Entity & Timeline Queue (ADR 0005): night window status, pause
+         *     state, queued linking/summarization jobs, running jobs and recent outcomes.
+         */
+        get: operations["admin_entity_queue_api_v1_admin_entity_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/entity-queue/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Cancel Entity Job
+         * @description Cancel a queued entity job.
+         */
+        post: operations["admin_cancel_entity_job_api_v1_admin_entity_queue_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/entity-queue/paused": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin Entity Queue Pause
+         * @description Pause or resume the Entity & Timeline Queue.
+         */
+        put: operations["admin_entity_queue_pause_api_v1_admin_entity_queue_paused_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/entity-queue/run-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Entity Queue Run Now
+         * @description Drain queued entity & timeline jobs immediately outside the night window.
+         */
+        post: operations["admin_entity_queue_run_now_api_v1_admin_entity_queue_run_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/events": {
         parameters: {
             query?: never;
@@ -476,6 +557,30 @@ export interface paths {
          *     JSON output.
          */
         post: operations["admin_check_llm_api_v1_admin_llm_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/night-window": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Night Window
+         * @description Current night-window configuration and whether it is active now.
+         */
+        get: operations["admin_night_window_api_v1_admin_night_window_get"];
+        /**
+         * Admin Set Night Window
+         * @description Update the night window for entity & timeline background work.
+         */
+        put: operations["admin_set_night_window_api_v1_admin_night_window_put"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1267,6 +1372,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entities/{type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Entities
+         * @description List master data objects of one type for reconciliation (cursor-paged).
+         */
+        get: operations["list_entities_api_v1_entities__type__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{type}/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Entities
+         * @description Upsert a batch of master data objects, or apply a full snapshot that
+         *     soft-deactivates missing keys (guarded by `max_drop_percent`).
+         */
+        post: operations["bulk_entities_api_v1_entities__type__bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{type}/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity
+         * @description One master data object with its aliases and relations.
+         */
+        get: operations["get_entity_api_v1_entities__type___key__get"];
+        /**
+         * Put Entity
+         * @description Idempotently create or update one master data object with its aliases
+         *     and outgoing relations.
+         */
+        put: operations["put_entity_api_v1_entities__type___key__put"];
+        post?: never;
+        /**
+         * Delete Entity
+         * @description Soft-deactivate a master data object (historical links are preserved).
+         */
+        delete: operations["delete_entity_api_v1_entities__type___key__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entities/{type}/{key}/related": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Related Entities
+         * @description Entities connected to this one through `entity_edge`, up to 3 hops.
+         */
+        get: operations["get_related_entities_api_v1_entities__type___key__related_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity Events
+         * @description List timeline events, optionally narrowed to one entity, origin or KB.
+         */
+        get: operations["get_entity_events_api_v1_entity_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-events/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Erp Events
+         * @description Idempotently push ERP timeline events (sales orders, deliveries, batches)
+         *     linked to one or more master data objects, with optional transaction
+         *     references for automatic document bridging.
+         */
+        post: operations["bulk_erp_events_api_v1_entity_events_bulk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-events/{external_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Erp Event
+         * @description Delete a pushed ERP event and its references.
+         */
+        delete: operations["delete_erp_event_api_v1_entity_events__external_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity Types
+         * @description List registered master data types.
+         */
+        get: operations["get_entity_types_api_v1_entity_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types/{type}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Entity Type
+         * @description Register or update a master data type (e.g. project, customer).
+         */
+        put: operations["put_entity_type_api_v1_entity_types__type__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/internal/jobs/claim": {
         parameters: {
             query?: never;
@@ -1656,6 +1953,31 @@ export interface paths {
         patch: operations["set_version_status_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__patch"];
         trace?: never;
     };
+    "/api/v1/kbs/{kb}/entities/{type}/{key}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity Documents
+         * @description Documents linked to an entity within one KB.
+         */
+        get: operations["get_entity_documents_api_v1_kbs__kb__entities__type___key__documents_get"];
+        /**
+         * Put Explicit Documents
+         * @description Push explicit `(entity -> doc_id)` subject links for a KB when an
+         *     external system already knows which documents belong to an entity.
+         */
+        put: operations["put_explicit_documents_api_v1_kbs__kb__entities__type___key__documents_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kbs/{kb}/file": {
         parameters: {
             query?: never;
@@ -1983,6 +2305,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AliasIn */
+        AliasIn: {
+            /** Alias */
+            alias: string;
+            /** Kind */
+            kind?: string | null;
+            /** Match Mode */
+            match_mode?: ("any" | "metadata_or_context" | "metadata_only") | null;
+        };
         /** AnalyzeRequest */
         AnalyzeRequest: {
             /** Doc */
@@ -2618,6 +2949,159 @@ export interface components {
             /** Source */
             source?: string | null;
         };
+        /** EntityBulkBody */
+        EntityBulkBody: {
+            /** Items */
+            items: components["schemas"]["EntityBulkItem"][];
+            /**
+             * Max Drop Percent
+             * @default 20
+             */
+            max_drop_percent: number;
+            /**
+             * Mode
+             * @default upsert
+             * @enum {string}
+             */
+            mode: "upsert" | "snapshot";
+        };
+        /** EntityBulkItem */
+        EntityBulkItem: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: (components["schemas"]["AliasIn"] | string)[];
+            /**
+             * Attributes
+             * @default {}
+             */
+            attributes: {
+                [key: string]: unknown;
+            };
+            /** Key */
+            key: string;
+            /** Label */
+            label?: string | null;
+            /** Match Mode */
+            match_mode?: ("any" | "metadata_or_context" | "metadata_only") | null;
+            /** Relations */
+            relations?: components["schemas"]["RelationIn"][] | null;
+            /** Status */
+            status?: string | null;
+        };
+        /** EntityQueuePauseRequest */
+        EntityQueuePauseRequest: {
+            /** Paused */
+            paused: boolean;
+        };
+        /** EntityTypeBody */
+        EntityTypeBody: {
+            /**
+             * Context Words
+             * @default []
+             */
+            context_words: string[];
+            /** Description */
+            description: string;
+            /** Key Pattern */
+            key_pattern?: string | null;
+            /** Label */
+            label: string;
+            /**
+             * Metadata Fields
+             * @default []
+             */
+            metadata_fields: string[];
+        };
+        /** EntityUpsertBody */
+        EntityUpsertBody: {
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /**
+             * Aliases
+             * @default []
+             */
+            aliases: (components["schemas"]["AliasIn"] | string)[];
+            /**
+             * Attributes
+             * @default {}
+             */
+            attributes: {
+                [key: string]: unknown;
+            };
+            /** Label */
+            label?: string | null;
+            /** Match Mode */
+            match_mode?: ("any" | "metadata_or_context" | "metadata_only") | null;
+            /** Relations */
+            relations?: components["schemas"]["RelationIn"][] | null;
+            /** Status */
+            status?: string | null;
+        };
+        /** ErpEventBulkBody */
+        ErpEventBulkBody: {
+            /** Items */
+            items: components["schemas"]["ErpEventIn"][];
+        };
+        /** ErpEventIn */
+        ErpEventIn: {
+            /**
+             * Attributes
+             * @default {}
+             */
+            attributes: {
+                [key: string]: unknown;
+            };
+            /** Category */
+            category?: string | null;
+            /** Entities */
+            entities: components["schemas"]["EventEntityRef"][];
+            /** Event Date */
+            event_date?: string | null;
+            /** External Id */
+            external_id: string;
+            /** Kb */
+            kb?: string | null;
+            /**
+             * References
+             * @default []
+             */
+            references: (components["schemas"]["EventRefIn"] | string)[];
+            /** Status */
+            status?: string | null;
+            /** Summary */
+            summary: string;
+        };
+        /** EventEntityRef */
+        EventEntityRef: {
+            /** Key */
+            key: string;
+            /** Type */
+            type: string;
+        };
+        /** EventRefIn */
+        EventRefIn: {
+            /** Match Mode */
+            match_mode?: ("any" | "metadata_or_context" | "metadata_only") | null;
+            /** Ref */
+            ref: string;
+            /** Ref Type */
+            ref_type?: string | null;
+        };
+        /** ExplicitDocumentsBody */
+        ExplicitDocumentsBody: {
+            /** Doc Ids */
+            doc_ids: string[];
+        };
         /** FailedRequest */
         FailedRequest: {
             /**
@@ -2813,6 +3297,35 @@ export interface components {
             thinking_levels: string[];
             /** Username */
             username: string;
+        };
+        /** NightWindow */
+        NightWindow: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /**
+             * End
+             * @default 06:00
+             */
+            end: string;
+            /**
+             * Mode
+             * @default all
+             * @enum {string}
+             */
+            mode: "all" | "summarize_only";
+            /**
+             * Start
+             * @default 22:00
+             */
+            start: string;
+            /**
+             * Timezone
+             * @default Europe/Zurich
+             */
+            timezone: string;
         };
         /**
          * OtherDocument
@@ -3018,6 +3531,22 @@ export interface components {
              * @default false
              */
             everything: boolean;
+        };
+        /** RelationIn */
+        RelationIn: {
+            /**
+             * Attributes
+             * @default {}
+             */
+            attributes: {
+                [key: string]: unknown;
+            };
+            /** Rel */
+            rel: string;
+            /** Target Key */
+            target_key: string;
+            /** Target Type */
+            target_type: string;
         };
         /** RenameRequest */
         RenameRequest: {
@@ -3590,6 +4119,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_entity_queue_api_v1_admin_entity_queue_get: {
+        parameters: {
+            query?: {
+                finished?: ("done" | "failed" | "cancelled") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_cancel_entity_job_api_v1_admin_entity_queue_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_entity_queue_pause_api_v1_admin_entity_queue_paused_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityQueuePauseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_entity_queue_run_now_api_v1_admin_entity_queue_run_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -4179,6 +4832,63 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_night_window_api_v1_admin_night_window_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    admin_set_night_window_api_v1_admin_night_window_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NightWindow"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -5555,6 +6265,393 @@ export interface operations {
             };
         };
     };
+    list_entities_api_v1_entities__type__get: {
+        parameters: {
+            query?: {
+                /** @description true: active only; false: inactive only */
+                active?: boolean | null;
+                /** @description ISO 8601: only entities updated after it */
+                since?: string | null;
+                sort?: "key" | "updated";
+                limit?: number | null;
+                /** @description X-Next-Cursor of the previous page */
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_entities_api_v1_entities__type__bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityBulkBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_entity_api_v1_entities__type___key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_entity_api_v1_entities__type___key__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityUpsertBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_entity_api_v1_entities__type___key__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_related_entities_api_v1_entities__type___key__related_get: {
+        parameters: {
+            query?: {
+                target_type?: string | null;
+                max_hops?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_entity_events_api_v1_entity_events_get: {
+        parameters: {
+            query?: {
+                entity_type?: string | null;
+                entity_key?: string | null;
+                origin?: ("erp" | "document") | null;
+                kb?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_erp_events_api_v1_entity_events_bulk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ErpEventBulkBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_erp_event_api_v1_entity_events__external_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                external_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_entity_types_api_v1_entity_types_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+        };
+    };
+    put_entity_type_api_v1_entity_types__type__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntityTypeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     claim_job_api_v1_internal_jobs_claim_post: {
         parameters: {
             query?: never;
@@ -6215,6 +7312,80 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StatusRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_entity_documents_api_v1_kbs__kb__entities__type___key__documents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_explicit_documents_api_v1_kbs__kb__entities__type___key__documents_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplicitDocumentsBody"];
             };
         };
         responses: {
