@@ -294,6 +294,7 @@ async def summarize_document(os_client: AsyncOpenSearch, kb: str, doc: str) -> d
         chunk_blocks.append(f'<chunk id="{handle}">\n{text}\n</chunk>')
 
     user_msg = (
+        f"Today's date: {date.today().isoformat()}\n"
         f"Document: {doc_title}\n"
         + (f"Type: {doc_type}\n" if doc_type else "")
         + (f"Document date: {doc_date}\n" if doc_date else "")
@@ -435,7 +436,11 @@ async def summarize_entity(kb: str, type_: str, key: str) -> dict[str, Any]:
             )
 
     safe_user = "\n".join(lines).replace("</entity_data", "</ entity_data")
-    user_msg = f"<entity_data>\n{safe_user}\n</entity_data>\n\nWrite the concise chronological context brief."
+    user_msg = (
+        f"<entity_data>\n{safe_user}\n</entity_data>\n\n"
+        f"Today's date: {date.today().isoformat()}.\n\n"
+        "Write the concise chronological context brief in Markdown."
+    )
     schema = _brief_schema(list(handle_to_chunk.keys()))
     parsed = await _call_json(
         [ChatMessage.from_system(_brief_system(brief_lang)), ChatMessage.from_user(user_msg)],

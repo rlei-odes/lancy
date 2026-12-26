@@ -14,6 +14,7 @@ import hashlib
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import date
 
 from haystack import Document
 from haystack.components.generators.chat import OpenAIChatGenerator
@@ -45,7 +46,7 @@ of a statement by its id in square brackets, such as [S3], at the end of the \
 sentence or table row it supports; cite only ids of the sources given. No \
 preamble about what you are going to do, no closing remarks."""
 
-USER_TEMPLATE = "{sources}\n\n{conversation}\n\nRequest: {question}\n\nWrite in {language}."
+USER_TEMPLATE = "{sources}\n\n{conversation}\n\nToday's date: {today}.\n\nRequest: {question}\n\nWrite in {language}."
 
 PROMPT_VERSION = "open-" + hashlib.sha256((SYSTEM_PROMPT + USER_TEMPLATE).encode()).hexdigest()[:12]
 
@@ -71,7 +72,8 @@ def prompt(question: str, documents: list[Document], conversation: str, lang: st
     conversation, the request."""
     blocks = "\n\n".join(answer._source_block(answer.handle(i), d) for i, d in enumerate(documents, start=1))
     return [ChatMessage.from_system(SYSTEM_PROMPT),
-            ChatMessage.from_user(USER_TEMPLATE.format(sources=blocks, conversation=conversation, question=question,
+            ChatMessage.from_user(USER_TEMPLATE.format(sources=blocks, conversation=conversation,
+                                                       today=date.today().isoformat(), question=question,
                                                        language=language.name(lang)))]
 
 

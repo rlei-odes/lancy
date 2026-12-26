@@ -18,6 +18,7 @@ import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
+from datetime import date
 
 from haystack import Document, component
 from haystack.components.generators.chat import OpenAIChatGenerator
@@ -75,7 +76,9 @@ what the sources do say about it; name what is missing in "missing".
 
 # The language is named explicitly: with sources mostly in German, "the
 # language of the question" alone gets German answers to English questions.
-USER_TEMPLATE = "{sources}\n\nQuestion: {question}\n\nAnswer in {language}."
+# Today's date sits after `{sources}` so turns over the same sources keep their
+# vLLM prefix cache, and uses date-only ISO format (never hours/minutes).
+USER_TEMPLATE = "{sources}\n\nToday's date: {today}.\n\nQuestion: {question}\n\nAnswer in {language}."
 
 # Added to the user message only when a source is from a superseded or invalid
 # document version (searched only on request), so every other prompt stays as
@@ -91,7 +94,7 @@ SUPERSEDED_NOTE = (
 # context for reading it. The first turn's prompt stays as it was.
 FOLLOWUP_TEMPLATE = (
     "{sources}\n\n{conversation}\n\nThe conversation above is context for reading the question, not a source: "
-    "state only what the sources support.\n\nQuestion: {question}\n\nAnswer in {language}."
+    "state only what the sources support.\n\nToday's date: {today}.\n\nQuestion: {question}\n\nAnswer in {language}."
 )
 
 # Recorded with each answer, so an answer can be traced to the prompt that
@@ -534,12 +537,13 @@ def prompt(question: str, documents: list[Document], conversation: str | None, l
     conversation (a follow-up) and the question. The sources come first, so
     turns over the same sources share a prefix that vLLM's prefix cache keeps."""
     blocks = "\n\n".join(_source_block(handle(i), d) for i, d in enumerate(documents, start=1))
+    today = date.today().isoformat()
     return [
         ChatMessage.from_system(SYSTEM_PROMPT),
         ChatMessage.from_user(
-            (USER_TEMPLATE.format(sources=blocks, question=question, language=language.name(lang))
+            (USER_TEMPLATE.format(sources=blocks, today=today, question=question, language=language.name(lang))
              if conversation is None else
-             FOLLOWUP_TEMPLATE.format(sources=blocks, conversation=conversation, question=question,
+             FOLLOWUP_TEMPLATE.format(sources=blocks, conversation=conversation, today=today, question=question,
                                       language=language.name(lang)))
             + (SUPERSEDED_NOTE if any(_hidden(d) for d in documents) else "")
         ),

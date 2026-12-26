@@ -34,6 +34,7 @@ import threading
 import time
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
+from datetime import date
 
 from haystack import Document
 from haystack.components.agents import Agent
@@ -306,8 +307,12 @@ async def gather(
     loop = Agent(chat_generator=llm, tools=tools, system_prompt=system_prompt, exit_conditions=["done"],
                  max_agent_steps=agent_searches + 2, hooks={"before_llm": [turn_starts], "before_tool": [stop_on_repeat]})
     passages = pool.blocks(pool.documents) if pool.documents else "No passages yet."
-    message = f"{passages}\n\nQuestion: {question}" if conversation is None else \
-        f"{passages}\n\n{conversation}\n\nQuestion: {question}"
+    today = date.today().isoformat()
+    message = (
+        f"{passages}\n\nToday's date: {today}.\n\nQuestion: {question}"
+        if conversation is None
+        else f"{passages}\n\n{conversation}\n\nToday's date: {today}.\n\nQuestion: {question}"
+    )
     t0 = time.perf_counter()
     # Streamed only for a live view, which shows the turn's tokens.
     streamed = emit is not _no_emit

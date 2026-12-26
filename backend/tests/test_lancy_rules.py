@@ -608,3 +608,23 @@ def test_malformed_streamed_claim_raises_invalid_reply_with_full_reply():
         asyncio.run(answer.answer(BrokenStream(), "Warum?", [Document(content="x", meta={"doc": "a"})], on_claim=noop))
     assert exc.value.reply == bad
     assert asyncio.run(scope.budget(context=100)) == 0
+
+
+def test_prompts_include_todays_date_after_sources():
+    from datetime import date
+
+    from haystack import Document
+
+    from lancy import open_answer
+
+    today = f"Today's date: {date.today().isoformat()}."
+    doc = Document(content="Text", meta={"doc": "a"})
+
+    first = answer.prompt("Was ist aktuell?", [doc], None, "de")[1].text
+    assert first.index("</source>") < first.index(today) < first.index("Question:")
+
+    followup = answer.prompt("Und jetzt?", [doc], "<conversation>\nQuestion: Q\nAnswer: A\n</conversation>", "de")[1].text
+    assert followup.index("</source>") < followup.index(today) < followup.index("Question: Und jetzt?")
+
+    open_msg = open_answer.prompt("Fasse zusammen", [doc], "<conversation>\nQuestion: Q\nAnswer: A\n</conversation>", "de")[1].text
+    assert open_msg.index("</source>") < open_msg.index(today) < open_msg.index("Request: Fasse zusammen")
