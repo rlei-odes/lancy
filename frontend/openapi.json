@@ -119,6 +119,15 @@
       "title": "Agent",
       "type": "boolean"
      },
+     "entities": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/EntityScopeRef"
+      },
+      "maxItems": 10,
+      "title": "Entities",
+      "type": "array"
+     },
      "filters": {
       "additionalProperties": {
        "anyOf": [
@@ -136,6 +145,11 @@
       "default": {},
       "title": "Filters",
       "type": "object"
+     },
+     "include_entity_mentions": {
+      "default": false,
+      "title": "Include Entity Mentions",
+      "type": "boolean"
      },
      "include_superseded": {
       "default": false,
@@ -773,6 +787,14 @@
       "title": "Documents",
       "type": "array"
      },
+     "entities": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/EntityScopeRef"
+      },
+      "title": "Entities",
+      "type": "array"
+     },
      "filters": {
       "additionalProperties": true,
       "default": {},
@@ -782,6 +804,11 @@
      "id": {
       "title": "Id",
       "type": "string"
+     },
+     "include_entity_mentions": {
+      "default": false,
+      "title": "Include Entity Mentions",
+      "type": "boolean"
      },
      "kb": {
       "title": "Kb",
@@ -822,6 +849,15 @@
       "title": "Documents",
       "type": "array"
      },
+     "entities": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/EntityScopeRef"
+      },
+      "maxItems": 10,
+      "title": "Entities",
+      "type": "array"
+     },
      "filters": {
       "additionalProperties": {
        "anyOf": [
@@ -839,6 +875,11 @@
       "default": {},
       "title": "Filters",
       "type": "object"
+     },
+     "include_entity_mentions": {
+      "default": false,
+      "title": "Include Entity Mentions",
+      "type": "boolean"
      },
      "kb": {
       "title": "Kb",
@@ -872,6 +913,14 @@
       "title": "Documents",
       "type": "array"
      },
+     "entities": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/EntityScopeRef"
+      },
+      "title": "Entities",
+      "type": "array"
+     },
      "filters": {
       "additionalProperties": true,
       "default": {},
@@ -881,6 +930,11 @@
      "id": {
       "title": "Id",
       "type": "string"
+     },
+     "include_entity_mentions": {
+      "default": false,
+      "title": "Include Entity Mentions",
+      "type": "boolean"
      },
      "kb": {
       "title": "Kb",
@@ -1751,6 +1805,46 @@
      "paused"
     ],
     "title": "EntityQueuePauseRequest",
+    "type": "object"
+   },
+   "EntityScopeRef": {
+    "properties": {
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     },
+     "type_label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Type Label"
+     }
+    },
+    "required": [
+     "type",
+     "key"
+    ],
+    "title": "EntityScopeRef",
     "type": "object"
    },
    "EntityTypeBody": {
@@ -9051,6 +9145,93 @@
     "summary": "Push Document"
    }
   },
+  "/api/v1/kbs/{kb}/entities/suggest": {
+   "get": {
+    "description": "Autocomplete suggestions for `@` mentions in chat and search.",
+    "operationId": "suggest_entities_api_v1_kbs__kb__entities_suggest_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Prefix or substring matching key, alias or label",
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "description": "Prefix or substring matching key, alias or label",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Restrict suggestions to one entity type",
+      "in": "query",
+      "name": "type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Restrict suggestions to one entity type",
+       "title": "Type"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 12,
+       "maximum": 50,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Suggest Entities Api V1 Kbs  Kb  Entities Suggest Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Suggest Entities"
+   }
+  },
   "/api/v1/kbs/{kb}/entities/{type}/{key}/documents": {
    "get": {
     "description": "Documents linked to an entity within one KB.",
@@ -9180,6 +9361,90 @@
      }
     },
     "summary": "Put Explicit Documents"
+   }
+  },
+  "/api/v1/kbs/{kb}/entities/{type}/{key}/timeline": {
+   "get": {
+    "description": "Chronological Entity Timeline within one KB: master data header,\naliases, relations, precomputed brief, ERP + document events, and linked\ndocuments.",
+    "operationId": "get_entity_timeline_api_v1_kbs__kb__entities__type___key__timeline_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "type",
+      "required": true,
+      "schema": {
+       "title": "Type",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Include documents that only mention the entity",
+      "in": "query",
+      "name": "include_mentions",
+      "required": false,
+      "schema": {
+       "default": true,
+       "description": "Include documents that only mention the entity",
+       "title": "Include Mentions",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Entity Timeline Api V1 Kbs  Kb  Entities  Type   Key  Timeline Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Entity Timeline"
    }
   },
   "/api/v1/kbs/{kb}/file": {

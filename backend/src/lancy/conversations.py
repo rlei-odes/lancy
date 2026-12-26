@@ -16,7 +16,8 @@ from datetime import UTC, datetime
 
 from lancy import db
 
-_COLUMNS = ["id", "kb", "title", "created_at", "updated_at", "filters", "documents"]
+_COLUMNS = ["id", "kb", "title", "created_at", "updated_at", "filters", "documents",
+            "entities", "include_entity_mentions"]
 
 # The first question names the conversation, up to this length.
 TITLE_CHARS = 200
@@ -30,18 +31,37 @@ def _conversation(row) -> dict:
     c = dict(zip(_COLUMNS, row))
     c["filters"] = json.loads(c["filters"]) if c["filters"] else {}
     c["documents"] = json.loads(c["documents"]) if c["documents"] else []
+    c["entities"] = json.loads(c["entities"]) if c["entities"] else []
+    c["include_entity_mentions"] = bool(c["include_entity_mentions"])
     return c
 
 
-def create(user_id: str, kb: str, filters: dict | None = None, documents: list[str] | None = None) -> dict:
+def create(
+    user_id: str,
+    kb: str,
+    filters: dict | None = None,
+    documents: list[str] | None = None,
+    entities: list[dict] | None = None,
+    include_entity_mentions: bool = False,
+) -> dict:
     """A new, empty conversation; `filters` as `lancy.filters.dump` gives it,
-    `documents` its scope (checked by the caller). Blocking."""
+    `documents` or `entities` its scope (checked by the caller). Blocking."""
     now = _now()
-    row = (uuid.uuid4().hex, kb, "", now, now, json.dumps(filters, ensure_ascii=False) if filters else None,
-           json.dumps(documents, ensure_ascii=False) if documents else None)
+    row = (
+        uuid.uuid4().hex,
+        kb,
+        "",
+        now,
+        now,
+        json.dumps(filters, ensure_ascii=False) if filters else None,
+        json.dumps(documents, ensure_ascii=False) if documents else None,
+        json.dumps(entities, ensure_ascii=False) if entities else None,
+        int(include_entity_mentions) if entities else 0,
+    )
     db.run(lambda con: con.execute(
-        "INSERT INTO conversation (id, user_id, kb, title, created_at, updated_at, filters, documents)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO conversation"
+        " (id, user_id, kb, title, created_at, updated_at, filters, documents, entities, include_entity_mentions)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (row[0], user_id, *row[1:])))
     return _conversation(row) | {"turns": 0}
 

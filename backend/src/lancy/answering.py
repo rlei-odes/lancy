@@ -21,6 +21,7 @@ from lancy import (
     auth,
     clients,
     debug,
+    entities,
     filters,
     kbs,
     language,
@@ -86,6 +87,8 @@ async def retrieve(
     metadata: filters.Filters | None = None,
     explain: bool = False,
     documents: list[str] | None = None,
+    entity_refs: list[dict] | None = None,
+    include_entity_mentions: bool = False,
 ) -> tuple[list[Document], dict[str, float]]:
     """Hybrid search under the metadata filter (checked by the caller),
     identical passages of different documents collapsed into one
@@ -94,7 +97,8 @@ async def retrieve(
     passage keeps its place and score from the hybrid search (`fused_rank`,
     `fused_score`) and how many passages it was ranked among (`candidates`:
     with `rerank`, the reranker's pool); `explain` adds the search's details
-    (`search.HybridRetriever`). `documents`: a document scope, searched alone."""
+    (`search.HybridRetriever`). `documents`: a document scope, searched alone.
+    `entity_refs`: master-data entity scope (ADR 0005)."""
     s = settings()
     t0 = time.perf_counter()
     embedding = (await clients.embedder.run_async(text=query))["embedding"]
@@ -102,6 +106,11 @@ async def retrieve(
     retriever = search.HybridRetriever(clients.os_client, s.index, search_pipeline or s.search_pipeline)
     # The reranker's pool: the request's (the eval's), else the admin's setting.
     pool = rerank_candidates or (await asyncio.to_thread(retrieval_settings.current)).rerank_candidates
+    extra_clauses = (
+        filters.clauses(metadata or {})
+        + ([scope.clause(documents)] if documents else [])
+        + ([entities.filter_clause(entity_refs, include_entity_mentions)] if entity_refs else [])
+    )
     documents = (
         await retriever.run_async(
             query=query,
@@ -110,7 +119,7 @@ async def retrieve(
             top_k=max(top_k, pool) if rerank else top_k,
             title_boost=s.title_boost if title_boost is None else title_boost,
             include_superseded=include_superseded,
-            filters=filters.clauses(metadata or {}) + ([scope.clause(documents)] if documents else []),
+            filters=extra_clauses,
             explain=explain,
         )
     )["documents"]
@@ -244,7 +253,7 @@ async def carried(previous: dict, kb: str, include_superseded: bool, metadata: f
     the rest in their order, up to `limit` (the answer's passages); as they are in the index
     now, so a passage deleted or withdrawn since is left out. Each keeps the
     score it had in that turn."""
-    shown = sorted(previous["sources"], key=lambda x: not x["cited"])[:limit]
+    shown = [x for x in sorted(previous["sources"], key=lambda x: not x["cited"]) if not x["chunk_id"].startswith("entity:")][:limit]
     found = await search.by_ids(clients.os_client, settings().index, [x["chunk_id"] for x in shown], [kb],
                                 include_superseded, filters.clauses(metadata))
     scores = {x["chunk_id"]: x["score"] for x in shown}
@@ -256,6 +265,7 @@ async def run(
     conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
     metadata: filters.Filters | None = None, documents: list[str] | None = None, thinking: str | None = None,
     open_followup: bool = False, enough: asyncio.Event | None = None,
+    entity_refs: list[dict] | None = None, include_entity_mentions: bool = False,
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
@@ -279,7 +289,8 @@ async def run(
     progress = _Progress(include_superseded=include_superseded, open_followup=open_followup)
     try:
         return await _answer(user, kb, question, use_agent, include_superseded, conversation_id, earlier, emit,
-                             metadata, t_start, progress, documents or [], thinking, open_followup, enough)
+                             metadata, t_start, progress, documents or [], thinking, open_followup, enough,
+                             entity_refs or [], include_entity_mentions)
     except asyncio.CancelledError:
         try:
             await _record_stopped(user, kb, question, conversation_id, earlier, metadata, progress, thinking, t_start)
@@ -411,6 +422,7 @@ async def _answer(
     conversation_id: str | None, earlier: list[dict], emit: agent.Emit | None,
     metadata: filters.Filters | None, t_start: float, progress: _Progress, documents: list[str],
     thinking: str | None = None, open_followup: bool = False, enough: asyncio.Event | None = None,
+    entity_refs: list[dict] | None = None, include_entity_mentions: bool = False,
 ) -> AnswerResponse:
     report = emit or agent._no_emit
     keep_io = await asyncio.to_thread(debug.enabled)
@@ -460,7 +472,9 @@ async def _answer(
         async def search_kb(query: str, top_k: int) -> list[Document]:
             # The agent's searches are bound to the request's filter and scope.
             found, t = await retrieve(query, kb, top_k, rerank=True, include_superseded=include_superseded,
-                                      metadata=metadata, documents=documents or None)
+                                      metadata=metadata, documents=documents or None,
+                                      entity_refs=entity_refs or None,
+                                      include_entity_mentions=include_entity_mentions)
             for k, v in t.items():
                 timings[k] = round(timings.get(k, 0) + v, 1)
             return found
@@ -479,7 +493,9 @@ async def _answer(
         await report("search", {"query": question, "by": "question"})
         documents_read, found_timings = await retrieve(question, kb, tuning.answer_passages, rerank=True,
                                                        include_superseded=include_superseded, metadata=metadata,
-                                                       documents=documents or None)
+                                                       documents=documents or None,
+                                                       entity_refs=entity_refs or None,
+                                                       include_entity_mentions=include_entity_mentions)
         timings.update(found_timings)
         agent_run = None
         steps = [StepOut(query=question, by="question", passages=[answer.handle(i + 1) for i in
@@ -487,6 +503,10 @@ async def _answer(
                          new=len(documents_read), ms=round(sum(found_timings.values()), 1),
                          candidates=agent.candidates(documents_read))]
         await report("step", steps[0].model_dump())
+    if entity_refs:
+        entity_docs = await asyncio.to_thread(entities.context_documents, kb, entity_refs)
+        seen_ids = {d.id for d in documents_read}
+        documents_read = list(documents_read) + [d for d in entity_docs if d.id not in seen_ids]
     progress.documents, progress.steps, progress.agent_run = documents_read, steps, agent_run
     await report("sources", {"sources": [Source(handle=answer.handle(i), **passage(d).model_dump()).model_dump()
                                          for i, d in enumerate(documents_read, start=1)]})

@@ -1208,3 +1208,386 @@ def list_entity_documents(kb: str, type_: str, key: str) -> list[dict]:
         ]
 
     return db.run(tx)
+
+
+# ── Autocomplete (`@` mentions), Timeline, and Entity-scoped Retrieval ───────
+
+
+MAX_SCOPE_ENTITIES = 10
+
+
+def filter_clause(entity_refs: list[dict[str, Any]], include_mentions: bool = False) -> dict[str, Any]:
+    """OpenSearch filter clause keeping hybrid search inside one or more master
+    data objects (`entities_subject`, plus `entities_mention` when asked)."""
+    tags = [f"{e['type']}:{e['key']}" for e in entity_refs]
+    if not include_mentions:
+        return {"terms": {"entities_subject": tags}}
+    return {
+        "bool": {
+            "should": [
+                {"terms": {"entities_subject": tags}},
+                {"terms": {"entities_mention": tags}},
+            ],
+            "minimum_should_match": 1,
+        }
+    }
+
+
+def resolve_scope(entity_refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Validate and deduplicate entity scope references, enriching each with
+    its label and type_label from Turso. Raises ValueError for unknown entities
+    or too many entities. Blocking."""
+    if len(entity_refs) > MAX_SCOPE_ENTITIES:
+        raise ValueError(f"at most {MAX_SCOPE_ENTITIES} entities per conversation")
+    seen: set[tuple[str, str]] = set()
+    ordered: list[tuple[str, str]] = []
+    for item in entity_refs:
+        pair = (check_type(str(item["type"])), check_segment("key", str(item["key"])))
+        if pair not in seen:
+            seen.add(pair)
+            ordered.append(pair)
+    if not ordered:
+        return []
+
+    def tx(con):
+        out: list[dict[str, Any]] = []
+        for etype, ekey in ordered:
+            row = con.execute(
+                """SELECT e.id, e.type, t.label, e.key, e.label
+                   FROM entity e JOIN entity_type t ON t.type = e.type
+                   WHERE e.type = ? AND e.key = ?""",
+                (etype, ekey),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"unknown {etype} '{ekey}'")
+            out.append({"type": row[1], "type_label": row[2], "key": row[3], "label": row[4]})
+        return out
+
+    return db.run(tx)
+
+
+def suggest(kb: str, query: str = "", type_: str | None = None, limit: int = 12) -> list[dict[str, Any]]:
+    """Fast Turso autocomplete for `@` mentions in `kb`: matches active
+    entities by key, normalized key, aliases or label, ranked by match strength
+    then linked document count in `kb`. Blocking."""
+    if type_ is not None:
+        type_ = check_type(type_)
+    cap = max(1, min(limit, 50))
+    q_raw = query.strip()
+    q_low = q_raw.casefold()
+    q_norm = norm(q_raw)
+
+    def tx(con):
+        type_labels = {r[0]: r[1] for r in con.execute("SELECT type, label FROM entity_type").fetchall()}
+        where = ["active = 1"]
+        params: list[Any] = []
+        if type_ is not None:
+            where.append("type = ?")
+            params.append(type_)
+        ent_rows = con.execute(
+            f"SELECT id, type, key, key_norm, label, status FROM entity WHERE {' AND '.join(where)}",
+            params,
+        ).fetchall()
+        if not ent_rows:
+            return []
+        alias_map: dict[int, list[tuple[str, str]]] = {}
+        for eid, alias, anorm in con.execute(
+            "SELECT entity_id, alias, alias_norm FROM entity_alias ORDER BY alias"
+        ).fetchall():
+            alias_map.setdefault(eid, []).append((alias, anorm))
+        doc_counts = {
+            r[0]: r[1]
+            for r in con.execute(
+                "SELECT entity_id, count(*) FROM entity_document WHERE kb = ? GROUP BY entity_id", (kb,)
+            ).fetchall()
+        }
+        ev_counts = {
+            r[0]: r[1]
+            for r in con.execute(
+                """SELECT ee.entity_id, count(*)
+                   FROM entity_event_entity ee JOIN entity_event ev ON ev.id = ee.event_id
+                   WHERE ev.kb IS NULL OR ev.kb = ?
+                   GROUP BY ee.entity_id""",
+                (kb,),
+            ).fetchall()
+        }
+        return type_labels, ent_rows, alias_map, doc_counts, ev_counts
+
+    data = db.run(tx)
+    if not data:
+        return []
+    type_labels, ent_rows, alias_map, doc_counts, ev_counts = data
+
+    scored: list[tuple[int, int, str, dict[str, Any]]] = []
+    for eid, etype, key, knorm, label, status in ent_rows:
+        aliases = alias_map.get(eid, [])
+        matched_alias: str | None = None
+        if not q_raw:
+            rank = 0
+        else:
+            k_low = key.casefold()
+            l_low = (label or "").casefold()
+            if (q_norm and knorm == q_norm) or k_low == q_low:
+                rank = 100
+            elif any((q_norm and an == q_norm) or a.casefold() == q_low for a, an in aliases):
+                rank = 95
+                matched_alias = next(a for a, an in aliases if (q_norm and an == q_norm) or a.casefold() == q_low)
+            elif (q_norm and knorm.startswith(q_norm)) or k_low.startswith(q_low):
+                rank = 85
+            elif any((q_norm and an.startswith(q_norm)) or a.casefold().startswith(q_low) for a, an in aliases):
+                rank = 80
+                matched_alias = next(
+                    a for a, an in aliases if (q_norm and an.startswith(q_norm)) or a.casefold().startswith(q_low)
+                )
+            elif l_low.startswith(q_low):
+                rank = 70
+            elif q_low in k_low or (q_norm and q_norm in knorm):
+                rank = 60
+            elif q_low in l_low:
+                rank = 50
+            elif any(q_low in a.casefold() or (q_norm and q_norm in an) for a, an in aliases):
+                rank = 45
+                matched_alias = next(
+                    a for a, an in aliases if q_low in a.casefold() or (q_norm and q_norm in an)
+                )
+            else:
+                continue
+
+        docs_n = doc_counts.get(eid, 0)
+        ev_n = ev_counts.get(eid, 0)
+        scored.append((
+            -rank,
+            -(docs_n + ev_n),
+            key,
+            {
+                "type": etype,
+                "type_label": type_labels.get(etype, etype),
+                "key": key,
+                "label": label,
+                "status": status,
+                "aliases": [a for a, _ in aliases],
+                "matched_alias": matched_alias,
+                "documents": docs_n,
+                "events": ev_n,
+            },
+        ))
+
+    scored.sort(key=lambda item: (item[0], item[1], item[2]))
+    return [item[3] for item in scored[:cap]]
+
+
+def timeline(
+    kb: str,
+    type_: str,
+    key: str,
+    include_mentions: bool = True,
+    limit: int = 200,
+) -> dict[str, Any]:
+    """Full KB-scoped Entity Timeline: master data header, aliases, relations,
+    precomputed per-KB brief, ERP + document events, and linked documents
+    enriched with DMS metadata. Blocking."""
+    cap = max(1, min(limit, 500))
+
+    def tx(con):
+        row = con.execute(
+            """SELECT e.id, e.type, t.label, e.key, e.match_mode, e.label, e.status, e.attributes, e.active, e.updated_at
+               FROM entity e JOIN entity_type t ON t.type = e.type
+               WHERE e.type = ? AND e.key = ?""",
+            (type_, key),
+        ).fetchone()
+        if row is None:
+            raise LookupError(f"unknown {type_} '{key}'")
+        eid = row[0]
+        amap, rmap = _load_entity_details(con, [eid])
+        ent = {
+            "id": eid,
+            "type": row[1],
+            "type_label": row[2],
+            "key": row[3],
+            "match_mode": row[4],
+            "label": row[5],
+            "status": row[6],
+            "attributes": json.loads(row[7]),
+            "active": bool(row[8]),
+            "updated_at": row[9],
+            "aliases": amap[eid],
+            "relations": rmap[eid],
+        }
+
+        brief_row = con.execute(
+            "SELECT summary, citations, source_watermark, model, updated_at FROM entity_brief"
+            " WHERE kb = ? AND entity_id = ?",
+            (kb, eid),
+        ).fetchone()
+        brief = (
+            {
+                "summary": brief_row[0],
+                "citations": json.loads(brief_row[1]),
+                "source_watermark": brief_row[2],
+                "model": brief_row[3],
+                "updated_at": brief_row[4],
+            }
+            if brief_row
+            else None
+        )
+
+        doc_rows = con.execute(
+            """SELECT doc, doc_id, role, source, confidence, match_count, match_share, doc_date, updated_at
+               FROM entity_document
+               WHERE kb = ? AND entity_id = ?
+               ORDER BY doc_date DESC, role DESC, confidence DESC, doc ASC""",
+            (kb, eid),
+        ).fetchall()
+
+        # Enrich linked docs with DMS version metadata where pushed.
+        ver_by_doc: dict[str, dict[str, Any]] = {}
+        for did, rev, ver, fname, meta_json, st, curr in con.execute(
+            "SELECT doc_id, revision, version, filename, metadata, status, current"
+            " FROM document_version WHERE kb = ? AND status != 'deleted'",
+            (kb,),
+        ).fetchall():
+            dpath = intake.doc_path(did, rev, ver, fname)
+            meta = json.loads(meta_json)
+            ver_by_doc[dpath] = {
+                "title": meta.get("title"),
+                "filename": fname,
+                "document_type": meta.get("document_type"),
+                "revision": rev,
+                "version": ver,
+                "status": st,
+                "current": bool(curr),
+                "external_url": meta.get("external_url"),
+            }
+
+        subj_count = sum(1 for r in doc_rows if r[2] == "subject")
+        ment_count = sum(1 for r in doc_rows if r[2] == "mention")
+        documents: list[dict[str, Any]] = []
+        for r in doc_rows:
+            if not include_mentions and r[2] != "subject":
+                continue
+            vinfo = ver_by_doc.get(r[0], {})
+            documents.append({
+                "doc": r[0],
+                "doc_id": r[1],
+                "title": vinfo.get("title"),
+                "filename": vinfo.get("filename") or r[0].rsplit("/", 1)[-1],
+                "document_type": vinfo.get("document_type"),
+                "revision": vinfo.get("revision"),
+                "version": vinfo.get("version"),
+                "dms_status": vinfo.get("status"),
+                "current": vinfo.get("current", True),
+                "external_url": vinfo.get("external_url"),
+                "role": r[2],
+                "source": r[3],
+                "confidence": r[4],
+                "match_count": r[5],
+                "match_share": r[6],
+                "doc_date": r[7],
+                "updated_at": r[8],
+            })
+
+        return ent, brief, subj_count, ment_count, documents[:cap]
+
+    ent, brief, subj_count, ment_count, documents = db.run(tx)
+    ev_list = list_events(entity_type=type_, entity_key=key, kb=kb, limit=cap)
+    erp_count = sum(1 for e in ev_list if e["origin"] == "erp")
+    doc_ev_count = sum(1 for e in ev_list if e["origin"] == "document")
+
+    year_counts: dict[int, int] = {}
+    for d in documents:
+        if d["doc_date"] and len(d["doc_date"]) >= 4 and d["doc_date"][:4].isdigit():
+            y = int(d["doc_date"][:4])
+            year_counts[y] = year_counts.get(y, 0) + 1
+    for e in ev_list:
+        if e["event_date"] and len(e["event_date"]) >= 4 and e["event_date"][:4].isdigit():
+            y = int(e["event_date"][:4])
+            year_counts[y] = year_counts.get(y, 0) + 1
+
+    return {
+        "kb": kb,
+        "entity": ent,
+        "brief": brief,
+        "counts": {
+            "documents_subject": subj_count,
+            "documents_mention": ment_count,
+            "erp_events": erp_count,
+            "doc_events": doc_ev_count,
+            "per_year": [{"year": y, "count": c} for y, c in sorted(year_counts.items(), reverse=True)],
+        },
+        "documents": documents,
+        "events": ev_list,
+    }
+
+
+def context_documents(kb: str, entity_refs: list[dict[str, Any]]) -> list[Any]:
+    """Build compact, citable Haystack `Document` sources carrying each scoped
+    entity's master data, aliases, relations, ERP events and per-KB context
+    brief. Appended to an entity-scoped answer's evidence pool so claims about
+    ERP transactions or master data can cite a real handle with verbatim quote
+    verification. Blocking."""
+    from haystack import Document
+
+    out: list[Document] = []
+    for ref in entity_refs:
+        try:
+            tl = timeline(kb, ref["type"], ref["key"], include_mentions=False, limit=100)
+        except LookupError:
+            continue
+        ent = tl["entity"]
+        erp_events = [e for e in tl["events"] if e["origin"] == "erp"]
+        brief = tl["brief"]
+        if not erp_events and not brief and not ent["attributes"] and not ent["relations"] and not ent["aliases"]:
+            continue
+
+        lines = [f"{ent['type_label']}: {ent['key']}" + (f" — {ent['label']}" if ent["label"] else "")]
+        if ent["status"]:
+            lines.append(f"Status: {ent['status']}")
+        if ent["aliases"]:
+            alias_str = ", ".join(
+                f"{a['alias']} ({a['kind']})" if a["kind"] else a["alias"] for a in ent["aliases"]
+            )
+            lines.append(f"Aliases: {alias_str}")
+        if ent["attributes"]:
+            attrs_str = ", ".join(f"{k}: {v}" for k, v in sorted(ent["attributes"].items()))
+            lines.append(f"Attributes: {attrs_str}")
+        if ent["relations"]:
+            rel_lines = [
+                f"{r['rel']} {r['target_type']}:{r['target_key']}"
+                + (f" ({r['target_label']})" if r["target_label"] else "")
+                for r in ent["relations"]
+                if r["direction"] == "out"
+            ]
+            if rel_lines:
+                lines.append("Relations: " + "; ".join(rel_lines))
+        if brief:
+            lines.append("")
+            lines.append("Summary:")
+            lines.append(brief["summary"])
+        if erp_events:
+            lines.append("")
+            lines.append("ERP events:")
+            for ev in erp_events:
+                refs = ", ".join(r["ref"] for r in ev["references"])
+                date_str = ev["event_date"] or "undated"
+                cat = f" [{ev['category']}]" if ev["category"] else ""
+                ref_suffix = f" (Ref: {refs})" if refs else ""
+                lines.append(f"- {date_str}{cat}: {ev['summary']}{ref_suffix}")
+
+        doc_key = f"entity:{ent['type']}:{ent['key']}"
+        title = f"{ent['type_label']} {ent['key']}" + (f" — {ent['label']}" if ent["label"] else "")
+        out.append(
+            Document(
+                id=doc_key,
+                content="\n".join(lines),
+                score=1.0,
+                meta={
+                    "kb": kb,
+                    "doc": doc_key,
+                    "doc_title": title,
+                    "headings": [f"{ent['type_label']}: {ent['key']}"],
+                    "entity_source": True,
+                },
+            )
+        )
+    return out
+

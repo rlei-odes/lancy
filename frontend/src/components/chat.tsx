@@ -79,6 +79,8 @@ export function Chat() {
         includeSuperseded: false,
         filters: {},
         documents: [],
+        entities: [],
+        includeEntityMentions: false,
         thinking: null,
     });
     const [panel, setPanel] = useState<{ turn: number; focus: string | null } | null>(null);
@@ -156,9 +158,33 @@ export function Chat() {
 
     useEffect(() => {
         // The first page: the first KB, and the options of the last question asked in this browser.
+        // Also honours `/?kb=...&entity=type:key` links from the Entity Timeline view.
         if (me && !options.kb && me.kbs.length) {
-            const kb = me.kbs[0].name;
-            setOptions((o) => allowed({ ...o, kb, filters: startFilters(me.kbs, kb), ...lastOptions() }));
+            const params = new URLSearchParams(window.location.search);
+            const paramKb = params.get("kb");
+            const kb = paramKb && me.kbs.some((k) => k.name === paramKb) ? paramKb : me.kbs[0].name;
+            const entityParam = params.get("entity");
+            const entityLabel = params.get("entity_label");
+            const parsedEntity =
+                entityParam && entityParam.includes(":")
+                    ? [
+                          {
+                              type: entityParam.slice(0, entityParam.indexOf(":")),
+                              key: entityParam.slice(entityParam.indexOf(":") + 1),
+                              label: entityLabel || undefined,
+                          },
+                      ]
+                    : [];
+            setOptions((o) =>
+                allowed({
+                    ...o,
+                    kb,
+                    filters: parsedEntity.length ? {} : startFilters(me.kbs, kb),
+                    entities: parsedEntity,
+                    includeEntityMentions: false,
+                    ...lastOptions(),
+                }),
+            );
         }
     }, [me, options.kb, allowed]);
 
@@ -180,6 +206,8 @@ export function Chat() {
                         kb: c.kb,
                         filters: c.filters,
                         documents: c.documents ?? [],
+                        entities: c.entities ?? [],
+                        includeEntityMentions: !!c.include_entity_mentions,
                         ...conversationOptions(c.answers, (c.documents ?? []).length > 0),
                     }),
                 );
@@ -256,7 +284,9 @@ export function Chat() {
         let conversation = idRef.current;
         try {
             if (!conversation) {
-                conversation = (await api.createConversation(kb, options.filters, options.documents)).id;
+                conversation = (
+                    await api.createConversation(kb, options.filters, options.documents, options.entities, options.includeEntityMentions)
+                ).id;
                 if (viewRef.current !== view) return; // the user moved to another or a new chat meanwhile
                 idRef.current = conversation;
                 setConversationId(conversation);
@@ -316,14 +346,23 @@ export function Chat() {
 
     const newChat = () => {
         show(null);
-        setOptions((o) => allowed({ ...o, documents: [], filters: startFilters(me.kbs, o.kb, o.filters), ...lastOptions() }));
+        setOptions((o) =>
+            allowed({
+                ...o,
+                documents: [],
+                entities: [],
+                includeEntityMentions: false,
+                filters: startFilters(me.kbs, o.kb, o.filters),
+                ...lastOptions(),
+            }),
+        );
         router.push("/");
     };
 
     // A new inquiry about chosen documents of a KB (a document scope): from the search or an answer's documents.
     const askAbout = (kb: string, documents: string[]) => {
         show(null);
-        setOptions((o) => allowed({ ...o, kb, documents, filters: {}, ...lastOptions() }));
+        setOptions((o) => allowed({ ...o, kb, documents, entities: [], includeEntityMentions: false, filters: {}, ...lastOptions() }));
         router.push("/");
     };
 
@@ -558,6 +597,7 @@ export function Chat() {
             {panelOpen && mode === "chat" && (
                 <DocumentsPanel
                     key={panelTurn?.id ?? 0}
+                    kb={panelTurn?.kb}
                     answer={panelTurn?.answer ?? null}
                     focus={panel?.turn === panelTurn?.id ? (panel?.focus ?? null) : null}
                     onAsk={panelTurn ? (doc) => askAbout(panelTurn.kb, [doc]) : undefined}

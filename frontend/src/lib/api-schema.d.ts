@@ -1953,6 +1953,26 @@ export interface paths {
         patch: operations["set_version_status_api_v1_kbs__kb__documents__doc_id__revisions__revision__versions__version__patch"];
         trace?: never;
     };
+    "/api/v1/kbs/{kb}/entities/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest Entities
+         * @description Autocomplete suggestions for `@` mentions in chat and search.
+         */
+        get: operations["suggest_entities_api_v1_kbs__kb__entities_suggest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/kbs/{kb}/entities/{type}/{key}/documents": {
         parameters: {
             query?: never;
@@ -1971,6 +1991,28 @@ export interface paths {
          *     external system already knows which documents belong to an entity.
          */
         put: operations["put_explicit_documents_api_v1_kbs__kb__entities__type___key__documents_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/kbs/{kb}/entities/{type}/{key}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity Timeline
+         * @description Chronological Entity Timeline within one KB: master data header,
+         *     aliases, relations, precomputed brief, ERP + document events, and linked
+         *     documents.
+         */
+        get: operations["get_entity_timeline_api_v1_kbs__kb__entities__type___key__timeline_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2349,12 +2391,22 @@ export interface components {
              */
             agent: boolean;
             /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["EntityScopeRef"][];
+            /**
              * Filters
              * @default {}
              */
             filters: {
                 [key: string]: string[] | components["schemas"]["DateFilter"];
             };
+            /**
+             * Include Entity Mentions
+             * @default false
+             */
+            include_entity_mentions: boolean;
             /**
              * Include Superseded
              * @default false
@@ -2593,6 +2645,11 @@ export interface components {
              */
             documents: string[];
             /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["EntityScopeRef"][];
+            /**
              * Filters
              * @default {}
              */
@@ -2601,6 +2658,11 @@ export interface components {
             };
             /** Id */
             id: string;
+            /**
+             * Include Entity Mentions
+             * @default false
+             */
+            include_entity_mentions: boolean;
             /** Kb */
             kb: string;
             /** Title */
@@ -2618,12 +2680,22 @@ export interface components {
              */
             documents: string[];
             /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["EntityScopeRef"][];
+            /**
              * Filters
              * @default {}
              */
             filters: {
                 [key: string]: string[] | components["schemas"]["DateFilter"];
             };
+            /**
+             * Include Entity Mentions
+             * @default false
+             */
+            include_entity_mentions: boolean;
             /** Kb */
             kb: string;
         };
@@ -2639,6 +2711,11 @@ export interface components {
              */
             documents: string[];
             /**
+             * Entities
+             * @default []
+             */
+            entities: components["schemas"]["EntityScopeRef"][];
+            /**
              * Filters
              * @default {}
              */
@@ -2647,6 +2724,11 @@ export interface components {
             };
             /** Id */
             id: string;
+            /**
+             * Include Entity Mentions
+             * @default false
+             */
+            include_entity_mentions: boolean;
             /** Kb */
             kb: string;
             /** Title */
@@ -2999,6 +3081,17 @@ export interface components {
         EntityQueuePauseRequest: {
             /** Paused */
             paused: boolean;
+        };
+        /** EntityScopeRef */
+        EntityScopeRef: {
+            /** Key */
+            key: string;
+            /** Label */
+            label?: string | null;
+            /** Type */
+            type: string;
+            /** Type Label */
+            type_label?: string | null;
         };
         /** EntityTypeBody */
         EntityTypeBody: {
@@ -7337,6 +7430,45 @@ export interface operations {
             };
         };
     };
+    suggest_entities_api_v1_kbs__kb__entities_suggest_get: {
+        parameters: {
+            query?: {
+                /** @description Prefix or substring matching key, alias or label */
+                q?: string;
+                /** @description Restrict suggestions to one entity type */
+                type?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_entity_documents_api_v1_kbs__kb__entities__type___key__documents_get: {
         parameters: {
             query?: never;
@@ -7388,6 +7520,45 @@ export interface operations {
                 "application/json": components["schemas"]["ExplicitDocumentsBody"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_entity_timeline_api_v1_kbs__kb__entities__type___key__timeline_get: {
+        parameters: {
+            query?: {
+                /** @description Include documents that only mention the entity */
+                include_mentions?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                kb: string;
+                type: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

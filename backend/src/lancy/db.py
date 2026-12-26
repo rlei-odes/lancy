@@ -430,6 +430,8 @@ _ADDED_COLUMNS = [
     ("kb", "document_source", "TEXT"),  # NULL: pushed files kept
     ("intake_job", "pages_done", "INTEGER"),
     ("intake_job", "pages_total", "INTEGER"),
+    ("conversation", "entities", "TEXT"),  # JSON: [{type, key, label}] entity scope (ADR 0005); NULL: none
+    ("conversation", "include_entity_mentions", "INTEGER"),  # 1: include chunk-level mentions; NULL/0: subjects only
 ]
 
 # Indexes on added columns, created once the columns exist, and added

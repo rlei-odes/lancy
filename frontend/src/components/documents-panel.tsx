@@ -12,9 +12,21 @@ import { PassageMarkdown } from "@/components/markdown";
 /** Shown whole up to this length; longer passages start clamped. */
 const CLAMP_CHARS = 420;
 
-/** The citation viewer on this answer, at a document and optionally one passage. */
-const viewerHref = (answerId: string, doc: string, handle?: string) =>
-    `/view/${encodeURIComponent(answerId)}?${new URLSearchParams({ doc, ...(handle ? { cite: handle } : {}) })}`;
+/** The citation viewer on this answer, at a document and optionally one passage.
+ *  Synthetic `entity:<type>:<key>` sources open the Entity Timeline instead. */
+const viewerHref = (answerId: string, doc: string, handle?: string, kb?: string) => {
+    if (doc.startsWith("entity:")) {
+        const rest = doc.slice("entity:".length);
+        const sep = rest.indexOf(":");
+        if (sep > 0) {
+            const type = rest.slice(0, sep);
+            const key = rest.slice(sep + 1);
+            const q = kb ? `?kb=${encodeURIComponent(kb)}` : "";
+            return `/entities/${encodeURIComponent(type)}/${encodeURIComponent(key)}${q}`;
+        }
+    }
+    return `/view/${encodeURIComponent(answerId)}?${new URLSearchParams({ doc, ...(handle ? { cite: handle } : {}) })}`;
+};
 
 /** One passage: where it is, its text (long ones clamped) with its quotes marked, or the words a search matched (`words`). */
 export function Passage({
@@ -87,7 +99,17 @@ export function Passage({
 
 /** Every passage the model was shown for one answer, by document; the cited ones marked, their quotes highlighted.
  *  `onAsk`: a new inquiry about one of the documents (a document scope). */
-export function DocumentsPanel({ answer, focus, onAsk }: { answer: Answer | null; focus: string | null; onAsk?: (doc: string) => void }) {
+export function DocumentsPanel({
+    kb,
+    answer,
+    focus,
+    onAsk,
+}: {
+    kb?: string;
+    answer: Answer | null;
+    focus: string | null;
+    onAsk?: (doc: string) => void;
+}) {
     const { t } = useI18n();
     const [tab, setTab] = useState<"all" | "cited">("all");
     const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -177,7 +199,7 @@ export function DocumentsPanel({ answer, focus, onAsk }: { answer: Answer | null
                                         )}
                                     </span>
                                 </button>
-                                {onAsk && (
+                                {onAsk && !d.doc.startsWith("entity:") && (
                                     <button
                                         type="button"
                                         onClick={() => onAsk(d.doc)}
@@ -200,9 +222,9 @@ export function DocumentsPanel({ answer, focus, onAsk }: { answer: Answer | null
                                     </a>
                                 )}
                                 <Link
-                                    href={viewerHref(answer.answer_id, d.doc)}
-                                    title={t("viewer.open")}
-                                    aria-label={t("viewer.open")}
+                                    href={viewerHref(answer.answer_id, d.doc, undefined, kb)}
+                                    title={d.doc.startsWith("entity:") ? t("entity.openTimeline") : t("viewer.open")}
+                                    aria-label={d.doc.startsWith("entity:") ? t("entity.openTimeline") : t("viewer.open")}
                                     className="m-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-primary"
                                 >
                                     <Maximize2 className="h-4 w-4" />
@@ -216,7 +238,7 @@ export function DocumentsPanel({ answer, focus, onAsk }: { answer: Answer | null
                                             source={s}
                                             quotes={cited.get(s.handle)}
                                             focused={s.handle === focus}
-                                            href={viewerHref(answer.answer_id, d.doc, s.handle)}
+                                            href={viewerHref(answer.answer_id, d.doc, s.handle, kb)}
                                         />
                                     ))}
                                 </div>

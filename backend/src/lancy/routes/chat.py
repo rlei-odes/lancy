@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
-from lancy import answer, answering, auth, clients, conversations, filters, kbs, records, scope, search
+from lancy import answer, answering, auth, clients, conversations, entities, filters, kbs, records, scope, search
 from lancy.answer import TokenLimitReached
 from lancy.config import settings
 from lancy.deps import caller, current_user, kb_filter, readable_kb
@@ -18,6 +18,13 @@ from lancy.filters import Filters
 logger = logging.getLogger("lancy.routes.chat")
 
 router = APIRouter()
+
+
+class EntityScopeRef(BaseModel):
+    type: str
+    key: str
+    label: str | None = None
+    type_label: str | None = None
 
 
 class AnswerRequest(BaseModel):
@@ -31,6 +38,9 @@ class AnswerRequest(BaseModel):
     agent: bool = False
     # Metadata filter: only fields the KB offers (GET /api/v1/kbs/{kb}/filters).
     filters: Filters = {}
+    # Optional master-data entity scope (ADR 0005).
+    entities: list[EntityScopeRef] = Field(default=[], max_length=entities.MAX_SCOPE_ENTITIES)
+    include_entity_mentions: bool = False
     # The answer's thinking level, one of LLM_THINKING_LEVELS; none: the deployment's default.
     thinking: str | None = None
 
@@ -44,8 +54,18 @@ async def answer_question(request: AnswerRequest, user: auth.User = Depends(call
     await readable_kb(request.kb, user)
     _thinking(request.thinking)
     metadata = await kb_filter(request.kb, request.filters)
+    try:
+        resolved_entities = (
+            await asyncio.to_thread(entities.resolve_scope, [e.model_dump() for e in request.entities])
+            if request.entities
+            else []
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return await answering.run(user, request.kb, request.question, request.agent, request.include_superseded,
-                               metadata=metadata, thinking=request.thinking)
+                               metadata=metadata, thinking=request.thinking,
+                               entity_refs=resolved_entities or None,
+                               include_entity_mentions=request.include_entity_mentions)
 
 
 def _thinking(level: str | None) -> None:
@@ -62,6 +82,9 @@ class ConversationRequest(BaseModel):
     # Document scope: every turn answered from these documents (`doc`) alone,
     # read whole when they fit, else searched (lancy.scope). Not with `filters`.
     documents: list[str] = Field(default=[], max_length=scope.MAX_DOCUMENTS)
+    # Master-data entity scope (ADR 0005): every turn scoped to these objects.
+    entities: list[EntityScopeRef] = Field(default=[], max_length=entities.MAX_SCOPE_ENTITIES)
+    include_entity_mentions: bool = False
 
 
 class ConversationOut(BaseModel):
@@ -73,6 +96,8 @@ class ConversationOut(BaseModel):
     turns: int
     filters: dict = {}  # the metadata filter of every turn
     documents: list[str] = []  # the document scope; empty: the whole KB
+    entities: list[EntityScopeRef] = []  # master-data entity scope (ADR 0005)
+    include_entity_mentions: bool = False
 
 
 class ConversationTurns(ConversationOut):
@@ -131,11 +156,28 @@ async def create_conversation(request: ConversationRequest, user: auth.User = De
     documents = list(dict.fromkeys(request.documents))
     if documents and metadata:
         raise HTTPException(status_code=422, detail="a conversation has a document scope or a filter, not both")
+    if documents and request.entities:
+        raise HTTPException(status_code=422, detail="a conversation has a document scope or an entity scope, not both")
     for doc in documents:
         if not await search.has_document(clients.os_client, settings().index, request.kb, doc):
             raise HTTPException(status_code=422, detail=f"the knowledge base has no document {doc!r}")
-    return ConversationOut(**await asyncio.to_thread(conversations.create, user.id, request.kb,
-                                                     filters.dump(metadata) or None, documents))
+    try:
+        resolved_entities = (
+            await asyncio.to_thread(entities.resolve_scope, [e.model_dump() for e in request.entities])
+            if request.entities
+            else []
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return ConversationOut(**await asyncio.to_thread(
+        conversations.create,
+        user.id,
+        request.kb,
+        filters.dump(metadata) or None,
+        documents,
+        resolved_entities or None,
+        request.include_entity_mentions,
+    ))
 
 
 @router.get("/api/v1/conversations/{conversation_id}")
@@ -181,7 +223,9 @@ async def answer_in_conversation(
         try:
             return await answering.run(user, c["kb"], request.question, request.agent, request.include_superseded,
                                        conversation_id, earlier, metadata=filters.load(c["filters"]),
-                                       documents=c["documents"], thinking=request.thinking, open_followup=request.open)
+                                       documents=c["documents"], thinking=request.thinking, open_followup=request.open,
+                                       entity_refs=c["entities"] or None,
+                                       include_entity_mentions=c["include_entity_mentions"])
         finally:
             # A failed turn is recorded as well, and counts as one.
             await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
@@ -245,7 +289,9 @@ async def _start_stream(
                 result = await answering.run(user, c["kb"], request.question, request.agent,
                                              request.include_superseded, conversation_id, earlier, emit,
                                              filters.load(c["filters"]), documents=c["documents"],
-                                             thinking=request.thinking, open_followup=request.open, enough=enough)
+                                             thinking=request.thinking, open_followup=request.open, enough=enough,
+                                             entity_refs=c["entities"] or None,
+                                             include_entity_mentions=c["include_entity_mentions"])
             finally:
                 # A failed turn is recorded as well, and counts as one.
                 await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)

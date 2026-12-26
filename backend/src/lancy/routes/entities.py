@@ -396,6 +396,41 @@ async def put_explicit_documents(
     return result
 
 
+@router.get("/api/v1/kbs/{kb}/entities/suggest")
+async def suggest_entities(
+    kb: str,
+    q: str = Query("", description="Prefix or substring matching key, alias or label"),
+    type: str | None = Query(None, description="Restrict suggestions to one entity type"),
+    limit: int = Query(12, ge=1, le=50),
+    user: auth.User = Depends(caller("entities:read")),
+) -> list[dict]:
+    """Autocomplete suggestions for `@` mentions in chat and search."""
+    await readable_kb(kb, user)
+    try:
+        return await asyncio.to_thread(entities.suggest, kb, q, type, limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/api/v1/kbs/{kb}/entities/{type}/{key}/timeline")
+async def get_entity_timeline(
+    kb: str,
+    type: str,
+    key: str,
+    include_mentions: bool = Query(True, description="Include documents that only mention the entity"),
+    limit: int = Query(200, ge=1, le=500),
+    user: auth.User = Depends(caller("entities:read")),
+) -> dict:
+    """Chronological Entity Timeline within one KB: master data header,
+    aliases, relations, precomputed brief, ERP + document events, and linked
+    documents."""
+    await readable_kb(kb, user)
+    try:
+        return await asyncio.to_thread(entities.timeline, kb, type, key, include_mentions, limit)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.get("/api/v1/kbs/{kb}/entities/{type}/{key}/documents")
 async def get_entity_documents(
     kb: str,

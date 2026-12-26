@@ -168,6 +168,98 @@ export type Facet = { field: string; kind: "keyword" | "date"; required: boolean
 export type KbField = { field: string; kind: "keyword" | "date"; documents: number };
 export type KbFilter = Schemas["KbFilter"];
 
+export type EntityRef = {
+    type: string;
+    key: string;
+    label?: string | null;
+    type_label?: string | null;
+};
+
+export type EntitySuggestion = {
+    type: string;
+    type_label: string;
+    key: string;
+    label: string | null;
+    status: string | null;
+    aliases: string[];
+    matched_alias: string | null;
+    documents: number;
+    events: number;
+};
+
+export type EntityTimelineDocument = {
+    doc: string;
+    doc_id: string | null;
+    title: string | null;
+    filename: string;
+    document_type: string | null;
+    revision: string | null;
+    version: string | null;
+    dms_status: string | null;
+    current: boolean;
+    external_url: string | null;
+    role: "subject" | "mention";
+    source: string;
+    confidence: number;
+    match_count: number;
+    match_share: number | null;
+    doc_date: string | null;
+    updated_at: string;
+};
+
+export type EntityTimelineEvent = {
+    id: number;
+    origin: "erp" | "document";
+    external_id: string | null;
+    kb: string | null;
+    doc: string | null;
+    chunk_id: string | null;
+    event_date: string | null;
+    date_source: string | null;
+    category: string | null;
+    summary: string;
+    status: string | null;
+    attributes: Record<string, unknown>;
+    entities: { type: string; key: string; label: string | null }[];
+    references: { ref: string; ref_type: string | null; match_mode: string }[];
+};
+
+export type EntityTimeline = {
+    kb: string;
+    entity: {
+        id: number;
+        type: string;
+        type_label: string;
+        key: string;
+        match_mode: string;
+        label: string | null;
+        status: string | null;
+        attributes: Record<string, unknown>;
+        active: boolean;
+        updated_at: string;
+        aliases: { alias: string; kind: string | null; match_mode: string; source: string }[];
+        relations: {
+            direction: "out" | "in";
+            rel: string;
+            target_type: string;
+            target_key: string;
+            target_label: string | null;
+            attributes: Record<string, unknown>;
+            source: string;
+        }[];
+    };
+    brief: { summary: string; citations: string[]; source_watermark: string; model: string; updated_at: string } | null;
+    counts: {
+        documents_subject: number;
+        documents_mention: number;
+        erp_events: number;
+        doc_events: number;
+        per_year: { year: number; count: number }[];
+    };
+    documents: EntityTimelineDocument[];
+    events: EntityTimelineEvent[];
+};
+
 export type Conversation = {
     id: string;
     kb: string;
@@ -178,6 +270,9 @@ export type Conversation = {
     filters: Filters;
     /** The document scope: every turn answered from these documents (`doc`) alone; empty: the whole KB. */
     documents: string[];
+    /** Master-data entity scope (ADR 0005). */
+    entities?: EntityRef[];
+    include_entity_mentions?: boolean;
 };
 export type ConversationTurns = Conversation & { answers: Answer[] };
 
@@ -618,9 +713,30 @@ export const api = {
     logout: () => post<void>("/auth/logout", {}),
     conversations: () => request<Conversation[]>("/conversations"),
     conversation: (id: string) => request<ConversationTurns>(conversationPath(id)),
-    /** A new conversation; its KB and filter hold for every turn. */
-    createConversation: (kb: string, filters: Filters, documents: string[] = []) =>
-        post<Conversation>("/conversations", { kb, filters, documents }),
+    /** A new conversation; its KB, filter and optional document/entity scope hold for every turn. */
+    createConversation: (
+        kb: string,
+        filters: Filters,
+        documents: string[] = [],
+        entities: EntityRef[] = [],
+        includeEntityMentions = false,
+    ) =>
+        post<Conversation>("/conversations", {
+            kb,
+            filters,
+            documents,
+            entities,
+            include_entity_mentions: includeEntityMentions,
+        }),
+    suggestEntities: (kb: string, q: string, type?: string, limit = 12) => {
+        const params = new URLSearchParams({ q, limit: String(limit) });
+        if (type) params.set("type", type);
+        return request<EntitySuggestion[]>(`${kbPath(kb)}/entities/suggest?${params}`);
+    },
+    entityTimeline: (kb: string, type: string, key: string, includeMentions = true) =>
+        request<EntityTimeline>(
+            `${kbPath(kb)}/entities/${encodeURIComponent(type)}/${encodeURIComponent(key)}/timeline?include_mentions=${includeMentions}`,
+        ),
     /** A document scope's size before its first question, and whether it will be read in full. */
     scopeSize: (kb: string, documents: string[]) => post<ScopeSize>(`/kbs/${encodeURIComponent(kb)}/scope`, { documents }),
     kbFilters: (kb: string) => request<Facet[]>(`${kbPath(kb)}/filters`),
