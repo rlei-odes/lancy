@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.13.0](https://github.com/rlei-odes/lancy/compare/v0.12.0...v0.13.0) (2026-12-26)
+
+
+### Features
+
+* **admin:** add entity type create/edit form with example-driven regex helper ([46ad85d](https://github.com/rlei-odes/lancy/commit/46ad85d8d7126355101e697f70584bd54a7f7c5c))
+* **admin:** reorganize Admin navigation, add Entities overview with delete, and extract Job settings page ([679606f](https://github.com/rlei-odes/lancy/commit/679606f56092c65cbf08f91154684943ce645b2b))
+* **admin:** standardize Name -&gt; ID auto-slugification across forms and log entity graph follow-ups ([c36a7b1](https://github.com/rlei-odes/lancy/commit/c36a7b12bc24bcfdfa79f6d18ec487eec2512de5))
+* **backend,frontend:** add @-mention entity scope, entity-filtered retrieval and timeline view ([e574d5b](https://github.com/rlei-odes/lancy/commit/e574d5b3a25bb7801f5eed06ff3a475fbbbc3873))
+* **backend,frontend:** add entity timeline queue and admin night window ([cc42317](https://github.com/rlei-odes/lancy/commit/cc42317ab258836a77be1d6d7412d0d91399fe76))
+* **backend,frontend:** route document intake into night window and align Queue tab UI ([226bf97](https://github.com/rlei-odes/lancy/commit/226bf978defe3acfef87962b38fb7bef98b7307e))
+* **backend:** add master-data entity schema, token scopes and push API ([50d6c16](https://github.com/rlei-odes/lancy/commit/50d6c167dd98963e4ff074d663d6cbf0bc6a5001))
+* **backend:** add overnight LLM entity event extraction and context briefs ([1aaad98](https://github.com/rlei-odes/lancy/commit/1aaad987913f5f943ce751db4ed18bff4c4d4cf1))
+* **entities:** add configurable language setting for overnight context briefs ([f2cfeba](https://github.com/rlei-odes/lancy/commit/f2cfebab44859ea28a766e4f435ef76df9e8d5e7))
+* **entities:** generate and render context briefs as structured Markdown ([071eb96](https://github.com/rlei-odes/lancy/commit/071eb968179dc52cecd16ac4453e933ae201458f))
+* **entities:** seed entity context into agent, fix structured Markdown briefs, add Admin metadata mapping UI and API guide ([771f337](https://github.com/rlei-odes/lancy/commit/771f337b19abcd7a6f8d3530b5eae2008e34551c))
+* **eval:** evaluation set for graph object set feature ([2568054](https://github.com/rlei-odes/lancy/commit/2568054fe203a9ce2cdcf8aa72d6c4055514730e))
+* **eval:** push the synthetic entity dataset and check its links ([ab934b2](https://github.com/rlei-odes/lancy/commit/ab934b290e013eb2b20a9574e4c89efc5341e938))
+* **eval:** synthetic master data, ERP events and documents for entity linking ([9b9c58c](https://github.com/rlei-odes/lancy/commit/9b9c58cfa634f0c83a157a1a4134a955300b731b))
+* **frontend:** remember last selected knowledge base across navigation ([1eab99f](https://github.com/rlei-odes/lancy/commit/1eab99fbebd0481b6ea10f1da8ff367094511bdf))
+* **frontend:** short citations in answers, file names as a choice ([c2d7e49](https://github.com/rlei-odes/lancy/commit/c2d7e497520db93b5396908b8aa2ac2a91c1ff26))
+* **llm:** pass current ISO date in answer, agent, open follow-up and summary prompts ([3b8dc83](https://github.com/rlei-odes/lancy/commit/3b8dc838af451bbdd469c0d753cb0700e5aa188e))
+* **retrieval:** add deterministic entity linker and OpenSearch entity tagging ([ef742d3](https://github.com/rlei-odes/lancy/commit/ef742d3dd6cd0c15b2f3cbf3bc54d70c575f893b))
+
+
+### Bug Fixes
+
+* **backend,frontend:** raise summary token budget, harden OpenSearch bulk timeouts and add Queue tabs with retry-failed ([fbf4648](https://github.com/rlei-odes/lancy/commit/fbf46489425e2ae6d10ec7b8c9257cccfaa8f078))
+* **backend:** originals of several corpora in the citation viewer ([c485278](https://github.com/rlei-odes/lancy/commit/c48527830f5c7fb76b97e9b132587399a889844a))
+
 ## [0.12.0](https://github.com/rlei-odes/lancy/compare/v0.11.0...v0.12.0) (2026-12-26)
 
 

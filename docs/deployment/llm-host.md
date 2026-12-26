@@ -43,7 +43,7 @@ same release tag as the app host:
 ```bash
 sudo mkdir -p /srv/lancy/llm /srv/lancy/app && sudo chown -R "$USER" /srv/lancy
 cd /srv/lancy/llm
-V=v0.12.0   # the release (x-release-please-version)
+V=v0.13.0   # the release (x-release-please-version)
 B=https://raw.githubusercontent.com/rlei-odes/lancy/$V/deploy
 for f in compose.yaml .env.example update-llm.sh; do curl -fsSLO "$B/llm/$f"; done
 curl -fsSL -o ../app/qwen3_reranker.jinja "$B/app/qwen3_reranker.jinja"
