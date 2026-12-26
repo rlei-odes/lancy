@@ -19,21 +19,27 @@ const ENDED_EARLY: Record<string, Key> = {
 
 const iconButton = "flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground";
 
-/** A citation in the answer: the document's name; opens the passage in the documents panel. */
+/** A citation in the answer: its handle as in the documents panel (S1), or the document's name, as chosen in the user
+ *  menu (useCitationStyle); the name, page and the passage's beginning on hover. Opens the passage in the panel. */
 function CitationChip({ source, onOpen }: { source: Source; onOpen: () => void }) {
     const { t } = useI18n();
     const old = source.superseded || source.invalid;
+    const name = fileName(source.doc);
+    const page = source.page_start ? ` · ${t("docs.pages", { pages: source.page_start })}` : "";
     return (
         <button
             type="button"
             onClick={onOpen}
-            title={source.text.slice(0, 300)}
+            title={`${name}${page}\n\n${source.text.slice(0, 300)}`}
+            aria-label={`${source.handle}: ${name}`}
             className={cn(
-                "inline-flex max-w-[16rem] items-center gap-1 truncate rounded-md px-1.5 align-baseline text-[13px] font-medium leading-5",
+                "inline-flex max-w-[16rem] items-center gap-1 truncate rounded-full px-1.5 align-baseline text-[11px] font-medium leading-4",
+                "in-data-[citations=names]:rounded-md in-data-[citations=names]:text-[13px] in-data-[citations=names]:leading-5",
                 old ? "bg-warning-background text-warning" : "bg-primary/10 text-primary hover:bg-primary/20",
             )}
         >
-            <span className="truncate">{fileName(source.doc)}</span>
+            <span className="in-data-[citations=names]:hidden">{source.handle}</span>
+            <span className="hidden truncate in-data-[citations=names]:inline">{name}</span>
             {old && <span className="shrink-0">· {t(source.invalid ? "docs.invalid" : "docs.superseded")}</span>}
         </button>
     );

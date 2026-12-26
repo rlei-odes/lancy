@@ -162,7 +162,8 @@ to it, with a message), the chat (the user's conversations by period in the
 sidebar, with a filter, rename and delete; each at `/c/{id}`; KB picker and
 the KB's metadata filters, both fixed once the chat has a question, the
 agent and superseded options, answers streamed and set as paragraphs and
-lists with citation chips, the documents panel with passages rendered as
+lists with citation chips (the handle, `S1`, or the file name, as chosen in the
+user menu; name, page and passage on hover), the documents panel with passages rendered as
 Markdown and the cited quotes highlighted, the agent's searches and its check
 of the question's parts), the Explorer at `/explore` (the retrieval probe and
 the chunk browser: a document found by part of its file name, its chunks

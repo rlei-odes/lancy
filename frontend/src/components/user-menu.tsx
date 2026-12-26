@@ -6,7 +6,7 @@ import { Languages, ListChecks, LogOut, MessageSquare, Monitor, Moon, Search, Se
 import { Me } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { CyberFont, Theme, useCyberFont, useTheme } from "@/lib/theme";
+import { CitationStyle, CyberFont, Theme, useCitationStyle, useCyberFont, useTheme } from "@/lib/theme";
 import { useDismiss } from "@/lib/use-dismiss";
 
 const item = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted";
@@ -32,6 +32,7 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
     );
     const [theme, setTheme] = useTheme();
     const [cyberFont, setCyberFont] = useCyberFont();
+    const [citations, setCitations] = useCitationStyle();
     // A long press on Dark toggles the cyber theme; the click that ends it is then not a click on Dark.
     const press = useRef<{ timer?: number; fired: boolean }>({ fired: false });
     const startPress = () => {
@@ -116,6 +117,28 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                             ))}
                         </div>
                     )}
+                    <div
+                        role="radiogroup"
+                        aria-label={t("menu.citations")}
+                        className="mx-1 mb-1 flex items-center gap-1 rounded-md bg-muted p-1"
+                    >
+                        <span className="px-1.5 text-[12px] text-muted-foreground">{t("menu.citations")}</span>
+                        {(["short", "names"] as const satisfies readonly CitationStyle[]).map((style) => (
+                            <button
+                                key={style}
+                                type="button"
+                                role="radio"
+                                aria-checked={citations === style}
+                                onClick={() => setCitations(style)}
+                                className={cn(
+                                    "flex-1 rounded px-1 py-1 text-[12px]",
+                                    citations === style ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+                                )}
+                            >
+                                {t(style === "short" ? "menu.citationsShort" : "menu.citationsNames")}
+                            </button>
+                        ))}
+                    </div>
                     <button type="button" className={item} onClick={() => setLang(lang === "en" ? "de" : "en")}>
                         <Languages className="h-4 w-4" />
                         {t("menu.language")}
