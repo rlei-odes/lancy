@@ -121,7 +121,7 @@ def original(kb: str, doc: str) -> Path | None:
     originals cache). The path is checked to stay inside its folder; the
     caller checks that the KB has the document. Opens no database. Blocking."""
     s = settings()
-    roots = [s.intake_dir / quote(kb, safe="")] + ([s.corpus_root] if s.corpus_root else [])
+    roots = [s.intake_dir / quote(kb, safe=""), *s.corpus_roots()]
     for root in roots:
         path = (root / doc).resolve()
         if path.is_relative_to(root.resolve()) and path.is_file():

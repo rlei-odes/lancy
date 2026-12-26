@@ -287,9 +287,9 @@ def test_quotes_repeated_in_a_claims_text_are_removed(text, cleaned):
 
 
 def test_original_file_of_a_pushed_or_corpus_document(monkeypatch, tmp_path):
-    """The viewer's original: the intake folder first, then CORPUS_ROOT; never outside either."""
+    """The viewer's original: the intake folder first, then CORPUS_ROOT; never outside them."""
     monkeypatch.setenv("INTAKE_DIR", str(tmp_path / "intake"))
-    monkeypatch.setenv("CORPUS_ROOT", str(tmp_path / "corpus"))
+    monkeypatch.setenv("CORPUS_ROOT", f"{tmp_path / 'corpus'}:{tmp_path / 'second'}")
     settings.cache_clear()
     try:
         pushed = intake.file_path("qm kb", "D-1", "A", "1", "spec.pdf")
@@ -298,10 +298,14 @@ def test_original_file_of_a_pushed_or_corpus_document(monkeypatch, tmp_path):
         corpus = tmp_path / "corpus" / "sds" / "de" / "x.pdf"
         corpus.parent.mkdir(parents=True)
         corpus.write_bytes(b"%PDF")
+        second = tmp_path / "second" / "Kurse 2025" / "y.pdf"
+        second.parent.mkdir(parents=True)
+        second.write_bytes(b"%PDF")
         (tmp_path / "secret.txt").write_text("no")
 
         assert intake.original("qm kb", intake.doc_path("D-1", "A", "1", "spec.pdf")) == pushed.resolve()
         assert intake.original("qm kb", "sds/de/x.pdf") == corpus.resolve()
+        assert intake.original("qm kb", "Kurse 2025/y.pdf") == second.resolve()
         assert intake.original("qm kb", "sds/de/missing.pdf") is None
         assert intake.original("qm kb", "../secret.txt") is None
         assert intake.original("qm kb", "../../secret.txt") is None

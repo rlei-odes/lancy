@@ -202,7 +202,8 @@ it; anything but a PDF is always a sandboxed download, as originals are
 served on the app's own origin). Other formats, and PDFs on request, are shown as Docling parsed them
 (`GET /api/v1/kbs/{kb}/parsed?doc=…`, read from the parse cache, never parsed
 by the API). Pushed originals come from the intake folder, corpus ones from
-`CORPUS_ROOT` (the ingest's `--corpus-root`). Chunks indexed before page
+`CORPUS_ROOT` (the ingest's `--corpus-root`; several corpora separated by `:`),
+on the machine the API runs on: an ingest elsewhere brings no files here. Chunks indexed before page
 boxes and item references were stored get them with
 `python -m lancy.boxes --kb <kb>`, from the parse cache.
 `GET /healthz` answers `{"status": "ok"}` without a login, for container

@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -111,8 +112,9 @@ class Settings(BaseSettings):
     originals_cache_max_gb: float = 20
     # Where the corpus ingest read its files (`--corpus-root`): the citation
     # viewer serves a corpus document's original from here, by its `doc`
-    # path. None: corpus originals are not served (pushed ones always are).
-    corpus_root: Path | None = None
+    # path. Several, one per corpus, separated by `:`; the first that holds the
+    # path is taken. None: corpus originals are not served (pushed ones always are).
+    corpus_root: str | None = None
     # The ingest worker reaches the API's internal job endpoints here, with
     # this token. Without a token the internal endpoints refuse every call.
     api_url: str = "http://localhost:8090"
@@ -222,6 +224,9 @@ class Settings(BaseSettings):
     # about 10 s, 36 s at the most seen; it runs long while the models are
     # busy, e.g. with an ingest.
     agent_timeout_s: float = 90
+
+    def corpus_roots(self) -> list[Path]:
+        return [Path(p) for p in (self.corpus_root or "").split(os.pathsep) if p]
 
 
 @lru_cache
