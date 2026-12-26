@@ -190,7 +190,7 @@ DMS pushes. An Office file takes seconds, a large scanned PDF minutes.
 Admins see the whole queue on the administration's Queue page, and can stop
 the ingest there: pushes are still accepted, but their jobs stay `queued`
 until it is started again. A job over the time limit (`INGEST_JOB_TIMEOUT_S`,
-one hour by default) is failed with `error` "JobTimeout: …", so that one
+90 minutes by default) is failed with `error` "JobTimeout: …", so that one
 document does not hold up the rest. A
 push the worker was running when it stopped is failed with `error`
 "interrupted: …"; push the version again.

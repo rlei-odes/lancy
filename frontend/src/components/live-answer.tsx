@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { AgentRun, AnswerEvent, LiveClaim, Source, Step } from "@/lib/api";
+import { FastForward } from "lucide-react";
+import { AgentRun, AgentTurn, AnswerEvent, LiveClaim, Source, Step } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { Button } from "@/components/admin-ui";
 import { Claims, OpenMarkdown, StepLine } from "@/components/answer-view";
 import { LoadingState } from "@/components/loading-state";
 import { Trace, TraceCheck, TraceSpinner } from "@/components/thinking-trace";
@@ -12,6 +14,8 @@ import { Trace, TraceCheck, TraceSpinner } from "@/components/thinking-trace";
 export type Live = {
     steps: Step[];
     searching: { query: string; by: Step["by"] } | null;
+    // The agent's turn under way, once it checks the passages.
+    agent: AgentTurn | null;
     parts: AgentRun["parts"] | null;
     sources: Source[];
     claims: LiveClaim[];
@@ -21,7 +25,7 @@ export type Live = {
     text: string;
 };
 
-export const emptyLive: Live = { steps: [], searching: null, parts: null, sources: [], claims: [], phase: null, text: "" };
+export const emptyLive: Live = { steps: [], searching: null, agent: null, parts: null, sources: [], claims: [], phase: null, text: "" };
 
 export function applyEvent(live: Live, e: AnswerEvent): Live {
     switch (e.event) {
@@ -29,10 +33,13 @@ export function applyEvent(live: Live, e: AnswerEvent): Live {
             return { ...live, searching: e.data };
         case "step":
             return { ...live, searching: null, steps: [...live.steps, e.data] };
+        case "agent":
+            return { ...live, agent: e.data };
         case "parts":
             return { ...live, parts: e.data.parts };
         case "sources":
-            return { ...live, sources: e.data.sources };
+            // A search cut short ("Answer now", the time limit) never returned.
+            return { ...live, searching: null, sources: e.data.sources };
         case "claim":
             return { ...live, claims: [...live.claims, e.data] };
         case "phase":
@@ -46,9 +53,10 @@ export function applyEvent(live: Live, e: AnswerEvent): Live {
 
 /** An answer while it is worked on: the searches so far and the one running, the claims written so far, and
  *  what runs now until the answer is complete. `startedAt` (performance.now() when the question was sent)
- *  runs the timer. */
-export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number }) {
+ *  runs the timer; `onAnswerNow` ends the agent's search, offered while it goes on. */
+export function LiveAnswer({ live, startedAt, onAnswerNow }: { live: Live; startedAt?: number; onAnswerNow: () => Promise<void> }) {
     const { t } = useI18n();
+    const [answering, setAnswering] = useState(false);
     const [traceOpen, setTraceOpen] = useState(true);
     const activity = live.searching
         ? live.searching.by === "question"
@@ -65,7 +73,14 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
           : live.steps.some((step) => step.by === "documents")
             ? t("live.reading")
             : live.steps.length
-              ? t("live.checking")
+              ? live.agent && (live.agent.turn > 1 || live.agent.tokens > 0)
+                  ? t("live.checkingTurn", {
+                        turn: live.agent.turn,
+                        searches: live.agent.searches,
+                        max: live.agent.max_searches,
+                        tokens: live.agent.tokens.toLocaleString("de-CH"),
+                    })
+                  : t("live.checking")
               : t("chat.thinking");
     const searches = live.steps.filter((step) => step.by !== "conversation" && step.by !== "documents").length + (live.searching ? 1 : 0);
     return (
@@ -113,6 +128,23 @@ export function LiveAnswer({ live, startedAt }: { live: Live; startedAt?: number
             {live.claims.length > 0 && <Claims claims={live.claims} sources={live.sources} onOpen={() => undefined} />}
             {live.text && <OpenMarkdown text={live.text} sources={live.sources} onOpen={() => undefined} />}
             <LoadingState text={activity} startedAt={startedAt} />
+            {live.agent && live.sources.length === 0 && (
+                <div>
+                    <Button
+                        variant="secondary"
+                        className="px-3! py-1.5! text-[13px]!"
+                        title={t("live.answerNowHint")}
+                        busy={answering}
+                        onClick={() => {
+                            setAnswering(true);
+                            onAnswerNow().catch(() => setAnswering(false));
+                        }}
+                    >
+                        <FastForward className="h-3.5 w-3.5" />
+                        {t("live.answerNow")}
+                    </Button>
+                </div>
+            )}
         </div>
     );
 }

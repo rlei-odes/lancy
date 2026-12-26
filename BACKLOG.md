@@ -441,6 +441,13 @@ one KB per question, fixed for a conversation.
       translation once dropped a measured value, which no check catches. With
       the current corpus and parser defaults, naming the language no longer
       costs German answers (eval-plan).
+- [ ] The agent's turns are streamed in the chat (tool calls with
+      `tool_choice: required`): run `golden/dms-followups.yaml` through the
+      stream route on the Spark and compare exit reasons and scores with the
+      JSON route, which does not stream them.
+- [ ] Say in the chat when the models are busy, from vLLM's `/metrics`
+      (`num_requests_waiting`), if the turn and token count do not explain a
+      wait well enough.
 - [ ] Answer latency on an idle Spark: the eval runs so far shared the GPU with
       an ingest (generation median about 4 s, max about 35 s).
 - [ ] Prompts as Haystack `ChatPromptBuilder` templates
@@ -946,7 +953,7 @@ forwards `/api` to the backend. Checked in headless Chromium.
       or model revision for the embedder and reranker; at cosine 0.999 or
       above the index stays.
 - [x] Per-file limit for PDF conversion: Docling's `document_timeout`
-      (`PARSE_TIMEOUT_S`, default 45 min). A file over it fails with Docling's
+      (`PARSE_TIMEOUT_S`, default 80 min). A file over it fails with Docling's
       `partial_success` status and is not indexed in part. The largest private
       file (63 MB) converts and embeds in about 11 minutes on the Spark.
 - [x] Chunk text not HTML-escaped: Docling's Markdown serializer defaults to

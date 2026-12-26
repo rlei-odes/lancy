@@ -17,6 +17,10 @@ previous turn instead of a search, with the earlier turns as context (see
 passages state every part, or searches for what they lack, naming what the
 question refers to. The answer is then written over that pool.
 
+The loop also ends when the asking user has seen enough ("Answer now") or its
+time is up (`AGENT_TIMEOUT_S`): the turn or search under way is cancelled, and
+the answer is written from the passages found so far.
+
 The search tool is bound to the request's KB and access filter by the server;
 the LLM only chooses the query text. Passages are data, marked as such in
 the prompt; `search` is the only tool, so nothing in a document can trigger
@@ -24,17 +28,18 @@ an action. Every step is returned and recorded (query, who issued it, the
 passages it returned, time); logs show counts and times, not the query text.
 """
 
+import asyncio
 import logging
 import threading
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 
 from haystack import Document
 from haystack.components.agents import Agent
 from haystack.components.agents.state import State
 from haystack.components.generators.chat import OpenAIChatGenerator
-from haystack.dataclasses import ChatMessage
+from haystack.dataclasses import ChatMessage, StreamingChunk
 from haystack.hooks import hook
 from haystack.tools import Tool
 
@@ -46,7 +51,8 @@ logger = logging.getLogger("lancy.agent")
 # query, top_k -> reranked passages, best first
 Retrieve = Callable[[str, int], Awaitable[list[Document]]]
 # event name, data: progress for a live view ("search" as a search starts,
-# "step" when it returns, "parts" with the closing check)
+# "step" when it returns, "agent" as an LLM turn starts and goes on, "parts"
+# with the closing check)
 Emit = Callable[[str, dict], Awaitable[None]]
 
 
@@ -124,7 +130,8 @@ class Gathered:
     # named, or None; empty when the loop ended otherwise.
     parts: list[dict] = field(default_factory=list)
     # Haystack's run metadata: why the loop ended ("done", "max_agent_steps",
-    # or "repeated_search"), LLM turns, calls per tool, tokens of the agent turns.
+    # or "repeated_search"), or Lancy's ("user": told to answer now, "timeout");
+    # complete LLM turns, calls per tool, tokens of the agent turns.
     exit_reason: str | None = None
     llm_steps: int = 0
     tool_calls: dict[str, int] = field(default_factory=dict)
@@ -173,15 +180,32 @@ async def _search(
     return step, new
 
 
+async def _run_until(loop: Coroutine[None, None, dict], enough: asyncio.Event | None,
+                     limit_s: float) -> tuple[dict | None, str | None]:
+    """The agent loop's result, or None and why it was cut short: `enough`
+    was set ("user"), or it ran for `limit_s` ("timeout")."""
+    tasks = [asyncio.create_task(loop)] + ([asyncio.create_task(enough.wait())] if enough else [])
+    try:
+        await asyncio.wait(tasks, timeout=limit_s, return_when=asyncio.FIRST_COMPLETED)
+        if tasks[0].done():
+            return tasks[0].result(), None
+        return None, "user" if enough and enough.is_set() else "timeout"
+    finally:
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def gather(
     llm: OpenAIChatGenerator, question: str, retrieve: Retrieve, conversation: str | None = None,
     carried: list[Document] | None = None, emit: Emit = _no_emit, answer_passages: int | None = None,
-    agent_searches: int | None = None, thinking: str | None = None,
+    agent_searches: int | None = None, thinking: str | None = None, enough: asyncio.Event | None = None,
 ) -> Gathered:
     """The evidence pool for `question`: the first search, then the agent's.
     For a follow-up, `conversation` is the earlier turns' block and `carried`
     the previous turn's passages, which take the first search's place. `emit`
-    reports each search as it starts and ends, and the closing check.
+    reports each search as it starts and ends, the LLM's turns with their
+    tokens, and the closing check. Setting `enough` ends the loop at once.
     `answer_passages` and `agent_searches` default to the deployment's;
     `thinking` is the level the agent's turns think at, as the answer's
     (the deployment's without)."""
@@ -238,6 +262,29 @@ async def gather(
         if any(c.tool_name == "search" and searched(str(c.arguments.get("query", ""))) for c in calls):
             state.set("stop_run", "repeated_search")
 
+    # The loop's live state, for what it did so far when it is cut short.
+    live: dict = {"state": None, "turn": 0, "tokens": 0, "earlier_tokens": 0, "reported": 0.0}
+
+    async def report_turn() -> None:
+        live["reported"] = time.perf_counter()
+        await emit("agent", {"turn": live["turn"], "tokens": live["earlier_tokens"] + live["tokens"],
+                             "searches": taken["searches"], "max_searches": agent_searches})
+
+    @hook
+    async def turn_starts(state: State) -> None:
+        live["state"] = state
+        live["turn"] += 1
+        live["earlier_tokens"] += live["tokens"]
+        live["tokens"] = 0
+        await report_turn()
+
+    async def on_chunk(chunk: StreamingChunk) -> None:
+        count = ((chunk.meta or {}).get("usage") or {}).get("completion_tokens")
+        if isinstance(count, int):
+            live["tokens"] = count
+            if time.perf_counter() - live["reported"] >= answer.THINKING_REPORT_S:
+                await report_turn()
+
     async def done(parts: list[dict]) -> str:
         gathered.parts = [{"part": p.get("part", ""), "source": p.get("source")} for p in parts]
         await emit("parts", {"parts": gathered.parts})
@@ -257,18 +304,24 @@ async def gather(
     # search plus the one that calls done.
     system_prompt = SYSTEM_PROMPT if conversation is None else SYSTEM_PROMPT + FOLLOWUP_NOTE
     loop = Agent(chat_generator=llm, tools=tools, system_prompt=system_prompt, exit_conditions=["done"],
-                 max_agent_steps=agent_searches + 2, hooks={"before_tool": [stop_on_repeat]})
+                 max_agent_steps=agent_searches + 2, hooks={"before_llm": [turn_starts], "before_tool": [stop_on_repeat]})
     passages = pool.blocks(pool.documents) if pool.documents else "No passages yet."
     message = f"{passages}\n\nQuestion: {question}" if conversation is None else \
         f"{passages}\n\n{conversation}\n\nQuestion: {question}"
     t0 = time.perf_counter()
-    result = await loop.run_async(
+    # Streamed only for a live view, which shows the turn's tokens.
+    streamed = emit is not _no_emit
+    result, cut_short = await _run_until(loop.run_async(
         messages=[ChatMessage.from_user(message)],
+        streaming_callback=on_chunk if streamed else None,
         generation_kwargs={"tool_choice": "required"} | (
+            {"stream_options": answer.STREAM_USAGE} if streamed else {}) | (
             {"extra_body": {"chat_template_kwargs": {"reasoning_effort": thinking}}} if thinking else {}),
-    )
-    gathered.messages = list(result["messages"])
-    gathered.exit_reason = result.get("exit_reason")
+    ), enough, s.agent_timeout_s)
+    if result is None:
+        result = dict(live["state"].data) if live["state"] else {}
+    gathered.messages = list(result.get("messages") or [])
+    gathered.exit_reason = cut_short or result.get("exit_reason")
     gathered.llm_steps = result.get("step_count", 0)
     gathered.tool_calls = dict(result.get("tool_call_counts") or {})
     gathered.token_usage = {k: v for k, v in (result.get("token_usage") or {}).items() if isinstance(v, int)}

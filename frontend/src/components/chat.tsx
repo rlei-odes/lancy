@@ -292,6 +292,24 @@ export function Chat() {
         });
     };
 
+    const answerNow = async () => {
+        const id = idRef.current;
+        if (!id) return;
+        try {
+            await api.answerNow(id);
+        } catch (e) {
+            if (idRef.current === id)
+                setTurns((prev) =>
+                    prev.map((turn) =>
+                        turn.live && !turn.answer && !turn.error
+                            ? { ...turn, notice: t("live.answerNowError", { detail: errorText(e) }) }
+                            : turn,
+                    ),
+                );
+            throw e;
+        }
+    };
+
     const newChat = () => {
         show(null);
         setOptions((o) => allowed({ ...o, documents: [], ...lastOptions() }));
@@ -469,7 +487,11 @@ export function Chat() {
                                                 </div>
                                             ) : (
                                                 <>
-                                                    <LiveAnswer live={turn.live ?? emptyLive} startedAt={turn.startedAt} />
+                                                    <LiveAnswer
+                                                        live={turn.live ?? emptyLive}
+                                                        startedAt={turn.startedAt}
+                                                        onAnswerNow={answerNow}
+                                                    />
                                                     {turn.notice && <p className="mt-2 text-sm text-destructive">{turn.notice}</p>}
                                                 </>
                                             )}

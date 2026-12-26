@@ -4,7 +4,7 @@ of Gemma, a dictionary in place of retrieval."""
 import asyncio
 
 from haystack import Document, component
-from haystack.dataclasses import ChatMessage, ToolCall
+from haystack.dataclasses import ChatMessage, StreamingChunk, ToolCall
 
 from lancy import agent
 
@@ -151,3 +151,84 @@ def test_duplicate_parallel_searches_in_one_turn_run_once():
 
     gathered = asyncio.run(agent.gather(DuplicateParallelLlm(), "Warum riss der Zahnriemen?", slow_retrieve, agent_searches=2))
     assert len(called) == 2 and sum(st.by == "agent" for st in gathered.steps) == 2
+
+
+@component
+class HangingLlm:
+    """One search, then a turn that never ends; streams the tokens it has."""
+
+    def __init__(self):
+        self.turns, self.cancelled = 0, False
+
+    @component.output_types(replies=list[ChatMessage])
+    def run(self, messages: list[ChatMessage], tools=None, **kwargs):
+        raise NotImplementedError
+
+    @component.output_types(replies=list[ChatMessage])
+    async def run_async(self, messages: list[ChatMessage], tools=None, **kwargs):
+        self.turns += 1
+        if callback := kwargs.get("streaming_callback"):
+            await callback(StreamingChunk(content="", meta={"usage": {"completion_tokens": 40}}))
+        if self.turns == 1:
+            call = ToolCall(tool_name="search", arguments={"query": "Spannfrequenz WI-SRV-011 Rev. B"})
+            return {"replies": [ChatMessage.from_assistant(tool_calls=[call], meta={"usage": {"completion_tokens": 40}})]}
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+
+
+def _check_cut_short(gathered: agent.Gathered, llm: HangingLlm, reason: str) -> None:
+    # What it found and did until then is kept, and the turn under way is cancelled at the LLM.
+    assert llm.cancelled and gathered.exit_reason == reason
+    assert [d.id for d in gathered.documents] == ["a", "b", "c"] and [st.by for st in gathered.steps] == ["question", "agent"]
+    assert (gathered.llm_steps, gathered.tool_calls, gathered.parts) == (1, {"search": 1, "done": 0}, [])
+    assert gathered.token_usage["completion_tokens"] == 40 and gathered.messages[0].is_from("system")
+
+
+def test_the_loop_ends_at_its_time_limit(monkeypatch):
+    from lancy.config import settings
+
+    monkeypatch.setenv("AGENT_TIMEOUT_S", "0.3")
+    settings.cache_clear()
+    try:
+        llm = HangingLlm()
+        _check_cut_short(asyncio.run(agent.gather(llm, "Warum riss der Zahnriemen?", retrieve)), llm, "timeout")
+    finally:
+        settings.cache_clear()
+
+
+def test_the_loop_ends_when_told_to_answer_now_and_reports_its_turns(monkeypatch):
+    monkeypatch.setattr(agent.answer, "THINKING_REPORT_S", 0)
+    llm, turns = HangingLlm(), []
+
+    async def run():
+        enough = asyncio.Event()
+
+        async def emit(event: str, data: dict) -> None:
+            if event == "agent":
+                turns.append(data)
+                if data["turn"] == 2 and data["tokens"] == 80:
+                    enough.set()
+
+        return await agent.gather(llm, "Warum riss der Zahnriemen?", retrieve, emit=emit, agent_searches=3, enough=enough)
+
+    _check_cut_short(asyncio.run(run()), llm, "user")
+    # Turn by turn, the tokens adding up over the turns.
+    assert [(t["turn"], t["tokens"], t["searches"]) for t in turns] == [(1, 0, 0), (1, 40, 0), (2, 40, 1), (2, 80, 1)]
+    assert turns[0]["max_searches"] == 3
+
+
+def test_stopping_the_answer_cancels_the_loop():
+    llm = HangingLlm()
+
+    async def run():
+        task = asyncio.create_task(agent.gather(llm, "Warum riss der Zahnriemen?", retrieve))
+        while llm.turns < 2:
+            await asyncio.sleep(0.01)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        assert task.cancelled() and llm.cancelled
+
+    asyncio.run(run())

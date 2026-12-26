@@ -518,10 +518,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 /** A claim as it is generated, before the quote check. */
 export type LiveClaim = { layout: Layout; text: string; citations: { source: string; quote: string }[] };
 
+export type AgentTurn = { turn: number; tokens: number; searches: number; max_searches: number };
+
 /** The events of a streamed answer (lancy.api, stream_in_conversation). */
 export type AnswerEvent =
     | { event: "search"; data: { query: string; by: Step["by"] } }
     | { event: "step"; data: Step }
+    /** The agent's LLM turn under way, with the tokens of all turns so far and the searches it took and may take. */
+    | { event: "agent"; data: AgentTurn }
     | { event: "parts"; data: { parts: AgentRun["parts"] } }
     | { event: "sources"; data: { sources: Source[] } }
     | { event: "claim"; data: LiveClaim }
@@ -600,6 +604,8 @@ export const api = {
             { question, agent, include_superseded: includeSuperseded, ...(thinking ? { thinking } : {}), ...(open ? { open } : {}) },
             onEvent,
         ),
+    /** End the agent's search in the answer being written: it is written from the passages found so far. */
+    answerNow: (id: string) => post<void>(`${conversationPath(id)}/answer/now`, {}),
     /** Stop the answer being written in a conversation; its stream then ends with the stopped turn. */
     stopAnswer: (id: string) => post<void>(`${conversationPath(id)}/answer/stop`, {}),
     retrievalSettings: () => request<RetrievalSettings>("/admin/retrieval"),

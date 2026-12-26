@@ -3,12 +3,19 @@
 import { Fragment, ReactNode, useEffect, useState } from "react";
 import { AlertTriangle, Bug, Check, ChevronDown, ChevronRight, Copy, Download, FileText, Search } from "lucide-react";
 import { Answer, api, Layout, LlmIo, LlmMessage, Source, Step } from "@/lib/api";
-import { useI18n } from "@/lib/i18n";
+import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { documents, fileName, linkHandles } from "@/lib/sources";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { InlineMarkdown } from "@/components/markdown";
+
+/** Why the agent stopped searching before it was done, by exit reason. */
+const ENDED_EARLY: Record<string, Key> = {
+    max_agent_steps: "answer.stoppedAtLimit",
+    user: "answer.endedByUser",
+    timeout: "answer.endedByTimeout",
+};
 
 const iconButton = "flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground";
 
@@ -213,8 +220,8 @@ function Steps({ answer, onOpen }: { answer: Answer; onOpen: (handle: string) =>
                     })}
                 </div>
             )}
-            {answer.agent?.exit_reason === "max_agent_steps" && (
-                <div className="text-[12px] text-warning">{t("answer.stoppedAtLimit")}</div>
+            {answer.agent?.exit_reason && ENDED_EARLY[answer.agent.exit_reason] && (
+                <div className="text-[12px] text-warning">{t(ENDED_EARLY[answer.agent.exit_reason])}</div>
             )}
         </div>
     );

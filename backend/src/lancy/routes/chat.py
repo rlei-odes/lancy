@@ -198,6 +198,8 @@ async def answer_in_conversation(
 # Kept so an answer finishes and is recorded after its client left, and so
 # it can be stopped.
 _running: dict[str, asyncio.Task] = {}
+# Of those, the signal to stop searching and write the answer (`/answer/now`).
+_enough: dict[str, asyncio.Event] = {}
 
 
 def running_answers() -> list[asyncio.Task]:
@@ -229,6 +231,7 @@ async def _start_stream(
     await _open_allowed(conversation_id, request)
     _not_running(conversation_id)
     queue: asyncio.Queue[ServerSentEvent | None] = asyncio.Queue()
+    enough = asyncio.Event()
 
     async def emit(event: str, data: dict) -> None:
         await queue.put(ServerSentEvent(event=event, data=data))
@@ -242,7 +245,7 @@ async def _start_stream(
                 result = await answering.run(user, c["kb"], request.question, request.agent,
                                              request.include_superseded, conversation_id, earlier, emit,
                                              filters.load(c["filters"]), documents=c["documents"],
-                                             thinking=request.thinking, open_followup=request.open)
+                                             thinking=request.thinking, open_followup=request.open, enough=enough)
             finally:
                 # A failed turn is recorded as well, and counts as one.
                 await asyncio.to_thread(conversations.turn_added, conversation_id, request.question)
@@ -268,9 +271,15 @@ async def _start_stream(
 
     task = asyncio.create_task(run())
     _running[conversation_id] = task
-    task.add_done_callback(
-        lambda done: _running.pop(conversation_id, None) if _running.get(conversation_id) is done else None
-    )
+    _enough[conversation_id] = enough
+
+    def ended(done: asyncio.Task) -> None:
+        if _running.get(conversation_id) is done:
+            del _running[conversation_id]
+        if _enough.get(conversation_id) is enough:
+            del _enough[conversation_id]
+
+    task.add_done_callback(ended)
     return queue
 
 
@@ -281,7 +290,9 @@ async def stream_in_conversation(
 ) -> AsyncIterable[ServerSentEvent]:
     """The next turn, as server-sent events while it is answered: "search"
     (a search starts: query, by), "step" (it returned: as in `steps`),
-    "parts" (the agent's check), "sources" (the passages the answer is
+    "agent" (an LLM turn of the agent, as it starts and every 1.5 s: turn,
+    tokens of all turns so far, searches it took and may take), "parts" (the
+    agent's check), "sources" (the passages the answer is
     written from, by handle), "phase" (the model thinking, with its tokens
     so far, every 1.5 s, then writing), "text" (an open follow-up's Markdown
     as written, piece by piece), "claim" (each claim as generated: layout, text,
@@ -309,6 +320,18 @@ async def stop_answer(conversation_id: str, user: auth.User = Depends(current_us
     if not task.cancelling():
         task.cancel()
     await asyncio.wait({task})
+
+
+@router.post("/api/v1/conversations/{conversation_id}/answer/now", status_code=204)
+async def answer_now(conversation_id: str, user: auth.User = Depends(current_user)) -> None:
+    """End the agent's search in the answer being streamed: it is written from
+    the passages found so far (`agent.exit_reason` "user"). Without effect
+    once the answer is being written. 404 when none is being streamed."""
+    await _conversation(conversation_id, user)
+    enough = _enough.get(conversation_id)
+    if enough is None:
+        raise HTTPException(status_code=404, detail="no answer is being written in this conversation")
+    enough.set()
 
 
 async def _record(answer_id: str, user: auth.User) -> dict:

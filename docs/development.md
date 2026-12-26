@@ -26,7 +26,10 @@ invalid versions of pushed documents are searched too, marked as such in the
 prompt and on every citation. With `"agent": true` the LLM may search again
 for parts of the question the first passages do not cover (up to
 `AGENT_SEARCHES` more searches); the response lists every search (`steps`)
-and the LLM's check of the question's parts (`parts`). `"thinking"` sets the
+and the LLM's check of the question's parts (`parts`). The loop ends after
+`AGENT_TIMEOUT_S` (90 s) at the latest, and the answer is written from the
+passages found so far; `agent.exit_reason` says why it ended (`done`,
+`max_agent_steps`, `repeated_search`, `user`, `timeout`). `"thinking"` sets the
 answer's thinking level, one of `LLM_THINKING_LEVELS` (422 for any other;
 none offered for a model without levels), in place of `LLM_REASONING_EFFORT`;
 `/api/v1/auth/me` lists the levels and the default (`thinking_levels`,
@@ -54,13 +57,16 @@ step `by` "documents" lists the chunks read. `POST /api/v1/kbs/{kb}/scope`
 estimates a scope's size before the first question, from the chunks' stored
 token counts with a margin ([ADR 0001](adr/0001-ask-about-documents.md)).
 `POST /api/v1/conversations/{id}/answer/stream` answers the same way as
-server-sent events: each search as it starts and returns, the passages, the
-model's phase (`phase`: thinking, with its tokens so far, every 1.5 s, then
+server-sent events: each search as it starts and returns, the agent's
+turns (`agent`: the turn, the tokens so far, the searches taken and allowed),
+the passages, the model's phase (`phase`: thinking, with its tokens so far, every 1.5 s, then
 writing), each claim as it is written (or, for an open follow-up, its
 Markdown piece by piece as `text`), then the whole answer; its
 `timings_ms` keep the model reading the prompt (`prompt`) and thinking
 (`thinking`) within `generate`. Each claim carries a `layout`
 (`sentence`, `paragraph`, `bullet`, `step`), and its text may hold `**bold**`.
+`POST …/answer/now` ends the agent's search in a streamed answer (the chat's
+"Answer now"), `POST …/answer/stop` the answer itself.
 Pushed documents (the DMS intake, `PUT /api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}`)
 are indexed by the ingest worker; a push carries PDF, DOCX, XLSX, PPTX, ODT,
 ODS, ODP, EML, MD or TXT, any other file type is refused (415). The API is the only process on the app

@@ -258,7 +258,8 @@ def test_a_streamed_turn_reports_its_progress_and_ends_with_the_answer(users, ll
     llm.searches = ["Freigabe WI-SRV-011 Rev. B"]
     events = _events(client.post(f"/api/v1/conversations/{cid}/answer/stream", json={"question": "Und wer?"},
                                  headers=anna))
-    assert [e for e, _ in events] == ["step", "search", "step", "parts", "sources", "phase", "claim", "answer"]
+    assert [e for e, _ in events] == ["step", "agent", "search", "step", "agent", "parts", "sources", "phase",
+                                       "claim", "answer"]
     assert events[0][1]["by"] == "conversation"
     # Both turns are recorded, as with the JSON route.
     assert client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["turns"] == 2
@@ -807,3 +808,37 @@ def test_concurrent_open_streams_and_non_streaming_turns_reject_the_second_with_
             assert (r3.status_code, r4.status_code) == (200, 409)
 
     asyncio.run(run())
+
+
+def test_answer_now_writes_the_answer_from_the_passages_found_so_far(users, llm, monkeypatch):
+    client, _, anna, ben, _ = users
+    cid = client.post("/api/v1/conversations", json={"kb": "a"}, headers=anna).json()["id"]
+    url = f"/api/v1/conversations/{cid}/answer"
+    assert client.post(f"{url}/now", headers=anna).status_code == 404
+    checking = asyncio.Event()
+    run_async = llm.run_async
+
+    async def agent_turn_hangs(messages, tools=None, **kwargs):
+        if tools:
+            checking.set()
+            await asyncio.sleep(30)
+        return await run_async(messages=messages, **kwargs)
+
+    monkeypatch.setattr(llm, "run_async", agent_turn_hangs)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api.app), base_url="http://test") as ac:
+            stream = asyncio.create_task(ac.post(f"{url}/stream", json={"question": "Warum riss der Zahnriemen?", "agent": True},
+                                                 headers=anna))
+            await checking.wait()
+            assert (await ac.post(f"{url}/now", headers=ben)).status_code == 404  # another user's conversation
+            assert (await ac.post(f"{url}/now", headers=anna)).status_code == 204
+            return _events(await stream)
+
+    event, result = asyncio.run(run())[-1]
+    assert event == "answer" and result["status"] == "answered" and [s["handle"] for s in result["sources"]] == ["S1", "S2"]
+    assert result["agent"]["exit_reason"] == "user"
+    # Recorded with the answer.
+    stored = client.get(f"/api/v1/conversations/{cid}", headers=anna).json()["answers"][0]
+    assert stored["agent"]["exit_reason"] == "user"
+    assert client.post(f"{url}/now", headers=anna).status_code == 404

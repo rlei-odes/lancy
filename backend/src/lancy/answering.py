@@ -216,8 +216,9 @@ class AnswerResponse(BaseModel):
     form: Literal["claims", "open"] = "claims"
     markdown: str | None = None
     removed_handles: int = 0
-    # With the agent: why it stopped (exit_reason "done" or
-    # "max_agent_steps"), its LLM turns, calls per tool, the tokens of its
+    # With the agent: why it stopped (exit_reason "done",
+    # "max_agent_steps", "repeated_search", "user": told to answer now, or
+    # "timeout": AGENT_TIMEOUT_S), its LLM turns, calls per tool, the tokens of its
     # turns (also counted in `usage`), and its closing check of the question's
     # parts, each with the source it named or null.
     agent: dict | None = None
@@ -254,13 +255,14 @@ async def run(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None = None, earlier: list[dict] | None = None, emit: agent.Emit | None = None,
     metadata: filters.Filters | None = None, documents: list[str] | None = None, thinking: str | None = None,
-    open_followup: bool = False,
+    open_followup: bool = False, enough: asyncio.Event | None = None,
 ) -> AnswerResponse:
     """Retrieve and rerank (or, with the agent or in a follow-up, gather), then
     the LLM writes claims; the record is written before the answer is
     returned. `earlier` holds a conversation's previous turns' records; failed
     and stopped ones are skipped. With `emit`, progress is reported as it
-    happens: each search ("search", "step"), the agent's check ("parts"), the
+    happens: each search ("search", "step"), the agent's turns ("agent") and
+    check ("parts"), the
     passages the answer is written from ("sources") and each claim as
     generated ("claim"). An answer that fails is recorded with status
     "failed" before the exception propagates; one that is cancelled (stopped)
@@ -270,13 +272,14 @@ async def run(
     of `answer.thinking_levels`), else the deployment's. `open_followup`: an
     open follow-up (lancy.open_answer), written from the previous turn's
     sources (or the scope read in full) without a search; the caller checks
-    there is a previous turn."""
+    there is a previous turn. `enough`: once set, the agent stops searching and
+    the answer is written from the passages found so far."""
     earlier = [r for r in earlier or [] if r["status"] not in ("failed", "stopped")]
     t_start = time.perf_counter()
     progress = _Progress(include_superseded=include_superseded, open_followup=open_followup)
     try:
         return await _answer(user, kb, question, use_agent, include_superseded, conversation_id, earlier, emit,
-                             metadata, t_start, progress, documents or [], thinking, open_followup)
+                             metadata, t_start, progress, documents or [], thinking, open_followup, enough)
     except asyncio.CancelledError:
         try:
             await _record_stopped(user, kb, question, conversation_id, earlier, metadata, progress, thinking, t_start)
@@ -407,7 +410,7 @@ async def _answer(
     user: auth.User, kb: str, question: str, use_agent: bool, include_superseded: bool,
     conversation_id: str | None, earlier: list[dict], emit: agent.Emit | None,
     metadata: filters.Filters | None, t_start: float, progress: _Progress, documents: list[str],
-    thinking: str | None = None, open_followup: bool = False,
+    thinking: str | None = None, open_followup: bool = False, enough: asyncio.Event | None = None,
 ) -> AnswerResponse:
     report = emit or agent._no_emit
     keep_io = await asyncio.to_thread(debug.enabled)
@@ -465,7 +468,7 @@ async def _answer(
         previous = (await carried(earlier[-1], kb, include_superseded, metadata or {}, tuning.answer_passages)
                     if earlier else None)
         gathered = await agent.gather(clients.llm, question, search_kb, conversation, previous, report,
-                                      tuning.answer_passages, tuning.agent_searches, thinking)
+                                      tuning.answer_passages, tuning.agent_searches, thinking, enough)
         if keep_io:
             agent_messages = debug.messages(gathered.messages)
         documents_read, steps = gathered.documents, [StepOut(**vars(st)) for st in gathered.steps]

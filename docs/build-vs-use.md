@@ -56,7 +56,7 @@ serialized as compact Markdown rows through a serializer provider (on the DMS
 golden set R@10 0.61 → 0.80). The same serializer's `escape_html` is off:
 its default writes "> 13" as "&gt; 13" into the indexed text, and escaping is
 the renderer's job. Docling's `document_timeout` limits PDF conversion per file
-(45 min by default); a file that hits it fails instead of being indexed in
+(80 min by default); a file that hits it fails instead of being indexed in
 part. Docling's models (layout, table structure, RapidOCR) are baked into the
 backend image, so ingest downloads nothing at runtime. OCR engine for scanned
 pages; table mode; which

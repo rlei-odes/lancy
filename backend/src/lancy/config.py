@@ -26,12 +26,12 @@ class Settings(BaseSettings):
     chunk_max_tokens: int = 1024
     # Per-file limit for Docling's page pipeline; a file over it fails instead
     # of being indexed in part.
-    parse_timeout_s: float = 2700
+    parse_timeout_s: float = 4800
     # How long the ingest worker may take to parse, chunk and embed one
     # version, a hung parser or model call included; the job over it fails and
     # the next one starts (lancy.worker). Above PARSE_TIMEOUT_S, which ends a
     # slow PDF with Docling's own account of the pages it read.
-    ingest_job_timeout_s: float = 3600
+    ingest_job_timeout_s: float = 5400
     # Docling JSON per file content; None parses every time.
     parse_cache_dir: Path | None = Path("data/parsed")
     # Docling's PDF text-layer reader: pypdfium2, or Docling's own parser
@@ -217,6 +217,11 @@ class Settings(BaseSettings):
     # reranked passages each of them returns.
     agent_searches: int = 3
     agent_search_passages: int = 5
+    # How long the agent loop may take, its searches included; then the answer
+    # is written from the passages found so far. On an idle LLM the loop takes
+    # about 10 s, 36 s at the most seen; it runs long while the models are
+    # busy, e.g. with an ingest.
+    agent_timeout_s: float = 90
 
 
 @lru_cache

@@ -1142,6 +1142,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversation_id}/answer/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Now
+         * @description End the agent's search in the answer being streamed: it is written from
+         *     the passages found so far (`agent.exit_reason` "user"). Without effect
+         *     once the answer is being written. 404 when none is being streamed.
+         */
+        post: operations["answer_now_api_v1_conversations__conversation_id__answer_now_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{conversation_id}/answer/stop": {
         parameters: {
             query?: never;
@@ -1178,7 +1200,9 @@ export interface paths {
          * Stream In Conversation
          * @description The next turn, as server-sent events while it is answered: "search"
          *     (a search starts: query, by), "step" (it returned: as in `steps`),
-         *     "parts" (the agent's check), "sources" (the passages the answer is
+         *     "agent" (an LLM turn of the agent, as it starts and every 1.5 s: turn,
+         *     tokens of all turns so far, searches it took and may take), "parts" (the
+         *     agent's check), "sources" (the passages the answer is
          *     written from, by handle), "phase" (the model thinking, with its tokens
          *     so far, every 1.5 s, then writing), "text" (an open follow-up's Markdown
          *     as written, piece by piece), "claim" (each claim as generated: layout, text,
@@ -5293,6 +5317,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AnswerResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_now_api_v1_conversations__conversation_id__answer_now_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
