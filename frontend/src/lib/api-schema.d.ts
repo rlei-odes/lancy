@@ -3455,6 +3455,12 @@ export interface components {
         /** NightWindow */
         NightWindow: {
             /**
+             * Brief Language
+             * @default auto
+             * @enum {string}
+             */
+            brief_language: "auto" | "de" | "en" | "fr" | "it";
+            /**
              * Enabled
              * @default true
              */

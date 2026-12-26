@@ -117,7 +117,7 @@ def test_summarize_document_and_entity_brief_idempotency_and_kb_isolation(env, m
     class _FakeLLM:
         async def run_async(self, messages, generation_kwargs=None):
             schema_name = generation_kwargs["response_format"]["json_schema"]["name"]
-            calls.append({"schema": schema_name, "user": messages[1].text})
+            calls.append({"schema": schema_name, "system": messages[0].text, "user": messages[1].text})
             if schema_name == "extract_entity_events":
                 reply = json.dumps({
                     "events": [
@@ -193,6 +193,28 @@ def test_summarize_document_and_entity_brief_idempotency_and_kb_isolation(env, m
     res2_again = asyncio.run(entity_summary.summarize_entity("a", "project", "M47119"))
     assert res2_again == {"unchanged": True}
     assert len(calls) == 2
+
+    # Changing brief_language invalidates watermark and passes the chosen language rule to the LLM.
+    r_lang = env["client"].put(
+        "/api/v1/admin/night-window",
+        json={
+            "enabled": False,
+            "start": "22:00",
+            "end": "06:00",
+            "timezone": "Europe/Zurich",
+            "mode": "all",
+            "include_intake": False,
+            "brief_language": "de",
+        },
+        headers=env["admin"],
+    )
+    assert r_lang.status_code == 200
+    assert r_lang.json()["brief_language"] == "de"
+
+    res2_de = asyncio.run(entity_summary.summarize_entity("a", "project", "M47119"))
+    assert "unchanged" not in res2_de
+    assert len(calls) == 3
+    assert "German (Swiss spelling: use ss, never ß)" in calls[2]["system"]
 
     # 3. Admin endpoint queues all linked docs & entities in KB `a`.
     r_q = env["client"].post("/api/v1/admin/kbs/a/entities/summarize", headers=env["admin"])

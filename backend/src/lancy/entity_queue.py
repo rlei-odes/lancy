@@ -38,6 +38,7 @@ from lancy import db, entity_linker
 logger = logging.getLogger("lancy.entity_queue")
 
 JobKind = Literal["link_doc", "link_entity", "summarize_doc", "summarize_entity"]
+BriefLanguage = Literal["auto", "de", "en", "fr", "it"]
 LINK_KINDS: frozenset[str] = frozenset({"link_doc", "link_entity"})
 SUMMARIZE_KINDS: frozenset[str] = frozenset({"summarize_doc", "summarize_entity"})
 ALL_KINDS: frozenset[str] = LINK_KINDS | SUMMARIZE_KINDS
@@ -92,6 +93,8 @@ class NightWindow(BaseModel):
     # When True (and enabled=True), the Document Intake worker also waits for
     # the night window unless an admin triggers "Run now".
     include_intake: bool = False
+    # Language for overnight entity context briefs ("auto" follows the sources).
+    brief_language: BriefLanguage = "auto"
 
     @model_validator(mode="after")
     def _validate(self) -> NightWindow:

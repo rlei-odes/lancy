@@ -524,6 +524,7 @@ export type NightWindowConfig = {
     timezone: string;
     mode: "all" | "summarize_only";
     include_intake: boolean;
+    brief_language: "auto" | "de" | "en" | "fr" | "it";
 };
 
 export type NightWindowStatus = NightWindowConfig & {

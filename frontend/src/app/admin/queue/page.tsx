@@ -497,6 +497,7 @@ function EntityQueueSection({
                   timezone: eq.night_window.timezone,
                   mode: eq.night_window.mode,
                   include_intake: !!eq.night_window.include_intake,
+                  brief_language: eq.night_window.brief_language ?? "auto",
               }
             : null,
     );
@@ -510,6 +511,7 @@ function EntityQueueSection({
                 timezone: eq.night_window.timezone,
                 mode: eq.night_window.mode,
                 include_intake: !!eq.night_window.include_intake,
+                brief_language: eq.night_window.brief_language ?? "auto",
             });
         }
     }, [eq, windowForm]);
@@ -593,7 +595,8 @@ function EntityQueueSection({
         windowForm.end !== nw.end ||
         windowForm.timezone !== nw.timezone ||
         windowForm.mode !== nw.mode ||
-        windowForm.include_intake !== !!nw.include_intake;
+        windowForm.include_intake !== !!nw.include_intake ||
+        windowForm.brief_language !== (nw.brief_language ?? "auto");
 
     const hasFailed = eq.last_day.failed > 0 || eq.finished.some((j) => j.state === "failed");
     const shownFinished = showAllFinished ? eq.finished : eq.finished.slice(0, FINISHED_COMPACT);
@@ -776,6 +779,21 @@ function EntityQueueSection({
                         <span className="text-[12px] text-muted-foreground">{t("entityQueue.nightWindowIncludeIntakeHint")}</span>
                     </span>
                 </label>
+
+                <Field label={t("entityQueue.briefLanguage")} hint={t("entityQueue.briefLanguageHint")}>
+                    <Select
+                        label={t("entityQueue.briefLanguage")}
+                        value={windowForm.brief_language}
+                        onChange={(v) => setWindowForm({ ...windowForm, brief_language: v as NightWindowConfig["brief_language"] })}
+                        options={[
+                            { value: "auto", label: t("entityQueue.briefLang.auto") },
+                            { value: "de", label: t("entityQueue.briefLang.de") },
+                            { value: "en", label: t("entityQueue.briefLang.en") },
+                            { value: "fr", label: t("entityQueue.briefLang.fr") },
+                            { value: "it", label: t("entityQueue.briefLang.it") },
+                        ]}
+                    />
+                </Field>
 
                 <div>
                     <Button busy={savingWindow} disabled={!windowDirty} onClick={saveWindow}>

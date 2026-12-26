@@ -2644,6 +2644,18 @@
    },
    "NightWindow": {
     "properties": {
+     "brief_language": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "de",
+       "en",
+       "fr",
+       "it"
+      ],
+      "title": "Brief Language",
+      "type": "string"
+     },
      "enabled": {
       "default": true,
       "title": "Enabled",
