@@ -14,7 +14,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 
-from lancy import auth, clients, events, intake, kbs, originals, parsing, search, stats, tokens
+from lancy import auth, clients, events, intake, kbs, originals, parsing, stats, tokens
 from lancy.config import settings
 from lancy.deps import intake_caller, intake_kb, query_filter
 from lancy.filters import clauses, matches, missing

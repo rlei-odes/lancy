@@ -158,7 +158,7 @@ class HangingLlm:
     """One search, then a turn that never ends; streams the tokens it has."""
 
     def __init__(self):
-        self.turns, self.cancelled = 0, False
+        self.turns, self.cancelled, self.hanging = 0, False, asyncio.Event()
 
     @component.output_types(replies=list[ChatMessage])
     def run(self, messages: list[ChatMessage], tools=None, **kwargs):
@@ -172,6 +172,7 @@ class HangingLlm:
         if self.turns == 1:
             call = ToolCall(tool_name="search", arguments={"query": "Spannfrequenz WI-SRV-011 Rev. B"})
             return {"replies": [ChatMessage.from_assistant(tool_calls=[call], meta={"usage": {"completion_tokens": 40}})]}
+        self.hanging.set()
         try:
             await asyncio.sleep(30)
         except asyncio.CancelledError:
@@ -225,8 +226,7 @@ def test_stopping_the_answer_cancels_the_loop():
 
     async def run():
         task = asyncio.create_task(agent.gather(llm, "Warum riss der Zahnriemen?", retrieve))
-        while llm.turns < 2:
-            await asyncio.sleep(0.01)
+        await llm.hanging.wait()
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         assert task.cancelled() and llm.cancelled
