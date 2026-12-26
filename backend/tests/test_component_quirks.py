@@ -351,3 +351,12 @@ def test_app_db_selects_by_age_through_an_index(app_db):
         plan = db.run(lambda con, t=table: con.execute(
             f"EXPLAIN QUERY PLAN SELECT COUNT(*) FROM {t} WHERE created_at < ?", ("x",)).fetchall())
         assert f"INDEX {table}_created" in plan[0][3], plan
+
+
+def test_transformers_loads_no_kernels_from_the_hub():
+    """transformers replaces layers with compiled kernels it downloads, by
+    default; lancy/__init__.py switches that off. A private name: should it
+    move, find the switch again."""
+    from transformers.integrations import hub_kernels
+
+    assert not hub_kernels._kernels_enabled()
