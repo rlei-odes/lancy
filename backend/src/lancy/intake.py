@@ -50,7 +50,7 @@ from urllib.parse import quote, unquote
 
 from opensearchpy import AsyncOpenSearch
 
-from lancy import db, entity_linker, originals
+from lancy import db, entity_linker, entity_queue, originals
 from lancy.config import settings
 from lancy.parsing import profile_id as parsing_profile_id
 from lancy.parsing import with_parse
@@ -493,7 +493,10 @@ async def update_metadata(
     n = await _set_chunk_metadata(os_client, kb, doc_id, revision, version, metadata)
     await db.run_async(lambda con: _store_metadata(con, kb, doc_id, revision, version, metadata))
     if v := await asyncio.to_thread(get_version, kb, doc_id, revision, version):
-        await entity_linker.link_document(os_client, kb, doc_path(doc_id, revision, version, v["filename"]))
+        doc = doc_path(doc_id, revision, version, v["filename"])
+        linked = await entity_linker.link_document(os_client, kb, doc)
+        if linked["documents"] > 0:
+            await asyncio.to_thread(entity_queue.enqueue_doc_summary, kb, doc, doc_id)
     return n
 
 
@@ -964,7 +967,10 @@ async def complete_job(os_client: AsyncOpenSearch, job: dict, chunks: int, relat
     await asyncio.to_thread(mark_indexed, kb, doc_id, revision, version, chunks, related, checks, profile)
     await asyncio.to_thread(release_stored, kb, doc_id, revision, version)
     current = await refresh(os_client, kb, doc_id)
-    await entity_linker.link_document(os_client, kb, doc_path(doc_id, revision, version, v["filename"]))
+    doc = doc_path(doc_id, revision, version, v["filename"])
+    linked = await entity_linker.link_document(os_client, kb, doc)
+    if linked["documents"] > 0:
+        await asyncio.to_thread(entity_queue.enqueue_doc_summary, kb, doc, doc_id)
     if job["delete_previous"]:
         for other in await asyncio.to_thread(list_versions, kb, doc_id):
             if (other["revision"], other["version"]) != (revision, version) and other["status"] != "deleted":

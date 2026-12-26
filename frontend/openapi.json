@@ -5104,6 +5104,48 @@
     "summary": "Admin Delete Documents"
    }
   },
+  "/api/v1/admin/kbs/{kb}/entities/summarize": {
+   "post": {
+    "description": "Queue overnight LLM event extraction and entity brief refreshes for all\nlinked documents and entities in `kb`.",
+    "operationId": "admin_queue_kb_summaries_api_v1_admin_kbs__kb__entities_summarize_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "kb",
+      "required": true,
+      "schema": {
+       "title": "Kb",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Queue Kb Summaries Api V1 Admin Kbs  Kb  Entities Summarize Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Queue Kb Summaries"
+   }
+  },
   "/api/v1/admin/kbs/{kb}/fields": {
    "get": {
     "description": "The metadata fields the KB could offer as filters, each with the number\nof current documents that carry it, and the KB's current documents.",

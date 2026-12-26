@@ -178,7 +178,14 @@ def test_push_enqueues_retroactive_link_and_respects_night_window(client: TestCl
     # Admin clicks "Run now" -> drains the queued link_entity job immediately even during daytime!
     assert client.post("/api/v1/admin/entity-queue/run-now", headers=env["admin"]).status_code == 200
     ran = asyncio.run(entity_queue.process_one(stub_os, now_utc=daytime))
-    assert ran is not None and ran["state"] == "done" and ran["stats"] == {"candidates": 1, "chunks_tagged": 1}
+    assert ran is not None and ran["state"] == "done" and ran["stats"] == {
+        "candidates": 1,
+        "chunks_tagged": 1,
+        "summaries_queued": 1,
+    }
+    # link_entity automatically queued a summarize_doc job for the linked document; drain it too.
+    ran_sum = asyncio.run(entity_queue.process_one(stub_os, now_utc=daytime))
+    assert ran_sum is not None and ran_sum["kind"] == "summarize_doc" and ran_sum["state"] == "done"
     # Next tick sees empty queue and automatically clears run_now.
     assert asyncio.run(entity_queue.process_one(stub_os, now_utc=daytime)) is None
     assert entity_queue.is_run_now() is False

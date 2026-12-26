@@ -317,17 +317,44 @@ async def bulk_erp_events(
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if result["created"] + result["updated"] > 0:
-        targets = {
+        ref_targets = {
             (e["type"], e["key"])
             for item in raw_items
             if item["references"]
             for e in item["entities"]
         }
-        for etype, ekey in sorted(targets):
+        for etype, ekey in sorted(ref_targets):
             if ent := await asyncio.to_thread(entities.get_entity, etype, ekey):
                 if ent["active"]:
                     await asyncio.to_thread(
                         entity_queue.enqueue_entity_link, ent["id"], ent["type"], ent["key"], ent["label"]
+                    )
+        # Queue overnight brief refreshes for KBs where touched entities have context.
+        all_targets = {(e["type"], e["key"], item["kb"]) for item in raw_items for e in item["entities"]}
+        for etype, ekey, item_kb in sorted(all_targets, key=lambda x: (x[0], x[1], x[2] or "")):
+            if ent := await asyncio.to_thread(entities.get_entity, etype, ekey):
+                if not ent["active"]:
+                    continue
+                target_kbs = (
+                    [item_kb]
+                    if item_kb
+                    else await asyncio.to_thread(
+                        lambda eid=ent["id"]: [
+                            r[0]
+                            for r in entities.db.run(
+                                lambda con: con.execute(
+                                    "SELECT DISTINCT kb FROM entity_document WHERE entity_id = ?", (eid,)
+                                ).fetchall()
+                            )
+                        ]
+                    )
+                )
+                for target_kb in target_kbs:
+                    await asyncio.to_thread(
+                        entity_queue.enqueue,
+                        "summarize_entity",
+                        {"entity_id": ent["id"], "type": ent["type"], "key": ent["key"], "label": ent["label"]},
+                        target_kb,
                     )
     return result
 

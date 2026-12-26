@@ -252,6 +252,11 @@ def enqueue_entity_link(entity_id: int, type_: str, key: str, label: str | None 
     return enqueue("link_entity", {"entity_id": entity_id, "type": type_, "key": key, "label": label}, kb=kb)
 
 
+def enqueue_doc_summary(kb: str, doc: str, doc_id: str | None = None) -> str:
+    """Queue overnight LLM event extraction (`summarize_doc`) for a linked document."""
+    return enqueue("summarize_doc", {"kb": kb, "doc": doc, "doc_id": doc_id}, kb=kb)
+
+
 def cancel_job(job_id: str) -> dict[str, Any] | None:
     """Cancel a queued job immediately. Returns the job dict, or None if not found. Blocking."""
     now = _iso()
@@ -427,15 +432,22 @@ async def _execute(os_client: AsyncOpenSearch, job: dict[str, Any]) -> dict[str,
     match kind:
         case "link_doc":
             doc_kb = kb or target["kb"]
-            return await entity_linker.link_document(os_client, doc_kb, target["doc"])
+            res = await entity_linker.link_document(os_client, doc_kb, target["doc"])
+            if res["documents"] > 0:
+                await asyncio.to_thread(enqueue_doc_summary, doc_kb, target["doc"], target.get("doc_id"))
+            return res
         case "link_entity":
             entity_id = int(target["entity_id"])
             candidates = await entity_linker.find_candidate_docs_for_entity(os_client, entity_id, kb=kb)
             tagged_chunks = 0
+            summarized_queued = 0
             for doc_kb, doc in candidates:
                 res = await entity_linker.link_document(os_client, doc_kb, doc)
                 tagged_chunks += res["chunks_tagged"]
-            return {"candidates": len(candidates), "chunks_tagged": tagged_chunks}
+                if res["documents"] > 0:
+                    await asyncio.to_thread(enqueue_doc_summary, doc_kb, doc)
+                    summarized_queued += 1
+            return {"candidates": len(candidates), "chunks_tagged": tagged_chunks, "summaries_queued": summarized_queued}
         case "summarize_doc" | "summarize_entity":
             if _summarizer is None:
                 return {"skipped": "summarizer not configured"}

@@ -20,6 +20,7 @@ from lancy import (
     debug,
     directory,
     entity_queue,
+    entity_summary,
     events,
     filters,
     intake,
@@ -579,6 +580,19 @@ async def admin_set_night_window(request: entity_queue.NightWindow, user: auth.U
         "active_now": entity_queue.in_window(cfg),
         "next_start": entity_queue.next_window_start(cfg),
     }
+
+
+@router.post("/api/v1/admin/kbs/{kb}/entities/summarize")
+async def admin_queue_kb_summaries(kb: str, user: auth.User = Depends(admin_user)) -> dict:
+    """Queue overnight LLM event extraction and entity brief refreshes for all
+    linked documents and entities in `kb`."""
+    if not await asyncio.to_thread(kbs.exists, kb):
+        raise HTTPException(status_code=404, detail="no such KB")
+    counts = await asyncio.to_thread(entity_summary.queue_kb_summaries, kb)
+    await asyncio.to_thread(
+        events.record, "admin", "entity_summaries_queued", user_id=user.id, username=user.username, kb=kb, detail=counts
+    )
+    return {"kb": kb, **counts}
 
 
 @router.get("/api/v1/admin/stats", dependencies=ADMIN)

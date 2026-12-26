@@ -406,6 +406,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/kbs/{kb}/entities/summarize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin Queue Kb Summaries
+         * @description Queue overnight LLM event extraction and entity brief refreshes for all
+         *     linked documents and entities in `kb`.
+         */
+        post: operations["admin_queue_kb_summaries_api_v1_admin_kbs__kb__entities_summarize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/kbs/{kb}/fields": {
         parameters: {
             query?: never;
@@ -4612,6 +4633,39 @@ export interface operations {
                 "application/json": components["schemas"]["DeleteDocumentsRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_queue_kb_summaries_api_v1_admin_kbs__kb__entities_summarize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
