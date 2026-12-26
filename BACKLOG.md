@@ -58,6 +58,10 @@ Built and described in [docs/intake-api.md](docs/intake-api.md). Open:
       already; a document's versions must stay in order), or parsing and
       embedding overlapped within one worker. Measure GPU memory first: the
       20 GB layout has the embedder and Docling on one GPU.
+- [ ] A page or table budget for the VLM table pass, above which a large PDF
+      keeps TableFormer's cells, so it costs minutes. It changes the parse
+      (the cache key, the ingest profile) and lowers table quality on those
+      documents: measure on the golden sets first.
 - [ ] `update_by_query` failed once on `lancy-chunks-v2` (`failed to parse
       field [embedding] of type [knn_vector]`; k-NN derived source is on,
       OpenSearch 3's default): a KB rename over whole KBs (up to 31,000

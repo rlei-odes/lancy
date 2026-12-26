@@ -410,7 +410,7 @@ from the Spark:
 |---|---|
 | frontend | Next.js UI |
 | backend | API, Haystack query pipelines, agent loop; Turso embedded |
-| ingest worker | same image as the backend: Docling conversion (GPU), chunking, enrichment, indexing. It never opens the app database (Turso locks the file per process): it claims jobs and reports their end through the backend's internal endpoints, and reads pushed files from the intake volume it shares with the backend |
+| ingest worker | same image as the backend: Docling conversion (GPU), chunking, enrichment, indexing. It never opens the app database (Turso locks the file per process): it claims jobs and reports their end through the backend's internal endpoints, and reads pushed files from the intake volume it shares with the backend. A job cancelled, stopped or over its time limit ends by the worker replacing its own process, the only way to end a hung parser thread |
 | opensearch | search engine, single node |
 | vllm-embed | Qwen3-Embedding |
 | vllm-rerank | Qwen3-Reranker |

@@ -5,6 +5,7 @@ jobs and reports through."""
 import asyncio
 import base64
 import json
+import logging
 import secrets
 from datetime import UTC, datetime
 from pathlib import Path
@@ -20,6 +21,7 @@ from lancy.filters import clauses, missing
 from lancy.parsing import SUFFIXES
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 _VERSION_PATH = "/api/v1/kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}"
@@ -119,7 +121,8 @@ async def push_document(
 @router.get("/api/v1/jobs/{job_id}")
 async def intake_job(job_id: str, user: auth.User = Depends(intake_caller("documents:read"))) -> dict:
     """State of an intake job: queued (with `queued_ahead`, the jobs before
-    it), running (with its step), done, failed, cancelled."""
+    it), running (with its step and, while a PDF is parsed, `pages_done` of
+    `pages_total`), done, failed, cancelled."""
     job = await asyncio.to_thread(intake.get_job, job_id)
     if job is None or (user.token is not None and job["kb"] not in await asyncio.to_thread(tokens.kbs_of, user.token)):
         raise HTTPException(status_code=404, detail="no intake job with this ID")
@@ -130,7 +133,7 @@ async def intake_job(job_id: str, user: auth.User = Depends(intake_caller("docum
 
 @router.post("/api/v1/jobs/{job_id}/cancel")
 async def cancel_intake_job(job_id: str, user: auth.User = Depends(intake_caller("documents:write"))) -> dict:
-    """Cancel a queued job at once, a running one at its next step."""
+    """Cancel a queued job at once, a running one within seconds."""
     await intake_job(job_id, user)
     job = await asyncio.to_thread(intake.cancel_job, job_id)
     if job is None:
@@ -345,7 +348,8 @@ _internal = [Depends(_worker_token)]
 async def claim_job(response: Response) -> dict | None:
     """The oldest queued job, now running, with its version (file name and
     metadata as pushed) and the KB's document source (where the original is
-    fetched from when it is not kept); 204 when the queue is empty."""
+    fetched from when it is not kept); 204 when the queue is empty or the
+    ingest is stopped."""
     job = await asyncio.to_thread(intake.claim_job)
     if job is None:
         response.status_code = 204
@@ -373,12 +377,16 @@ async def interrupted_jobs() -> dict:
 
 class StepRequest(BaseModel):
     step: str
+    # While a PDF is parsed: its pages read, and in all.
+    pages: tuple[int, int] | None = None
 
 
 @router.post("/api/v1/internal/jobs/{job_id}/step", dependencies=_internal)
 async def job_step(job_id: str, request: StepRequest) -> dict:
-    """Record the running job's step; `cancel` true when a cancel was requested."""
-    return {"cancel": not await asyncio.to_thread(intake.job_step, job_id, request.step)}
+    """Record the running job's step and progress; `cancel` true when a
+    cancel was requested, `stop` when the ingest was stopped."""
+    go_on = await asyncio.to_thread(intake.job_step, job_id, request.step, request.pages)
+    return {"cancel": not go_on, "stop": await asyncio.to_thread(intake.stopped) is not None}
 
 
 async def _running_job(job_id: str) -> dict:
@@ -409,6 +417,19 @@ async def job_indexed(job_id: str, request: IndexedRequest) -> dict:
     await asyncio.to_thread(lambda: _log_ingest(job, "indexed", chunks=request.chunks, warnings=warnings,
                                                 reindex=job["reason"] == "reindex" or None, **detail))
     return {"current": {"revision": current["revision"], "version": current["version"]} if current else None}
+
+
+@router.post("/api/v1/internal/jobs/{job_id}/requeue", dependencies=_internal)
+async def job_requeued(job_id: str) -> dict:
+    """The worker gave the job up because the ingest was stopped, nothing
+    written: back in the queue, or cancelled when that was requested or its
+    version deleted meanwhile."""
+    job = await _running_job(job_id)
+    state = await asyncio.to_thread(intake.requeue_job, job_id)
+    if state == "running":
+        return await job_failed(job_id, FailedRequest(error="cancelled", cancelled=True))
+    logger.info("job %s of %s: back in the queue", job_id, job["doc_id"])
+    return {"state": state}
 
 
 class FailedRequest(BaseModel):

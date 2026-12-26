@@ -2,21 +2,25 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
-import { AdminKb, api, LogEvent, LogKind, type LogPage } from "@/lib/api";
+import Link from "next/link";
+import { AdminKb, api, LogEvent, LogKind, type LogPage, Queue } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
 import { useLatest } from "@/lib/latest";
 import { cn } from "@/lib/cn";
 import { errorText, PageTitle } from "@/components/admin-ui";
+import { duration, JobStep, seconds } from "@/components/job-progress";
 import { Select } from "@/components/select";
 
 const PAGE_SIZE = 50;
+/** How often the running job is asked for again. */
+const QUEUE_REFRESH_MS = 5000;
 /** Every kind the backend logs (a new one fails the typecheck until it is listed here). */
 const OUTCOMES: Record<LogKind, string[]> = {
     login: ["success", "failed", "blocked", "error"],
     ingest: ["indexed", "metadata_updated", "reindex_queued", "duplicate_file", "failed", "cancelled", "invalid", "valid", "deleted"],
     retention: ["success", "error"],
-    admin: ["kb_deleted", "password_set", "document_source_set", "originals_cleared"],
+    admin: ["kb_deleted", "password_set", "document_source_set", "originals_cleared", "ingest_stopped", "ingest_started"],
     original: ["changed", "refused", "unreachable", "not_found", "too_large"],
 };
 const RETENTION_COUNTS = ["conversations", "answer_records", "llm_exchanges", "events", "batch_jobs"] as const;
@@ -27,7 +31,9 @@ function Outcome({ outcome }: { outcome: string }) {
         ? "bg-primary/10 text-primary"
         : ["failed", "error", "kb_deleted"].includes(outcome)
           ? "bg-destructive/10 text-destructive"
-          : ["blocked", "cancelled", "invalid", "changed", "refused", "unreachable", "not_found", "too_large"].includes(outcome)
+          : ["blocked", "cancelled", "invalid", "changed", "refused", "unreachable", "not_found", "too_large", "ingest_stopped"].includes(
+                  outcome,
+              )
             ? "bg-warning-background text-warning"
             : "bg-muted text-muted-foreground";
     return (
@@ -37,7 +43,7 @@ function Outcome({ outcome }: { outcome: string }) {
 
 const size = (bytes: number) =>
     bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-const duration = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const took = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 /** What the event is about, and its details, in one line each. */
 function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | number>) => string): [string, string] {
@@ -69,11 +75,58 @@ function describe(e: LogEvent, t: (key: Key, vars?: Record<string, string | numb
         d.chunks !== undefined && t("log.chunks", { count: d.chunks }),
         d.versions !== undefined && t("log.versions", { count: d.versions }),
         d.bytes !== undefined && size(d.bytes),
-        d.duration_ms !== undefined && duration(d.duration_ms),
+        d.duration_ms !== undefined && took(d.duration_ms),
         d.same_file_as?.length && t("log.sameFileAs", { versions: d.same_file_as.join(", ") }),
         d.error,
     ].filter(Boolean);
     return [what, facts.join(" · ")];
+}
+
+/** The job being indexed now: the log lists only finished ones, so a long one would read as a halt. */
+function RunningJobs() {
+    const { t } = useI18n();
+    const [queue, setQueue] = useState<Queue | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        const load = () =>
+            api
+                .queue("", 1)
+                .then((q) => {
+                    setQueue(q);
+                    setError(null);
+                })
+                .catch((e) => setError(errorText(e)));
+        load();
+        const timer = setInterval(() => {
+            if (!document.hidden) load();
+        }, QUEUE_REFRESH_MS);
+        return () => clearInterval(timer);
+    }, []);
+    if (error) return <p className="text-sm text-destructive">{error}</p>;
+    if (!queue || (queue.running.length === 0 && !queue.stopped)) return null;
+    return (
+        <Link
+            href="/admin/queue"
+            className="flex flex-col gap-1 rounded-xl border border-border bg-card px-4 py-3 text-sm hover:border-primary/40"
+        >
+            {queue.stopped && (
+                <span className="font-medium text-warning">
+                    {t("log.ingestStopped")} · {t("log.queued", { count: queue.queued.total })}
+                </span>
+            )}
+            {queue.running.map((job) => (
+                <span key={job.id} className="flex flex-wrap items-baseline gap-x-3">
+                    <span className="font-medium text-primary">{t("log.running")}</span>
+                    <span className="min-w-0 break-all">{job.filename ?? job.doc_id}</span>
+                    <span className="tabular-nums text-muted-foreground">
+                        <JobStep job={job} />
+                        {job.started_at && ` · ${duration(seconds(job.started_at, queue.now))}`}
+                        {` · ${t("log.queued", { count: queue.queued.total })}`}
+                    </span>
+                </span>
+            ))}
+        </Link>
+    );
 }
 
 /** The event log: logins, ingestion results and retention runs, newest first. */
@@ -207,6 +260,7 @@ export default function LogPage() {
                     <RefreshCw className="h-4 w-4" />
                 </button>
             </div>
+            <RunningJobs />
             {error && <p className="text-sm text-destructive">{error}</p>}
             {page && page.events.length === 0 && <p className="text-sm text-muted-foreground">{t("log.none")}</p>}
             {page && page.events.length > 0 && (

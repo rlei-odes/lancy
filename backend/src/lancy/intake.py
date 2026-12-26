@@ -6,7 +6,7 @@ stable). A push stores the file and queues a job; the ingest worker
 (`lancy.worker`) indexes it. The API is the only process on the app database
 (Turso locks the file per process): the worker claims jobs and reports their
 end through the API's internal endpoints, which call `claim_job`,
-`job_step`, `complete_job` and `fail_job` here. The current version of a document is the highest
+`job_step`, `complete_job`, `fail_job` and `requeue_job` here. The current version of a document is the highest
 revision, and within it the highest version, among those indexed and not set
 invalid; Lancy keeps no other DMS state. Chunks of every other version carry
 `superseded: true`, and chunks of an invalid version `invalid: true`; search
@@ -464,6 +464,7 @@ async def update_metadata(
 _JOB_COLUMNS = [
     "id", "kb", "doc_id", "revision", "version", "delete_previous", "state", "cancel_requested", "step", "error",
     "created_at", "started_at", "finished_at", "metadata_stale", "reason",
+    "pages_done", "pages_total",
 ]
 
 
@@ -482,7 +483,8 @@ def get_job(job_id: str) -> dict | None:
 
 
 def cancel_job(job_id: str) -> dict | None:
-    """A queued job is cancelled at once; a running one at its next step."""
+    """A queued job is cancelled at once; a running one within
+    seconds, unless its chunks are being written already."""
     def tx(con):
         queued = con.execute(
             "SELECT kb, doc_id, revision, version FROM intake_job WHERE id = ? AND state = 'queued'", (job_id,)
@@ -504,9 +506,11 @@ def cancel_job(job_id: str) -> dict | None:
 def claim_job() -> dict | None:
     """Take the next queued job and mark it running (worker): the oldest
     push, else the oldest re-index, so re-indexing a KB never holds up what
-    the DMS pushes. One worker takes jobs, so a document is never indexed by
-    two jobs at once."""
+    the DMS pushes. None while the ingest is stopped. One worker takes jobs,
+    so a document is never indexed by two jobs at once."""
     def tx(con):
+        if _stopped(con):
+            return None
         row = con.execute(
             f"SELECT {', '.join(_JOB_COLUMNS)} FROM intake_job WHERE state = 'queued'"
             " ORDER BY reason = 'reindex', created_at LIMIT 1"
@@ -518,11 +522,60 @@ def claim_job() -> dict | None:
     return db.run(tx)
 
 
-def job_step(job_id: str, step: str) -> bool:
-    """Record the running job's step; False when a cancel was requested or
+_STOPPED_KEY = "ingest_stopped"
+
+
+def _stopped(con) -> dict | None:
+    row = con.execute("SELECT value FROM app_setting WHERE key = ?", (_STOPPED_KEY,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def stopped() -> dict | None:
+    """Who stopped the ingest and when (`by`, `at`), or None while it is on.
+    Kept in the database, so a restart does not start it again. Blocking."""
+    return db.run(_stopped)
+
+
+def set_stopped(on: bool, username: str) -> bool:
+    """Stop the ingest: the worker takes no job, and puts the running one
+    back in the queue (`requeue_job`); or start it again. False when it was
+    so already. Blocking."""
+    def tx(con) -> bool:
+        if on == (_stopped(con) is not None):
+            return False
+        if on:
+            t = now()
+            con.execute("INSERT INTO app_setting VALUES (?, ?, ?)",
+                        (_STOPPED_KEY, json.dumps({"at": t, "by": username}, ensure_ascii=False), t))
+        else:
+            con.execute("DELETE FROM app_setting WHERE key = ?", (_STOPPED_KEY,))
+        return True
+    return db.run(tx)
+
+
+def requeue_job(job_id: str) -> str:
+    """The worker gave up a running job, nothing written, because the ingest
+    was stopped: back in the queue at its old place. A cancel requested
+    meanwhile, or its version deleted, is for the caller to end the job by
+    (`fail_job`). Returns the job's state now. Blocking."""
+    def tx(con) -> str:
+        con.execute(
+            "UPDATE intake_job SET state = 'queued', started_at = NULL, step = NULL, pages_done = NULL,"
+            " pages_total = NULL, metadata_stale = 0 WHERE id = ? AND state = 'running' AND cancel_requested = 0"
+            " AND NOT EXISTS (SELECT 1 FROM document_version v WHERE v.kb = intake_job.kb"
+            " AND v.doc_id = intake_job.doc_id AND v.revision = intake_job.revision"
+            " AND v.version = intake_job.version AND v.status = 'deleted')", (job_id,))
+        return con.execute("SELECT state FROM intake_job WHERE id = ?", (job_id,)).fetchone()[0]
+    return db.run(tx)
+
+
+def job_step(job_id: str, step: str, pages: tuple[int, int] | None = None) -> bool:
+    """Record the running job's step and, while a PDF is parsed, its pages
+    read and in all; False when a cancel was requested or
     the job is not running (unknown, or ended without the worker)."""
     def tx(con):
-        con.execute("UPDATE intake_job SET step = ? WHERE id = ? AND state = 'running'", (step, job_id))
+        con.execute("UPDATE intake_job SET step = ?, pages_done = ?, pages_total = ? WHERE id = ? AND state = 'running'",
+                    (step, *(pages or (None, None)), job_id))
         row = con.execute("SELECT cancel_requested, state FROM intake_job WHERE id = ?", (job_id,)).fetchone()
         return row is not None and row[1] == "running" and not row[0]
     return db.run(tx)
@@ -537,13 +590,13 @@ def running_jobs() -> list[dict]:
 
 def finish_job(job_id: str, state: str, error: str | None = None) -> None:
     db.run(lambda con: con.execute(
-        "UPDATE intake_job SET state = ?, error = ?, step = NULL, finished_at = ? WHERE id = ?",
+        "UPDATE intake_job SET state = ?, error = ?, step = NULL, pages_done = NULL, pages_total = NULL, finished_at = ? WHERE id = ?",
         (state, error, now(), job_id)))
 
 
 # When the ingest worker last called the API's internal endpoints, in this
-# API process: it polls while idle, so a long silence without a running job
-# means it is not running. None until its first call since the API started.
+# API process: it polls while idle and reports in every few seconds while it
+# prepares a document, so a long silence means it is not running. None until its first call since the API started.
 _worker_contact: str | None = None
 
 
@@ -579,8 +632,8 @@ def _median(values: list[float]) -> float | None:
 
 
 def queue_overview(limit: int, finished_state: str | None = None) -> dict:
-    """The intake queue as the admin sees it: the worker's last contact, the
-    running jobs, the next `limit` queued in the order the worker takes them
+    """The intake queue as the admin sees it: whether the ingest is stopped, the worker's last
+    contact, the running jobs, the next `limit` queued in the order the worker takes them
     (`claim_job`), the last day's outcomes with the median time a job ran
     and waited, and the last `limit` finished jobs (of `finished_state`
     only, if given), newest first. Blocking."""
@@ -604,12 +657,13 @@ def queue_overview(limit: int, finished_state: str | None = None) -> dict:
         recent = con.execute(
             f"SELECT {_QUEUE_COLUMNS} {_QUEUE_FROM} WHERE {where} ORDER BY j.finished_at DESC LIMIT ?",
             (*args, limit)).fetchall()
-        return running, queued, upcoming, day, recent
+        return _stopped(con), running, queued, upcoming, day, recent
 
-    running, queued, upcoming, day, recent = db.run(read)
+    stop, running, queued, upcoming, day, recent = db.run(read)
     done = [r for r in day if r[0] == "done" and r[2]]
     return {
         "now": t.isoformat(timespec="milliseconds"),
+        "stopped": stop,
         "worker_contact": _worker_contact,
         "queued": {"total": sum(queued.values()), "pushes": sum(n for r, n in queued.items() if r != "reindex"),
                    "reindexes": queued.get("reindex", 0)},
@@ -887,7 +941,7 @@ async def fail_job(os_client: AsyncOpenSearch, job: dict, error: str, cancelled:
     version records the error, the current version is decided without it.
 
     A re-index that wrote nothing (it failed before writing, or was
-    cancelled, which takes effect between steps only) leaves the version as
+    cancelled, which takes effect before the write or after all of it) leaves the version as
     it was and records the error. One that wrote and did not finish (its
     chunks carry its ID) may have left both the old and the new chunks: like
     a push, it leaves none, and the version is failed (re-indexed again from

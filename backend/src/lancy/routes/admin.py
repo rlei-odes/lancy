@@ -445,13 +445,31 @@ async def admin_apply_retention(user: auth.User = Depends(admin_user)) -> Retent
 async def admin_jobs(
     finished: Literal["done", "failed", "cancelled"] | None = None, limit: int = Query(50, ge=1, le=500),
 ) -> dict:
-    """The intake queue: the worker's last contact (with the server's time
+    """The intake queue: whether the ingest is stopped (`stopped`: by whom and
+    when, or null), the worker's last contact (with the server's time
     to compare), queued jobs by kind, the running jobs, the next `limit`
     queued in the order the worker takes them, the last day's outcomes with
     the median run and wait time, and the last `limit` finished jobs
     (`finished`: of that state only). Each job carries its version's file
     name and title. A job is cancelled at POST /api/v1/jobs/{id}/cancel."""
     return await asyncio.to_thread(intake.queue_overview, limit, finished)
+
+
+class IngestRequest(BaseModel):
+    stopped: bool
+
+
+@router.put("/api/v1/admin/ingest")
+async def admin_ingest(request: IngestRequest, user: auth.User = Depends(admin_user)) -> dict:
+    """Stop the ingest across all KBs, or start it again. Stopped, pushes are
+    still accepted and queued, but no job starts; the running one goes back
+    to its place in the queue within seconds, unless its chunks are being
+    written already, which finishes it. It holds until started again, also
+    through restarts. Logged."""
+    if await asyncio.to_thread(intake.set_stopped, request.stopped, user.username):
+        await asyncio.to_thread(events.record, "admin", "ingest_stopped" if request.stopped else "ingest_started",
+                                user_id=user.id, username=user.username)
+    return {"stopped": await asyncio.to_thread(intake.stopped)}
 
 
 @router.get("/api/v1/admin/stats", dependencies=ADMIN)

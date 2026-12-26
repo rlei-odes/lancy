@@ -181,6 +181,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin Ingest
+         * @description Stop the ingest across all KBs, or start it again. Stopped, pushes are
+         *     still accepted and queued, but no job starts; the running one goes back
+         *     to its place in the queue within seconds, unless its chunks are being
+         *     written already, which finishes it. It holds until started again, also
+         *     through restarts. Logged.
+         */
+        put: operations["admin_ingest_api_v1_admin_ingest_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs": {
         parameters: {
             query?: never;
@@ -190,7 +214,8 @@ export interface paths {
         };
         /**
          * Admin Jobs
-         * @description The intake queue: the worker's last contact (with the server's time
+         * @description The intake queue: whether the ingest is stopped (`stopped`: by whom and
+         *     when, or null), the worker's last contact (with the server's time
          *     to compare), queued jobs by kind, the running jobs, the next `limit`
          *     queued in the order the worker takes them, the last day's outcomes with
          *     the median run and wait time, and the last `limit` finished jobs
@@ -1185,7 +1210,8 @@ export interface paths {
          * Claim Job
          * @description The oldest queued job, now running, with its version (file name and
          *     metadata as pushed) and the KB's document source (where the original is
-         *     fetched from when it is not kept); 204 when the queue is empty.
+         *     fetched from when it is not kept); 204 when the queue is empty or the
+         *     ingest is stopped.
          */
         post: operations["claim_job_api_v1_internal_jobs_claim_post"];
         delete?: never;
@@ -1259,6 +1285,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/internal/jobs/{job_id}/requeue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Job Requeued
+         * @description The worker gave the job up because the ingest was stopped, nothing
+         *     written: back in the queue, or cancelled when that was requested or its
+         *     version deleted meanwhile.
+         */
+        post: operations["job_requeued_api_v1_internal_jobs__job_id__requeue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/internal/jobs/{job_id}/step": {
         parameters: {
             query?: never;
@@ -1270,7 +1318,8 @@ export interface paths {
         put?: never;
         /**
          * Job Step
-         * @description Record the running job's step; `cancel` true when a cancel was requested.
+         * @description Record the running job's step and progress; `cancel` true when a
+         *     cancel was requested, `stop` when the ingest was stopped.
          */
         post: operations["job_step_api_v1_internal_jobs__job_id__step_post"];
         delete?: never;
@@ -1289,7 +1338,8 @@ export interface paths {
         /**
          * Intake Job
          * @description State of an intake job: queued (with `queued_ahead`, the jobs before
-         *     it), running (with its step), done, failed, cancelled.
+         *     it), running (with its step and, while a PDF is parsed, `pages_done` of
+         *     `pages_total`), done, failed, cancelled.
          */
         get: operations["intake_job_api_v1_jobs__job_id__get"];
         put?: never;
@@ -1311,7 +1361,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel Intake Job
-         * @description Cancel a queued job at once, a running one at its next step.
+         * @description Cancel a queued job at once, a running one within seconds.
          */
         post: operations["cancel_intake_job_api_v1_jobs__job_id__cancel_post"];
         delete?: never;
@@ -2532,6 +2582,11 @@ export interface components {
             /** Related */
             related: string[];
         };
+        /** IngestRequest */
+        IngestRequest: {
+            /** Stopped */
+            stopped: boolean;
+        };
         /**
          * KbFilter
          * @description A field a KB offers as a filter.
@@ -3142,6 +3197,11 @@ export interface components {
         };
         /** StepRequest */
         StepRequest: {
+            /** Pages */
+            pages?: [
+                number,
+                number
+            ] | null;
             /** Step */
             step: string;
         };
@@ -3505,6 +3565,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    admin_ingest_api_v1_admin_ingest_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5395,6 +5490,41 @@ export interface operations {
                 "application/json": components["schemas"]["IndexedRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    job_requeued_api_v1_internal_jobs__job_id__requeue_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

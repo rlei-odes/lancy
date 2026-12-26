@@ -16,29 +16,56 @@ written with the version's flags as they stand (a new version superseded,
 the current one current, so re-indexing it never hides it); the API decides
 the current version when the worker reports the job indexed, with the ingest
 profile it was indexed under. As it starts, the worker has the API fail any job
-still marked running: the previous worker stopped during it. A cancel requested while a job runs takes effect at
-its next step; a cancelled or failed job leaves no chunks of its version (the
-API removes them).
+still marked running: the previous worker stopped during it. A cancelled or
+failed job leaves no chunks of its version (the API removes them).
+
+While a document is prepared (parsed, chunked, embedded; the long part) the
+worker reports to the API every few seconds, with the pages read, and hears
+whether the job was cancelled or the ingest stopped. For either, or once the
+job is over its time limit (`INGEST_JOB_TIMEOUT_S`), it gives the job up:
+nothing is written yet. Python cannot end the thread a parser or model call
+runs in, so the worker then replaces itself with a new process, which loads
+the models again and takes the next job. Writing the chunks is short and is
+never interrupted.
 """
 
 import asyncio
 import logging
+import os
+import sys
+import time
+from collections.abc import Awaitable, Callable, Coroutine
+from typing import NoReturn
 
 import httpx
 
-from lancy import intake, originals, parsing, search
+from lancy import ingest, intake, originals, parsing, search, tables
 from lancy.config import settings
 from lancy.embedding import document_embedder
-from lancy.ingest import index_file
 
 logger = logging.getLogger("lancy.worker")
 
 POLL_S = 2.0
 RETRY_S = POLL_S * 5
 REPORT_ATTEMPTS = 5
+REPORT_S = 5.0  # between two progress reports
 
 
-class Cancelled(Exception):
+class GivenUp(Exception):
+    """A running job given up before anything was written. `restart`: its
+    thread may still be at work, so the worker replaces itself."""
+    restart = False
+
+
+class Cancelled(GivenUp):
+    pass
+
+
+class Stopped(GivenUp):
+    pass
+
+
+class JobTimeout(GivenUp):
     pass
 
 
@@ -61,10 +88,13 @@ async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embed
                   source: str | None = None) -> None:
     kb, doc_id, revision, ver = job["kb"], job["doc_id"], job["revision"], job["version"]
 
-    async def step(name: str) -> None:
-        resp = (await api.post(f"/internal/jobs/{job['id']}/step", json={"step": name})).raise_for_status()
-        if resp.json()["cancel"]:
+    async def step(name: str, pages: tuple[int, int] | None = None, stoppable: bool = True) -> None:
+        resp = (await api.post(f"/internal/jobs/{job['id']}/step", json={"step": name, "pages": pages})).raise_for_status()
+        answer = resp.json()
+        if answer["cancel"]:
             raise Cancelled
+        if answer["stop"] and stoppable:
+            raise Stopped
 
     path = await asyncio.to_thread(_source_file, job, version, source)
     meta = intake.chunk_meta(doc_id, revision, ver, version["metadata"])
@@ -72,12 +102,55 @@ async def run_job(api: httpx.AsyncClient, job: dict, version: dict, store, embed
     meta |= {"superseded": not version["current"], "invalid": version["status"] == "invalid",
              "ingest_job": job["id"]}
     await step("indexing")
-    _, chunks, _, checks = await index_file(path, kb, intake.doc_path(doc_id, revision, ver, version["filename"]),
-                                            store, embedder, os_client, meta, version["content_hash"])
-    await step("superseding")
-    current = await _report_indexed(api, job["id"], len(chunks), meta["related"], checks, parsing.profile())
-    logger.info("%s %s/%s: %d chunks; current %s", doc_id, revision, ver, len(chunks),
+    doc = intake.doc_path(doc_id, revision, ver, version["filename"])
+    prepared = await _watched(ingest.prepare(path, kb, doc, embedder, meta, version["content_hash"]), step)
+    await ingest.write(prepared.chunks, kb, doc, store, os_client)
+    await step("superseding", stoppable=False)
+    n = len(prepared.chunks)
+    current = await _report_indexed(api, job["id"], n, meta["related"], prepared.checks, parsing.profile())
+    logger.info("%s %s/%s: %d chunks; current %s", doc_id, revision, ver, n,
                 f"{current['revision']}/{current['version']}" if current else "none")
+
+
+async def _watched(preparing: Coroutine[None, None, ingest.Prepared],
+                   step: Callable[..., Awaitable[None]]) -> ingest.Prepared:
+    """Wait for a document to be prepared, reporting the progress every few
+    seconds; gives it up when the job is cancelled, the ingest stopped or the
+    time limit reached. An API that is away for a moment does not end it."""
+    limit = settings().ingest_job_timeout_s
+    deadline = time.monotonic() + limit
+    work = asyncio.create_task(preparing)
+    try:
+        while True:
+            await asyncio.wait({work}, timeout=max(0, min(REPORT_S, deadline - time.monotonic())))
+            if work.done():
+                return work.result()
+            pages = tables.pages_read
+            if time.monotonic() >= deadline:
+                raise JobTimeout(f"not indexed within {limit:.0f} s (INGEST_JOB_TIMEOUT_S)"
+                                 + (f"; stopped at page {pages[0]} of {pages[1]}" if pages else ""))
+            try:
+                await step("indexing", pages)
+            except httpx.HTTPError as exc:
+                logger.warning("progress not reported (%s)", exc)
+    except GivenUp as exc:
+        exc.restart = True
+        raise
+    finally:
+        work.cancel()
+
+
+def _replace_process() -> NoReturn:
+    """Start the worker anew in this process (same PID, so a container keeps
+    running): ends every thread, however stuck, and frees the GPU memory."""
+    logger.info("restarting to end the job's threads")
+    for fd in os.listdir("/proc/self/fd"):
+        if int(fd) > 2:
+            try:
+                os.set_inheritable(int(fd), False)
+            except OSError:  # the listing's own, closed by now
+                pass
+    os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
 
 
 async def _report_indexed(api: httpx.AsyncClient, job_id: str, chunks: int, related: list[str],
@@ -99,18 +172,22 @@ async def _report_indexed(api: httpx.AsyncClient, job_id: str, chunks: int, rela
     return None
 
 
-async def _report_failed(api: httpx.AsyncClient, job_id: str, error: str, cancelled: bool) -> None:
-    """Tell the API a job did not finish, through an API restart. Should the
-    API stay away, the job stays marked running until the worker's next start
-    fails it."""
+async def _report_end(api: httpx.AsyncClient, job_id: str, exc: Exception) -> None:
+    """Tell the API a job did not finish: cancelled, back in the queue (the
+    ingest stopped) or failed; through an API restart. Should the API stay
+    away, the job stays marked running until the worker's next start fails it."""
     for attempt in range(1, REPORT_ATTEMPTS + 1):
         try:
-            (await api.post(f"/internal/jobs/{job_id}/failed",
-                            json={"error": error, "cancelled": cancelled})).raise_for_status()
+            if isinstance(exc, Stopped):
+                resp = await api.post(f"/internal/jobs/{job_id}/requeue")
+            else:
+                resp = await api.post(f"/internal/jobs/{job_id}/failed", json={
+                    "error": f"{type(exc).__name__}: {exc}", "cancelled": isinstance(exc, Cancelled)})
+            resp.raise_for_status()
             return
-        except httpx.HTTPError as exc:
+        except httpx.HTTPError as error:
             logger.warning("job %s: reporting its end failed (%s), attempt %d of %d",
-                           job_id, exc, attempt, REPORT_ATTEMPTS)
+                           job_id, error, attempt, REPORT_ATTEMPTS)
             await asyncio.sleep(RETRY_S)
     logger.error("job %s: end not reported; failed at the worker's next start", job_id)
 
@@ -162,12 +239,13 @@ async def main() -> None:
                 except Exception as exc:
                     # The API records the error and removes the version's
                     # chunks; the worker goes on with the next job.
-                    cancelled = isinstance(exc, Cancelled)
-                    if cancelled:
-                        logger.info("job %s cancelled", job["id"])
+                    if isinstance(exc, (Cancelled, Stopped)):
+                        logger.info("job %s given up: %s", job["id"], type(exc).__name__.lower())
                     else:
                         logger.exception("job %s failed", job["id"])
-                    await _report_failed(api, job["id"], f"{type(exc).__name__}: {exc}", cancelled)
+                    await _report_end(api, job["id"], exc)
+                    if isinstance(exc, GivenUp) and exc.restart:
+                        _replace_process()
         finally:
             await os_client.close()
             await store.close_async()

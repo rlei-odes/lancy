@@ -39,7 +39,7 @@ state.
 |---|---|---|
 | `PUT /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | Push one version (file and metadata); queues an ingest job |
 | `GET /jobs/{job_id}` | read | The job's state; a queued job's place in the queue |
-| `POST /jobs/{job_id}/cancel` | write | Cancel a queued job at once, a running one at its next step |
+| `POST /jobs/{job_id}/cancel` | write | Cancel a queued job at once, a running one within seconds |
 | `GET /kbs/{kb}/documents` | read | The pushed versions, tombstones included; filtered, sorted and paged (below) |
 | `PATCH /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | `{"invalid": true}` withdraws an indexed version; `false` restores it |
 | `DELETE /kbs/{kb}/documents/{doc_id}/revisions/{revision}/versions/{version}` | write | Delete one version |
@@ -181,12 +181,17 @@ brackets, since DMS file names often carry the document number:
 
 `GET /jobs/{job_id}`: `state` is `queued` (with `queued_ahead`, the jobs
 the worker takes before it, across all KBs), `running` (with `step`:
-`indexing`, then `superseding`), `done`, `failed` (with `error`) or
+`indexing`, then `superseding`; while a PDF is parsed, `pages_done` of
+`pages_total`), `done`, `failed` (with `error`) or
 `cancelled`. `reason` is `push` (a file pushed) or `reindex` (a stored file
 indexed again). One worker indexes one version at a time: pushes first,
 oldest first, then re-indexes, so re-indexing a KB never holds up what the
 DMS pushes. An Office file takes seconds, a large scanned PDF minutes.
-Admins see the whole queue on the administration's Queue page. A
+Admins see the whole queue on the administration's Queue page, and can stop
+the ingest there: pushes are still accepted, but their jobs stay `queued`
+until it is started again. A job over the time limit (`INGEST_JOB_TIMEOUT_S`,
+one hour by default) is failed with `error` "JobTimeout: …", so that one
+document does not hold up the rest. A
 push the worker was running when it stopped is failed with `error`
 "interrupted: …"; push the version again.
 

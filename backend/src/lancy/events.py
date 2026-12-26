@@ -13,8 +13,8 @@ One row per event, of one `kind`:
 - `retention`: a run of the retention policy (`lancy.retention`); outcome
   `success` with the counts removed, or `error`. `user_id` is the admin who
   applied it, empty for an automatic run.
-- `admin`: an admin's change that cannot be undone; outcome `kb_deleted`
-  (the KB, with what was removed) or `password_set` (a local account's
+- `admin`: an admin's change that affects everyone or cannot be undone; outcome `kb_deleted`
+  (the KB, with what was removed), `ingest_stopped`, `ingest_started` or `password_set` (a local account's
   password reset; `subject` the account's user name). `user_id` and
   `username` are the admin's.
 

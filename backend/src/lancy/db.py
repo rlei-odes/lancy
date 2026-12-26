@@ -124,7 +124,9 @@ _SCHEMA = [
         cancel_requested INTEGER NOT NULL DEFAULT 0,
         metadata_stale INTEGER NOT NULL DEFAULT 0, -- new metadata pushed while running: set on the chunks at the end
         reason TEXT NOT NULL DEFAULT 'push', -- push (a file pushed), reindex (the stored file indexed again)
-        step TEXT,                         -- parsing, indexing, superseding, while running
+        step TEXT,                         -- indexing, superseding, while running
+        pages_done INTEGER,                -- while a PDF is parsed: its pages read, of pages_total
+        pages_total INTEGER,
         error TEXT,
         created_at TEXT NOT NULL,
         started_at TEXT,
@@ -293,6 +295,8 @@ _ADDED_COLUMNS = [
     ("intake_job", "reason", "TEXT NOT NULL DEFAULT 'push'"),
     ("document_version", "source_ref", "TEXT"),  # NULL: no reference in a document source
     ("kb", "document_source", "TEXT"),  # NULL: pushed files kept
+    ("intake_job", "pages_done", "INTEGER"),
+    ("intake_job", "pages_total", "INTEGER"),
 ]
 
 # Indexes on added columns, created once the columns exist, and added

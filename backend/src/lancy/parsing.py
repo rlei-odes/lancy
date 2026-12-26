@@ -129,7 +129,11 @@ def _chunker() -> HybridChunker:
 def _convert(path: Path, into: ParseResult) -> DoclingDocument:
     # raises_on_error=False so that a partial result (timeout) arrives here
     # with its status and errors, and is refused rather than indexed in part.
-    result = _converter().convert(path, raises_on_error=False)
+    tables.pages_read = None
+    try:
+        result = _converter().convert(path, raises_on_error=False)
+    finally:
+        tables.pages_read = None
     if result.status != ConversionStatus.SUCCESS or result.errors:
         detail = result.errors[0].error_message if result.errors else "no error recorded"
         raise RuntimeError(f"{path.name}: Docling conversion {result.status.value}: {detail}")

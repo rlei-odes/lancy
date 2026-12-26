@@ -43,7 +43,7 @@ export function Button({
     children,
     disabled,
     ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger"; busy?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" | "stop"; busy?: boolean }) {
     return (
         <button
             type="button"
@@ -64,6 +64,8 @@ export function Button({
                     "border border-border bg-card enabled:hover:border-primary/40 enabled:hover:bg-primary/5 enabled:hover:shadow-sm",
                 variant === "danger" &&
                     "border border-destructive/40 text-destructive enabled:hover:bg-destructive/10 enabled:hover:shadow-sm",
+                variant === "stop" &&
+                    "bg-destructive text-background shadow-sm enabled:hover:bg-destructive/90 enabled:hover:shadow-md enabled:active:shadow-sm",
                 className,
             )}
         >

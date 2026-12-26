@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     # Per-file limit for Docling's page pipeline; a file over it fails instead
     # of being indexed in part.
     parse_timeout_s: float = 2700
+    # How long the ingest worker may take to parse, chunk and embed one
+    # version, a hung parser or model call included; the job over it fails and
+    # the next one starts (lancy.worker). Above PARSE_TIMEOUT_S, which ends a
+    # slow PDF with Docling's own account of the pages it read.
+    ingest_job_timeout_s: float = 3600
     # Docling JSON per file content; None parses every time.
     parse_cache_dir: Path | None = Path("data/parsed")
     # Docling's PDF text-layer reader: pypdfium2, or Docling's own parser

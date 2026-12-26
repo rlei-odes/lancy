@@ -164,14 +164,15 @@ each, its reranker instruction, its filters), documents per KB (pushed
 versions with their state and error, documents loaded by the corpus ingest,
 both under the KB's filters; upload by hand through the intake with the
 KB's filter fields, set invalid or valid, delete), the intake queue
-(whether the ingest worker is running, the running jobs with their step,
-the queued ones in the worker's order, the last day's outcomes with median
+(the jobs queued, running and finished in the last day as a flow, with the
+running one's step and pages; whether the ingest worker is running; stop and
+start the ingest; the queued ones in the worker's order, the last day's outcomes with median
 run and wait times and an estimate of the time left, the jobs finished
 lately with their errors; cancel a queued or running job), accounts, API tokens
 (scopes, shown once when created), statistics (answers, speed, logins,
 ingestion, database and index, the server's version and uptime), general settings (how many candidates the
 reranker scores, passages an answer is written from, searches the agent may
-add), the event log with the LLM-debug switch,
+add), the event log (above it the job being indexed) with the LLM-debug switch,
 data retention (how long chats with their answer records, LLM exchanges,
 log entries and batch analyses are kept; off by default) and the login settings (`/setup` leads there).
 
@@ -195,12 +196,21 @@ boxes and item references were stored get them with
 `GET /healthz` answers `{"status": "ok"}` without a login, for container
 healthchecks and proxies (liveness only).
 `GET /api/v1/admin/jobs` is the intake queue behind the admin's Queue page:
-the worker's last call to the API's internal endpoints (kept in the API
-process, so none until the worker's first call after an API start; the
-worker polls every 2 s while idle), the running jobs, the next `limit`
+whether the ingest is stopped (by whom, when), the worker's last call to the
+API's internal endpoints (kept in the API process, so none until the worker's
+first call after an API start; the worker polls every 2 s while idle and
+reports every 5 s while it prepares a document), the running jobs with the
+pages read, the next `limit`
 queued in the worker's order, the last 24 hours' outcomes with median run
 and wait times, and the last `limit` finished jobs (`finished=done|failed|cancelled`
 for one state); each job with its version's file name and title.
+`PUT /api/v1/admin/ingest` with `{"stopped": true}` stops the ingest across
+all KBs, `false` starts it again; it holds through restarts. The running job
+goes back to its place in the queue, unless its chunks are being written.
+A stop, a cancel or the time limit (`INGEST_JOB_TIMEOUT_S`) ends a job while
+its document is parsed or embedded: the worker then replaces its own process,
+since Python cannot end the thread a parser or model call runs in, and loads
+the models again.
 `GET /api/v1/admin/events` is the event log: every login attempt and every
 pushed version's outcome (indexed, failed, cancelled, invalid, valid,
 deleted) and every retention run, filtered by `kind`, `outcome`, `kb` and

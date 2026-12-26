@@ -380,6 +380,9 @@ export type QueueJob = {
     /** push: a file pushed; reindex: the stored file indexed again. */
     reason: "push" | "reindex";
     step: string | null;
+    /** While a PDF is parsed: its pages read, and in all. */
+    pages_done: number | null;
+    pages_total: number | null;
     error: string | null;
     cancel_requested: boolean;
     created_at: string;
@@ -393,6 +396,8 @@ export type QueueJob = {
 export type Queue = {
     /** The server's time, to compare `worker_contact` with. */
     now: string;
+    /** Who stopped the ingest and when; null while it is on. */
+    stopped: { by: string; at: string } | null;
     /** The ingest worker's last call to the API since the API started; null: none yet. */
     worker_contact: string | null;
     queued: { total: number; pushes: number; reindexes: number };
@@ -728,7 +733,11 @@ export const api = {
         return (await response.json()) as { job_id: string | null; unchanged: boolean };
     },
     job: (id: string) => request<IntakeJob>(`/jobs/${encodeURIComponent(id)}`),
-    queue: (finished: "" | "done" | "failed" | "cancelled") => request<Queue>(`/admin/jobs${finished ? `?finished=${finished}` : ""}`),
+    queue: (finished: "" | "done" | "failed" | "cancelled", limit = 50) =>
+        request<Queue>(`/admin/jobs?limit=${limit}${finished ? `&finished=${finished}` : ""}`),
+    /** Stop the ingest across all KBs (the running job goes back into the queue), or start it again. */
+    setIngestStopped: (stopped: boolean) =>
+        request<Pick<Queue, "stopped">>("/admin/ingest", { method: "PUT", body: JSON.stringify({ stopped }) }),
     cancelJob: (id: string) => post<IntakeJob>(`/jobs/${encodeURIComponent(id)}/cancel`, {}),
     setVersionInvalid: (v: DocVersion, invalid: boolean) =>
         request<DocVersion>(versionPath(v), { method: "PATCH", body: JSON.stringify({ invalid }) }),

@@ -1668,6 +1668,19 @@
     "title": "IndexedRequest",
     "type": "object"
    },
+   "IngestRequest": {
+    "properties": {
+     "stopped": {
+      "title": "Stopped",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "stopped"
+    ],
+    "title": "IngestRequest",
+    "type": "object"
+   },
    "KbFilter": {
     "description": "A field a KB offers as a filter.",
     "properties": {
@@ -3280,6 +3293,27 @@
    },
    "StepRequest": {
     "properties": {
+     "pages": {
+      "anyOf": [
+       {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+         {
+          "type": "integer"
+         },
+         {
+          "type": "integer"
+         }
+        ],
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pages"
+     },
      "step": {
       "title": "Step",
       "type": "string"
@@ -3893,9 +3927,50 @@
     "summary": "Admin Groups"
    }
   },
+  "/api/v1/admin/ingest": {
+   "put": {
+    "description": "Stop the ingest across all KBs, or start it again. Stopped, pushes are\nstill accepted and queued, but no job starts; the running one goes back\nto its place in the queue within seconds, unless its chunks are being\nwritten already, which finishes it. It holds until started again, also\nthrough restarts. Logged.",
+    "operationId": "admin_ingest_api_v1_admin_ingest_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IngestRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Ingest Api V1 Admin Ingest Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Ingest"
+   }
+  },
   "/api/v1/admin/jobs": {
    "get": {
-    "description": "The intake queue: the worker's last contact (with the server's time\nto compare), queued jobs by kind, the running jobs, the next `limit`\nqueued in the order the worker takes them, the last day's outcomes with\nthe median run and wait time, and the last `limit` finished jobs\n(`finished`: of that state only). Each job carries its version's file\nname and title. A job is cancelled at POST /api/v1/jobs/{id}/cancel.",
+    "description": "The intake queue: whether the ingest is stopped (`stopped`: by whom and\nwhen, or null), the worker's last contact (with the server's time\nto compare), queued jobs by kind, the running jobs, the next `limit`\nqueued in the order the worker takes them, the last day's outcomes with\nthe median run and wait time, and the last `limit` finished jobs\n(`finished`: of that state only). Each job carries its version's file\nname and title. A job is cancelled at POST /api/v1/jobs/{id}/cancel.",
     "operationId": "admin_jobs_api_v1_admin_jobs_get",
     "parameters": [
      {
@@ -6056,7 +6131,7 @@
   },
   "/api/v1/internal/jobs/claim": {
    "post": {
-    "description": "The oldest queued job, now running, with its version (file name and\nmetadata as pushed) and the KB's document source (where the original is\nfetched from when it is not kept); 204 when the queue is empty.",
+    "description": "The oldest queued job, now running, with its version (file name and\nmetadata as pushed) and the KB's document source (where the original is\nfetched from when it is not kept); 204 when the queue is empty or the\ningest is stopped.",
     "operationId": "claim_job_api_v1_internal_jobs_claim_post",
     "parameters": [
      {
@@ -6271,9 +6346,61 @@
     "summary": "Job Indexed"
    }
   },
+  "/api/v1/internal/jobs/{job_id}/requeue": {
+   "post": {
+    "description": "The worker gave the job up because the ingest was stopped, nothing\nwritten: back in the queue, or cancelled when that was requested or its\nversion deleted meanwhile.",
+    "operationId": "job_requeued_api_v1_internal_jobs__job_id__requeue_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Authorization",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Job Requeued Api V1 Internal Jobs  Job Id  Requeue Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Job Requeued"
+   }
+  },
   "/api/v1/internal/jobs/{job_id}/step": {
    "post": {
-    "description": "Record the running job's step; `cancel` true when a cancel was requested.",
+    "description": "Record the running job's step and progress; `cancel` true when a\ncancel was requested, `stop` when the ingest was stopped.",
     "operationId": "job_step_api_v1_internal_jobs__job_id__step_post",
     "parameters": [
      {
@@ -6335,7 +6462,7 @@
   },
   "/api/v1/jobs/{job_id}": {
    "get": {
-    "description": "State of an intake job: queued (with `queued_ahead`, the jobs before\nit), running (with its step), done, failed, cancelled.",
+    "description": "State of an intake job: queued (with `queued_ahead`, the jobs before\nit), running (with its step and, while a PDF is parsed, `pages_done` of\n`pages_total`), done, failed, cancelled.",
     "operationId": "intake_job_api_v1_jobs__job_id__get",
     "parameters": [
      {
@@ -6377,7 +6504,7 @@
   },
   "/api/v1/jobs/{job_id}/cancel": {
    "post": {
-    "description": "Cancel a queued job at once, a running one at its next step.",
+    "description": "Cancel a queued job at once, a running one within seconds.",
     "operationId": "cancel_intake_job_api_v1_jobs__job_id__cancel_post",
     "parameters": [
      {

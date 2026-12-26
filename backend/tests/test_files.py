@@ -121,8 +121,8 @@ def test_jobs_left_running_by_a_stopped_worker_are_failed(admin, monkeypatch):
     state = client.get(f"/api/v1/jobs/{job}", headers=headers).json()
     assert state["state"] == "failed" and state["error"].startswith("interrupted")
     # A step of a job no longer running, or of none, tells the worker to stop.
-    assert client.post(f"/api/v1/internal/jobs/{job}/step", headers=w, json={"step": "indexing"}).json() == {"cancel": True}
-    assert client.post("/api/v1/internal/jobs/nope/step", headers=w, json={"step": "indexing"}).json() == {"cancel": True}
+    assert client.post(f"/api/v1/internal/jobs/{job}/step", headers=w, json={"step": "indexing"}).json()["cancel"]
+    assert client.post("/api/v1/internal/jobs/nope/step", headers=w, json={"step": "indexing"}).json()["cancel"]
     # The same file pushed again is a new job.
     again = client.put(url, files={"file": ("Spec.pdf", b"%PDF one", "application/pdf")}, headers=headers).json()
     assert again["job_id"] not in (None, job)
@@ -163,7 +163,7 @@ def test_the_worker_reports_a_failed_job_through_api_errors(monkeypatch):
 
     async def run():
         async with httpx.AsyncClient(base_url="http://api/api/v1", transport=httpx.MockTransport(handler)) as client:
-            await worker._report_failed(client, "j1", "ValueError: x", False)
+            await worker._report_end(client, "j1", ValueError("x"))
 
     asyncio.run(run())
     assert calls == ["/api/v1/internal/jobs/j1/failed"] * 3

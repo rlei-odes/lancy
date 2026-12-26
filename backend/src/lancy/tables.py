@@ -64,6 +64,12 @@ WALL_KEY = "table_vlm_wall"
 FALLBACK_KEY = "table_vlm_fallback"
 FIXED_KEY = "table_vlm_fixed"
 
+# The PDF under conversion: its pages read so far and in all; None between
+# conversions. The table model is the last to see each page, on a thread of
+# Docling's, and a process converts one file at a time (the ingest worker
+# reports it as the job's progress).
+pages_read: tuple[int, int] | None = None
+
 
 class VlmTableOptions(TableStructureOptions):
     """TableFormer's options plus the VLM endpoint."""
@@ -94,6 +100,12 @@ class VlmTableModel(TableStructureModel):
 
     def predict_tables(self, conv_res: ConversionResult, pages: Sequence[Page]) -> Sequence[TableStructurePrediction]:
         pages = list(pages)
+        predictions = self._predict(conv_res, pages)
+        global pages_read
+        pages_read = ((pages_read[0] if pages_read else 0) + len(pages), conv_res.input.page_count)
+        return predictions
+
+    def _predict(self, conv_res: ConversionResult, pages: list[Page]) -> Sequence[TableStructurePrediction]:
         predictions = super().predict_tables(conv_res, pages)
         if not self.enabled:
             return predictions
