@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { Button, Card, errorText } from "@/components/admin-ui";
 import { AppFrame, BackToChat, FrameContent, Sidebar } from "@/components/app-frame";
 import { LoadingState } from "@/components/loading-state";
+import { DocumentMarkdown } from "@/components/markdown";
 import { Select } from "@/components/select";
 
 type KindFilter = "all" | "erp" | "docs";
@@ -237,7 +238,9 @@ function EntityTimelineContent() {
                                 )}
                             </div>
                             {data.brief ? (
-                                <p className="whitespace-pre-wrap text-sm leading-relaxed">{data.brief.summary}</p>
+                                <div className="text-sm leading-relaxed [&_li+li]:mt-1">
+                                    <DocumentMarkdown text={data.brief.summary} />
+                                </div>
                             ) : (
                                 <p className="text-sm text-muted-foreground">{t("entity.briefPending")}</p>
                             )}

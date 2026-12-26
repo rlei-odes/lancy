@@ -215,6 +215,8 @@ def test_summarize_document_and_entity_brief_idempotency_and_kb_isolation(env, m
     assert "unchanged" not in res2_de
     assert len(calls) == 3
     assert "German (Swiss spelling: use ss, never ß)" in calls[2]["system"]
+    assert "Markdown" in calls[2]["system"]
+    assert "bullet list" in calls[2]["system"]
 
     # 3. Admin endpoint queues all linked docs & entities in KB `a`.
     r_q = env["client"].post("/api/v1/admin/kbs/a/entities/summarize", headers=env["admin"])
