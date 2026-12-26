@@ -7,6 +7,7 @@ import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useDismiss } from "@/lib/use-dismiss";
 import { formatDate } from "@/lib/dates";
+import { groupLanguages } from "@/lib/languages";
 import { DateInput } from "@/components/date-input";
 
 /** Values listed in a field's menu before it offers a search box. */
@@ -75,16 +76,22 @@ export function useFacets(kb: string) {
     return { facets, loaded, error };
 }
 
+/** A keyword field's values as offered: rare detected languages apart (`others`), chosen together. */
+const offered = (facet: Facet & { kind: "keyword" }) =>
+    facet.field === "detected_language" ? groupLanguages(facet.values) : { named: facet.values, others: [] };
+
 /** What a field's filter holds, in words: its values, years and range; "any" when it holds nothing. */
 function useSummary() {
     const { t } = useI18n();
     const valueLabel = useValueLabel();
     return useCallback(
-        (field: string, value: string[] | DateFilter | undefined) => {
-            if (Array.isArray(value) && value.length)
-                return value.length > 2
-                    ? t("filter.more", { first: valueLabel(field, value[0]), count: value.length - 1 })
-                    : value.map((v) => valueLabel(field, v)).join(", ");
+        (facet: Facet, value: string[] | DateFilter | undefined) => {
+            if (Array.isArray(value) && value.length) {
+                const rare = new Set(facet.kind === "keyword" ? offered(facet).others.map((v) => v.value) : []);
+                const labels = value.filter((v) => !rare.has(v)).map((v) => valueLabel(facet.field, v));
+                if (value.some((v) => rare.has(v))) labels.push(t("filter.otherLanguages"));
+                return labels.length > 2 ? t("filter.more", { first: labels[0], count: labels.length - 1 }) : labels.join(", ");
+            }
             if (value && !Array.isArray(value)) {
                 const parts = [];
                 if (value.years?.length) parts.push([...value.years].sort().join(", "));
@@ -137,7 +144,7 @@ export function FilterButton({
         ? t(locked ? "filter.noneSet" : "filter.none")
         : facets
               .filter((f) => value[f.field])
-              .map((f) => `${fieldLabel(f.field)}: ${summary(f.field, value[f.field])}`)
+              .map((f) => `${fieldLabel(f.field)}: ${summary(f, value[f.field])}`)
               .join("\n");
 
     return (
@@ -176,7 +183,7 @@ export function FilterButton({
                         <section key={f.field} className="flex flex-col gap-1">
                             <h3 className="px-1.5 text-[12px] font-medium">{fieldLabel(f.field)}</h3>
                             {locked ? (
-                                <p className="px-1.5 text-[13px]">{summary(f.field, value[f.field])}</p>
+                                <p className="px-1.5 text-[13px]">{summary(f, value[f.field])}</p>
                             ) : f.kind === "keyword" ? (
                                 <ValueChoices
                                     facet={f}
@@ -270,7 +277,7 @@ function FilterChip({
     onChange: (value: string[] | DateFilter) => void;
 }) {
     const fieldLabel = useFieldLabel();
-    const summary = useSummary()(facet.field, value);
+    const summary = useSummary()(facet, value);
     const root = useRef<HTMLDivElement>(null);
     const [open, setOpen] = useState(false);
     const close = useCallback(() => setOpen(false), []);
@@ -314,9 +321,21 @@ function FilterChip({
     );
 }
 
-function Check({ checked, onChange, label, count }: { checked: boolean; onChange: (on: boolean) => void; label: string; count: number }) {
+function Check({
+    checked,
+    onChange,
+    label,
+    count,
+    title,
+}: {
+    checked: boolean;
+    onChange: (on: boolean) => void;
+    label: string;
+    count: number;
+    title?: string;
+}) {
     return (
-        <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-muted">
+        <label title={title} className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 hover:bg-muted">
             <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-primary" />
             <span className="min-w-0 flex-1 truncate">{label}</span>
             <span className="text-[12px] tabular-nums text-muted-foreground">{count}</span>
@@ -337,11 +356,16 @@ function ValueChoices({
     const valueLabel = useValueLabel();
     const [query, setQuery] = useState("");
     const q = query.trim().toLowerCase();
-    const values = facet.values.filter((v) => !q || `${v.value} ${valueLabel(facet.field, v.value)}`.toLowerCase().includes(q));
+    const { named, others } = offered(facet);
+    const found = (v: { value: string }) => !q || `${v.value} ${valueLabel(facet.field, v.value)}`.toLowerCase().includes(q);
+    const values = named.filter(found);
+    // Found by its own name, or by a language in it.
+    const showOthers = others.length > 0 && (others.some(found) || t("filter.otherLanguages").toLowerCase().includes(q));
+    const rare = others.map((v) => v.value);
     const toggle = (v: string, on: boolean) => onChange(on ? [...value, v] : value.filter((x) => x !== v));
     return (
         <div className="flex flex-col gap-1">
-            {facet.values.length >= SEARCH_FROM && (
+            {named.length >= SEARCH_FROM && (
                 <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -360,9 +384,19 @@ function ValueChoices({
                         count={v.documents}
                     />
                 ))}
-                {values.length === 0 && <p className="px-1.5 py-1 text-[13px] text-muted-foreground">{t("filter.noValues")}</p>}
+                {showOthers && (
+                    <Check
+                        checked={rare.some((v) => value.includes(v))}
+                        onChange={(on) => onChange([...value.filter((v) => !rare.includes(v)), ...(on ? rare : [])])}
+                        label={t("filter.otherLanguages")}
+                        count={others.reduce((n, v) => n + v.documents, 0)}
+                        title={others.map((v) => `${valueLabel(facet.field, v.value)}: ${v.documents}`).join("\n")}
+                    />
+                )}
+                {values.length === 0 && !showOthers && (
+                    <p className="px-1.5 py-1 text-[13px] text-muted-foreground">{t("filter.noValues")}</p>
+                )}
             </div>
-            <p className="px-1.5 pt-1 text-[11px] text-muted-foreground">{t("filter.countHint")}</p>
         </div>
     );
 }

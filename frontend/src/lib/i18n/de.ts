@@ -74,7 +74,7 @@ export const de: Record<Key, string> = {
     "filter.locked": "Der Filter gilt für den ganzen Chat; für einen anderen beginnen Sie einen neuen Chat.",
     "filter.searchValues": "Werte suchen",
     "filter.noValues": "Nichts zur Auswahl.",
-    "filter.countHint": "Zahlen: aktuelle Dokumente mit diesem Wert.",
+    "filter.otherLanguages": "Andere",
     "filter.years": "Jahre",
     "filter.from": "Von",
     "filter.to": "Bis",

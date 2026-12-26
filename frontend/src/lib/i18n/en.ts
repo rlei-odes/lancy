@@ -71,7 +71,7 @@ export const en = {
     "filter.locked": "The filter holds for the whole chat; start a new chat to change it.",
     "filter.searchValues": "Search values",
     "filter.noValues": "Nothing to choose.",
-    "filter.countHint": "Numbers: current documents with this value.",
+    "filter.otherLanguages": "Others",
     "filter.years": "Years",
     "filter.from": "From",
     "filter.to": "To",
