@@ -543,6 +543,21 @@ async def admin_entity_queue_run_now(user: auth.User = Depends(admin_user)) -> d
     return {"run_now": True, "requested": req}
 
 
+@router.post("/api/v1/admin/entity-queue/retry-failed")
+async def admin_entity_queue_retry_failed(user: auth.User = Depends(admin_user)) -> dict:
+    """Re-queue all failed entity & timeline jobs."""
+    requeued = await asyncio.to_thread(entity_queue.retry_failed)
+    await asyncio.to_thread(
+        events.record,
+        "admin",
+        "entity_queue_retry_failed",
+        user_id=user.id,
+        username=user.username,
+        detail={"requeued": requeued},
+    )
+    return {"requeued": requeued}
+
+
 @router.post("/api/v1/admin/entity-queue/jobs/{job_id}/cancel")
 async def admin_cancel_entity_job(job_id: str, user: auth.User = Depends(admin_user)) -> dict:
     """Cancel a queued entity job."""

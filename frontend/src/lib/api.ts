@@ -914,6 +914,7 @@ export const api = {
             body: JSON.stringify({ paused }),
         }),
     runEntityQueueNow: () => post<{ run_now: boolean }>("/admin/entity-queue/run-now", {}),
+    retryFailedEntityJobs: () => post<{ requeued: number }>("/admin/entity-queue/retry-failed", {}),
     cancelEntityJob: (id: string) => post<EntityQueueJob>(`/admin/entity-queue/jobs/${encodeURIComponent(id)}/cancel`, {}),
     setNightWindow: (cfg: NightWindowConfig) =>
         request<NightWindowStatus>("/admin/night-window", { method: "PUT", body: JSON.stringify(cfg) }),

@@ -149,17 +149,20 @@ def _brief_schema(chunk_handles: list[str]) -> dict[str, Any]:
 
 
 async def _call_json(messages: list[ChatMessage], schema_name: str, schema: dict[str, Any]) -> dict[str, Any]:
-    reply = await clients.llm.run_async(
-        messages=messages,
-        generation_kwargs={
-            "temperature": 0,
-            "max_tokens": 2048,
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {"name": schema_name, "strict": True, "schema": schema},
-            },
+    """Call vLLM with guided JSON and generous token headroom so thinking
+    models (Qwen4) do not hit LengthFinishReasonError while reasoning."""
+    levels = llm_settings.current().levels()
+    kwargs: dict[str, Any] = {
+        "temperature": 0,
+        "max_tokens": max(8192, settings().answer_max_tokens),
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": schema_name, "strict": True, "schema": schema},
         },
-    )
+    }
+    if "low" in levels:
+        kwargs["extra_body"] = {"chat_template_kwargs": {"reasoning_effort": "low"}}
+    reply = await clients.llm.run_async(messages=messages, generation_kwargs=kwargs)
     text = reply["replies"][0].text or ""
     return json.loads(text)
 

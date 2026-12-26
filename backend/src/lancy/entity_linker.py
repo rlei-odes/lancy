@@ -603,8 +603,13 @@ async def sync_type_to_index(os_client: AsyncOpenSearch | None, type_: str) -> i
     return await sync_entities_to_index(os_client, rows)
 
 
+_OS_TIMEOUT_S = 60
+
+
 async def _bulk_tag_chunks(
-    os_client: AsyncOpenSearch, chunk_tags: dict[str, tuple[list[str], list[str]]]
+    os_client: AsyncOpenSearch,
+    chunk_tags: dict[str, tuple[list[str], list[str]]],
+    refresh: bool = True,
 ) -> int:
     if not chunk_tags:
         return 0
@@ -613,7 +618,8 @@ async def _bulk_tag_chunks(
     for cid, (subj, ment) in chunk_tags.items():
         actions.append({"update": {"_index": index, "_id": cid}})
         actions.append({"doc": {"entities_subject": subj, "entities_mention": ment}})
-    resp = await os_client.bulk(body=actions, params={"refresh": "true"})
+    params = {"refresh": "true"} if refresh else None
+    resp = await os_client.bulk(body=actions, params=params, request_timeout=_OS_TIMEOUT_S)
     if resp.get("errors"):
         first = next((it for it in resp.get("items", []) if "error" in next(iter(it.values()))), None)
         raise RuntimeError(f"tagging chunks with entities failed: {first}")
@@ -672,12 +678,14 @@ def _persist_links(kb: str, doc: str, doc_id: str | None, result: LinkResult) ->
     db.run(tx)
 
 
-async def link_document(os_client: AsyncOpenSearch | None, kb: str, doc: str) -> dict[str, int]:
+async def link_document(
+    os_client: AsyncOpenSearch | None, kb: str, doc: str, *, refresh: bool = True
+) -> dict[str, int]:
     """Deterministically link one indexed document and its chunks to active
     master data objects and tag its chunks in OpenSearch.
 
-    Fast no-op when no active entities exist (leaves existing deployments
-    completely untouched).
+    Skips OpenSearch bulk updates for chunks whose entity tags are already up
+    to date, and returns immediately when no active entities exist.
     """
     if os_client is None:
         return {"documents": 0, "chunks_linked": 0, "chunks_tagged": 0}
@@ -700,10 +708,13 @@ async def link_document(os_client: AsyncOpenSearch | None, kb: str, doc: str) ->
                     "document_released_at",
                     "document_created_at",
                     "extra",
+                    "entities_subject",
+                    "entities_mention",
                 ],
                 "query": {"bool": {"filter": [{"term": {"kb": kb}}, {"term": {"doc": doc}}]}},
                 "sort": [{"part": "asc"}, {"chunk_index": "asc"}],
             },
+            request_timeout=_OS_TIMEOUT_S,
         )
     except NotFoundError:
         return {"documents": 0, "chunks_linked": 0, "chunks_tagged": 0}
@@ -730,6 +741,14 @@ async def link_document(os_client: AsyncOpenSearch | None, kb: str, doc: str) ->
         )
         for h in hits
     ]
+    current_tags = {
+        h["_id"]: (
+            sorted(h["_source"].get("entities_subject") or []),
+            sorted(h["_source"].get("entities_mention") or []),
+        )
+        for h in hits
+        if "entities_subject" in h["_source"] or "entities_mention" in h["_source"]
+    }
 
     explicit_ids = await asyncio.to_thread(
         lambda: {
@@ -745,7 +764,10 @@ async def link_document(os_client: AsyncOpenSearch | None, kb: str, doc: str) ->
 
     result = catalog.match_document(kb, doc, doc_id, title, filename, metadata, chunk_inputs, explicit_ids)
     await asyncio.to_thread(_persist_links, kb, doc, doc_id, result)
-    tagged = await _bulk_tag_chunks(os_client, result.chunk_tags)
+    changed_tags = {
+        cid: tags for cid, tags in result.chunk_tags.items() if current_tags.get(cid) != tags
+    }
+    tagged = await _bulk_tag_chunks(os_client, changed_tags, refresh=refresh)
     logger.info(
         "linked %s/%s: %d entities, %d chunk links, %d chunks tagged",
         kb,
@@ -827,6 +849,7 @@ async def find_candidate_docs_for_entity(
                     }
                 },
             },
+            request_timeout=_OS_TIMEOUT_S,
         )
     except NotFoundError:
         return []

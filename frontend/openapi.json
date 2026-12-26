@@ -4607,6 +4607,27 @@
     "summary": "Admin Entity Queue Pause"
    }
   },
+  "/api/v1/admin/entity-queue/retry-failed": {
+   "post": {
+    "description": "Re-queue all failed entity & timeline jobs.",
+    "operationId": "admin_entity_queue_retry_failed_api_v1_admin_entity_queue_retry_failed_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Entity Queue Retry Failed Api V1 Admin Entity Queue Retry Failed Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Entity Queue Retry Failed"
+   }
+  },
   "/api/v1/admin/entity-queue/run-now": {
    "post": {
     "description": "Drain queued entity & timeline jobs immediately outside the night window.",

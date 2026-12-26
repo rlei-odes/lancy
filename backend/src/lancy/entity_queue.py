@@ -284,6 +284,19 @@ def cancel_job(job_id: str) -> dict[str, Any] | None:
     return db.run(tx)
 
 
+def retry_failed() -> int:
+    """Re-queue all failed entity jobs (clearing their previous error). Blocking."""
+    count = db.run(
+        lambda con: con.execute(
+            "UPDATE entity_job SET state = 'queued', error = NULL, started_at = NULL, finished_at = NULL"
+            " WHERE state = 'failed'"
+        ).rowcount
+    )
+    if count:
+        wake()
+    return count
+
+
 def recover_interrupted() -> int:
     """Re-queue any jobs left `running` by a previous API process stop. Blocking."""
     return db.run(
@@ -442,11 +455,15 @@ async def _execute(os_client: AsyncOpenSearch, job: dict[str, Any]) -> dict[str,
             tagged_chunks = 0
             summarized_queued = 0
             for doc_kb, doc in candidates:
-                res = await entity_linker.link_document(os_client, doc_kb, doc)
+                res = await entity_linker.link_document(os_client, doc_kb, doc, refresh=False)
                 tagged_chunks += res["chunks_tagged"]
                 if res["documents"] > 0:
                     await asyncio.to_thread(enqueue_doc_summary, doc_kb, doc)
                     summarized_queued += 1
+            if tagged_chunks > 0 and hasattr(os_client, "indices"):
+                from lancy.config import settings as _settings
+
+                await os_client.indices.refresh(index=_settings().index, request_timeout=60)
             return {"candidates": len(candidates), "chunks_tagged": tagged_chunks, "summaries_queued": summarized_queued}
         case "summarize_doc" | "summarize_entity":
             if _summarizer is None:

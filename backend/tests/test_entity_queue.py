@@ -215,3 +215,11 @@ def test_summarize_only_mode_cancel_and_recovery(client: TestClient, env):
 
     ran = asyncio.run(entity_queue.process_one(_StubOS(), now_utc=night))
     assert ran is not None and ran["id"] == sum_id2 and ran["state"] == "done"
+
+    # Retry failed re-queues failed jobs cleanly.
+    bad_id = entity_queue.enqueue("summarize_entity", {"entity_id": 2, "type": "project", "key": "M47205"}, kb="a")
+    entity_queue.finish_job(bad_id, "failed", {}, "simulated error")
+    r_retry = client.post("/api/v1/admin/entity-queue/retry-failed", headers=env["admin"])
+    assert r_retry.status_code == 200 and r_retry.json() == {"requeued": 1}
+    ov = client.get("/api/v1/admin/entity-queue", headers=env["admin"]).json()
+    assert ov["queued"]["summarizing"] == 1 and ov["next"][0]["id"] == bad_id

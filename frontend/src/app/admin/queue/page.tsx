@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useCallback, useEffect, useState } from "react";
-import { ChevronRight, Moon, OctagonX, Play } from "lucide-react";
+import { ChevronRight, Moon, OctagonX, Play, RotateCcw } from "lucide-react";
 import { api, EntityQueue, EntityQueueJob, NightWindowConfig, Queue, QueueJob } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import { Key, useI18n } from "@/lib/i18n";
@@ -12,11 +12,14 @@ import { Select } from "@/components/select";
 
 /** How often the page asks for the queue again. */
 const REFRESH_MS = 3000;
+/** Default number of finished rows shown before expanding. */
+const FINISHED_COMPACT = 15;
 /** The worker polls every 2 s while idle and reports every 5 s while it prepares a document (writing a large one takes
  *  longer): silent for longer than this, it is not running. */
 const SILENT_S = 60;
 
 type Finished = "" | "done" | "failed" | "cancelled";
+type QueueTab = "intake" | "entities";
 
 const chip = "rounded px-1.5 py-0.5 text-[12px] font-medium";
 const stateChip: Record<QueueJob["state"], string> = {
@@ -78,18 +81,21 @@ function Legend({ parts }: { parts: { label: string; count: number; tone: string
  *  cancelled, and the whole ingest stopped and started. */
 export default function QueuePage() {
     const { t } = useI18n();
+    const [tab, setTab] = useState<QueueTab>("intake");
     const [queue, setQueue] = useState<Queue | null>(null);
+    const [entityBadge, setEntityBadge] = useState<{ active: number; failed: number }>({ active: 0, failed: 0 });
     const [finished, setFinished] = useState<Finished>("");
+    const [showAllFinished, setShowAllFinished] = useState(false);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [switching, setSwitching] = useState(false);
     const [cancelling, setCancelling] = useState<string | null>(null);
 
     const load = useCallback(
         () =>
-            api
-                .queue(finished)
-                .then((q) => {
+            Promise.all([api.queue(finished), api.entityQueue("", 5).catch(() => null)])
+                .then(([q, eq]) => {
                     setQueue(q);
+                    if (eq) setEntityBadge({ active: eq.queued.total + eq.running.length, failed: eq.last_day.failed });
                     setNotice((n) => (n?.ok === false ? null : n));
                 })
                 .catch((e) => setNotice({ ok: false, text: errorText(e) })),
@@ -156,181 +162,255 @@ export default function QueuePage() {
                   ? { ok: queue.queued.total === 0, text: t("queue.workerUnseen") }
                   : { ok: true, text: t("queue.workerIdle") };
 
+    const intakeActive = queue.queued.total + running.length;
+    const shownFinished = showAllFinished ? queue.finished : queue.finished.slice(0, FINISHED_COMPACT);
+
     return (
         <>
             <PageTitle title={t("queue.title")} hint={t("queue.hint")} />
-            <Card>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-                    <div className="flex min-w-60 flex-1 items-center gap-2">
-                        <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", worker.ok ? "bg-primary" : "bg-warning")} />
-                        <h2 className="font-semibold">{t("queue.worker")}</h2>
-                        <span className={cn("text-sm", worker.ok ? "text-muted-foreground" : "text-warning")}>{worker.text}</span>
-                    </div>
-                    {stopped ? (
-                        <Button className="px-5! py-2.5! text-base!" busy={switching} onClick={() => setStopped(false)}>
-                            <Play className="h-5 w-5" />
-                            {t("queue.start")}
-                        </Button>
-                    ) : (
-                        <Button variant="stop" className="px-5! py-2.5! text-base!" busy={switching} onClick={() => setStopped(true)}>
-                            <OctagonX className="h-5 w-5" />
-                            {t("queue.stop")}
-                        </Button>
+            <div className="flex w-fit gap-1 rounded-lg bg-muted p-1 text-sm">
+                <button
+                    type="button"
+                    onClick={() => setTab("intake")}
+                    className={cn(
+                        "flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors",
+                        tab === "intake" ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
                     )}
-                </div>
-                {stopped && (
-                    <p className="rounded-lg bg-warning-background px-3 py-2 text-sm text-warning">
-                        {t("queue.stoppedBy", { user: stopped.by, time: formatDateTime(stopped.at) })}
-                    </p>
-                )}
-                <div className="flex flex-col items-stretch gap-2 lg:flex-row">
-                    <Stage title={t("queue.queued")} count={queue.queued.total}>
-                        <Legend
-                            parts={[
-                                { label: t("queue.pushes"), count: queue.queued.pushes, tone: "bg-primary" },
-                                { label: t("queue.reindexes"), count: queue.queued.reindexes, tone: "bg-muted-foreground/50" },
-                            ]}
-                        />
-                    </Stage>
-                    <StageArrow />
-                    <Stage title={t("queue.running")} count={running.length} active={running.length > 0}>
-                        {running.length === 0 && <p className="text-sm text-muted-foreground">{t("queue.noneRunning")}</p>}
-                        {running.map((job) => (
-                            <div key={job.id} className="flex flex-col gap-2">
-                                <div className="text-sm">
-                                    <Doc job={job} />
-                                </div>
-                                {job.pages_done !== null && job.pages_total !== null && (
-                                    <SegmentBar parts={[{ count: job.pages_done, tone: "bg-primary" }]} total={job.pages_total} />
-                                )}
-                                <div className="flex items-center justify-between gap-3 text-[13px] text-muted-foreground">
-                                    <span className="tabular-nums">
-                                        <JobStep job={job} />
-                                        {job.started_at && ` · ${duration(seconds(job.started_at, now))}`}
-                                    </span>
-                                    {cancelButton(job)}
-                                </div>
+                >
+                    {t("entityQueue.tabIntake")}
+                    {intakeActive > 0 && (
+                        <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
+                            {intakeActive}
+                        </span>
+                    )}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setTab("entities")}
+                    className={cn(
+                        "flex items-center gap-2 rounded-md px-3.5 py-1.5 transition-colors",
+                        tab === "entities" ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
+                    )}
+                >
+                    {t("entityQueue.tabEntities")}
+                    {entityBadge.active > 0 && (
+                        <span className="rounded-full bg-primary/15 px-1.5 text-[11px] font-medium tabular-nums text-primary">
+                            {entityBadge.active}
+                        </span>
+                    )}
+                    {entityBadge.failed > 0 && (
+                        <span className="rounded-full bg-destructive/15 px-1.5 text-[11px] font-medium tabular-nums text-destructive">
+                            {entityBadge.failed}
+                        </span>
+                    )}
+                </button>
+            </div>
+
+            {tab === "entities" ? (
+                <EntityQueueSection onCounts={setEntityBadge} />
+            ) : (
+                <>
+                    <Card>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+                            <div className="flex min-w-60 flex-1 items-center gap-2">
+                                <span
+                                    aria-hidden
+                                    className={cn("h-2.5 w-2.5 shrink-0 rounded-full", worker.ok ? "bg-primary" : "bg-warning")}
+                                />
+                                <h2 className="font-semibold">{t("queue.worker")}</h2>
+                                <span className={cn("text-sm", worker.ok ? "text-muted-foreground" : "text-warning")}>{worker.text}</span>
                             </div>
-                        ))}
-                    </Stage>
-                    <StageArrow />
-                    <Stage title={t("queue.lastDay")} count={day.done + day.failed + day.cancelled}>
-                        <Legend
-                            parts={[
-                                { label: t("queue.state.done"), count: day.done, tone: "bg-primary" },
-                                { label: t("queue.state.failed"), count: day.failed, tone: "bg-destructive" },
-                                { label: t("queue.state.cancelled"), count: day.cancelled, tone: "bg-muted-foreground/50" },
-                            ]}
-                        />
-                    </Stage>
-                </div>
-                <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
-                    <dt className="text-muted-foreground">{t("queue.eta")}</dt>
-                    <dd className="tabular-nums">{eta === null || eta === 0 ? "—" : `≈ ${duration(eta)}`}</dd>
-                    <dt className="text-muted-foreground">{t("queue.doneLastHour")}</dt>
-                    <dd className="tabular-nums">{day.done_last_hour}</dd>
-                    <dt className="text-muted-foreground">{t("queue.medianRun")}</dt>
-                    <dd className="tabular-nums">{day.median_run_seconds === null ? "—" : duration(day.median_run_seconds)}</dd>
-                    <dt className="text-muted-foreground">{t("queue.medianWait")}</dt>
-                    <dd className="tabular-nums">{day.median_wait_seconds === null ? "—" : duration(day.median_wait_seconds)}</dd>
-                </dl>
-                <p className="text-[12px] text-muted-foreground">{t("queue.statsHint")}</p>
-                <Notice notice={notice} />
-            </Card>
-
-            <Card>
-                <div>
-                    <h2 className="font-semibold">{t("queue.next")}</h2>
-                    <p className="mt-1 text-[13px] text-muted-foreground">{t("queue.nextHint")}</p>
-                </div>
-                {next.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("queue.empty")}</p>
-                ) : (
-                    <>
-                        <table className="w-full table-fixed text-sm">
-                            <thead className="text-left text-[12px] text-muted-foreground">
-                                <tr>
-                                    <th className="w-10 py-1 font-medium">#</th>
-                                    <th className="py-1 font-medium">{t("queue.document")}</th>
-                                    <th className="w-24 py-1 text-right font-medium">{t("queue.waiting")}</th>
-                                    <th className="w-32 py-1" />
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-border">
-                                {next.map((job, i) => (
-                                    <tr key={job.id}>
-                                        <td className="py-1.5 tabular-nums text-muted-foreground">{i + 1}</td>
-                                        <td className="py-1.5 pr-3">
-                                            <Doc job={job} />
-                                        </td>
-                                        <td className="py-1.5 text-right tabular-nums" title={formatDateTime(job.created_at)}>
-                                            {duration(seconds(job.created_at, now))}
-                                        </td>
-                                        <td className="py-1.5 text-right">{cancelButton(job)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                        {queue.queued.total > next.length && (
-                            <p className="text-sm text-muted-foreground">{t("queue.more", { count: queue.queued.total - next.length })}</p>
+                            {stopped ? (
+                                <Button className="px-5! py-2.5! text-base!" busy={switching} onClick={() => setStopped(false)}>
+                                    <Play className="h-5 w-5" />
+                                    {t("queue.start")}
+                                </Button>
+                            ) : (
+                                <Button
+                                    variant="stop"
+                                    className="px-5! py-2.5! text-base!"
+                                    busy={switching}
+                                    onClick={() => setStopped(true)}
+                                >
+                                    <OctagonX className="h-5 w-5" />
+                                    {t("queue.stop")}
+                                </Button>
+                            )}
+                        </div>
+                        {stopped && (
+                            <p className="rounded-lg bg-warning-background px-3 py-2 text-sm text-warning">
+                                {t("queue.stoppedBy", { user: stopped.by, time: formatDateTime(stopped.at) })}
+                            </p>
                         )}
-                    </>
-                )}
-            </Card>
-
-            <Card>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="font-semibold">{t("queue.finished")}</h2>
-                    <Select
-                        label={t("queue.finished")}
-                        value={finished}
-                        onChange={(v) => setFinished(v as Finished)}
-                        options={[
-                            { value: "", label: t("queue.all") },
-                            { value: "done", label: t("queue.state.done") },
-                            { value: "failed", label: t("queue.state.failed") },
-                            { value: "cancelled", label: t("queue.state.cancelled") },
-                        ]}
-                    />
-                </div>
-                {queue.finished.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("queue.noneFinished")}</p>
-                ) : (
-                    <table className="w-full table-fixed text-sm">
-                        <thead className="text-left text-[12px] text-muted-foreground">
-                            <tr>
-                                <th className="py-1 font-medium">{t("queue.document")}</th>
-                                <th className="w-28 py-1 font-medium">{t("queue.outcome")}</th>
-                                <th className="w-24 py-1 text-right font-medium">{t("queue.ran")}</th>
-                                <th className="w-44 py-1 text-right font-medium">{t("queue.finishedAt")}</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {queue.finished.map((job) => (
-                                <tr key={job.id} className="align-top">
-                                    <td className="py-1.5 pr-3">
-                                        <Doc job={job} />
-                                        {job.error && job.state !== "cancelled" && (
-                                            <div className="mt-1 whitespace-pre-wrap break-words text-[12px] text-destructive">
-                                                {job.error}
-                                            </div>
+                        <div className="flex flex-col items-stretch gap-2 lg:flex-row">
+                            <Stage title={t("queue.queued")} count={queue.queued.total}>
+                                <Legend
+                                    parts={[
+                                        { label: t("queue.pushes"), count: queue.queued.pushes, tone: "bg-primary" },
+                                        { label: t("queue.reindexes"), count: queue.queued.reindexes, tone: "bg-muted-foreground/50" },
+                                    ]}
+                                />
+                            </Stage>
+                            <StageArrow />
+                            <Stage title={t("queue.running")} count={running.length} active={running.length > 0}>
+                                {running.length === 0 && <p className="text-sm text-muted-foreground">{t("queue.noneRunning")}</p>}
+                                {running.map((job) => (
+                                    <div key={job.id} className="flex flex-col gap-2">
+                                        <div className="text-sm">
+                                            <Doc job={job} />
+                                        </div>
+                                        {job.pages_done !== null && job.pages_total !== null && (
+                                            <SegmentBar parts={[{ count: job.pages_done, tone: "bg-primary" }]} total={job.pages_total} />
                                         )}
-                                    </td>
-                                    <td className="py-1.5">
-                                        <span className={cn(chip, stateChip[job.state])}>{t(`queue.state.${job.state}` as Key)}</span>
-                                    </td>
-                                    <td className="py-1.5 text-right tabular-nums">
-                                        {job.started_at && job.finished_at ? duration(seconds(job.started_at, job.finished_at)) : "—"}
-                                    </td>
-                                    <td className="py-1.5 text-right tabular-nums">{job.finished_at && formatDateTime(job.finished_at)}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-            </Card>
+                                        <div className="flex items-center justify-between gap-3 text-[13px] text-muted-foreground">
+                                            <span className="tabular-nums">
+                                                <JobStep job={job} />
+                                                {job.started_at && ` · ${duration(seconds(job.started_at, now))}`}
+                                            </span>
+                                            {cancelButton(job)}
+                                        </div>
+                                    </div>
+                                ))}
+                            </Stage>
+                            <StageArrow />
+                            <Stage title={t("queue.lastDay")} count={day.done + day.failed + day.cancelled}>
+                                <Legend
+                                    parts={[
+                                        { label: t("queue.state.done"), count: day.done, tone: "bg-primary" },
+                                        { label: t("queue.state.failed"), count: day.failed, tone: "bg-destructive" },
+                                        { label: t("queue.state.cancelled"), count: day.cancelled, tone: "bg-muted-foreground/50" },
+                                    ]}
+                                />
+                            </Stage>
+                        </div>
+                        <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr_auto_1fr]">
+                            <dt className="text-muted-foreground">{t("queue.eta")}</dt>
+                            <dd className="tabular-nums">{eta === null || eta === 0 ? "—" : `≈ ${duration(eta)}`}</dd>
+                            <dt className="text-muted-foreground">{t("queue.doneLastHour")}</dt>
+                            <dd className="tabular-nums">{day.done_last_hour}</dd>
+                            <dt className="text-muted-foreground">{t("queue.medianRun")}</dt>
+                            <dd className="tabular-nums">{day.median_run_seconds === null ? "—" : duration(day.median_run_seconds)}</dd>
+                            <dt className="text-muted-foreground">{t("queue.medianWait")}</dt>
+                            <dd className="tabular-nums">{day.median_wait_seconds === null ? "—" : duration(day.median_wait_seconds)}</dd>
+                        </dl>
+                        <p className="text-[12px] text-muted-foreground">{t("queue.statsHint")}</p>
+                        <Notice notice={notice} />
+                    </Card>
 
-            <EntityQueueSection />
+                    <Card>
+                        <div>
+                            <h2 className="font-semibold">{t("queue.next")}</h2>
+                            <p className="mt-1 text-[13px] text-muted-foreground">{t("queue.nextHint")}</p>
+                        </div>
+                        {next.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">{t("queue.empty")}</p>
+                        ) : (
+                            <>
+                                <table className="w-full table-fixed text-sm">
+                                    <thead className="text-left text-[12px] text-muted-foreground">
+                                        <tr>
+                                            <th className="w-10 py-1 font-medium">#</th>
+                                            <th className="py-1 font-medium">{t("queue.document")}</th>
+                                            <th className="w-24 py-1 text-right font-medium">{t("queue.waiting")}</th>
+                                            <th className="w-32 py-1" />
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border">
+                                        {next.map((job, i) => (
+                                            <tr key={job.id}>
+                                                <td className="py-1.5 tabular-nums text-muted-foreground">{i + 1}</td>
+                                                <td className="py-1.5 pr-3">
+                                                    <Doc job={job} />
+                                                </td>
+                                                <td className="py-1.5 text-right tabular-nums" title={formatDateTime(job.created_at)}>
+                                                    {duration(seconds(job.created_at, now))}
+                                                </td>
+                                                <td className="py-1.5 text-right">{cancelButton(job)}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                {queue.queued.total > next.length && (
+                                    <p className="text-sm text-muted-foreground">
+                                        {t("queue.more", { count: queue.queued.total - next.length })}
+                                    </p>
+                                )}
+                            </>
+                        )}
+                    </Card>
+
+                    <Card>
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <h2 className="font-semibold">{t("queue.finished")}</h2>
+                            <Select
+                                label={t("queue.finished")}
+                                value={finished}
+                                onChange={(v) => setFinished(v as Finished)}
+                                options={[
+                                    { value: "", label: t("queue.all") },
+                                    { value: "done", label: t("queue.state.done") },
+                                    { value: "failed", label: t("queue.state.failed") },
+                                    { value: "cancelled", label: t("queue.state.cancelled") },
+                                ]}
+                            />
+                        </div>
+                        {queue.finished.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">{t("queue.noneFinished")}</p>
+                        ) : (
+                            <>
+                                <table className="w-full table-fixed text-sm">
+                                    <thead className="text-left text-[12px] text-muted-foreground">
+                                        <tr>
+                                            <th className="py-1 font-medium">{t("queue.document")}</th>
+                                            <th className="w-28 py-1 font-medium">{t("queue.outcome")}</th>
+                                            <th className="w-24 py-1 text-right font-medium">{t("queue.ran")}</th>
+                                            <th className="w-44 py-1 text-right font-medium">{t("queue.finishedAt")}</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border">
+                                        {shownFinished.map((job) => (
+                                            <tr key={job.id} className="align-top">
+                                                <td className="py-1.5 pr-3">
+                                                    <Doc job={job} />
+                                                    {job.error && job.state !== "cancelled" && (
+                                                        <div className="mt-1 whitespace-pre-wrap break-words text-[12px] text-destructive">
+                                                            {job.error}
+                                                        </div>
+                                                    )}
+                                                </td>
+                                                <td className="py-1.5">
+                                                    <span className={cn(chip, stateChip[job.state])}>
+                                                        {t(`queue.state.${job.state}` as Key)}
+                                                    </span>
+                                                </td>
+                                                <td className="py-1.5 text-right tabular-nums">
+                                                    {job.started_at && job.finished_at
+                                                        ? duration(seconds(job.started_at, job.finished_at))
+                                                        : "—"}
+                                                </td>
+                                                <td className="py-1.5 text-right tabular-nums">
+                                                    {job.finished_at && formatDateTime(job.finished_at)}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                {queue.finished.length > FINISHED_COMPACT && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAllFinished((v) => !v)}
+                                        className="self-start text-xs font-medium text-primary hover:underline"
+                                    >
+                                        {showAllFinished
+                                            ? t("entityQueue.showLess")
+                                            : `${t("entityQueue.showMore")} (${queue.finished.length})`}
+                                    </button>
+                                )}
+                            </>
+                        )}
+                    </Card>
+                </>
+            )}
         </>
     );
 }
@@ -350,15 +430,20 @@ function entityStatsSummary(stats: Record<string, unknown>): string {
     const parts: string[] = [];
     if (typeof stats.candidates === "number") parts.push(`${stats.candidates} docs`);
     if (typeof stats.chunks_tagged === "number") parts.push(`${stats.chunks_tagged} chunks`);
+    if (typeof stats.events_saved === "number") parts.push(`${stats.events_saved} events`);
+    if (typeof stats.chars === "number") parts.push(`${stats.chars} chars`);
+    if (typeof stats.citations === "number") parts.push(`${stats.citations} citations`);
+    if (stats.unchanged === true) parts.push("unchanged");
     if (typeof stats.skipped === "string") parts.push(stats.skipped);
     return parts.join(" · ");
 }
 
 /** Entity & Timeline Queue section + Night Window configuration (ADR 0005). */
-function EntityQueueSection() {
+function EntityQueueSection({ onCounts }: { onCounts?: (c: { active: number; failed: number }) => void }) {
     const { t } = useI18n();
     const [eq, setEq] = useState<EntityQueue | null>(null);
     const [finished, setFinished] = useState<Finished>("");
+    const [showAllFinished, setShowAllFinished] = useState(false);
     const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
     const [savingWindow, setSavingWindow] = useState(false);
@@ -368,9 +453,10 @@ function EntityQueueSection() {
     const load = useCallback(
         () =>
             api
-                .entityQueue(finished)
+                .entityQueue(finished, 50)
                 .then((data) => {
                     setEq(data);
+                    onCounts?.({ active: data.queued.total + data.running.length, failed: data.last_day.failed });
                     setWindowForm(
                         (prev) =>
                             prev ?? {
@@ -383,7 +469,7 @@ function EntityQueueSection() {
                     );
                 })
                 .catch((e) => setNotice({ ok: false, text: errorText(e) })),
-        [finished],
+        [finished, onCounts],
     );
 
     useEffect(() => {
@@ -411,6 +497,18 @@ function EntityQueueSection() {
         try {
             await api.runEntityQueueNow();
             setNotice({ ok: true, text: t("entityQueue.runNowStarted") });
+            await load();
+        } catch (e) {
+            setNotice({ ok: false, text: errorText(e) });
+        }
+        setBusy(false);
+    };
+
+    const retryFailed = async () => {
+        setBusy(true);
+        try {
+            const res = await api.retryFailedEntityJobs();
+            setNotice({ ok: true, text: t("entityQueue.retriedFailed", { count: res.requeued }) });
             await load();
         } catch (e) {
             setNotice({ ok: false, text: errorText(e) });
@@ -462,13 +560,11 @@ function EntityQueueSection() {
         windowForm.timezone !== nw.timezone ||
         windowForm.mode !== nw.mode;
 
-    return (
-        <div className="mt-6 flex flex-col gap-6">
-            <div>
-                <h2 className="text-xl font-semibold">{t("entityQueue.title")}</h2>
-                <p className="mt-1 text-sm text-muted-foreground">{t("entityQueue.hint")}</p>
-            </div>
+    const hasFailed = eq.last_day.failed > 0 || eq.finished.some((j) => j.state === "failed");
+    const shownFinished = showAllFinished ? eq.finished : eq.finished.slice(0, FINISHED_COMPACT);
 
+    return (
+        <div className="flex flex-col gap-6">
             <Card>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                     <div className="flex min-w-60 flex-1 items-center gap-2">
@@ -477,6 +573,12 @@ function EntityQueueSection() {
                         <span className={cn("text-sm", status.ok ? "text-muted-foreground" : "text-warning")}>{status.text}</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                        {hasFailed && (
+                            <Button variant="secondary" busy={busy} onClick={retryFailed}>
+                                <RotateCcw className="h-4 w-4" />
+                                {t("entityQueue.retryFailed")}
+                            </Button>
+                        )}
                         <Button
                             variant="secondary"
                             busy={busy}
@@ -694,44 +796,57 @@ function EntityQueueSection() {
                 {eq.finished.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("entityQueue.noneFinished")}</p>
                 ) : (
-                    <table className="w-full table-fixed text-sm">
-                        <thead className="text-left text-[12px] text-muted-foreground">
-                            <tr>
-                                <th className="w-36 py-1 font-medium">{t("entityQueue.kind")}</th>
-                                <th className="py-1 font-medium">{t("entityQueue.target")}</th>
-                                <th className="w-28 py-1 font-medium">{t("queue.outcome")}</th>
-                                <th className="w-44 py-1 text-right font-medium">{t("queue.finishedAt")}</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {eq.finished.map((job) => (
-                                <tr key={job.id} className="align-top">
-                                    <td className="py-1.5">
-                                        <span className={cn(chip, "bg-muted text-muted-foreground")}>
-                                            {t(`entityQueue.kind.${job.kind}` as Key)}
-                                        </span>
-                                    </td>
-                                    <td className="py-1.5 pr-3">
-                                        <div className="truncate">{entityTargetLabel(job)}</div>
-                                        {entityStatsSummary(job.stats) && (
-                                            <div className="text-[12px] text-muted-foreground">{entityStatsSummary(job.stats)}</div>
-                                        )}
-                                        {job.error && job.state !== "cancelled" && (
-                                            <div className="mt-1 whitespace-pre-wrap break-words text-[12px] text-destructive">
-                                                {job.error}
-                                            </div>
-                                        )}
-                                    </td>
-                                    <td className="py-1.5">
-                                        <span className={cn(chip, stateChip[job.state])}>
-                                            {t((job.state === "done" ? "entityQueue.state.done" : `queue.state.${job.state}`) as Key)}
-                                        </span>
-                                    </td>
-                                    <td className="py-1.5 text-right tabular-nums">{job.finished_at && formatDateTime(job.finished_at)}</td>
+                    <>
+                        <table className="w-full table-fixed text-sm">
+                            <thead className="text-left text-[12px] text-muted-foreground">
+                                <tr>
+                                    <th className="w-36 py-1 font-medium">{t("entityQueue.kind")}</th>
+                                    <th className="py-1 font-medium">{t("entityQueue.target")}</th>
+                                    <th className="w-28 py-1 font-medium">{t("queue.outcome")}</th>
+                                    <th className="w-44 py-1 text-right font-medium">{t("queue.finishedAt")}</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody className="divide-y divide-border">
+                                {shownFinished.map((job) => (
+                                    <tr key={job.id} className="align-top">
+                                        <td className="py-1.5">
+                                            <span className={cn(chip, "bg-muted text-muted-foreground")}>
+                                                {t(`entityQueue.kind.${job.kind}` as Key)}
+                                            </span>
+                                        </td>
+                                        <td className="py-1.5 pr-3">
+                                            <div className="truncate">{entityTargetLabel(job)}</div>
+                                            {entityStatsSummary(job.stats) && (
+                                                <div className="text-[12px] text-muted-foreground">{entityStatsSummary(job.stats)}</div>
+                                            )}
+                                            {job.error && job.state !== "cancelled" && (
+                                                <div className="mt-1 whitespace-pre-wrap break-words text-[12px] text-destructive">
+                                                    {job.error}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td className="py-1.5">
+                                            <span className={cn(chip, stateChip[job.state])}>
+                                                {t((job.state === "done" ? "entityQueue.state.done" : `queue.state.${job.state}`) as Key)}
+                                            </span>
+                                        </td>
+                                        <td className="py-1.5 text-right tabular-nums">
+                                            {job.finished_at && formatDateTime(job.finished_at)}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {eq.finished.length > FINISHED_COMPACT && (
+                            <button
+                                type="button"
+                                onClick={() => setShowAllFinished((v) => !v)}
+                                className="self-start text-xs font-medium text-primary hover:underline"
+                            >
+                                {showAllFinished ? t("entityQueue.showLess") : `${t("entityQueue.showMore")} (${eq.finished.length})`}
+                            </button>
+                        )}
+                    </>
                 )}
             </Card>
         </div>
