@@ -263,6 +263,139 @@ _SCHEMA = [
         kb TEXT NOT NULL,
         PRIMARY KEY (token_id, kb)
     )""",
+    # Master-data entity graph and object timelines (docs/adr/0005-master-data-entity-graph.md).
+    """CREATE TABLE IF NOT EXISTS entity_type (
+        type TEXT PRIMARY KEY,
+        label TEXT NOT NULL,
+        description TEXT NOT NULL,
+        key_pattern TEXT,
+        context_words TEXT NOT NULL DEFAULT '[]',   -- JSON list for metadata_or_context aliases
+        metadata_fields TEXT NOT NULL DEFAULT '[]', -- JSON list, e.g. ["extra.project_id"]
+        updated_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS entity (
+        id INTEGER PRIMARY KEY,
+        type TEXT NOT NULL REFERENCES entity_type(type),
+        key TEXT NOT NULL,
+        key_norm TEXT NOT NULL,                     -- upper alphanumeric only, normalized in Python
+        match_mode TEXT NOT NULL DEFAULT 'any' CHECK (match_mode IN ('any', 'metadata_or_context', 'metadata_only')),
+        label TEXT,
+        status TEXT,
+        attributes TEXT NOT NULL DEFAULT '{}',      -- JSON
+        active INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL,
+        UNIQUE (type, key)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_type_norm ON entity (type, key_norm)",
+    "CREATE INDEX IF NOT EXISTS entity_norm ON entity (key_norm)",
+    """CREATE TABLE IF NOT EXISTS entity_alias (
+        entity_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+        alias TEXT NOT NULL,
+        alias_norm TEXT NOT NULL,
+        kind TEXT,                                  -- sales_part_no, customer_part_no, legacy_id
+        match_mode TEXT NOT NULL DEFAULT 'any' CHECK (match_mode IN ('any', 'metadata_or_context', 'metadata_only')),
+        source TEXT NOT NULL DEFAULT 'api',
+        PRIMARY KEY (entity_id, alias)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_alias_norm ON entity_alias (alias_norm)",
+    """CREATE TABLE IF NOT EXISTS entity_edge (
+        src_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+        rel TEXT NOT NULL,
+        dst_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+        attributes TEXT NOT NULL DEFAULT '{}',
+        source TEXT NOT NULL DEFAULT 'api',
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (src_id, rel, dst_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_edge_dst ON entity_edge (dst_id, rel)",
+    """CREATE TABLE IF NOT EXISTS entity_document (
+        kb TEXT NOT NULL,
+        doc TEXT NOT NULL,                          -- matches chunk.meta.doc in OpenSearch
+        doc_id TEXT,
+        entity_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('subject', 'mention')),
+        source TEXT NOT NULL,                       -- metadata, api, title, event_ref, text
+        confidence REAL NOT NULL DEFAULT 1.0,
+        match_count INTEGER NOT NULL DEFAULT 0,
+        match_share REAL,
+        doc_date TEXT,                              -- YYYY-MM-DD
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (kb, doc, entity_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_document_lookup ON entity_document (entity_id, kb, doc_date DESC)",
+    "CREATE INDEX IF NOT EXISTS entity_document_doc ON entity_document (kb, doc)",
+    """CREATE TABLE IF NOT EXISTS entity_chunk (
+        kb TEXT NOT NULL,
+        doc TEXT NOT NULL,
+        chunk_id TEXT NOT NULL,
+        entity_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+        role TEXT NOT NULL CHECK (role IN ('subject', 'mention')),
+        source TEXT NOT NULL,
+        confidence REAL NOT NULL DEFAULT 1.0,
+        chunk_date TEXT,
+        PRIMARY KEY (chunk_id, entity_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_chunk_lookup ON entity_chunk (entity_id, kb, chunk_date DESC)",
+    "CREATE INDEX IF NOT EXISTS entity_chunk_doc ON entity_chunk (kb, doc)",
+    """CREATE TABLE IF NOT EXISTS entity_event (
+        id INTEGER PRIMARY KEY,
+        origin TEXT NOT NULL CHECK (origin IN ('erp', 'document')),
+        external_id TEXT,                           -- ERP idempotency key; NULL for document events
+        kb TEXT,                                    -- set for document events; optional for ERP events
+        doc TEXT,
+        chunk_id TEXT,
+        event_date TEXT,                            -- YYYY-MM-DD
+        date_source TEXT,                           -- erp, event, released, created, filename, indexed
+        category TEXT,                              -- sales_order, delivery, batch, complaint, milestone
+        summary TEXT NOT NULL,
+        status TEXT,
+        attributes TEXT NOT NULL DEFAULT '{}',
+        source_hash TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (origin, external_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_event_doc ON entity_event (kb, doc)",
+    "CREATE INDEX IF NOT EXISTS entity_event_date ON entity_event (event_date DESC)",
+    """CREATE TABLE IF NOT EXISTS entity_event_entity (
+        event_id INTEGER NOT NULL REFERENCES entity_event(id) ON DELETE CASCADE,
+        entity_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+        PRIMARY KEY (event_id, entity_id)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_event_entity_lookup ON entity_event_entity (entity_id, event_id)",
+    """CREATE TABLE IF NOT EXISTS entity_event_ref (
+        event_id INTEGER NOT NULL REFERENCES entity_event(id) ON DELETE CASCADE,
+        ref TEXT NOT NULL,
+        ref_norm TEXT NOT NULL,
+        ref_type TEXT,                              -- sales_order, batch, complaint_no
+        match_mode TEXT NOT NULL DEFAULT 'any' CHECK (match_mode IN ('any', 'metadata_or_context', 'metadata_only')),
+        PRIMARY KEY (event_id, ref)
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_event_ref_norm ON entity_event_ref (ref_norm)",
+    """CREATE TABLE IF NOT EXISTS entity_brief (
+        kb TEXT NOT NULL,
+        entity_id INTEGER NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+        summary TEXT NOT NULL,
+        citations TEXT NOT NULL DEFAULT '[]',
+        source_watermark TEXT NOT NULL,
+        model TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (kb, entity_id)
+    )""",
+    """CREATE TABLE IF NOT EXISTS entity_job (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('link_doc', 'link_entity', 'summarize_doc', 'summarize_entity')),
+        kb TEXT,
+        target TEXT NOT NULL,                       -- JSON target payload
+        state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'done', 'failed', 'cancelled')),
+        error TEXT,
+        stats TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        started_at TEXT,
+        finished_at TEXT
+    )""",
+    "CREATE INDEX IF NOT EXISTS entity_job_state ON entity_job (state, kind, created_at)",
+    "CREATE INDEX IF NOT EXISTS entity_job_finished ON entity_job (finished_at)",
 ]
 
 # Columns added to a table created before them: (table, column, definition).

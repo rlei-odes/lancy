@@ -532,6 +532,8 @@ export const en = {
     "tokens.revoke": "Revoke",
     "scope.documents:write": "Push document versions, set them invalid or valid, delete them, cancel jobs.",
     "scope.documents:read": "List documents and versions, follow ingestion jobs, read related documents.",
+    "scope.entities:write": "Push master data types, objects, aliases, relations, ERP events and document links.",
+    "scope.entities:read": "List master data types, objects, relations and ERP events.",
     "scope.search": "Ranked passages for a query (retrieval).",
     "scope.answer": "Answers with citations.",
     "scope.stats": "Chunk counts and sizes of a knowledge base.",

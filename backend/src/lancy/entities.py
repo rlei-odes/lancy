@@ -1,0 +1,1202 @@
+"""Master-data entity graph and ERP events stored in Turso
+(docs/adr/0005-master-data-entity-graph.md).
+
+Blocking Turso helpers, called through `asyncio.to_thread` from the API routes.
+Turso does not enable foreign-key cascades by default, so deletes clean up
+child tables explicitly inside the same transaction.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import re
+from datetime import UTC, date, datetime
+from typing import Any, Literal
+
+from lancy import db, intake
+
+MatchMode = Literal["any", "metadata_or_context", "metadata_only"]
+MATCH_MODES: frozenset[str] = frozenset({"any", "metadata_or_context", "metadata_only"})
+
+_TYPE_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
+_REL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
+_NORM_RE = re.compile(r"[^A-Za-z0-9]")
+_DIGITS_ONLY_RE = re.compile(r"^[\d\s._/-]+$")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+MAX_SEGMENT_LEN = 200
+MAX_BULK_ITEMS = 5000
+MAX_HOPS = 3
+
+
+class SnapshotDropError(Exception):
+    """A full-snapshot push would deactivate more active entities than allowed."""
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def norm(text: str) -> str:
+    """Comparison form for business identifiers: upper-case alphanumeric only.
+    'M-47119' and 'm47119' become 'M47119'."""
+    return _NORM_RE.sub("", text.strip().upper())
+
+
+def infer_match_mode(value: str) -> MatchMode:
+    """Default text-matching specificity for a key, alias or ERP reference.
+
+    Distinctive codes (letter prefix or structured separators like M47119,
+    123456_A_003, SO-2025-88412) match in any text. Bare short numbers (digits
+    only, fewer than 7 digits, e.g. 47119) require DMS metadata or a context
+    word nearby to avoid matching postal codes, quantities or DIN standards.
+    Very short tokens (< 3 alnum chars) match metadata only.
+    """
+    cleaned = value.strip()
+    n = norm(cleaned)
+    if len(n) < 3:
+        return "metadata_only"
+    if _DIGITS_ONLY_RE.fullmatch(cleaned) and len(n) < 7:
+        return "metadata_or_context"
+    return "any"
+
+
+def check_type(value: str) -> str:
+    v = value.strip()
+    if not _TYPE_RE.fullmatch(v):
+        raise ValueError("entity type must start with a lower-case letter and use only a-z, 0-9, _ or - (max 64)")
+    return v
+
+
+def check_rel(value: str) -> str:
+    v = value.strip()
+    if not _REL_RE.fullmatch(v):
+        raise ValueError("relation must start with a letter and use only A-Z, a-z, 0-9, _ or - (max 64)")
+    return v
+
+
+def check_segment(name: str, value: str) -> str:
+    v = value.strip()
+    if not v or v in (".", "..") or "/" in v or _CONTROL_RE.search(v) or len(v) > MAX_SEGMENT_LEN:
+        raise ValueError(f"invalid {name}: must be 1..{MAX_SEGMENT_LEN} chars without '/', control chars, '.' or '..'")
+    return v
+
+
+def check_match_mode(value: str | None, fallback_text: str) -> MatchMode:
+    if value is None:
+        return infer_match_mode(fallback_text)
+    if value not in MATCH_MODES:
+        raise ValueError(f"match_mode must be one of {', '.join(sorted(MATCH_MODES))}")
+    return value  # type: ignore[return-value]
+
+
+def check_date(value: str | None) -> str | None:
+    if value is None:
+        return None
+    v = value.strip()
+    if not v:
+        return None
+    try:
+        return date.fromisoformat(v[:10]).isoformat()
+    except ValueError as exc:
+        raise ValueError(f"invalid ISO date '{value}'; expected YYYY-MM-DD") from exc
+
+
+def check_pattern(pattern: str | None) -> str | None:
+    if pattern is None:
+        return None
+    v = pattern.strip()
+    if not v:
+        return None
+    try:
+        re.compile(v)
+    except re.error as exc:
+        raise ValueError(f"invalid key_pattern regex: {exc}") from exc
+    return v
+
+
+def _clean_str_list(values: list[str] | None, name: str) -> list[str]:
+    if not values:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in values:
+        if not isinstance(item, str) or not item.strip() or _CONTROL_RE.search(item):
+            raise ValueError(f"{name} entries must be non-empty strings without control characters")
+        cleaned = item.strip()
+        if cleaned not in seen:
+            seen.add(cleaned)
+            out.append(cleaned)
+    return out
+
+
+# ── Entity types ─────────────────────────────────────────────────────────────
+
+
+def _type_row(row) -> dict:
+    return {
+        "type": row[0],
+        "label": row[1],
+        "description": row[2],
+        "key_pattern": row[3],
+        "context_words": json.loads(row[4]),
+        "metadata_fields": json.loads(row[5]),
+        "updated_at": row[6],
+    }
+
+
+def upsert_type(
+    type_: str,
+    label: str,
+    description: str,
+    key_pattern: str | None = None,
+    context_words: list[str] | None = None,
+    metadata_fields: list[str] | None = None,
+) -> dict:
+    t = check_type(type_)
+    lbl = label.strip()
+    desc = description.strip()
+    if not lbl:
+        raise ValueError("label must not be empty")
+    if not desc:
+        raise ValueError("description must not be empty")
+    pat = check_pattern(key_pattern)
+    ctx = _clean_str_list(context_words, "context_words")
+    meta_fields = _clean_str_list(metadata_fields, "metadata_fields")
+    now = _now()
+
+    def tx(con):
+        con.execute(
+            """INSERT INTO entity_type (type, label, description, key_pattern, context_words, metadata_fields, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT (type) DO UPDATE SET
+                 label = excluded.label,
+                 description = excluded.description,
+                 key_pattern = excluded.key_pattern,
+                 context_words = excluded.context_words,
+                 metadata_fields = excluded.metadata_fields,
+                 updated_at = excluded.updated_at""",
+            (t, lbl, desc, pat, _json(ctx), _json(meta_fields), now),
+        )
+        row = con.execute(
+            "SELECT type, label, description, key_pattern, context_words, metadata_fields, updated_at"
+            " FROM entity_type WHERE type = ?",
+            (t,),
+        ).fetchone()
+        return _type_row(row)
+
+    return db.run(tx)
+
+
+def list_types() -> list[dict]:
+    def tx(con):
+        rows = con.execute(
+            "SELECT type, label, description, key_pattern, context_words, metadata_fields, updated_at"
+            " FROM entity_type ORDER BY type"
+        ).fetchall()
+        return [_type_row(r) for r in rows]
+
+    return db.run(tx)
+
+
+def get_type(type_: str) -> dict | None:
+    def tx(con):
+        row = con.execute(
+            "SELECT type, label, description, key_pattern, context_words, metadata_fields, updated_at"
+            " FROM entity_type WHERE type = ?",
+            (type_,),
+        ).fetchone()
+        return _type_row(row) if row else None
+
+    return db.run(tx)
+
+
+# ── Master data entities, aliases & relations ────────────────────────────────
+
+
+def _normalize_aliases(aliases: list[dict | str] | None) -> list[dict]:
+    if not aliases:
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for raw in aliases:
+        if isinstance(raw, str):
+            text = raw.strip()
+            kind = None
+            mode = None
+        else:
+            text = str(raw.get("alias", "")).strip()
+            kind = raw.get("kind")
+            if kind is not None:
+                kind = str(kind).strip() or None
+            mode = raw.get("match_mode")
+        if not text or _CONTROL_RE.search(text) or len(text) > MAX_SEGMENT_LEN:
+            raise ValueError(f"invalid alias '{text}'")
+        if text in seen:
+            continue
+        seen.add(text)
+        out.append({
+            "alias": text,
+            "alias_norm": norm(text),
+            "kind": kind,
+            "match_mode": check_match_mode(mode, text),
+        })
+    out.sort(key=lambda a: a["alias"])
+    return out
+
+
+def _normalize_relations(relations: list[dict] | None) -> list[dict]:
+    if not relations:
+        return []
+    out: list[dict] = []
+    seen: set[tuple[str, str, str]] = set()
+    for raw in relations:
+        rel = check_rel(str(raw.get("rel", "")))
+        t_type = check_type(str(raw.get("target_type", "")))
+        t_key = check_segment("target_key", str(raw.get("target_key", "")))
+        attrs = raw.get("attributes") or {}
+        if not isinstance(attrs, dict):
+            raise ValueError("relation attributes must be a JSON object")
+        sig = (rel, t_type, t_key)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        out.append({"rel": rel, "target_type": t_type, "target_key": t_key, "attributes": attrs})
+    out.sort(key=lambda r: (r["rel"], r["target_type"], r["target_key"]))
+    return out
+
+
+def _load_entity_details(con, entity_ids: list[int]) -> tuple[dict[int, list[dict]], dict[int, list[dict]]]:
+    if not entity_ids:
+        return {}, {}
+    marks = ",".join("?" for _ in entity_ids)
+    aliases: dict[int, list[dict]] = {eid: [] for eid in entity_ids}
+    for eid, alias, kind, mode, source in con.execute(
+        f"SELECT entity_id, alias, kind, match_mode, source FROM entity_alias"
+        f" WHERE entity_id IN ({marks}) ORDER BY alias",
+        entity_ids,
+    ).fetchall():
+        aliases[eid].append({"alias": alias, "kind": kind, "match_mode": mode, "source": source})
+
+    relations: dict[int, list[dict]] = {eid: [] for eid in entity_ids}
+    for src_id, rel, _dst_id, attrs, source, t_type, t_key, t_label in con.execute(
+        f"""SELECT e.src_id, e.rel, e.dst_id, e.attributes, e.source, n.type, n.key, n.label
+            FROM entity_edge e JOIN entity n ON n.id = e.dst_id
+            WHERE e.src_id IN ({marks}) ORDER BY e.rel, n.type, n.key""",
+        entity_ids,
+    ).fetchall():
+        relations[src_id].append({
+            "direction": "out",
+            "rel": rel,
+            "target_type": t_type,
+            "target_key": t_key,
+            "target_label": t_label,
+            "attributes": json.loads(attrs),
+            "source": source,
+        })
+    for _src_id, rel, dst_id, attrs, source, s_type, s_key, s_label in con.execute(
+        f"""SELECT e.src_id, e.rel, e.dst_id, e.attributes, e.source, n.type, n.key, n.label
+            FROM entity_edge e JOIN entity n ON n.id = e.src_id
+            WHERE e.dst_id IN ({marks}) ORDER BY e.rel, n.type, n.key""",
+        entity_ids,
+    ).fetchall():
+        relations[dst_id].append({
+            "direction": "in",
+            "rel": rel,
+            "target_type": s_type,
+            "target_key": s_key,
+            "target_label": s_label,
+            "attributes": json.loads(attrs),
+            "source": source,
+        })
+    return aliases, relations
+
+
+def _entity_dict(row, aliases: list[dict], relations: list[dict]) -> dict:
+    return {
+        "id": row[0],
+        "type": row[1],
+        "key": row[2],
+        "match_mode": row[3],
+        "label": row[4],
+        "status": row[5],
+        "attributes": json.loads(row[6]),
+        "active": bool(row[7]),
+        "updated_at": row[8],
+        "aliases": aliases,
+        "relations": relations,
+    }
+
+
+def _upsert_one_in_tx(
+    con,
+    type_: str,
+    key: str,
+    label: str | None,
+    status: str | None,
+    match_mode: MatchMode,
+    aliases: list[dict],
+    attributes: dict,
+    active: bool,
+    now: str,
+) -> tuple[int, str]:
+    """Upsert entity row + api aliases. Returns (entity_id, state) where state
+    is 'created', 'updated', or 'unchanged' (before relations)."""
+    k_norm = norm(key)
+    attrs_json = _json(attributes)
+    lbl = label.strip() if isinstance(label, str) and label.strip() else None
+    st = status.strip() if isinstance(status, str) and status.strip() else None
+    active_int = int(active)
+
+    existing = con.execute(
+        "SELECT id, key_norm, match_mode, label, status, attributes, active FROM entity WHERE type = ? AND key = ?",
+        (type_, key),
+    ).fetchone()
+
+    if existing is None:
+        con.execute(
+            """INSERT INTO entity (type, key, key_norm, match_mode, label, status, attributes, active, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (type_, key, k_norm, match_mode, lbl, st, attrs_json, active_int, now),
+        )
+        eid = con.execute("SELECT id FROM entity WHERE type = ? AND key = ?", (type_, key)).fetchone()[0]
+        for a in aliases:
+            con.execute(
+                "INSERT INTO entity_alias (entity_id, alias, alias_norm, kind, match_mode, source)"
+                " VALUES (?, ?, ?, ?, ?, 'api')",
+                (eid, a["alias"], a["alias_norm"], a["kind"], a["match_mode"]),
+            )
+        return eid, "created"
+
+    eid = existing[0]
+    existing_aliases = [
+        {"alias": r[0], "alias_norm": r[1], "kind": r[2], "match_mode": r[3]}
+        for r in con.execute(
+            "SELECT alias, alias_norm, kind, match_mode FROM entity_alias"
+            " WHERE entity_id = ? AND source = 'api' ORDER BY alias",
+            (eid,),
+        ).fetchall()
+    ]
+    same_fields = (
+        existing[1] == k_norm
+        and existing[2] == match_mode
+        and existing[3] == lbl
+        and existing[4] == st
+        and existing[5] == attrs_json
+        and existing[6] == active_int
+    )
+    same_aliases = existing_aliases == aliases
+    if same_fields and same_aliases:
+        return eid, "unchanged"
+
+    if not same_fields:
+        con.execute(
+            """UPDATE entity SET key_norm = ?, match_mode = ?, label = ?, status = ?,
+                 attributes = ?, active = ?, updated_at = ?
+               WHERE id = ?""",
+            (k_norm, match_mode, lbl, st, attrs_json, active_int, now, eid),
+        )
+    else:
+        con.execute("UPDATE entity SET updated_at = ? WHERE id = ?", (now, eid))
+
+    if not same_aliases:
+        con.execute("DELETE FROM entity_alias WHERE entity_id = ? AND source = 'api'", (eid,))
+        for a in aliases:
+            con.execute(
+                """INSERT INTO entity_alias (entity_id, alias, alias_norm, kind, match_mode, source)
+                   VALUES (?, ?, ?, ?, ?, 'api')
+                   ON CONFLICT (entity_id, alias) DO UPDATE SET
+                     alias_norm = excluded.alias_norm,
+                     kind = excluded.kind,
+                     match_mode = excluded.match_mode,
+                     source = 'api'""",
+                (eid, a["alias"], a["alias_norm"], a["kind"], a["match_mode"]),
+            )
+    return eid, "updated"
+
+
+def _sync_relations_in_tx(
+    con, src_id: int, relations: list[dict] | None, now: str
+) -> tuple[bool, list[dict]]:
+    """Replace outgoing `source='api'` edges for `src_id` when `relations` is
+    not None. Returns (changed, unresolved_relations)."""
+    if relations is None:
+        return False, []
+    unresolved: list[dict] = []
+    desired: list[tuple[str, int, str]] = []
+    for r in relations:
+        row = con.execute(
+            "SELECT id FROM entity WHERE type = ? AND key = ?", (r["target_type"], r["target_key"])
+        ).fetchone()
+        if row is None:
+            unresolved.append({"rel": r["rel"], "target_type": r["target_type"], "target_key": r["target_key"]})
+            continue
+        desired.append((r["rel"], row[0], _json(r["attributes"])))
+    desired.sort()
+
+    existing = sorted(
+        (r[0], r[1], r[2])
+        for r in con.execute(
+            "SELECT rel, dst_id, attributes FROM entity_edge WHERE src_id = ? AND source = 'api'",
+            (src_id,),
+        ).fetchall()
+    )
+    if existing == desired:
+        return False, unresolved
+
+    con.execute("DELETE FROM entity_edge WHERE src_id = ? AND source = 'api'", (src_id,))
+    for rel, dst_id, attrs_json in desired:
+        con.execute(
+            """INSERT INTO entity_edge (src_id, rel, dst_id, attributes, source, updated_at)
+               VALUES (?, ?, ?, ?, 'api', ?)
+               ON CONFLICT (src_id, rel, dst_id) DO UPDATE SET
+                 attributes = excluded.attributes,
+                 source = 'api',
+                 updated_at = excluded.updated_at""",
+            (src_id, rel, dst_id, attrs_json, now),
+        )
+    con.execute("UPDATE entity SET updated_at = ? WHERE id = ?", (now, src_id))
+    return True, unresolved
+
+
+def upsert_entity(
+    type_: str,
+    key: str,
+    label: str | None = None,
+    status: str | None = None,
+    match_mode: str | None = None,
+    aliases: list[dict | str] | None = None,
+    attributes: dict | None = None,
+    relations: list[dict] | None = None,
+    active: bool = True,
+) -> dict:
+    t = check_type(type_)
+    k = check_segment("key", key)
+    mode = check_match_mode(match_mode, k)
+    clean_aliases = _normalize_aliases(aliases)
+    clean_attrs = attributes or {}
+    if not isinstance(clean_attrs, dict):
+        raise ValueError("attributes must be a JSON object")
+    clean_rels = _normalize_relations(relations) if relations is not None else None
+    now = _now()
+
+    def tx(con):
+        if con.execute("SELECT 1 FROM entity_type WHERE type = ?", (t,)).fetchone() is None:
+            raise LookupError(f"unknown entity type '{t}'; register it via PUT /api/v1/entity-types/{t} first")
+        eid, state = _upsert_one_in_tx(con, t, k, label, status, mode, clean_aliases, clean_attrs, active, now)
+        rel_changed, unresolved = _sync_relations_in_tx(con, eid, clean_rels, now)
+        if state == "unchanged" and rel_changed:
+            state = "updated"
+        row = con.execute(
+            "SELECT id, type, key, match_mode, label, status, attributes, active, updated_at"
+            " FROM entity WHERE id = ?",
+            (eid,),
+        ).fetchone()
+        amap, rmap = _load_entity_details(con, [eid])
+        return {
+            "entity": _entity_dict(row, amap[eid], rmap[eid]),
+            "created": state == "created",
+            "unchanged": state == "unchanged",
+            "unresolved_relations": unresolved,
+        }
+
+    return db.run(tx)
+
+
+def bulk_upsert_entities(
+    type_: str,
+    items: list[dict],
+    mode: Literal["upsert", "snapshot"] = "upsert",
+    max_drop_percent: int = 20,
+) -> dict:
+    t = check_type(type_)
+    if len(items) > MAX_BULK_ITEMS:
+        raise ValueError(f"at most {MAX_BULK_ITEMS} items per bulk request")
+    if mode not in ("upsert", "snapshot"):
+        raise ValueError("mode must be 'upsert' or 'snapshot'")
+    if not 0 <= max_drop_percent <= 100:
+        raise ValueError("max_drop_percent must be between 0 and 100")
+
+    prepared: list[dict] = []
+    seen_keys: set[str] = set()
+    for raw in items:
+        k = check_segment("key", str(raw.get("key", "")))
+        if k in seen_keys:
+            raise ValueError(f"duplicate key in bulk request: '{k}'")
+        seen_keys.add(k)
+        attrs = raw.get("attributes") or {}
+        if not isinstance(attrs, dict):
+            raise ValueError(f"attributes for '{k}' must be a JSON object")
+        prepared.append({
+            "key": k,
+            "label": raw.get("label"),
+            "status": raw.get("status"),
+            "match_mode": check_match_mode(raw.get("match_mode"), k),
+            "aliases": _normalize_aliases(raw.get("aliases")),
+            "attributes": attrs,
+            "relations": _normalize_relations(raw["relations"]) if raw.get("relations") is not None else None,
+            "active": bool(raw.get("active", True)),
+        })
+
+    now = _now()
+
+    def tx(con):
+        if con.execute("SELECT 1 FROM entity_type WHERE type = ?", (t,)).fetchone() is None:
+            raise LookupError(f"unknown entity type '{t}'; register it via PUT /api/v1/entity-types/{t} first")
+
+        if mode == "snapshot":
+            old_active = con.execute(
+                "SELECT count(*) FROM entity WHERE type = ? AND active = 1", (t,)
+            ).fetchone()[0]
+            new_active = sum(1 for item in prepared if item["active"])
+            if old_active > 0 and new_active < old_active * (1 - max_drop_percent / 100):
+                raise SnapshotDropError(
+                    f"snapshot aborted for '{t}': {old_active} active before, {new_active} in snapshot "
+                    f"(max drop {max_drop_percent}%)"
+                )
+
+        # Pass 1: upsert all entities + aliases so intra-batch relations resolve in Pass 2.
+        states: dict[str, tuple[int, str]] = {}
+        for item in prepared:
+            eid, state = _upsert_one_in_tx(
+                con,
+                t,
+                item["key"],
+                item["label"],
+                item["status"],
+                item["match_mode"],
+                item["aliases"],
+                item["attributes"],
+                item["active"],
+                now,
+            )
+            states[item["key"]] = (eid, state)
+
+        # Pass 2: resolve and write relations.
+        unresolved: list[dict] = []
+        created = updated = unchanged = 0
+        for item in prepared:
+            eid, state = states[item["key"]]
+            rel_changed, missing = _sync_relations_in_tx(con, eid, item["relations"], now)
+            if missing:
+                for m in missing:
+                    unresolved.append({"from_key": item["key"], **m})
+            if state == "created":
+                created += 1
+            elif state == "updated" or rel_changed:
+                updated += 1
+            else:
+                unchanged += 1
+
+        deactivated = 0
+        if mode == "snapshot":
+            active_rows = con.execute(
+                "SELECT id, key FROM entity WHERE type = ? AND active = 1", (t,)
+            ).fetchall()
+            gone_ids = [r[0] for r in active_rows if r[1] not in seen_keys]
+            for gid in gone_ids:
+                con.execute("UPDATE entity SET active = 0, updated_at = ? WHERE id = ?", (now, gid))
+            deactivated = len(gone_ids)
+
+        return {
+            "type": t,
+            "mode": mode,
+            "created": created,
+            "updated": updated,
+            "unchanged": unchanged,
+            "deactivated": deactivated,
+            "unresolved_relations": unresolved,
+        }
+
+    return db.run(tx)
+
+
+def deactivate_entity(type_: str, key: str) -> bool:
+    t = check_type(type_)
+    k = check_segment("key", key)
+    now = _now()
+
+    def tx(con):
+        cur = con.execute(
+            "UPDATE entity SET active = 0, updated_at = ? WHERE type = ? AND key = ?",
+            (now, t, k),
+        )
+        return cur.rowcount > 0
+
+    return db.run(tx)
+
+
+def get_entity(type_: str, key: str) -> dict | None:
+    def tx(con):
+        row = con.execute(
+            "SELECT id, type, key, match_mode, label, status, attributes, active, updated_at"
+            " FROM entity WHERE type = ? AND key = ?",
+            (type_, key),
+        ).fetchone()
+        if row is None:
+            return None
+        amap, rmap = _load_entity_details(con, [row[0]])
+        return _entity_dict(row, amap[row[0]], rmap[row[0]])
+
+    return db.run(tx)
+
+
+def _encode_cursor(sort: str, values: list[str]) -> str:
+    return base64.urlsafe_b64encode(json.dumps({"s": sort, "v": values}).encode()).decode()
+
+
+def _decode_cursor(cursor: str, sort: str) -> list[str]:
+    try:
+        data = json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
+    except Exception as exc:
+        raise ValueError("invalid cursor") from exc
+    if not isinstance(data, dict) or data.get("s") != sort or not isinstance(data.get("v"), list):
+        raise ValueError("cursor does not match sort")
+    return [str(x) for x in data["v"]]
+
+
+def list_entities(
+    type_: str,
+    active: bool | None = None,
+    since: str | None = None,
+    sort: Literal["key", "updated"] = "key",
+    limit: int | None = None,
+    cursor: str | None = None,
+) -> tuple[list[dict], str | None]:
+    t = check_type(type_)
+    after = _decode_cursor(cursor, sort) if cursor else None
+
+    def tx(con):
+        if con.execute("SELECT 1 FROM entity_type WHERE type = ?", (t,)).fetchone() is None:
+            raise LookupError(f"unknown entity type '{t}'")
+
+        where = ["type = ?"]
+        params: list[Any] = [t]
+        if active is not None:
+            where.append("active = ?")
+            params.append(int(active))
+        if since is not None:
+            where.append("updated_at > ?")
+            params.append(since)
+        if after is not None:
+            if sort == "key":
+                if len(after) != 1:
+                    raise ValueError("invalid cursor")
+                where.append("key > ?")
+                params.append(after[0])
+            else:
+                if len(after) != 2:
+                    raise ValueError("invalid cursor")
+                where.append("(updated_at > ? OR (updated_at = ? AND key > ?))")
+                params.extend([after[0], after[0], after[1]])
+
+        order = "key ASC" if sort == "key" else "updated_at ASC, key ASC"
+        sql = (
+            "SELECT id, type, key, match_mode, label, status, attributes, active, updated_at"
+            f" FROM entity WHERE {' AND '.join(where)} ORDER BY {order}"
+        )
+        if limit is not None:
+            sql += " LIMIT ?"
+            params.append(limit + 1)
+
+        rows = con.execute(sql, params).fetchall()
+        next_cursor = None
+        if limit is not None and len(rows) > limit:
+            rows = rows[:limit]
+            last = rows[-1]
+            next_cursor = _encode_cursor(sort, [last[2]] if sort == "key" else [last[8], last[2]])
+
+        ids = [r[0] for r in rows]
+        amap, rmap = _load_entity_details(con, ids)
+        return [_entity_dict(r, amap[r[0]], rmap[r[0]]) for r in rows], next_cursor
+
+    return db.run(tx)
+
+
+def related_entities(
+    type_: str,
+    key: str,
+    target_type: str | None = None,
+    max_hops: int = 1,
+    limit: int = 50,
+) -> dict:
+    """Multi-hop walk over `entity_edge` using a recursive CTE (verified on pyturso)."""
+    hops = max(1, min(max_hops, MAX_HOPS))
+    cap = max(1, min(limit, 200))
+    if target_type is not None:
+        target_type = check_type(target_type)
+
+    def tx(con):
+        start = con.execute("SELECT id FROM entity WHERE type = ? AND key = ?", (type_, key)).fetchone()
+        if start is None:
+            raise LookupError(f"unknown {type_} '{key}'")
+        start_id = start[0]
+        rows = con.execute(
+            """WITH RECURSIVE walk(id, depth, path, via) AS (
+                 SELECT ?, 0, ',' || ? || ',', ''
+                 UNION ALL
+                 SELECT CASE WHEN e.src_id = w.id THEN e.dst_id ELSE e.src_id END,
+                        w.depth + 1,
+                        w.path || (CASE WHEN e.src_id = w.id THEN e.dst_id ELSE e.src_id END) || ',',
+                        w.via || CASE WHEN e.src_id = w.id THEN ' -' || e.rel || '-> '
+                                      ELSE ' <-' || e.rel || '- ' END || n.key
+                 FROM walk w
+                 JOIN entity_edge e ON e.src_id = w.id OR e.dst_id = w.id
+                 JOIN entity n ON n.id = CASE WHEN e.src_id = w.id THEN e.dst_id ELSE e.src_id END
+                 WHERE w.depth < ?
+                   AND n.active = 1
+                   AND instr(w.path, ',' || n.id || ',') = 0
+               )
+               SELECT n.type, n.key, n.label, n.status, min(w.depth) AS depth, min(w.via) AS via
+               FROM walk w
+               JOIN entity n ON n.id = w.id
+               WHERE w.depth > 0 AND (? IS NULL OR n.type = ?)
+               GROUP BY n.id, n.type, n.key, n.label, n.status
+               ORDER BY depth, n.type, n.key
+               LIMIT ?""",
+            (start_id, start_id, hops, target_type, target_type, cap + 1),
+        ).fetchall()
+        truncated = len(rows) > cap
+        return {
+            "truncated": truncated,
+            "entities": [
+                {"type": r[0], "key": r[1], "label": r[2], "status": r[3], "depth": r[4], "via": r[5].strip()}
+                for r in rows[:cap]
+            ],
+        }
+
+    return db.run(tx)
+
+
+# ── ERP events and reference bridging ────────────────────────────────────────
+
+
+def _normalize_event_refs(refs: list[dict | str] | None) -> list[dict]:
+    if not refs:
+        return []
+    out: list[dict] = []
+    seen: set[str] = set()
+    for raw in refs:
+        if isinstance(raw, str):
+            text = raw.strip()
+            ref_type = None
+            mode = None
+        else:
+            text = str(raw.get("ref", "")).strip()
+            ref_type = raw.get("ref_type")
+            if ref_type is not None:
+                ref_type = str(ref_type).strip() or None
+            mode = raw.get("match_mode")
+        if not text or _CONTROL_RE.search(text) or len(text) > MAX_SEGMENT_LEN:
+            raise ValueError(f"invalid event reference '{text}'")
+        if text in seen:
+            continue
+        seen.add(text)
+        out.append({
+            "ref": text,
+            "ref_norm": norm(text),
+            "ref_type": ref_type,
+            "match_mode": check_match_mode(mode, text),
+        })
+    out.sort(key=lambda r: r["ref"])
+    return out
+
+
+def bulk_upsert_erp_events(items: list[dict]) -> dict:
+    """Idempotent bulk upsert of ERP events (`origin='erp'`), keyed by
+    `external_id`. Links each event to one or more master data objects and
+    registers transaction references (sales order, batch) for deterministic
+    bridging."""
+    if len(items) > MAX_BULK_ITEMS:
+        raise ValueError(f"at most {MAX_BULK_ITEMS} events per bulk request")
+
+    prepared: list[dict] = []
+    seen_ext: set[str] = set()
+    for raw in items:
+        ext_id = check_segment("external_id", str(raw.get("external_id", "")))
+        if ext_id in seen_ext:
+            raise ValueError(f"duplicate external_id in bulk request: '{ext_id}'")
+        seen_ext.add(ext_id)
+        summary = str(raw.get("summary", "")).strip()
+        if not summary:
+            raise ValueError(f"summary for event '{ext_id}' must not be empty")
+        ev_date = check_date(raw.get("event_date"))
+        category = str(raw["category"]).strip() if raw.get("category") is not None else None
+        status = str(raw["status"]).strip() if raw.get("status") is not None else None
+        kb = str(raw["kb"]).strip() if raw.get("kb") is not None else None
+        attrs = raw.get("attributes") or {}
+        if not isinstance(attrs, dict):
+            raise ValueError(f"attributes for event '{ext_id}' must be a JSON object")
+        targets = raw.get("entities") or []
+        if not isinstance(targets, list) or not targets:
+            raise ValueError(f"event '{ext_id}' must name at least one entity")
+        clean_targets: list[tuple[str, str]] = []
+        for t in targets:
+            clean_targets.append((check_type(str(t.get("type", ""))), check_segment("key", str(t.get("key", "")))))
+        clean_targets = sorted(set(clean_targets))
+        prepared.append({
+            "external_id": ext_id,
+            "event_date": ev_date,
+            "category": category or None,
+            "summary": summary,
+            "status": status or None,
+            "kb": kb or None,
+            "attributes": _json(attrs),
+            "entities": clean_targets,
+            "references": _normalize_event_refs(raw.get("references")),
+        })
+
+    now = _now()
+
+    def tx(con):
+        created = updated = unchanged = 0
+        unresolved: list[dict] = []
+        for item in prepared:
+            resolved_ids: list[int] = []
+            for e_type, e_key in item["entities"]:
+                row = con.execute("SELECT id FROM entity WHERE type = ? AND key = ?", (e_type, e_key)).fetchone()
+                if row is None:
+                    unresolved.append({"external_id": item["external_id"], "type": e_type, "key": e_key})
+                else:
+                    resolved_ids.append(row[0])
+            resolved_ids.sort()
+
+            existing = con.execute(
+                """SELECT id, kb, event_date, category, summary, status, attributes
+                   FROM entity_event WHERE origin = 'erp' AND external_id = ?""",
+                (item["external_id"],),
+            ).fetchone()
+
+            if existing is None:
+                con.execute(
+                    """INSERT INTO entity_event
+                         (origin, external_id, kb, event_date, date_source, category, summary, status, attributes,
+                          created_at, updated_at)
+                       VALUES ('erp', ?, ?, ?, 'erp', ?, ?, ?, ?, ?, ?)""",
+                    (
+                        item["external_id"],
+                        item["kb"],
+                        item["event_date"],
+                        item["category"],
+                        item["summary"],
+                        item["status"],
+                        item["attributes"],
+                        now,
+                        now,
+                    ),
+                )
+                event_id = con.execute(
+                    "SELECT id FROM entity_event WHERE origin = 'erp' AND external_id = ?",
+                    (item["external_id"],),
+                ).fetchone()[0]
+                for eid in resolved_ids:
+                    con.execute("INSERT INTO entity_event_entity VALUES (?, ?)", (event_id, eid))
+                for ref in item["references"]:
+                    con.execute(
+                        "INSERT INTO entity_event_ref (event_id, ref, ref_norm, ref_type, match_mode)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        (event_id, ref["ref"], ref["ref_norm"], ref["ref_type"], ref["match_mode"]),
+                    )
+                created += 1
+                continue
+
+            event_id = existing[0]
+            existing_entities = sorted(
+                r[0]
+                for r in con.execute(
+                    "SELECT entity_id FROM entity_event_entity WHERE event_id = ?", (event_id,)
+                ).fetchall()
+            )
+            existing_refs = [
+                {"ref": r[0], "ref_norm": r[1], "ref_type": r[2], "match_mode": r[3]}
+                for r in con.execute(
+                    "SELECT ref, ref_norm, ref_type, match_mode FROM entity_event_ref"
+                    " WHERE event_id = ? ORDER BY ref",
+                    (event_id,),
+                ).fetchall()
+            ]
+            same_fields = (
+                existing[1] == item["kb"]
+                and existing[2] == item["event_date"]
+                and existing[3] == item["category"]
+                and existing[4] == item["summary"]
+                and existing[5] == item["status"]
+                and existing[6] == item["attributes"]
+            )
+            if same_fields and existing_entities == resolved_ids and existing_refs == item["references"]:
+                unchanged += 1
+                continue
+
+            con.execute(
+                """UPDATE entity_event
+                   SET kb = ?, event_date = ?, category = ?, summary = ?, status = ?, attributes = ?, updated_at = ?
+                   WHERE id = ?""",
+                (
+                    item["kb"],
+                    item["event_date"],
+                    item["category"],
+                    item["summary"],
+                    item["status"],
+                    item["attributes"],
+                    now,
+                    event_id,
+                ),
+            )
+            if existing_entities != resolved_ids:
+                con.execute("DELETE FROM entity_event_entity WHERE event_id = ?", (event_id,))
+                for eid in resolved_ids:
+                    con.execute("INSERT INTO entity_event_entity VALUES (?, ?)", (event_id, eid))
+            if existing_refs != item["references"]:
+                con.execute("DELETE FROM entity_event_ref WHERE event_id = ?", (event_id,))
+                for ref in item["references"]:
+                    con.execute(
+                        "INSERT INTO entity_event_ref (event_id, ref, ref_norm, ref_type, match_mode)"
+                        " VALUES (?, ?, ?, ?, ?)",
+                        (event_id, ref["ref"], ref["ref_norm"], ref["ref_type"], ref["match_mode"]),
+                    )
+            updated += 1
+
+        return {
+            "created": created,
+            "updated": updated,
+            "unchanged": unchanged,
+            "unresolved_entities": unresolved,
+        }
+
+    return db.run(tx)
+
+
+def delete_erp_event(external_id: str) -> bool:
+    ext = check_segment("external_id", external_id)
+
+    def tx(con):
+        row = con.execute(
+            "SELECT id FROM entity_event WHERE origin = 'erp' AND external_id = ?", (ext,)
+        ).fetchone()
+        if row is None:
+            return False
+        event_id = row[0]
+        con.execute("DELETE FROM entity_event_entity WHERE event_id = ?", (event_id,))
+        con.execute("DELETE FROM entity_event_ref WHERE event_id = ?", (event_id,))
+        con.execute("DELETE FROM entity_event WHERE id = ?", (event_id,))
+        return True
+
+    return db.run(tx)
+
+
+def list_events(
+    entity_type: str | None = None,
+    entity_key: str | None = None,
+    origin: Literal["erp", "document"] | None = None,
+    kb: str | None = None,
+    allowed_kbs: list[str] | None = None,
+    limit: int = 100,
+) -> list[dict]:
+    if (entity_type is None) != (entity_key is None):
+        raise ValueError("provide both entity_type and entity_key, or neither")
+    cap = max(1, min(limit, 500))
+
+    def tx(con):
+        where: list[str] = []
+        params: list[Any] = []
+        join = ""
+        if entity_type is not None and entity_key is not None:
+            row = con.execute("SELECT id FROM entity WHERE type = ? AND key = ?", (entity_type, entity_key)).fetchone()
+            if row is None:
+                raise LookupError(f"unknown {entity_type} '{entity_key}'")
+            join = " JOIN entity_event_entity ee ON ee.event_id = ev.id"
+            where.append("ee.entity_id = ?")
+            params.append(row[0])
+        if origin is not None:
+            where.append("ev.origin = ?")
+            params.append(origin)
+        if kb is not None:
+            where.append("(ev.kb IS NULL OR ev.kb = ?)")
+            params.append(kb)
+        elif allowed_kbs is not None:
+            if allowed_kbs:
+                marks = ",".join("?" for _ in allowed_kbs)
+                where.append(f"(ev.kb IS NULL OR ev.kb IN ({marks}))")
+                params.extend(allowed_kbs)
+            else:
+                where.append("ev.kb IS NULL")
+
+        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        rows = con.execute(
+            f"""SELECT ev.id, ev.origin, ev.external_id, ev.kb, ev.doc, ev.chunk_id,
+                       ev.event_date, ev.date_source, ev.category, ev.summary, ev.status,
+                       ev.attributes, ev.created_at, ev.updated_at
+                FROM entity_event ev{join}{clause}
+                ORDER BY ev.event_date DESC, ev.id DESC
+                LIMIT ?""",
+            [*params, cap],
+        ).fetchall()
+        if not rows:
+            return []
+
+        event_ids = [r[0] for r in rows]
+        marks = ",".join("?" for _ in event_ids)
+        ev_entities: dict[int, list[dict]] = {eid: [] for eid in event_ids}
+        for ev_id, e_type, e_key, e_label in con.execute(
+            f"""SELECT ee.event_id, n.type, n.key, n.label
+                FROM entity_event_entity ee JOIN entity n ON n.id = ee.entity_id
+                WHERE ee.event_id IN ({marks}) ORDER BY n.type, n.key""",
+            event_ids,
+        ).fetchall():
+            ev_entities[ev_id].append({"type": e_type, "key": e_key, "label": e_label})
+
+        ev_refs: dict[int, list[dict]] = {eid: [] for eid in event_ids}
+        for ev_id, ref, ref_type, mode in con.execute(
+            f"SELECT event_id, ref, ref_type, match_mode FROM entity_event_ref"
+            f" WHERE event_id IN ({marks}) ORDER BY ref",
+            event_ids,
+        ).fetchall():
+            ev_refs[ev_id].append({"ref": ref, "ref_type": ref_type, "match_mode": mode})
+
+        return [
+            {
+                "id": r[0],
+                "origin": r[1],
+                "external_id": r[2],
+                "kb": r[3],
+                "doc": r[4],
+                "chunk_id": r[5],
+                "event_date": r[6],
+                "date_source": r[7],
+                "category": r[8],
+                "summary": r[9],
+                "status": r[10],
+                "attributes": json.loads(r[11]),
+                "created_at": r[12],
+                "updated_at": r[13],
+                "entities": ev_entities[r[0]],
+                "references": ev_refs[r[0]],
+            }
+            for r in rows
+        ]
+
+    return db.run(tx)
+
+
+# ── Explicit entity <-> document links ───────────────────────────────────────
+
+
+def _doc_date_from_meta(meta_json: str) -> str | None:
+    meta = json.loads(meta_json)
+    for field in ("document_released_at", "document_created_at"):
+        val = meta.get(field)
+        if isinstance(val, str) and len(val) >= 10:
+            try:
+                return date.fromisoformat(val[:10]).isoformat()
+            except ValueError:
+                continue
+    return None
+
+
+def set_explicit_documents(kb: str, type_: str, key: str, doc_ids: list[str]) -> dict:
+    """Replace `source='api'` document links for `(kb, type, key)` with the
+    current versions of `doc_ids`. Unknown or deleted DMS doc IDs are reported
+    in `unresolved_doc_ids`."""
+    t = check_type(type_)
+    k = check_segment("key", key)
+    clean_ids = _clean_str_list(doc_ids, "doc_ids")
+    now = _now()
+
+    def tx(con):
+        row = con.execute("SELECT id FROM entity WHERE type = ? AND key = ?", (t, k)).fetchone()
+        if row is None:
+            raise LookupError(f"unknown {t} '{k}'")
+        entity_id = row[0]
+
+        resolved: list[tuple[str, str, str | None]] = []
+        unresolved: list[str] = []
+        for did in clean_ids:
+            ver = con.execute(
+                """SELECT revision, version, filename, metadata
+                   FROM document_version
+                   WHERE kb = ? AND doc_id = ? AND current = 1 AND status != 'deleted'
+                   LIMIT 1""",
+                (kb, did),
+            ).fetchone()
+            if ver is None:
+                # Fall back to latest non-deleted version (e.g. pushed and still pending).
+                ver = con.execute(
+                    """SELECT revision, version, filename, metadata
+                       FROM document_version
+                       WHERE kb = ? AND doc_id = ? AND status != 'deleted'
+                       ORDER BY updated_at DESC LIMIT 1""",
+                    (kb, did),
+                ).fetchone()
+            if ver is None:
+                unresolved.append(did)
+                continue
+            doc = intake.doc_path(did, ver[0], ver[1], ver[2])
+            resolved.append((doc, did, _doc_date_from_meta(ver[3])))
+
+        removed = con.execute(
+            "DELETE FROM entity_document WHERE kb = ? AND entity_id = ? AND source = 'api'",
+            (kb, entity_id),
+        ).rowcount
+
+        for doc, did, doc_date in resolved:
+            con.execute(
+                """INSERT INTO entity_document
+                     (kb, doc, doc_id, entity_id, role, source, confidence, match_count, match_share, doc_date, updated_at)
+                   VALUES (?, ?, ?, ?, 'subject', 'api', 1.0, 0, NULL, ?, ?)
+                   ON CONFLICT (kb, doc, entity_id) DO UPDATE SET
+                     doc_id = excluded.doc_id,
+                     role = 'subject',
+                     source = 'api',
+                     confidence = 1.0,
+                     doc_date = excluded.doc_date,
+                     updated_at = excluded.updated_at""",
+                (kb, doc, did, entity_id, doc_date, now),
+            )
+
+        return {
+            "kb": kb,
+            "type": t,
+            "key": k,
+            "linked": len(resolved),
+            "removed": removed,
+            "documents": [{"doc_id": did, "doc": doc, "doc_date": doc_date} for doc, did, doc_date in resolved],
+            "unresolved_doc_ids": unresolved,
+        }
+
+    return db.run(tx)
+
+
+def list_entity_documents(kb: str, type_: str, key: str) -> list[dict]:
+    """Documents linked to an entity within one KB, newest first."""
+    def tx(con):
+        row = con.execute("SELECT id FROM entity WHERE type = ? AND key = ?", (type_, key)).fetchone()
+        if row is None:
+            raise LookupError(f"unknown {type_} '{key}'")
+        rows = con.execute(
+            """SELECT doc, doc_id, role, source, confidence, match_count, match_share, doc_date, updated_at
+               FROM entity_document
+               WHERE kb = ? AND entity_id = ?
+               ORDER BY doc_date DESC, role DESC, confidence DESC, doc ASC""",
+            (kb, row[0]),
+        ).fetchall()
+        return [
+            {
+                "doc": r[0],
+                "doc_id": r[1],
+                "role": r[2],
+                "source": r[3],
+                "confidence": r[4],
+                "match_count": r[5],
+                "match_share": r[6],
+                "doc_date": r[7],
+                "updated_at": r[8],
+            }
+            for r in rows
+        ]
+
+    return db.run(tx)

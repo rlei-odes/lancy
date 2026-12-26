@@ -18,6 +18,13 @@ const ROUTES: Record<string, string[]> = {
         "POST /jobs/{id}/cancel",
     ],
     "documents:read": ["GET /kbs/{kb}/documents", "GET /kbs/{kb}/indexed", "GET /kbs/{kb}/documents/{doc}/related", "GET /jobs/{id}"],
+    "entities:write": [
+        "PUT /entity-types/{type}",
+        "PUT /entities/{type}/{key}, POST /entities/{type}/bulk, DELETE …",
+        "POST /entity-events/bulk, DELETE /entity-events/{external_id}",
+        "PUT /kbs/{kb}/entities/{type}/{key}/documents",
+    ],
+    "entities:read": ["GET /entity-types", "GET /entities/{type}, /entities/{type}/{key}", "GET /entity-events"],
     search: ["POST /retrieve"],
     answer: ["POST /answer"],
     stats: ["GET /kbs/{kb}/stats"],

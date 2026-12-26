@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from lancy import answer, batch, clients, db, llm_settings, originals, ranking, retention, search
 from lancy.deps import SESSION_COOKIE  # noqa: F401  (the session cookie's name, also for tests)
 from lancy.embedding import query_embedder
-from lancy.routes import admin, auth, chat, directory, intake, viewer
+from lancy.routes import admin, auth, chat, directory, entities, intake, viewer
 from lancy.routes import batch as batch_routes
 from lancy.routes import search as search_routes
 
@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Lancy", lifespan=lifespan, telemetry={
     "tracing": False, "metrics": False, "logs": False, "operation_spans": False, "auto_configure": False})
 
-for routes in (auth, search_routes, viewer, chat, batch_routes, intake, admin, directory):
+for routes in (auth, search_routes, viewer, chat, batch_routes, intake, entities, admin, directory):
     app.include_router(routes.router)
 
 

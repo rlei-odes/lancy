@@ -544,6 +544,8 @@ export const de: Record<Key, string> = {
     "tokens.revoke": "Widerrufen",
     "scope.documents:write": "Dokumentversionen übermitteln, ungültig oder gültig setzen, löschen, Aufträge abbrechen.",
     "scope.documents:read": "Dokumente und Versionen auflisten, Einlese-Aufträge verfolgen, verwandte Dokumente lesen.",
+    "scope.entities:write": "Stammdatentypen, Objekte, Aliase, Beziehungen, ERP-Ereignisse und Dokumentverknüpfungen übermitteln.",
+    "scope.entities:read": "Stammdatentypen, Objekte, Beziehungen und ERP-Ereignisse auflisten.",
     "scope.search": "Gerankte Passagen zu einer Anfrage (Retrieval).",
     "scope.answer": "Antworten mit Zitaten.",
     "scope.stats": "Anzahl und Grösse der Chunks einer Wissensbasis.",

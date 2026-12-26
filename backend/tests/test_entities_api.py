@@ -1,0 +1,388 @@
+"""Master-data entity graph and ERP events Push API (lancy.entities, ADR 0005).
+
+Offline: runs against a fresh Turso app_db via FastAPI TestClient, with no
+OpenSearch or vLLM calls. Covers entity types, single/bulk/snapshot entity
+upserts, aliases and inferred match modes, multi-hop relations, ERP events with
+transaction references, explicit KB document links, cursor pagination, token
+scopes and KB access boundaries.
+"""
+
+import io
+
+import pytest
+from fastapi.testclient import TestClient
+
+from lancy import api, auth, entities, intake, tokens
+from lancy.config import settings
+
+PASSWORD = "correct horse battery"
+
+
+@pytest.fixture
+def client(app_db, monkeypatch, tmp_path):
+    monkeypatch.setenv("INTAKE_DIR", str(tmp_path / "intake"))
+    settings.cache_clear()
+    try:
+        yield TestClient(api.app)
+    finally:
+        settings.cache_clear()
+
+
+def _login(client: TestClient, username: str) -> dict[str, str]:
+    r = client.post("/api/v1/auth/login", json={"username": username, "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    client.cookies.clear()
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+@pytest.fixture
+def env(client: TestClient):
+    """Admin, two KBs (`a` readable by Anna, `b` by HR only), a regular user,
+    and API tokens with entity scopes."""
+    auth.create_local_user("admin", PASSWORD, "Admin", [], is_admin=True)
+    admin = _login(client, "admin")
+    for kb, grp in (("a", "qm"), ("b", "hr")):
+        assert client.put(f"/api/v1/admin/kbs/{kb}", json={"title": kb.upper()}, headers=admin).status_code == 200
+        assert client.put(f"/api/v1/admin/kbs/{kb}/groups", json={"groups": [grp]}, headers=admin).status_code == 200
+    r = client.post(
+        "/api/v1/admin/users",
+        json={"username": "anna", "password": PASSWORD, "groups": ["qm"]},
+        headers=admin,
+    )
+    assert r.status_code == 201
+    anna = _login(client, "anna")
+
+    _, write_tok = tokens.create("erp-sync", False, ["a"], ["entities:write", "entities:read"], None)
+    _, read_tok = tokens.create("erp-reader", False, ["a"], ["entities:read"], None)
+    _, wrong_scope_tok = tokens.create("doc-only", False, ["a"], ["documents:read"], None)
+    return {
+        "admin": admin,
+        "anna": anna,
+        "write": {"Authorization": f"Bearer {write_tok}"},
+        "read": {"Authorization": f"Bearer {read_tok}"},
+        "wrong": {"Authorization": f"Bearer {wrong_scope_tok}"},
+    }
+
+
+def test_norm_and_infer_match_mode():
+    assert entities.norm("m-47119") == "M47119"
+    assert entities.norm("123456_A_003") == "123456A003"
+    assert entities.infer_match_mode("M47119") == "any"
+    assert entities.infer_match_mode("123456_A_003") == "any"
+    assert entities.infer_match_mode("HMT-9920-V2") == "any"
+    assert entities.infer_match_mode("SO-2025-88412") == "any"
+    # Bare short numbers require context or metadata to avoid false matches.
+    assert entities.infer_match_mode("47119") == "metadata_or_context"
+    assert entities.infer_match_mode("123456") == "metadata_or_context"
+    # Long numeric codes (7+ digits) are distinctive enough.
+    assert entities.infer_match_mode("1234567") == "any"
+    # 1-2 character codes never match free text.
+    assert entities.infer_match_mode("A1") == "metadata_only"
+
+
+def test_entity_types_and_auth(client: TestClient, env):
+    # Regular users and tokens without entities:write are refused.
+    body = {
+        "label": "Project",
+        "description": "Customer project / sold part number",
+        "key_pattern": r"\bM\d{5}\b",
+        "context_words": ["Projekt", "Project", "Art."],
+        "metadata_fields": ["extra.project_id"],
+    }
+    assert client.put("/api/v1/entity-types/project", json=body, headers=env["anna"]).status_code == 403
+    assert client.put("/api/v1/entity-types/project", json=body, headers=env["read"]).status_code == 403
+    assert client.put("/api/v1/entity-types/project", json=body, headers=env["wrong"]).status_code == 403
+    assert client.put("/api/v1/entity-types/project", json=body).status_code == 401
+
+    # Invalid regex and invalid type slug are refused with 422.
+    assert client.put("/api/v1/entity-types/BAD_TYPE", json=body, headers=env["write"]).status_code == 422
+    assert (
+        client.put("/api/v1/entity-types/project", json={**body, "key_pattern": "[unclosed"}, headers=env["write"]).status_code
+        == 422
+    )
+
+    r = client.put("/api/v1/entity-types/project", json=body, headers=env["write"])
+    assert r.status_code == 200
+    data = r.json()
+    assert data["type"] == "project"
+    assert data["context_words"] == ["Projekt", "Project", "Art."]
+    assert data["metadata_fields"] == ["extra.project_id"]
+
+    # Both users and entities:read tokens can list types; wrong-scope tokens cannot.
+    assert len(client.get("/api/v1/entity-types", headers=env["anna"]).json()) == 1
+    assert len(client.get("/api/v1/entity-types", headers=env["read"]).json()) == 1
+    assert client.get("/api/v1/entity-types", headers=env["wrong"]).status_code == 403
+
+
+def test_single_entity_upsert_idempotency_aliases_and_relations(client: TestClient, env):
+    for t, label in (("customer", "Customer"), ("project", "Project")):
+        assert (
+            client.put(
+                f"/api/v1/entity-types/{t}",
+                json={"label": label, "description": label},
+                headers=env["write"],
+            ).status_code
+            == 200
+        )
+
+    # Unknown entity type -> 404.
+    assert client.put("/api/v1/entities/unknown/X1", json={"label": "X"}, headers=env["write"]).status_code == 404
+
+    r = client.put(
+        "/api/v1/entities/customer/C-1040",
+        json={"label": "Helvetia MedTech AG", "status": "active"},
+        headers=env["write"],
+    )
+    assert r.status_code == 201 and r.json()["created"] is True
+
+    proj_body = {
+        "label": "Valve Housing Titanium",
+        "status": "active",
+        "aliases": [
+            {"alias": "47119", "kind": "short_no"},
+            {"alias": "HMT-9920-V2", "kind": "customer_part_no"},
+        ],
+        "attributes": {"family": "Valves", "rev": "C"},
+        "relations": [
+            {"rel": "FOR_CUSTOMER", "target_type": "customer", "target_key": "C-1040"},
+            {"rel": "DERIVED_FROM", "target_type": "project", "target_key": "M00000"},
+        ],
+    }
+    r1 = client.put("/api/v1/entities/project/M47119", json=proj_body, headers=env["write"])
+    assert r1.status_code == 201
+    d1 = r1.json()
+    assert d1["created"] is True and d1["unchanged"] is False
+    assert d1["unresolved_relations"] == [{"rel": "DERIVED_FROM", "target_type": "project", "target_key": "M00000"}]
+    aliases = {a["alias"]: a for a in d1["entity"]["aliases"]}
+    assert aliases["47119"]["match_mode"] == "metadata_or_context"
+    assert aliases["HMT-9920-V2"]["match_mode"] == "any"
+    assert d1["entity"]["match_mode"] == "any"
+
+    # Identical second push is idempotent and does not bump updated_at.
+    r2 = client.put("/api/v1/entities/project/M47119", json=proj_body, headers=env["write"])
+    assert r2.status_code == 200
+    assert r2.json()["unchanged"] is True
+    assert r2.json()["entity"]["updated_at"] == d1["entity"]["updated_at"]
+
+    # Incoming relation visible on C-1040 and multi-hop related walk works.
+    cust = client.get("/api/v1/entities/customer/C-1040", headers=env["anna"]).json()
+    assert any(rel["direction"] == "in" and rel["target_key"] == "M47119" for rel in cust["relations"])
+    walk = client.get("/api/v1/entities/project/M47119/related?max_hops=2", headers=env["anna"]).json()
+    assert walk["truncated"] is False
+    assert [e["key"] for e in walk["entities"]] == ["C-1040"]
+
+    # Soft-deactivate keeps the entity retrievable as inactive.
+    assert client.delete("/api/v1/entities/project/M47119", headers=env["write"]).status_code == 200
+    assert client.get("/api/v1/entities/project/M47119", headers=env["read"]).json()["active"] is False
+
+
+def test_bulk_upsert_snapshot_drop_guard_and_pagination(client: TestClient, env):
+    assert (
+        client.put(
+            "/api/v1/entity-types/project",
+            json={"label": "Project", "description": "Sold part"},
+            headers=env["write"],
+        ).status_code
+        == 200
+    )
+
+    items = [
+        {
+            "key": "M47205",
+            "label": "Sensor Bracket",
+            # Intra-batch relation referencing M47119 which appears later in the list.
+            "relations": [{"rel": "DERIVED_FROM", "target_type": "project", "target_key": "M47119"}],
+        },
+        {"key": "M47119", "label": "Valve Housing"},
+        {"key": "123456_A_003", "label": "Linear Actuator Shaft"},
+        {"key": "M48010", "label": "Gearbox Flange"},
+        {"key": "M49001", "label": "Prototype Manifold"},
+    ]
+    r = client.post("/api/v1/entities/project/bulk", json={"mode": "snapshot", "items": items}, headers=env["write"])
+    assert r.status_code == 200
+    assert r.json() == {
+        "type": "project",
+        "mode": "snapshot",
+        "created": 5,
+        "updated": 0,
+        "unchanged": 0,
+        "deactivated": 0,
+        "unresolved_relations": [],
+    }
+
+    # Repeat snapshot is completely unchanged.
+    r_same = client.post(
+        "/api/v1/entities/project/bulk", json={"mode": "snapshot", "items": items}, headers=env["write"]
+    )
+    assert r_same.json()["unchanged"] == 5 and r_same.json()["deactivated"] == 0
+
+    # Snapshot dropping 4 of 5 active items (80% drop > 20% guard) aborts with 409 and leaves all 5 active.
+    r_abort = client.post(
+        "/api/v1/entities/project/bulk",
+        json={"mode": "snapshot", "max_drop_percent": 20, "items": [items[0]]},
+        headers=env["write"],
+    )
+    assert r_abort.status_code == 409
+    assert len(client.get("/api/v1/entities/project?active=true", headers=env["read"]).json()) == 5
+
+    # Snapshot dropping 1 of 5 (20% drop <= 20% guard) deactivates M49001 cleanly.
+    r_ok = client.post(
+        "/api/v1/entities/project/bulk",
+        json={"mode": "snapshot", "max_drop_percent": 20, "items": items[:4]},
+        headers=env["write"],
+    )
+    assert r_ok.status_code == 200 and r_ok.json()["deactivated"] == 1
+    assert len(client.get("/api/v1/entities/project?active=true", headers=env["read"]).json()) == 4
+    assert [e["key"] for e in client.get("/api/v1/entities/project?active=false", headers=env["read"]).json()] == [
+        "M49001"
+    ]
+
+    # Cursor pagination walks all 5 items in sorted key order without repeats.
+    seen: list[str] = []
+    cursor = None
+    while True:
+        params = {"limit": 2, "sort": "key"} | ({"cursor": cursor} if cursor else {})
+        page = client.get("/api/v1/entities/project", params=params, headers=env["read"])
+        assert page.status_code == 200
+        seen.extend(row["key"] for row in page.json())
+        cursor = page.headers.get("x-next-cursor")
+        if not cursor:
+            break
+    assert seen == sorted(i["key"] for i in items)
+
+    # Cursor for wrong sort order is rejected with 422.
+    first_page = client.get("/api/v1/entities/project?limit=2&sort=key", headers=env["read"])
+    bad = client.get(
+        "/api/v1/entities/project",
+        params={"limit": 2, "sort": "updated", "cursor": first_page.headers["x-next-cursor"]},
+        headers=env["read"],
+    )
+    assert bad.status_code == 422
+
+
+def test_erp_events_references_and_kb_isolation(client: TestClient, env):
+    for t in ("project", "customer"):
+        client.put(f"/api/v1/entity-types/{t}", json={"label": t, "description": t}, headers=env["write"])
+    client.put("/api/v1/entities/project/M47119", json={"label": "Valve Housing"}, headers=env["write"])
+    client.put("/api/v1/entities/customer/C-1040", json={"label": "Helvetia MedTech AG"}, headers=env["write"])
+
+    # Push global ERP delivery event + KB-scoped events in KB `a` and restricted KB `b`.
+    payload = {
+        "items": [
+            {
+                "external_id": "SO-2025-88412",
+                "event_date": "2025-03-10",
+                "category": "sales_order",
+                "summary": "200 pcs of M47119 sold to Helvetia MedTech AG (SO-2025-88412, Batch B-2025-041)",
+                "attributes": {"qty": 200, "unit": "pcs"},
+                "entities": [
+                    {"type": "project", "key": "M47119"},
+                    {"type": "customer", "key": "C-1040"},
+                ],
+                "references": [
+                    {"ref": "SO-2025-88412", "ref_type": "sales_order"},
+                    {"ref": "B-2025-041", "ref_type": "batch"},
+                ],
+            },
+            {
+                "external_id": "KB-A-EV-1",
+                "kb": "a",
+                "event_date": "2025-05-01",
+                "category": "milestone",
+                "summary": "QA release in KB a",
+                "entities": [{"type": "project", "key": "M47119"}],
+            },
+        ]
+    }
+    r1 = client.post("/api/v1/entity-events/bulk", json=payload, headers=env["write"])
+    assert r1.status_code == 200 and r1.json() == {
+        "created": 2,
+        "updated": 0,
+        "unchanged": 0,
+        "unresolved_entities": [],
+    }
+    # Idempotent repeat push.
+    r2 = client.post("/api/v1/entity-events/bulk", json=payload, headers=env["write"])
+    assert r2.json()["unchanged"] == 2
+
+    # Token scoped only to KB `a` cannot push an event tagged to KB `b`.
+    kb_b_payload = {
+        "items": [
+            {
+                "external_id": "KB-B-SECRET",
+                "kb": "b",
+                "event_date": "2025-06-01",
+                "category": "note",
+                "summary": "HR-only note in KB b",
+                "entities": [{"type": "project", "key": "M47119"}],
+            }
+        ]
+    }
+    assert client.post("/api/v1/entity-events/bulk", json=kb_b_payload, headers=env["write"]).status_code == 404
+    # Admin can push the KB `b` event.
+    assert client.post("/api/v1/entity-events/bulk", json=kb_b_payload, headers=env["admin"]).status_code == 200
+
+    # Anna (reads KB `a` only) sees global ERP event + KB `a` event, NEVER KB `b`'s event.
+    anna_events = client.get(
+        "/api/v1/entity-events?entity_type=project&entity_key=M47119", headers=env["anna"]
+    ).json()
+    assert [e["external_id"] for e in anna_events] == ["KB-A-EV-1", "SO-2025-88412"]
+    so = next(e for e in anna_events if e["external_id"] == "SO-2025-88412")
+    assert {r["ref"] for r in so["references"]} == {"SO-2025-88412", "B-2025-041"}
+    assert {e["key"] for e in so["entities"]} == {"M47119", "C-1040"}
+    assert client.get("/api/v1/entity-events?kb=b", headers=env["anna"]).status_code == 404
+
+    # Delete removes the ERP event cleanly.
+    assert client.delete("/api/v1/entity-events/SO-2025-88412", headers=env["write"]).status_code == 200
+    assert client.delete("/api/v1/entity-events/SO-2025-88412", headers=env["write"]).status_code == 404
+
+
+def test_explicit_document_links_and_kb_scope(client: TestClient, env):
+    client.put("/api/v1/entity-types/project", json={"label": "Project", "description": "Project"}, headers=env["write"])
+    client.put("/api/v1/entities/project/M47119", json={"label": "Valve Housing"}, headers=env["write"])
+
+    # Push two documents into KB `a` through intake.push (offline, no OpenSearch needed).
+    intake.push(
+        "a", "SPEC-100", "A", "1", "Spec_M47119.md", io.BytesIO(b"# Spec\nValve housing"),
+        {"title": "Valve Spec", "document_released_at": "2024-02-15"}, False,
+    )
+    intake.push(
+        "a", "8D-200", "1", "1", "8D_200.md", io.BytesIO(b"# 8D\nReport"),
+        {"title": "8D Report", "document_created_at": "2025-08-20"}, False,
+    )
+
+    # Token scoped to KB `a` cannot write links in KB `b`.
+    assert (
+        client.put(
+            "/api/v1/kbs/b/entities/project/M47119/documents",
+            json={"doc_ids": ["SPEC-100"]},
+            headers=env["write"],
+        ).status_code
+        == 404
+    )
+
+    r = client.put(
+        "/api/v1/kbs/a/entities/project/M47119/documents",
+        json={"doc_ids": ["SPEC-100", "8D-200", "MISSING-999"]},
+        headers=env["write"],
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["linked"] == 2 and body["unresolved_doc_ids"] == ["MISSING-999"]
+
+    docs = client.get("/api/v1/kbs/a/entities/project/M47119/documents", headers=env["anna"]).json()
+    assert [d["doc_id"] for d in docs] == ["8D-200", "SPEC-100"]  # newest first
+    assert all(d["role"] == "subject" and d["source"] == "api" and d["confidence"] == 1.0 for d in docs)
+
+    # Anna cannot query documents in KB `b`.
+    assert client.get("/api/v1/kbs/b/entities/project/M47119/documents", headers=env["anna"]).status_code == 404
+
+    # Replacing explicit links removes old ones.
+    r2 = client.put(
+        "/api/v1/kbs/a/entities/project/M47119/documents",
+        json={"doc_ids": ["SPEC-100"]},
+        headers=env["write"],
+    )
+    assert r2.status_code == 200 and r2.json()["removed"] == 2 and r2.json()["linked"] == 1
+    docs2 = client.get("/api/v1/kbs/a/entities/project/M47119/documents", headers=env["anna"]).json()
+    assert [d["doc_id"] for d in docs2] == ["SPEC-100"]

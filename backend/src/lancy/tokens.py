@@ -26,6 +26,8 @@ PREFIX = "lk_"
 SCOPES: dict[str, bool] = {
     "documents:write": True,  # push document versions, set them invalid or valid, delete them, cancel jobs
     "documents:read": True,  # list documents and versions, follow jobs, related documents
+    "entities:write": True,  # push master data types, entities, aliases, relations, ERP events and explicit links
+    "entities:read": True,  # list master data types, entities, relations and events
     "search": True,  # POST /api/v1/retrieve: ranked passages for a query
     "answer": True,  # POST /api/v1/answer: answers with citations
     "stats": True,  # GET /api/v1/kbs/{kb}/stats: chunk counts and sizes
