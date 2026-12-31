@@ -3,8 +3,9 @@ knowledge bases on the synthetic corpora, pushed through the intake as a DMS
 does; their filters and an API token; Anna's conversations in English, single
 questions and follow-up chains (from eval/golden/dms-followups.yaml where it
 has them in English), each answered in full before the next is asked, and
-Ben's one question in German; two batch analyses. Writes out/demo/seed.json with
-the IDs the screenshot script opens.
+Ben's one question in German; two batch analyses; a third knowledge base with
+master data and ERP events from synthetic_entities_dataset/, for the object
+timeline. Writes out/demo/seed.json with the IDs the screenshot script opens.
 
     DEMO_PASSWORD=… ../../backend/.venv/bin/python seed.py
 
@@ -28,7 +29,7 @@ import yaml
 HERE = Path(__file__).parent
 REPO = HERE.parent.parent
 EVAL = REPO / "eval"
-BASE = "http://localhost:8091"
+BASE = os.environ.get("DEMO_API", "http://localhost:8091")
 GROUP = "cn={},ou=groups,dc=lancy,dc=test"
 
 KBS = {
@@ -37,6 +38,23 @@ KBS = {
     "sds": {"title": "Safety data sheets", "groups": ["qm", "hr"], "manifest": "sds.manifest.yaml",
             "filters": ["document_type", "language"]},
 }
+
+# The object timeline's knowledge base. The dataset's ERP events stop at the return; these carry
+# the story of M47119 on as its documents tell it (the pilot delivered after the first-article
+# inspection, 38 parts replaced free of charge), with the invoices the sales figures come from.
+OBJECTS = {"kb": "parts", "title": "Parts and projects", "groups": ["qm"]}
+ERP_EVENTS = [  # day, category, number, text, pieces, CHF, what it refers to
+    ("2024-06-24", "delivery", "DN-2024-0988", "50 pcs of M47119 delivered to Helvetia MedTech AG", 50, None, "SO-2023-70112"),
+    ("2024-06-27", "invoice", "INV-2024-0988", "Pilot order of M47119", None, 24500, "SO-2023-70112"),
+    ("2025-07-07", "invoice", "INV-2025-1187", "200 pcs of M47119", None, 88000, "SO-2025-88412"),
+    ("2025-08-04", "complaint", "CPL-2025-019", "Leakage at the valve bore reported by Helvetia MedTech AG", 38, None, "SO-2025-88412"),
+    ("2025-09-22", "credit_note", "CN-2025-0077", "Incoming inspection at the customer for RMA-2025-019", None, 1900, "SO-2025-88412"),
+    ("2026-02-19", "delivery", "DN-2026-0214", "38 pcs of M47119 delivered as free replacement", 38, None, "SO-2025-88412"),
+    ("2026-04-14", "sales_order", "SO-2026-91530", "220 pcs of M47119 ordered by Helvetia MedTech AG", 220, 99000, None),
+    ("2026-06-08", "production_batch", "B-2026-033", "224 pcs of M47119 started, bore measured 100 % after coating", 224, None, "SO-2026-91530"),
+    ("2026-07-02", "delivery", "DN-2026-1093", "220 pcs of M47119 delivered to Helvetia MedTech AG", 220, None, "SO-2026-91530"),
+    ("2026-07-06", "invoice", "INV-2026-1093", "220 pcs of M47119", None, 99000, "SO-2026-91530"),
+]
 
 CHAINS: dict[str, list[str]] = {}  # dmsf-01 → its questions in order
 for q in yaml.safe_load((EVAL / "golden/dms-followups.yaml").read_text())["questions"]:
@@ -159,6 +177,32 @@ def analyse(anna: httpx.Client) -> dict[str, str]:
     return jobs
 
 
+def add_objects(admin: httpx.Client, token: str) -> None:
+    """The third knowledge base with its objects, ERP events and documents, sales figures shown,
+    the facts and context briefs written now instead of overnight, in English."""
+    admin.put("/admin/entity-settings", json={"sales_figures": True}).raise_for_status()
+    window = admin.get("/admin/night-window").raise_for_status().json()
+    admin.put("/admin/night-window", json=window | {"brief_language": "en"}).raise_for_status()
+    subprocess.run([sys.executable, "push_entities.py", "--kb", OBJECTS["kb"], "--title", OBJECTS["title"],
+                    *(a for g in OBJECTS["groups"] for a in ("--group", GROUP.format(g)))],
+                   cwd=EVAL, check=True, env=os.environ | {"LANCY_NEXT_URL": BASE, "LANCY_TOKEN": token})
+    admin.post("/entity-events/bulk", json={"items": [
+        {"external_id": number, "event_date": day, "category": category, "summary": text,
+         "quantity": pieces, "unit": "pcs" if pieces else None, "value": value, "currency": "CHF" if value else None,
+         "entities": [{"type": "project", "key": "M47119"}, {"type": "customer", "key": "C-1040"}],
+         "references": [{"ref": number, "ref_type": category},
+                        *([{"ref": order, "ref_type": "sales_order"}] if order else [])]}
+        for day, category, number, text, pieces, value, order in ERP_EVENTS
+    ]}).raise_for_status()
+    admin.post(f"/admin/kbs/{OBJECTS['kb']}/entities/summarize").raise_for_status()
+    admin.post("/admin/entity-queue/run-now").raise_for_status()
+    while any((queue := admin.get("/admin/entity-queue").raise_for_status().json())["queued"].values()) or queue["running"]:
+        time.sleep(5)
+    if failed := admin.get("/admin/entity-queue", params={"finished": "failed"}).raise_for_status().json()["finished"]:
+        sys.exit(f"{len(failed)} entity jobs failed: {failed[0]}")
+    print(f"{OBJECTS['kb']}: objects, events and briefs ready", flush=True)
+
+
 def main() -> None:
     out = HERE / "out/demo/seed.json"
     seeded = json.loads(out.read_text()) if out.exists() else {}
@@ -170,6 +214,11 @@ def main() -> None:
         out.write_text(json.dumps(seeded, indent=1))
     if "jobs" not in seeded:
         seeded["jobs"] = analyse(anna)
+        out.write_text(json.dumps(seeded, indent=1))
+    # Last, so the statistics and conversations above are on the two document corpora.
+    if "objects" not in seeded:
+        add_objects(admin, admin.headers["Authorization"].removeprefix("Bearer "))
+        seeded["objects"] = OBJECTS["kb"]
         out.write_text(json.dumps(seeded, indent=1))
     print(f"Wrote {out}")
 

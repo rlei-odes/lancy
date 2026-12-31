@@ -24,7 +24,7 @@ time. The answers are the LLM's, so their wording varies from run to run.
 cd tools/screenshots
 cp demo.env.example demo.env    # optional: the GPU machine by IP, a shared parse cache
 ./demo.sh start                 # API on 8091, frontend on 3001, index lancy-demo
-DEMO_PASSWORD=… ../../backend/.venv/bin/python seed.py    # 25–30 minutes
+DEMO_PASSWORD=… ../../backend/.venv/bin/python seed.py    # 45–55 minutes
 npm ci && npm run install-browser
 DEMO_PASSWORD=… npm run shots
 SHOTS=chat,probe DEMO_PASSWORD=… npm run shots             # only these
@@ -42,7 +42,10 @@ SHOTS=chat,probe DEMO_PASSWORD=… npm run shots             # only these
   token; then Anna's conversations, each question answered in full before the next is asked:
   single questions (one in agent mode, one under a filter, one with superseded revisions, one
   the documents cannot answer) and four-turn follow-up chains from
-  `eval/golden/dms-followups.yaml`; finally two batch analyses, run to the end. It writes the
+  `eval/golden/dms-followups.yaml`; two batch analyses, run to the end; finally the knowledge
+  base *Parts and projects* with the parts, customers, ERP events and documents of
+  `synthetic_entities_dataset/`, a few more events for the timeline, sales figures shown, and the
+  context briefs written in English at once. It writes the
   IDs the screenshots open to `out/demo/seed.json`, and adds nothing that is there already when
   run again.
 - `shots.mjs` takes one screenshot per feature into `out/features/<name>.png`, cropped to the

@@ -19,7 +19,7 @@ const out = new URL('./out/', import.meta.url).pathname
 const only = process.env.SHOTS?.split(',')
 const password = process.env.DEMO_PASSWORD
 if (!password) throw new Error('DEMO_PASSWORD is not set (the LDAP test directory password)')
-const seed = JSON.parse(await readFile(new URL('./out/demo/seed.json', import.meta.url), 'utf8'))
+const seed = JSON.parse(await readFile(new URL('./out/demo/seed.json', import.meta.url), 'utf8').catch(() => '{}'))
 const conversation = (name) => `/c/${seed.conversations?.[name]}` // undefined until seed.py has asked
 
 const ANNA = 'anna' // Anna Muster, quality engineer (group qm)
@@ -34,8 +34,8 @@ const column = (page) => page.locator('main > section')
 const panel = (page) => page.locator('main > aside')
 // A page's content in its section, without the empty space below it.
 const content = (page) => column(page).locator(':scope > div').first()
-// The chat's composer: the last part of a section with a header (the chat page's).
-const composer = (page) => page.locator('main > section:has(> header) > *:last-child')
+// The chat's composer: the last part of a section with a header (the chat page's); in a search, that is the results.
+const composer = (page) => page.locator('main > section:has(> header) > *:last-child:has(textarea)')
 const turns = (page) => column(page).locator('div.max-w-\\[760px\\] > div')
 const chips = (page) => column(page).locator('button.bg-primary\\/10')
 const tab = (page, name) => page.getByRole('tab', { name }).or(page.getByRole('button', { name, exact: true })).first().click()
@@ -57,6 +57,14 @@ async function chooseTwo(page) {
   await page.waitForTimeout(400)
 }
 
+// An object's page with its timeline, on the knowledge base seed.py gives the objects.
+const object = (type, key) => `/entities/${type}/${key}?kb=parts`
+const track = (page) => page.getByRole('group', { name: 'The last two years' })
+async function timeline(page) {
+  await track(page).waitFor({ timeout: 30_000 })
+  await page.waitForTimeout(500)
+}
+
 // A conversation's answers are loaded and rendered.
 async function answers(page) {
   await chips(page).first().waitFor({ timeout: 30_000 })
@@ -65,7 +73,7 @@ async function answers(page) {
 
 // One entry per shot: the user, the page, `prepare` for the state shown, and `crop`, the
 // element or elements whose bounding box is saved; `maxHeight` ends a crop that would reach the
-// bottom of the window; `width`, `height` the window where 1440×900 does not fit the part shown.
+// bottom of the window; `pad` its margin where a neighbour is closer than PAD; `width`, `height` the window where 1440×900 does not fit the part shown.
 const shots = [
   // Answers you can check
   {
@@ -224,6 +232,63 @@ const shots = [
     },
     crop: (page) => composer(page),
   },
+  // Objects from the ERP
+  {
+    name: 'timeline',
+    website: true,
+    user: ANNA,
+    path: object('project', 'M47119'),
+    // The return of 2025 chosen (one mark with the complaint a week before it): the events of its
+    // order marked on the track.
+    prepare: async (page) => {
+      await timeline(page)
+      await track(page).locator('button[title*="Return, 38 pcs"]').click()
+    },
+    crop: (page) => page.locator('main'),
+  },
+  {
+    name: 'timeline-lanes',
+    user: ANNA,
+    path: object('project', 'M47119'),
+    height: 1500,
+    // 2025: the order, its delivery, the complaint and the return beside the documents about them.
+    prepare: timeline,
+    crop: (page) => page.getByRole('region', { name: '2025' }),
+    pad: 6,
+  },
+  {
+    name: 'timeline-years',
+    user: ANNA,
+    path: object('project', 'M47119'),
+    height: 1500,
+    // The year lines alone, all closed: quantities, sales, orders and documents per year.
+    prepare: async (page) => {
+      await timeline(page)
+      for (const year of ['2026', '2025']) await page.getByRole('region', { name: year }).getByRole('button', { expanded: true }).first().click()
+    },
+    crop: (page) => ['2026', '2023'].map((year) => page.getByRole('region', { name: year })),
+  },
+  {
+    name: 'search-objects',
+    website: true,
+    user: ANNA,
+    path: '/search?kb=parts',
+    // The order number leads to the part and the customer it was for.
+    prepare: (page) => searchFor(page, 'SO-2025-88412 leakage'),
+    crop: (page) => column(page),
+  },
+  {
+    name: 'mention',
+    user: ANNA,
+    path: '/?kb=parts',
+    // Typing @ in the composer offers the objects to ask about.
+    prepare: async (page) => {
+      await composer(page).getByRole('textbox').fill('@M47')
+      await page.getByRole('option').first().waitFor()
+      await page.waitForTimeout(300)
+    },
+    crop: (page) => [page.getByRole('listbox'), composer(page)],
+  },
   // Explorer
   {
     name: 'probe',
@@ -311,6 +376,14 @@ const shots = [
     prepare: (page) => page.getByRole('button', { name: /Machine documentation/ }).click(),
     crop: (page) => page.locator('div.rounded-xl', { has: page.getByRole('button', { name: /Machine documentation/ }) }).last(),
   },
+  {
+    name: 'admin-entities',
+    user: CARLA,
+    path: '/admin/entities',
+    height: 1300,
+    // Down to the briefs; the table of objects below them is left out.
+    crop: (page) => [content(page).getByRole('heading', { name: 'Entities', exact: true }), content(page).locator(':scope > div.rounded-xl').nth(2)],
+  },
   { name: 'admin-documents', user: CARLA, path: '/admin/documents', height: 1100, crop: (page) => content(page) },
   { name: 'admin-tokens', user: CARLA, path: '/admin/tokens', crop: (page) => content(page) },
   { name: 'admin-stats', website: true, user: CARLA, path: '/admin/stats', height: 1100, crop: (page) => content(page) },
@@ -347,7 +420,7 @@ const shots = [
 
 // The bounding box of the elements, with a margin, within the window and no taller than
 // `maxHeight`.
-async function box(page, crop, { maxHeight = Infinity } = {}) {
+async function box(page, crop, { maxHeight = Infinity, pad = PAD } = {}) {
   // A chat page's composer stays at the bottom, over the turns: a crop ends above it.
   // (A crop that includes the composer is left whole.)
   const below = (await composer(page).count()) ? await composer(page).boundingBox() : null
@@ -369,11 +442,11 @@ async function box(page, crop, { maxHeight = Infinity } = {}) {
     boxes.push(b)
   }
   const { width, height } = page.viewportSize()
-  const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - PAD)
-  const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - PAD)
-  const right = Math.min(width, Math.max(...boxes.map((b) => b.x + b.width)) + PAD)
+  const x = Math.max(0, Math.min(...boxes.map((b) => b.x)) - pad)
+  const y = Math.max(0, Math.min(...boxes.map((b) => b.y)) - pad)
+  const right = Math.min(width, Math.max(...boxes.map((b) => b.x + b.width)) + pad)
   const covered = below && boxes.every((b) => b.y < below.y) ? below.y : height
-  const bottom = Math.min(height, covered, y + maxHeight, Math.max(...boxes.map((b) => b.y + b.height)) + PAD)
+  const bottom = Math.min(height, covered, y + maxHeight, Math.max(...boxes.map((b) => b.y + b.height)) + pad)
   return { x, y, width: right - x, height: bottom - y }
 }
 

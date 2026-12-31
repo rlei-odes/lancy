@@ -93,7 +93,7 @@ stop)
     ;;
 reset)
     stop
-    curl -fs -X DELETE "$OPENSEARCH_URL/$INDEX" > /dev/null && echo "index $INDEX deleted" || echo "no index $INDEX"
+    curl -fs -X DELETE "$OPENSEARCH_URL/$INDEX,$INDEX-entities?ignore_unavailable=true" > /dev/null && echo "index $INDEX deleted" || echo "no index $INDEX"
     rm -rf "$demo"
     echo "out/demo removed"
     ;;

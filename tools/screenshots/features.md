@@ -9,9 +9,10 @@ feature is built on, and how it compares with Lancy 0.x, is in
 The screenshots are taken by `shots.mjs` (README.md) from the demo instance: Anna Muster (quality
 engineer, group `qm`) asks in English, the website's language; Carla Admin administers; Ben
 Beispiel (group `hr`, the safety data sheets only) asks in German for the German interface. The knowledge bases are the synthetic corpora
-of the eval: *Machine documentation* (the DMS corpus, 72 documents of the fictional Kandria
-Foodtec AG: manuals, 8D reports, SOPs, change notices, service reports, in four languages) and
-*Safety data sheets* (20 sheets). Website shots are pairs, light and dark, of the whole window
+of the eval, and of the synthetic ERP data for the object timeline: *Machine documentation* (the DMS corpus, 72 documents of the fictional Kandria
+Foodtec AG: manuals, 8D reports, SOPs, change notices, service reports, in four languages),
+*Safety data sheets* (20 sheets) and *Parts and projects* (30 documents on six parts of four
+customers, with their orders, deliveries, returns and invoices). Website shots are pairs, light and dark, of the whole window
 (`out/website/<name>-light.png`, `-dark.png`); feature shots are cropped to the part that shows
 the feature, light, at twice the pixel density (`out/features/<name>.png`).
 
@@ -38,7 +39,16 @@ the feature, light, at twice the pixel density (`out/features/<name>.png`).
 | Document search | Everyone | A new inquiry is a question or a search. The search lists the documents that match, best first, with their type, DMS ID, release date and best passage, the search words marked; a click shows the passages found in a document, and the viewer opens it at them. Documents whose name or DMS ID the search names come first. | `search` (website) | The documents found for the belt tension, the change notice ECN-2026-016 selected and its passages beside the results. |
 | Ask about chosen documents | Quality engineers | Up to ten documents checked in the search, or one from an answer's documents, become a chat answered from them alone: read in full when they fit, else searched, and the answer says which. | `search-choose`, `ask-documents` | Two documents checked and the bar that asks about them; the composer of the new inquiry about them, its scope and the note that they will be read in full. |
 
-## 3. Explorer: search made visible
+## 3. Objects from the ERP
+
+| Feature | Who benefits | What it gives them | Screenshot | Shows |
+|---|---|---|---|---|
+| Object timeline | Quality engineers, sales | Everything about a part or a customer on one page: a brief of where it stands, its ERP events beside the documents written about it, month by month; choosing an event marks the others of its order. | `timeline` (website), `timeline-lanes` | The valve housing M47119, its return of 2025 chosen; the year 2025 in full. |
+| Years at a glance | Quality engineers, sales | Per year what was delivered less what came back, the orders and documents; the sales where the admin shows them. A year opens to its events. | `timeline-years` | The years 2023 to 2026 of M47119. |
+| Objects in the search | Everyone | A search also finds the parts and customers it names, or its documents are about; a click opens their timeline. | `search-objects` (website) | The search "SO-2025-88412 leakage": the order number leads to the part and its customer, above the documents. |
+| Ask about an object | Everyone | `@` and a number, name or customer's part number ties a question to that object: answered from its documents, master data and ERP events. | `mention` | The composer offering the parts that start with M47. |
+
+## 4. Explorer: search made visible
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|
@@ -46,7 +56,7 @@ the feature, light, at twice the pixel density (`out/features/<name>.png`).
 | Chunk browser | Admins | A document's chunks as indexed: sizes, headings, text. | `chunks` | The chunks of one 8D report. |
 | Knowledge base statistics | Admins | Chunk sizes, chunks per document, the chunks too long or too short. | `kb-stats` | The statistics of *Machine documentation*. |
 
-## 4. Batch analysis
+## 5. Batch analysis
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|
@@ -54,12 +64,13 @@ the feature, light, at twice the pixel density (`out/features/<name>.png`).
 | Question sets | Quality engineers | Questions saved under a name and used again. | `question-sets` | A new analysis with the saved set "8D review". |
 | Direct mode | Quality engineers | One instruction applied to each document, such as a summary; the results downloaded as Markdown. | `batch-direct` | Three SOPs summarised for the weekly quality meeting. |
 
-## 5. Administration
+## 6. Administration
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|
 | Knowledge bases and access | Admins | Knowledge bases granted to directory groups; nobody else sees them. | `admin-kbs` | The two knowledge bases with their groups. |
 | Filters per knowledge base | Admins | The metadata fields a knowledge base offers as filters, and those a push must carry. | `admin-filters` | The filters of *Machine documentation*. |
+| Objects and ERP data | Admins | The types of objects with their number patterns, the state of their briefs; whether sales figures are shown. | `admin-entities` | The *Entities* page with the types project and customer. |
 | Documents | Admins | Every pushed version with its state, quality warnings and errors; upload by hand, set invalid, delete. | `admin-documents` | The documents of *Machine documentation*, revisions and states. |
 | API tokens | Admins, integrators | Tokens limited to knowledge bases and endpoints, for the DMS and scripts. | `admin-tokens` | The token of the DMS connector with its scopes. |
 | Statistics | Admins | Answers per day, speed, logins, ingestion, the database and index; the server's version and uptime. | `admin-stats` (website) | The statistics after Anna's questions. |
@@ -68,7 +79,7 @@ the feature, light, at twice the pixel density (`out/features/<name>.png`).
 | Data retention | Admins | How long chats, answer records and log entries are kept. | `admin-retention` | The retention page. |
 | Login | Admins | The company directory over LDAP or OpenID Connect, checked before it is saved. | `admin-login` | The LDAP settings of the demo directory. |
 
-## 6. For everyone
+## 7. For everyone
 
 | Feature | Who benefits | What it gives them | Screenshot | Shows |
 |---|---|---|---|---|
