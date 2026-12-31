@@ -191,6 +191,7 @@ export const de: Record<Key, string> = {
     "answer.parts": "Teile der Frage",
     "answer.partMissing": "nicht gefunden",
     "answer.stoppedAtLimit": "Beim Suchlimit beendet.",
+    "answer.quoteNotFound": "Dieses Zitat steht nicht wörtlich in der Passage:",
     "answer.endedByUser": "Suche vorzeitig beendet mit «Jetzt antworten».",
     "answer.endedByTimeout": "Suche am Zeitlimit beendet; die Modelle sind möglicherweise ausgelastet.",
     "viewer.open": "Dokument öffnen",

@@ -184,6 +184,7 @@ export const en = {
     "answer.parts": "Parts of the question",
     "answer.partMissing": "not found",
     "answer.stoppedAtLimit": "Stopped at the search limit.",
+    "answer.quoteNotFound": "This quote does not occur word for word in the passage:",
     "answer.endedByUser": "Search ended early with “Answer now”.",
     "answer.endedByTimeout": "Search ended at its time limit; the models may be busy.",
     "viewer.open": "Open the document",

@@ -11,6 +11,7 @@ import {
     linkHandles,
     marked,
     markedWords,
+    missingQuotes,
     pages,
     snippet,
 } from "@/lib/sources";
@@ -21,6 +22,18 @@ describe("fileName", () => {
     });
     it("keeps a corpus file name with a bare % as it is", () => {
         expect(fileName("sds/de/SDS_NaOH_50%.pdf")).toBe("SDS_NaOH_50%.pdf");
+    });
+});
+
+describe("missingQuotes", () => {
+    it("names the quotes not found, by source; an unchecked one is not missing", () => {
+        const found = missingQuotes([
+            { source: "S1", quote: "a", quote_found: true },
+            { source: "S1", quote: "b", quote_found: false },
+            { source: "S2", quote: "c", quote_found: true },
+            { source: "S3", quote: "d" },
+        ]);
+        expect([...found]).toEqual([["S1", ["b"]]]);
     });
 });
 

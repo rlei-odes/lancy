@@ -5,7 +5,7 @@ import { AlertTriangle, Bug, Check, ChevronDown, ChevronRight, Copy, Download, F
 import { Answer, api, Layout, LlmIo, LlmMessage, Source, Step } from "@/lib/api";
 import { Key, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import { documents, fileName, linkHandles } from "@/lib/sources";
+import { documents, fileName, linkHandles, missingQuotes } from "@/lib/sources";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { InlineMarkdown } from "@/components/markdown";
@@ -20,8 +20,9 @@ const ENDED_EARLY: Record<string, Key> = {
 const iconButton = "flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] text-muted-foreground hover:bg-muted hover:text-foreground";
 
 /** A citation in the answer: its handle as in the documents panel (S1), or the document's name, as chosen in the user
- *  menu (useCitationStyle); the name, page and the passage's beginning on hover. Opens the passage in the panel. */
-function CitationChip({ source, onOpen }: { source: Source; onOpen: () => void }) {
+ *  menu (useCitationStyle); the name, page and the passage's beginning on hover. Opens the passage in the panel. Red
+ *  with an exclamation mark when a quote given for it (`missing`) does not occur in the passage. */
+function CitationChip({ source, missing = [], onOpen }: { source: Source; missing?: string[]; onOpen: () => void }) {
     const { t } = useI18n();
     const old = source.superseded || source.invalid;
     const name = fileName(source.doc);
@@ -30,23 +31,31 @@ function CitationChip({ source, onOpen }: { source: Source; onOpen: () => void }
         <button
             type="button"
             onClick={onOpen}
-            title={`${name}${page}\n\n${source.text.slice(0, 300)}`}
-            aria-label={`${source.handle}: ${name}`}
+            title={`${name}${page}\n\n${
+                missing.length ? `${t("answer.quoteNotFound")}\n${missing.map((q) => `«${q}»`).join("\n")}` : source.text.slice(0, 300)
+            }`}
+            aria-label={`${source.handle}: ${name}${missing.length ? `. ${t("answer.quoteNotFound")}` : ""}`}
             className={cn(
                 "inline-flex max-w-[16rem] items-center gap-1 truncate rounded-full px-1.5 align-baseline text-[11px] font-medium leading-4",
                 "in-data-[citations=names]:rounded-md in-data-[citations=names]:text-[13px] in-data-[citations=names]:leading-5",
-                old ? "bg-warning-background text-warning" : "bg-primary/10 text-primary hover:bg-primary/20",
+                missing.length
+                    ? "bg-destructive/15 text-destructive hover:bg-destructive/25"
+                    : old
+                      ? "bg-warning-background text-warning"
+                      : "bg-primary/10 text-primary hover:bg-primary/20",
             )}
         >
             <span className="in-data-[citations=names]:hidden">{source.handle}</span>
             <span className="hidden truncate in-data-[citations=names]:inline">{name}</span>
+            {missing.length > 0 && <span className="shrink-0 font-bold">!</span>}
             {old && <span className="shrink-0">· {t(source.invalid ? "docs.invalid" : "docs.superseded")}</span>}
         </button>
     );
 }
 
-/** A claim as the answer sets it: its layout, its text (Markdown emphasis) and the handles it cites. */
-export type ClaimLike = { layout?: Layout; text: string; citations: { source: string }[] };
+/** A claim as the answer sets it: its layout, its text (Markdown emphasis) and what it cites; whether the quotes were
+ *  found is known once the answer is complete. */
+export type ClaimLike = { layout?: Layout; text: string; citations: { source: string; quote?: string; quote_found?: boolean }[] };
 
 type Block = { kind: "p" | "ul" | "ol"; claims: ClaimLike[] };
 
@@ -81,7 +90,8 @@ function ClaimText({ claim, byHandle, onOpen }: { claim: ClaimLike; byHandle: Ma
     const text = claim.text.trim();
     if (!handles.length) return <InlineMarkdown text={text} />;
     const [head, last] = splitLastWord(text);
-    const chip = (h: string) => <CitationChip key={h} source={byHandle.get(h)!} onOpen={() => onOpen(h)} />;
+    const missing = missingQuotes(claim.citations);
+    const chip = (h: string) => <CitationChip key={h} source={byHandle.get(h)!} missing={missing.get(h)} onOpen={() => onOpen(h)} />;
     return (
         <>
             {head && <InlineMarkdown text={head} />}

@@ -34,6 +34,14 @@ export function citedHandles(markdown: string): string[] {
     return out;
 }
 
+/** A claim's quotes that do not occur in the passage cited for them, by handle; none while the answer is written, as the
+ *  quotes are checked when it is complete. */
+export function missingQuotes(citations: { source: string; quote?: string; quote_found?: boolean }[]): Map<string, string[]> {
+    const out = new Map<string, string[]>();
+    for (const c of citations) if (c.quote_found === false) out.set(c.source, [...(out.get(c.source) ?? []), c.quote ?? ""]);
+    return out;
+}
+
 /** An open answer's Markdown with each cited handle as a link to `#cite-S3`, which the renderer turns into a chip. */
 export function linkHandles(markdown: string): string {
     return markdown.replace(HANDLES, (_, group: string) =>
