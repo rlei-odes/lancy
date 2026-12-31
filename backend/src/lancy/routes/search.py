@@ -290,13 +290,17 @@ class SearchUpdate(BaseModel):
     checked: list[str] | None = Field(default=None, max_length=scope.MAX_DOCUMENTS)
 
 
+# The best documents whose subjects show as objects; those further down are often about something else.
+OBJECT_DOCUMENTS = 5
+
+
 async def _search_with_objects(request: DocumentSearchRequest, metadata: filters.Filters) -> SavedSearchResult:
     """The app's search: the documents, and the master data objects they and
     the query lead to. Not in the route API tokens use, whose `search` scope
     does not cover master data."""
     found = await _search_documents(request, metadata)
     objects = await asyncio.to_thread(entities.objects_for_search, request.kb, request.query,
-                                      [d.doc for d in found.documents])
+                                      [d.doc for d in found.documents[:OBJECT_DOCUMENTS]])
     return SavedSearchResult(**found.model_dump(), objects=[ObjectHit(**o) for o in objects])
 
 

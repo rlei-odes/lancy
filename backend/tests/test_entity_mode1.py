@@ -306,6 +306,9 @@ def test_context_documents_keeps_old_erp_events_past_doc_event_limit(env):
     assert len(docs) == 1
     assert "SO-2023-OLDEST" in docs[0].content
     assert "Pilot order 50 pcs M47119" in docs[0].content
+    # The suggestions count ERP events, not the facts extracted from documents.
+    assert [s["events"] for s in entities.suggest("a", "M47119")] == [
+        len(entities.list_events("project", "M47119", "erp", "a"))]
 
 
 def test_agent_and_answer_receive_entity_scope_and_seeded_erp_context(client: TestClient, env, monkeypatch):

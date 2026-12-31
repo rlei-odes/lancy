@@ -1395,7 +1395,7 @@ def suggest(kb: str, query: str = "", type_: str | None = None, limit: int = 12)
             for r in con.execute(
                 f"""SELECT ee.entity_id, count(*)
                    FROM entity_event_entity ee JOIN entity_event ev ON ev.id = ee.event_id
-                   WHERE (ev.kb IS NULL OR ev.kb = ?) AND {_visible(con)}
+                   WHERE ev.origin = 'erp' AND (ev.kb IS NULL OR ev.kb = ?) AND {_visible(con)}
                    GROUP BY ee.entity_id""",
                 (kb,),
             ).fetchall()
