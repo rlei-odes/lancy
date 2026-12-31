@@ -10,6 +10,7 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/cn";
 import { citations, citedHandles, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
 import { errorText } from "@/components/admin-ui";
+import { Handle } from "@/components/handle";
 import { InlineMarkdown, PassageMarkdown } from "@/components/markdown";
 import { ParsedRegion, ParsedView } from "@/components/parsed-view";
 import { PdfPages, Region } from "@/components/pdf-pages";
@@ -36,7 +37,9 @@ function EntryButton({ entry, active, note, onClick }: { entry: Entry; active: b
             )}
         >
             <span className="flex items-baseline gap-2 text-[12px] text-muted-foreground">
-                <span className="font-mono">{entry.handle}</span>
+                <span className="font-mono">
+                    <Handle handle={entry.handle} />
+                </span>
                 {where && <span className="whitespace-nowrap">{t("docs.pages", { pages: where })}</span>}
                 {entry.source.headings.length > 0 && <span className="min-w-0 truncate">{entry.source.headings.at(-1)}</span>}
             </span>
@@ -74,9 +77,12 @@ function Passages({ entries, active, quotes }: { entries: Entry[]; active: strin
                         )}
                     >
                         <div className="mb-1 text-[12px] text-muted-foreground">
-                            <span className="font-mono">{e.handle}</span> {e.source.headings.join(" › ")}
+                            <span className="font-mono">
+                                <Handle handle={e.handle} />
+                            </span>{" "}
+                            {e.source.headings.join(" › ")}
                         </div>
-                        <div className="text-[14px] leading-relaxed [overflow-wrap:break-word]">
+                        <div className="document-text text-[14px] leading-relaxed [overflow-wrap:break-word]">
                             <PassageMarkdown text={e.source.text} quotes={quotes.get(e.handle) ?? []} />
                         </div>
                     </div>

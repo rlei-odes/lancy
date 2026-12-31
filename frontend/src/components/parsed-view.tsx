@@ -178,7 +178,7 @@ export function ParsedView({
                 return (
                     <section
                         key={part}
-                        className="flex flex-col gap-2 rounded-xl border border-border bg-card px-6 py-5 text-[15px] leading-relaxed"
+                        className="document-text flex flex-col gap-2 rounded-xl border border-border bg-card px-6 py-5 text-[15px] leading-relaxed"
                     >
                         {p.attachment && (
                             <div className="mb-2 text-[12px] font-medium text-muted-foreground">

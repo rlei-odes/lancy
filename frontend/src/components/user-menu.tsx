@@ -7,6 +7,7 @@ import { Me } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { CitationStyle, CyberFont, Theme, useCitationStyle, useCyberFont, useTheme } from "@/lib/theme";
+import { Handle } from "@/components/handle";
 import { useDismiss } from "@/lib/use-dismiss";
 
 const item = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-muted";
@@ -17,7 +18,13 @@ const THEMES = [
     { theme: "dark", icon: Moon, key: "menu.themeDark" },
 ] as const satisfies readonly { theme: Theme; icon: unknown; key: string }[];
 
-// How long Dark is held to switch the cyber theme on or off.
+/** Light's and Dark's hidden variants: a long press switches between the two. */
+const VARIANTS = {
+    light: { theme: "paper", key: "menu.themePaper" },
+    dark: { theme: "cyber", key: "menu.themeCyber" },
+} as const;
+
+// How long Light or Dark is held to switch its variant on or off.
 const LONG_PRESS_MS = 700;
 
 /** The user's name at the bottom of the sidebar; opens the theme, language, administration (admins) and log out. */
@@ -33,13 +40,14 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
     const [theme, setTheme] = useTheme();
     const [cyberFont, setCyberFont] = useCyberFont();
     const [citations, setCitations] = useCitationStyle();
-    // A long press on Dark toggles the cyber theme; the click that ends it is then not a click on Dark.
+    // A long press on Light or Dark toggles its variant; the click that ends it is then not a click on the button.
     const press = useRef<{ timer?: number; fired: boolean }>({ fired: false });
-    const startPress = () => {
+    const startPress = (value: keyof typeof VARIANTS) => {
         press.current.fired = false;
         press.current.timer = window.setTimeout(() => {
             press.current.fired = true;
-            setTheme(theme === "cyber" ? "dark" : "cyber");
+            const variant = VARIANTS[value].theme;
+            setTheme(theme === variant ? value : variant);
         }, LONG_PRESS_MS);
     };
     const endPress = () => window.clearTimeout(press.current.timer);
@@ -61,9 +69,11 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                 <div className="absolute bottom-full left-0 right-0 mb-2 flex flex-col rounded-lg border border-border bg-card p-1 shadow-lg">
                     <div role="radiogroup" aria-label={t("menu.theme")} className="m-1 flex gap-1 rounded-md bg-muted p-1">
                         {THEMES.map(({ theme: value, icon: Icon, key }) => {
-                            // Cyber shows as Dark, renamed: it is Dark's hidden variant.
-                            const checked = theme === value || (value === "dark" && theme === "cyber");
-                            const label = value === "dark" && theme === "cyber" ? t("menu.themeCyber") : t(key);
+                            // A variant shows as its button, renamed.
+                            const variant = value === "system" ? undefined : VARIANTS[value];
+                            const varied = variant?.theme === theme;
+                            const checked = theme === value || varied;
+                            const label = t(variant && varied ? variant.key : key);
                             return (
                                 <button
                                     key={value}
@@ -72,11 +82,11 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                                     aria-checked={checked}
                                     title={label}
                                     onClick={() => {
-                                        if (value === "dark" && press.current.fired) press.current.fired = false;
+                                        if (press.current.fired) press.current.fired = false;
                                         else setTheme(value);
                                     }}
-                                    {...(value === "dark" && {
-                                        onPointerDown: startPress,
+                                    {...(value !== "system" && {
+                                        onPointerDown: () => startPress(value),
                                         onPointerUp: endPress,
                                         onPointerLeave: abandonPress,
                                         onPointerCancel: abandonPress,
@@ -135,7 +145,7 @@ export function UserMenu({ me, onLogout, here }: { me: Me; onLogout: () => void;
                                     citations === style ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground",
                                 )}
                             >
-                                {t(style === "short" ? "menu.citationsShort" : "menu.citationsNames")}
+                                {style === "short" ? <Handle handle={t("menu.citationsShort")} /> : t("menu.citationsNames")}
                             </button>
                         ))}
                     </div>

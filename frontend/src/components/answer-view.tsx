@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { documents, fileName, linkHandles, missingQuotes } from "@/lib/sources";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Handle } from "@/components/handle";
 import { InlineMarkdown } from "@/components/markdown";
 
 /** Why the agent stopped searching before it was done, by exit reason. */
@@ -36,16 +37,18 @@ function CitationChip({ source, missing = [], onOpen }: { source: Source; missin
             }`}
             aria-label={`${source.handle}: ${name}${missing.length ? `. ${t("answer.quoteNotFound")}` : ""}`}
             className={cn(
-                "inline-flex max-w-[16rem] items-center gap-1 truncate rounded-full px-1.5 align-baseline text-[11px] font-medium leading-4",
+                "cite-chip inline-flex max-w-[16rem] items-center gap-1 truncate rounded-full px-1.5 align-baseline text-[11px] font-medium leading-4",
                 "in-data-[citations=names]:rounded-md in-data-[citations=names]:text-[13px] in-data-[citations=names]:leading-5",
                 missing.length
                     ? "bg-destructive/15 text-destructive hover:bg-destructive/25"
                     : old
                       ? "bg-warning-background text-warning"
-                      : "bg-primary/10 text-primary hover:bg-primary/20",
+                      : "cite-chip-plain bg-primary/10 text-primary hover:bg-primary/20",
             )}
         >
-            <span className="in-data-[citations=names]:hidden">{source.handle}</span>
+            <span className="in-data-[citations=names]:hidden">
+                <Handle handle={source.handle} />
+            </span>
             <span className="hidden truncate in-data-[citations=names]:inline">{name}</span>
             {missing.length > 0 && <span className="shrink-0 font-bold">!</span>}
             {old && <span className="shrink-0">· {t(source.invalid ? "docs.invalid" : "docs.superseded")}</span>}

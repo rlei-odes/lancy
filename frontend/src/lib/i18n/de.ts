@@ -386,6 +386,7 @@ export const de: Record<Key, string> = {
     "menu.themeSystem": "System",
     "menu.themeLight": "Hell",
     "menu.themeDark": "Dunkel",
+    "menu.themePaper": "Papier",
     "menu.themeCyber": "Cyber",
     "menu.font": "Schrift",
     "menu.fontMono": "Mono",

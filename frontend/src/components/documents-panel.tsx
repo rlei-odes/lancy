@@ -7,6 +7,7 @@ import { Answer, Source } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { alsoIn, citations, dmsLinkTarget, dmsUrl, documents, fileName, pages } from "@/lib/sources";
+import { Handle } from "@/components/handle";
 import { PassageMarkdown } from "@/components/markdown";
 
 /** Shown whole up to this length; longer passages start clamped. */
@@ -59,12 +60,14 @@ export function Passage({
         <div
             ref={ref}
             className={cn(
-                "flex flex-col gap-1.5 rounded-lg border bg-background px-3 py-2.5",
+                "passage flex flex-col gap-1.5 rounded-lg border bg-background px-3 py-2.5",
                 focused ? "border-focus bg-focus/5 ring-[3px] ring-focus" : cited ? "border-primary" : "border-border",
             )}
         >
             <div className="flex items-start gap-2 text-[12px]">
-                <span className="font-mono text-muted-foreground">{source.handle}</span>
+                <span className="font-mono text-muted-foreground">
+                    <Handle handle={source.handle} />
+                </span>
                 <span className="min-w-0 flex-1 font-semibold">{heading}</span>
                 {where && <span className="shrink-0 text-muted-foreground">{where}</span>}
                 <Link
@@ -78,7 +81,7 @@ export function Passage({
             </div>
             <div
                 className={cn(
-                    "text-[14px] leading-relaxed [overflow-wrap:break-word]",
+                    "document-text text-[14px] leading-relaxed [overflow-wrap:break-word]",
                     clamped && "max-h-36 overflow-hidden [mask-image:linear-gradient(to_bottom,black_70%,transparent)]",
                 )}
             >
@@ -116,7 +119,7 @@ export function DocumentsPanel({
 
     if (!answer) {
         return (
-            <aside className="hidden w-[400px] shrink-0 flex-col border-l border-border bg-card lg:flex">
+            <aside className="documents-panel hidden w-[400px] shrink-0 flex-col border-l border-border bg-card lg:flex">
                 <div className="p-5 text-sm text-muted-foreground">{t("docs.none")}</div>
             </aside>
         );
@@ -136,7 +139,7 @@ export function DocumentsPanel({
         });
 
     return (
-        <aside className="hidden w-[400px] shrink-0 flex-col border-l border-border bg-card lg:flex">
+        <aside className="documents-panel hidden w-[400px] shrink-0 flex-col border-l border-border bg-card lg:flex">
             <header className="flex flex-col gap-3 border-b border-border px-5 py-4">
                 <h2 className="font-semibold">{t("docs.title")}</h2>
                 <div className="flex w-fit gap-1 rounded-lg bg-muted p-1 text-[13px]">

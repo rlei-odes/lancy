@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 
 /** The colour theme: the system's, or the user's choice, kept in this browser.
- *  "cyber" (lancy.tech's colours) is reached by a long press on Dark. */
-export type Theme = "system" | "light" | "dark" | "cyber";
+ *  "paper" (light grey, quotes in yellow) is reached by a long press on Light,
+ *  "cyber" (lancy.tech's colours) by one on Dark. */
+export type Theme = "system" | "light" | "dark" | "paper" | "cyber";
 /** The cyber theme's body text: monospaced as on lancy.tech, or the usual sans. */
 export type CyberFont = "mono" | "sans";
 /** How an answer names its sources: by handle ("S1"), or by file name. */
@@ -15,7 +16,7 @@ const FONT_KEY = "lancy.cyberFont";
 const CITATIONS_KEY = "lancy.citations";
 
 /** Applies the saved choices before the page is painted (inlined in the root layout), so a reload does not flash the other theme. */
-export const THEME_SCRIPT = `try{var d=document.documentElement,t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="dark"||t==="cyber")d.dataset.theme=t;if(localStorage.getItem("${FONT_KEY}")==="sans")d.dataset.cyberFont="sans";if(localStorage.getItem("${CITATIONS_KEY}")==="names")d.dataset.citations="names"}catch(e){}`;
+export const THEME_SCRIPT = `try{var d=document.documentElement,t=localStorage.getItem("${THEME_KEY}");if(t==="light"||t==="dark"||t==="paper"||t==="cyber")d.dataset.theme=t;if(localStorage.getItem("${FONT_KEY}")==="sans")d.dataset.cyberFont="sans";if(localStorage.getItem("${CITATIONS_KEY}")==="names")d.dataset.citations="names"}catch(e){}`;
 
 /** A choice kept in localStorage and mirrored as a data attribute on <html>;
  *  the default is neither stored nor set. */
@@ -55,7 +56,7 @@ function useStoredChoice<T extends string>(
     return [value, setValue];
 }
 
-const THEMES = ["system", "light", "dark", "cyber"] as const;
+const THEMES = ["system", "light", "dark", "paper", "cyber"] as const;
 const FONTS = ["mono", "sans"] as const;
 const CITATION_STYLES = ["short", "names"] as const;
 

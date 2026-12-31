@@ -378,6 +378,7 @@ export const en = {
     "menu.themeSystem": "System",
     "menu.themeLight": "Light",
     "menu.themeDark": "Dark",
+    "menu.themePaper": "Paper",
     "menu.themeCyber": "Cyber",
     "menu.font": "Font",
     "menu.fontMono": "Mono",
