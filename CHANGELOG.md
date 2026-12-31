@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.14.0](https://github.com/rlei-odes/lancy/compare/v0.13.0...v0.14.0) (2026-12-31)
+
+
+### Features
+
+* **backend,frontend:** object timeline with net quantities, ERP event types, optional sales figures and objects in search ([e9d12e7](https://github.com/rlei-odes/lancy/commit/e9d12e7d8dbd2f5427ee2283bc1d753bf2cfe5bb))
+* **docs:** screenshots of the object timeline, objects in search and ERP settings ([7c61c6a](https://github.com/rlei-odes/lancy/commit/7c61c6abcf4eed7348b6c03aefa98db72aadd9ec))
+* **frontend:** citations turn red when their quote is not in the source ([4008236](https://github.com/rlei-odes/lancy/commit/40082368369b07a3a79440c4f1185449ace930a1))
+
+
+### Bug Fixes
+
+* **backend:** count only ERP events in object suggestions, take search objects from the best documents ([3c56486](https://github.com/rlei-odes/lancy/commit/3c564864d86c37ae5f813f03287123e594415a1b))
+
 ## [0.13.0](https://github.com/rlei-odes/lancy/compare/v0.12.0...v0.13.0) (2026-12-26)
 
 
