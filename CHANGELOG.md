@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/rlei-odes/lancy/compare/v0.14.0...v0.15.0) (2026-12-31)
+
+
+### Features
+
+* **frontend:** hidden paper theme, light grey with quotes in yellow ([fcbd259](https://github.com/rlei-odes/lancy/commit/fcbd2599fe724e652fbc5002eda4613f931115db))
+
 ## [0.14.0](https://github.com/rlei-odes/lancy/compare/v0.13.0...v0.14.0) (2026-12-31)
 
 
