@@ -15,7 +15,7 @@ import {
     Search,
     X,
 } from "lucide-react";
-import { api, DocumentHit, DocumentSearch, Facet, Filters, Kb, MAX_SCOPE_DOCUMENTS, SavedSearch } from "@/lib/api";
+import { api, DocumentHit, DocumentSearch, Facet, Filters, Kb, MAX_SCOPE_DOCUMENTS, ObjectHit, SavedSearch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { startFilters } from "@/lib/default-filters";
@@ -23,6 +23,7 @@ import { formatDate, formatDateTime } from "@/lib/dates";
 import { dmsLinkTarget, dmsUrl, fileName, markedWords, snippet } from "@/lib/sources";
 import { Button, errorText } from "@/components/admin-ui";
 import { Options } from "@/components/composer";
+import { EntityIcon, entityHref } from "@/components/entity-icon";
 import { Passage } from "@/components/documents-panel";
 import { FilterButton } from "@/components/filter-bar";
 import { LoadingState } from "@/components/loading-state";
@@ -481,8 +482,48 @@ function ResultCard({
     );
 }
 
-/** The search's results: what it ran over, the documents the query names, then the documents found, best first. */
+/** The master data objects the search leads to, each opening its own page: those the query names, then those the
+ *  documents found are about. */
+function Objects({ objects, kb }: { objects: ObjectHit[]; kb: string }) {
+    const { t } = useI18n();
+    return (
+        <ul aria-label={t("search.objects")} className="grid gap-2 motion-safe:animate-rise sm:grid-cols-2">
+            {objects.map((o) => (
+                <li key={`${o.type}:${o.key}`}>
+                    <Link
+                        href={entityHref(kb, o.type, o.key)}
+                        title={t(o.named ? "search.objectNamed" : "search.objectFound")}
+                        className="flex h-full items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors hover:border-primary/50"
+                    >
+                        <span
+                            className={cn(
+                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                                o.named ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground",
+                            )}
+                        >
+                            <EntityIcon type={o.type} className="h-5 w-5" />
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                            <span className="truncate font-medium leading-snug">{o.label || o.key}</span>
+                            <span className="truncate text-[12px] text-muted-foreground">
+                                {o.type_label} {o.label && <span className="font-mono">{o.key}</span>}
+                            </span>
+                            <span className="truncate text-[12px] text-muted-foreground">
+                                {t("entity.docsCount", { count: o.documents })}
+                                {o.events > 0 && `, ${t("entity.eventsCount", { count: o.events })}`}
+                            </span>
+                        </span>
+                    </Link>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** The search's results: what it ran over, the objects it leads to, the documents the query names, then the documents
+ *  found, best first. */
 export function SearchResults({
+    kb,
     result,
     busy,
     error,
@@ -495,6 +536,7 @@ export function SearchResults({
     searchedAt,
     onAgain,
 }: {
+    kb: string;
     result: DocumentSearch | null;
     busy: boolean;
     error: string | null;
@@ -535,6 +577,7 @@ export function SearchResults({
                     </button>
                 )}
             </div>
+            {!!result.objects?.length && <Objects objects={result.objects} kb={kb} />}
             {result.named.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 motion-safe:animate-rise" title={t("search.namedHint")}>
                     <span className="text-[12px] text-muted-foreground">{t("search.named")}</span>

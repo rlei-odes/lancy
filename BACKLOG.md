@@ -1226,3 +1226,22 @@ and [docs/entities-api.md](docs/entities-api.md)). Open follow-ups:
 - [ ] **Non-Latin / truncation hygiene check in `eval/score_entity_briefs.py`:**
       Add an automated check flagging any stray boundary truncation or CJK
       artifact at `maxLength` boundaries in Layer 3 brief scoring.
+- [ ] **ERP amounts in answers:** `entities.context_documents` passes the LLM
+      each ERP event's text, not its quantity and value fields, so questions on
+      order values or units per year cannot be answered. Proposed: the last two
+      years with every event and its amounts, each earlier year as one summary
+      line (orders, quantities, documents, and sales when shown), as the timeline shows them
+      (`entities.years`). Score `eval/golden/entities.yaml` before and after,
+      with new questions on yearly sales and on details of earlier years, which
+      the summary no longer states.
+- [ ] **Sales figures by group:** the switch under Administration → Entities
+      shows them to every reader or to none. If some should see them, allow
+      groups; answers and per-KB briefs are then the hard part, since a brief
+      is written once for all readers.
+- [ ] **External ERP links:** objects and ERP events open in the ERP, by a URL
+      pushed through the API or one generated from a template per entity type
+      or event category and an ID field. A pushed URL wins over the template.
+- [ ] **Actions on timeline items:** make the cards clickable, or give them
+      buttons. To decide: what they lead to (document viewer, ERP link, a
+      question about the item) and what choosing an event on the track does
+      beyond highlighting its order.

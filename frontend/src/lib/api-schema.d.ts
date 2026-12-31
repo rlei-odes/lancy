@@ -284,6 +284,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/entity-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Entity Settings
+         * @description What readers get to see of master data objects and their ERP events.
+         */
+        get: operations["admin_entity_settings_api_v1_admin_entity_settings_get"];
+        /**
+         * Admin Set Entity Settings
+         * @description Show or leave out sales figures, from the next request on.
+         */
+        put: operations["admin_set_entity_settings_api_v1_admin_entity_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/entity-types/{type}": {
         parameters: {
             query?: never;
@@ -2135,8 +2159,8 @@ export interface paths {
         /**
          * Get Entity Timeline
          * @description Chronological Entity Timeline within one KB: master data header,
-         *     aliases, relations, precomputed brief, ERP + document events, and linked
-         *     documents.
+         *     aliases, relations, precomputed brief, ERP + document events, linked
+         *     documents, and the counts and sales of every year (`years`).
          */
         get: operations["get_entity_timeline_api_v1_kbs__kb__entities__type___key__timeline_get"];
         put?: never;
@@ -3225,6 +3249,11 @@ export interface components {
             /** Type Label */
             type_label?: string | null;
         };
+        /** EntitySettings */
+        EntitySettings: {
+            /** Sales Figures */
+            sales_figures: boolean;
+        };
         /** EntityTypeBody */
         EntityTypeBody: {
             /**
@@ -3288,6 +3317,8 @@ export interface components {
             };
             /** Category */
             category?: string | null;
+            /** Currency */
+            currency?: string | null;
             /** Entities */
             entities: components["schemas"]["EventEntityRef"][];
             /** Event Date */
@@ -3296,6 +3327,8 @@ export interface components {
             external_id: string;
             /** Kb */
             kb?: string | null;
+            /** Quantity */
+            quantity?: number | null;
             /**
              * References
              * @default []
@@ -3305,6 +3338,10 @@ export interface components {
             status?: string | null;
             /** Summary */
             summary: string;
+            /** Unit */
+            unit?: string | null;
+            /** Value */
+            value?: number | null;
         };
         /** EventEntityRef */
         EventEntityRef: {
@@ -3562,6 +3599,28 @@ export interface components {
              * @default Europe/Zurich
              */
             timezone: string;
+        };
+        /**
+         * ObjectHit
+         * @description A master data object beside the documents found (lancy.entities.objects_for_search).
+         */
+        ObjectHit: {
+            /** Documents */
+            documents: number;
+            /** Events */
+            events: number;
+            /** Key */
+            key: string;
+            /** Label */
+            label?: string | null;
+            /** Named */
+            named: boolean;
+            /** Status */
+            status?: string | null;
+            /** Type */
+            type: string;
+            /** Type Label */
+            type_label: string;
         };
         /**
          * OtherDocument
@@ -3893,11 +3952,29 @@ export interface components {
             kb: string;
             /** Query */
             query: string;
-            result: components["schemas"]["DocumentSearchResponse"];
+            result: components["schemas"]["SavedSearchResult"];
             /** Title */
             title: string;
             /** Updated At */
             updated_at: string;
+        };
+        /** SavedSearchResult */
+        SavedSearchResult: {
+            /** Candidates */
+            candidates: number;
+            /** Documents */
+            documents: components["schemas"]["DocumentHit"][];
+            /** Named */
+            named: components["schemas"]["DocumentHit"][];
+            /**
+             * Objects
+             * @default []
+             */
+            objects: components["schemas"]["ObjectHit"][];
+            /** Timings Ms */
+            timings_ms: {
+                [key: string]: number;
+            };
         };
         /** ScopeDocument */
         ScopeDocument: {
@@ -4611,6 +4688,59 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    admin_entity_settings_api_v1_admin_entity_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySettings"];
+                };
+            };
+        };
+    };
+    admin_set_entity_settings_api_v1_admin_entity_settings_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntitySettings"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntitySettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7912,6 +8042,10 @@ export interface operations {
                 /** @description Include documents that only mention the entity */
                 include_mentions?: boolean;
                 limit?: number;
+                /** @description Events and documents from this year on */
+                from_year?: number | null;
+                /** @description Up to and with this year; leaves out undated ones */
+                to_year?: number | null;
             };
             header?: never;
             path: {

@@ -453,3 +453,135 @@ def test_admin_entities_overview_toggle_and_purge(client: TestClient, env):
     r_del_t = client.delete("/api/v1/admin/entity-types/customer", headers=env["admin"])
     assert r_del_t.status_code == 200 and r_del_t.json()["entities_deleted"] == 1
     assert [t["type"] for t in client.get("/api/v1/entity-types", headers=env["read"]).json()] == ["project"]
+
+
+def _order(ext_id: str, day: str, quantity=None, unit=None, value=None, currency=None, **more) -> dict:
+    return {"external_id": ext_id, "event_date": day, "category": "sales_order", "summary": ext_id,
+            "quantity": quantity, "unit": unit, "value": value, "currency": currency,
+            "entities": [{"type": "project", "key": "M47119"}], **more}
+
+
+def _project(client: TestClient, env, *keys: str) -> None:
+    client.put("/api/v1/entity-types/project", json={"label": "Project", "description": "P"}, headers=env["write"])
+    for key in keys:
+        assert client.put(f"/api/v1/entities/project/{key}", json={}, headers=env["write"]).status_code == 201
+
+
+def test_years_net_deliveries_with_returns_and_invoices_with_credit_notes(client: TestClient, env):
+    _project(client, env, "M47119")
+
+    def event(category: str, ext_id: str, day: str, *amounts, **more) -> dict:
+        return _order(ext_id, day, *amounts, **more) | {"category": category}
+
+    line = {"references": [{"ref": "SO-9", "ref_type": "sales_order"}]}
+    items = [
+        _order("SO-9-10", "2024-02-01", 100, "pcs", 1000.5, "chf", **line),
+        _order("SO-9-20", "2024-02-01", 20, "pcs", **line),  # a second line of the same order
+        event("delivery", "DN-1", "2024-03-01", 100, "pcs"),
+        event("delivery", "DN-2", "2024-04-01", 3, "kg"),
+        event("delivery", "DN-3", "2024-04-01"),
+        event("rma", "RMA-1", "2024-05-01", 12, "pcs"),
+        event("rma", "RMA-2", "2025-01-01", 5, "pcs"),
+        event("invoice", "RE-1", "2024-03-02", None, None, 1000.5, "CHF", references=["RE-1"]),
+        event("Credit note", "GS-1", "2024-05-02", None, None, -120, "CHF"),
+        event("invoice", "RE-2", "2024-03-02", None, None, 50, "EUR"),
+        event("delivery", "DN-9", "2024-04-01", 999, "pcs", kb="b"),
+    ]
+    push = lambda: client.post("/api/v1/entity-events/bulk", json={"items": items}, headers=env["admin"]).json()  # noqa: E731
+    assert push()["created"] == 11
+    assert push()["unchanged"] == 11
+
+    def get() -> dict:
+        return client.get("/api/v1/kbs/a/entities/project/M47119/timeline", headers=env["anna"]).json()
+
+    def order(tl: dict) -> dict:
+        return next(e for e in tl["events"] if e["external_id"] == "SO-9-10")
+
+    quantities = [{"unit": "kg", "delivered": 3, "returned": 0, "net": 3},
+                  {"unit": "pcs", "delivered": 100, "returned": 12, "net": 88}]
+    # Sales figures are off at first: no invoice, credit note or value anywhere.
+    off = get()
+    assert off["years"] == [
+        {"year": 2025, "erp_events": 1, "documents": 0, "doc_events": 0, "orders": 0, "sales": [], "without_quantity": 0,
+         "quantities": [{"unit": "pcs", "delivered": 0, "returned": 5, "net": -5}]},
+        {"year": 2024, "erp_events": 6, "documents": 0, "doc_events": 0, "orders": 1, "sales": [], "without_quantity": 1,
+         "quantities": quantities},
+    ]
+    assert off["counts"]["erp_events"] == 7 and not {"invoice", "credit_note"} & {e["category"] for e in off["events"]}
+    assert (order(off)["quantity"], order(off)["value"], order(off)["currency"]) == (100, None, None)
+    listed = client.get("/api/v1/entity-events?entity_type=project&entity_key=M47119", headers=env["read"]).json()
+    assert "RE-1" not in {e["external_id"] for e in listed} and not any(e["value"] for e in listed)
+    context = entities.context_documents("a", [{"type": "project", "key": "M47119"}])[0].content
+    assert "DN-1" in context and "RE-1" not in context
+    assert entities.suggest("a", "M47119")[0]["events"] == 7
+    assert entities.objects_for_search("a", "RE-1", []) == []
+
+    url = "/api/v1/admin/entity-settings"
+    assert client.get(url, headers=env["admin"]).json() == {"sales_figures": False}
+    assert client.put(url, json={"sales_figures": True}, headers=env["anna"]).status_code == 403
+    assert client.put(url, json={"sales_figures": True}, headers=env["admin"]).status_code == 200
+    on = get()
+    assert on["years"][1]["sales"] == [{"currency": "CHF", "invoiced": 1000.5, "credited": 120, "net": 880.5},
+                                       {"currency": "EUR", "invoiced": 50, "credited": 0, "net": 50}]
+    assert on["years"][1]["quantities"] == quantities and on["counts"]["erp_events"] == 10
+    assert (order(on)["value"], order(on)["currency"]) == (1000.5, "CHF")
+    items[0]["quantity"] = 90
+    assert push()["updated"] == 1
+
+
+def test_a_timeline_by_years_keeps_the_empty_ones(client: TestClient, env):
+    _project(client, env, "M47119")
+    items = [_order("SO-1", "2020-12-31", 5), _order("SO-2", "2023-01-01"), _order("SO-3", "2023-12-31"), _order("SO-4", None)]
+    client.post("/api/v1/entity-events/bulk", json={"items": items}, headers=env["write"])
+    entities.db.run(lambda con: [con.execute(
+        "INSERT INTO entity_document (kb, doc, entity_id, role, source, confidence, match_count, doc_date, updated_at)"
+        " SELECT 'a', ?, id, ?, 'text', 1, 1, ?, '' FROM entity", row)
+        for row in (("s.pdf", "subject", "2021-05-01"), ("m.pdf", "mention", "2019-05-01"), ("u.pdf", "subject", None))])
+
+    def get(**params) -> dict:
+        return client.get("/api/v1/kbs/a/entities/project/M47119/timeline", params=params, headers=env["anna"]).json()
+
+    def shown(tl: dict) -> tuple[list, list]:
+        return sorted(e["external_id"] for e in tl["events"]), sorted(d["doc"] for d in tl["documents"])
+
+    assert [(y["year"], y["erp_events"], y["documents"]) for y in get()["years"]] == [
+        (2023, 2, 0), (2022, 0, 0), (2021, 0, 1), (2020, 1, 0), (2019, 0, 1)]
+    assert get(include_mentions=False)["years"][-1]["year"] == 2020
+    assert shown(get(from_year=2023)) == (["SO-2", "SO-3", "SO-4"], ["u.pdf"])
+    assert shown(get(from_year=2020, to_year=2021)) == (["SO-1"], ["s.pdf"])
+    # Narrowed, the counts still cover everything.
+    assert get(from_year=2023)["counts"]["erp_events"] == 4 and len(get(from_year=2023)["years"]) == 5
+
+
+@pytest.mark.parametrize("wrong", [
+    {"value": 10}, {"currency": "CHF"}, {"value": 10, "currency": "francs"}, {"unit": "pcs"},
+    {"quantity": 5, "entities": [{"type": "project", "key": "M47119"}, {"type": "project", "key": "M47205"}]},
+])
+def test_an_amount_that_could_not_be_added_up_is_refused(client: TestClient, env, wrong):
+    _project(client, env, "M47119", "M47205")
+    r = client.post("/api/v1/entity-events/bulk", json={"items": [_order("SO-1", "2024-01-01") | wrong]}, headers=env["write"])
+    assert r.status_code == 422, r.text
+
+
+def test_a_search_leads_to_the_objects_named_and_those_its_documents_are_about(client: TestClient, env):
+    _project(client, env, "M47119", "M47205", "M48010", "M49001")
+    client.put("/api/v1/entities/project/M47119", json={"label": "Valve Housing", "aliases": ["HMT 9920"]}, headers=env["write"])
+    client.post("/api/v1/entity-events/bulk", headers=env["admin"], json={"items": [
+        _order("SO-77", "2024-01-01", references=["SO-77"]) | {"entities": [{"type": "project", "key": "M48010"}]},
+        _order("SO-88", "2024-01-01", references=["SO-88"], kb="b") | {"entities": [{"type": "project", "key": "M49001"}]},
+    ]})
+    entities.db.run(lambda con: [con.execute(
+        "INSERT INTO entity_document (kb, doc, entity_id, role, source, confidence, match_count, updated_at)"
+        " SELECT 'a', ?, id, ?, 'text', 1, 1, '' FROM entity WHERE key = ?", row)
+        for row in (("x.pdf", "subject", "M47205"), ("x.pdf", "mention", "M49001"))])
+
+    def found(query: str, *docs: str) -> list[tuple[str, bool]]:
+        return [(o["key"], o["named"]) for o in entities.objects_for_search("a", query, list(docs))]
+
+    assert found("coating of M 47119, worn") == [("M47119", True)]
+    assert found("complaint HMT 9920") == found("Valve Housing leaks") == found("valve") == [("M47119", True)]
+    assert found("status of SO-77?") == [("M48010", True)]
+    assert found("status of SO-88") == []  # an event of a KB this search is not on
+    assert found("M47119 corrosion", "x.pdf") == [("M47119", True), ("M47205", False)]
+    client.delete("/api/v1/entities/project/M47119", headers=env["write"])
+    assert found("M47119") == []

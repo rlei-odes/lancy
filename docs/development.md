@@ -258,7 +258,8 @@ it in the context is skipped as too long.
 `POST /api/v1/searches` runs a document search and saves it with its result
 (the `/search` inquiry; the same query, KB and options again update the
 saved one); `GET /api/v1/searches` lists the user's saved searches,
-`GET /api/v1/searches/{id}` returns one with its result as found, `POST
+the result also has `objects`, the master data objects the query names and
+those the documents found are about; `GET /api/v1/searches/{id}` returns one with its result as found, `POST
 …/{id}/run` searches again, `PATCH` renames it or sets its checked
 documents, `DELETE` hides it. `POST /api/v1/search/documents` is the
 document search unsaved (API tokens, `eval/run_next.py --documents`): the reranked pool grouped into

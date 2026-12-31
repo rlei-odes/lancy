@@ -16,6 +16,7 @@ from lancy import (
     batch,
     clients,
     docsearch,
+    entities,
     filters,
     kbs,
     retrieval_settings,
@@ -263,13 +264,40 @@ class SearchSummary(BaseModel):
     updated_at: str  # when it was last searched
 
 
+class ObjectHit(BaseModel):
+    """A master data object beside the documents found (lancy.entities.objects_for_search)."""
+
+    type: str
+    type_label: str
+    key: str
+    label: str | None = None
+    status: str | None = None
+    documents: int  # linked to it in the KB
+    events: int  # its ERP events
+    named: bool  # the query names it; else documents found are about it
+
+
+class SavedSearchResult(DocumentSearchResponse):
+    objects: list[ObjectHit] = []
+
+
 class SavedSearch(SearchSummary):
-    result: DocumentSearchResponse  # as found when last searched
+    result: SavedSearchResult  # as found when last searched
 
 
 class SearchUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=searches.TITLE_CHARS)
     checked: list[str] | None = Field(default=None, max_length=scope.MAX_DOCUMENTS)
+
+
+async def _search_with_objects(request: DocumentSearchRequest, metadata: filters.Filters) -> SavedSearchResult:
+    """The app's search: the documents, and the master data objects they and
+    the query lead to. Not in the route API tokens use, whose `search` scope
+    does not cover master data."""
+    found = await _search_documents(request, metadata)
+    objects = await asyncio.to_thread(entities.objects_for_search, request.kb, request.query,
+                                      [d.doc for d in found.documents])
+    return SavedSearchResult(**found.model_dump(), objects=[ObjectHit(**o) for o in objects])
 
 
 async def _saved(search_id: str, user: auth.User) -> dict:
@@ -288,7 +316,7 @@ async def save_search(request: DocumentSearchRequest, user: auth.User = Depends(
     (query, KB, options) updates the saved one, its checked documents kept."""
     await readable_kb(request.kb, user)
     metadata = await kb_filter(request.kb, request.filters)
-    result = await _search_documents(request, metadata)
+    result = await _search_with_objects(request, metadata)
     saved = await asyncio.to_thread(searches.save, user.id, request.kb, request.query, filters.dump(metadata) or None,
                                     request.include_superseded, result.model_dump())
     return SavedSearch(**saved)
@@ -312,7 +340,7 @@ async def search_again(search_id: str, user: auth.User = Depends(current_user)) 
     """Search again with the same query and options; the new result replaces
     the saved one, the checked documents stay."""
     s = await _saved(search_id, user)
-    result = await _search_documents(
+    result = await _search_with_objects(
         DocumentSearchRequest(query=s["query"], kb=s["kb"], include_superseded=s["include_superseded"]),
         filters.load(s["filters"]),
     )

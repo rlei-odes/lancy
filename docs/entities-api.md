@@ -181,6 +181,10 @@ or batch number instead of the part number.
       "event_date": "2025-05-12",
       "category": "sales_order",
       "summary": "200 pcs of M47119 ordered by Helvetia MedTech AG",
+      "quantity": 200,
+      "unit": "pcs",
+      "value": 88000,
+      "currency": "CHF",
       "entities": [
         {"type": "project", "key": "M47119"},
         {"type": "customer", "key": "C-1040"}
@@ -194,6 +198,8 @@ or batch number instead of the part number.
       "event_date": "2025-08-11",
       "category": "rma",
       "summary": "38 pcs of M47119 returned by Helvetia MedTech AG, valve bore undersized",
+      "quantity": 38,
+      "unit": "pcs",
       "entities": [
         {"type": "project", "key": "M47119"},
         {"type": "customer", "key": "C-1040"}
@@ -211,6 +217,46 @@ or batch number instead of the part number.
 - **`external_id`** makes pushes idempotent: re-sending unchanged events is a
   no-op; changing `summary`, `event_date`, `entities`, or `references` updates
   the event and queues retroactive re-linking for the affected entities.
+- **`event_date`** is the day the event happened: ordered, delivered, returned
+  or invoiced.
+- **`quantity`** and **`unit`**, **`value`** and **`currency`** (optional): what
+  was ordered, produced, delivered or returned, as numbers. A `unit` needs a
+  `quantity`; `value` and `currency` (ISO 4217, such as `CHF`) go together.
+  `summary` stays the text people and the LLM read, so keep the quantity in it;
+  the numbers are not passed to the LLM.
+- **`category`**: these are named in the UI and counted. Any other is kept and
+  shown as pushed, but counts in no total.
+
+  | `category` | Counts as |
+  |---|---|
+  | `sales_order` | an order |
+  | `production_batch` | - |
+  | `delivery` | quantity delivered |
+  | `rma` | quantity returned |
+  | `complaint` | - |
+  | `invoice` | sales |
+  | `credit_note` | sales, deducted |
+
+- **Years**: the timeline returns `years`, for every year from the first entry
+  to the last (empty ones too): the number of ERP events, documents, extracted
+  events and orders; `quantities` per unit, delivered less returned; `sales`
+  per currency, invoiced less credited. Each event counts in its own year, so a
+  return can fall in a later year than its delivery. The category gives the
+  direction: push returns and credit notes as positive amounts (a minus sign is
+  ignored). `without_quantity` counts the deliveries and returns that carry no
+  quantity. `from_year` and `to_year` narrow the events and documents returned,
+  not `years` and the counts.
+- **Sales figures** are left out unless an admin turns them on (**Administration
+  → Entities**), since Lancy is no sales report. While they are off, invoices,
+  credit notes and every event's `value` are accepted and stored, but no
+  response, answer or context brief contains them. An amount written into the
+  `summary` or `attributes` of another event is not recognised: keep it out of
+  them.
+- **Orders with several lines**: push one event per line, each with its own
+  `external_id` (`SO-2025-88412-10`) and the order number as a reference with
+  `ref_type: "sales_order"`, by which the lines count as one order. An event
+  with a quantity or value and two entities of the same type is refused
+  (`422`), since each would count the whole amount as its own.
 - **`kb`** (optional): omit or set `null` for global ERP events visible on any
   KB where the user can read that entity, or set a KB name to restrict a
   sensitive event (e.g. margin notes) to one KB only.

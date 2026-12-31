@@ -1860,6 +1860,19 @@
     "title": "EntityScopeRef",
     "type": "object"
    },
+   "EntitySettings": {
+    "properties": {
+     "sales_figures": {
+      "title": "Sales Figures",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "sales_figures"
+    ],
+    "title": "EntitySettings",
+    "type": "object"
+   },
    "EntityTypeBody": {
     "properties": {
      "context_words": {
@@ -2024,6 +2037,17 @@
       ],
       "title": "Category"
      },
+     "currency": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currency"
+     },
      "entities": {
       "items": {
        "$ref": "#/components/schemas/EventEntityRef"
@@ -2057,6 +2081,17 @@
       ],
       "title": "Kb"
      },
+     "quantity": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quantity"
+     },
      "references": {
       "default": [],
       "items": {
@@ -2086,6 +2121,28 @@
      "summary": {
       "title": "Summary",
       "type": "string"
+     },
+     "unit": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unit"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
      }
     },
     "required": [
@@ -2705,6 +2762,67 @@
      }
     },
     "title": "NightWindow",
+    "type": "object"
+   },
+   "ObjectHit": {
+    "description": "A master data object beside the documents found (lancy.entities.objects_for_search).",
+    "properties": {
+     "documents": {
+      "title": "Documents",
+      "type": "integer"
+     },
+     "events": {
+      "title": "Events",
+      "type": "integer"
+     },
+     "key": {
+      "title": "Key",
+      "type": "string"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "named": {
+      "title": "Named",
+      "type": "boolean"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "type": {
+      "title": "Type",
+      "type": "string"
+     },
+     "type_label": {
+      "title": "Type Label",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "type_label",
+     "key",
+     "documents",
+     "events",
+     "named"
+    ],
+    "title": "ObjectHit",
     "type": "object"
    },
    "OtherDocument": {
@@ -3586,7 +3704,7 @@
       "type": "string"
      },
      "result": {
-      "$ref": "#/components/schemas/DocumentSearchResponse"
+      "$ref": "#/components/schemas/SavedSearchResult"
      },
      "title": {
       "title": "Title",
@@ -3607,6 +3725,51 @@
      "result"
     ],
     "title": "SavedSearch",
+    "type": "object"
+   },
+   "SavedSearchResult": {
+    "properties": {
+     "candidates": {
+      "title": "Candidates",
+      "type": "integer"
+     },
+     "documents": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentHit"
+      },
+      "title": "Documents",
+      "type": "array"
+     },
+     "named": {
+      "items": {
+       "$ref": "#/components/schemas/DocumentHit"
+      },
+      "title": "Named",
+      "type": "array"
+     },
+     "objects": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ObjectHit"
+      },
+      "title": "Objects",
+      "type": "array"
+     },
+     "timings_ms": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "title": "Timings Ms",
+      "type": "object"
+     }
+    },
+    "required": [
+     "documents",
+     "named",
+     "candidates",
+     "timings_ms"
+    ],
+    "title": "SavedSearchResult",
     "type": "object"
    },
    "ScopeDocument": {
@@ -4895,6 +5058,62 @@
      }
     },
     "summary": "Admin Entity Queue Run Now"
+   }
+  },
+  "/api/v1/admin/entity-settings": {
+   "get": {
+    "description": "What readers get to see of master data objects and their ERP events.",
+    "operationId": "admin_entity_settings_api_v1_admin_entity_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntitySettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Admin Entity Settings"
+   },
+   "put": {
+    "description": "Show or leave out sales figures, from the next request on.",
+    "operationId": "admin_set_entity_settings_api_v1_admin_entity_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EntitySettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EntitySettings"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Set Entity Settings"
    }
   },
   "/api/v1/admin/entity-types/{type}": {
@@ -9739,7 +9958,7 @@
   },
   "/api/v1/kbs/{kb}/entities/{type}/{key}/timeline": {
    "get": {
-    "description": "Chronological Entity Timeline within one KB: master data header,\naliases, relations, precomputed brief, ERP + document events, and linked\ndocuments.",
+    "description": "Chronological Entity Timeline within one KB: master data header,\naliases, relations, precomputed brief, ERP + document events, linked\ndocuments, and the counts and sales of every year (`years`).",
     "operationId": "get_entity_timeline_api_v1_kbs__kb__entities__type___key__timeline_get",
     "parameters": [
      {
@@ -9791,6 +10010,46 @@
        "minimum": 1,
        "title": "Limit",
        "type": "integer"
+      }
+     },
+     {
+      "description": "Events and documents from this year on",
+      "in": "query",
+      "name": "from_year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 9998,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Events and documents from this year on",
+       "title": "From Year"
+      }
+     },
+     {
+      "description": "Up to and with this year; leaves out undated ones",
+      "in": "query",
+      "name": "to_year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 9998,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Up to and with this year; leaves out undated ones",
+       "title": "To Year"
       }
      }
     ],

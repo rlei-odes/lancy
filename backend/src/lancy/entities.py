@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import re
 from datetime import UTC, date, datetime
 from typing import Any, Literal
@@ -24,10 +25,17 @@ _REL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 _NORM_RE = re.compile(r"[^A-Za-z0-9]")
 _DIGITS_ONLY_RE = re.compile(r"^[\d\s._/-]+$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+_WORD_RE = re.compile(r"[^\s,;:!?()\"']+")
 
 MAX_SEGMENT_LEN = 200
 MAX_BULK_ITEMS = 5000
 MAX_HOPS = 3
+# The ERP event categories Lancy names and counts with; any other is kept and shown as pushed.
+CATEGORIES = ("sales_order", "production_batch", "delivery", "rma", "complaint", "invoice", "credit_note")
+# Those that exist for their amount only: hidden with the sales figures.
+SALES_CATEGORIES = ("invoice", "credit_note")
+_SALES_KEY = "entity_sales_figures"
 
 
 class SnapshotDropError(Exception):
@@ -40,6 +48,37 @@ def _now() -> str:
 
 def _json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def _sales_figures(con) -> bool:
+    row = con.execute("SELECT value FROM app_setting WHERE key = ?", (_SALES_KEY,)).fetchone()
+    return bool(row and json.loads(row[0]))
+
+
+def sales_figures() -> bool:
+    """Whether readers, and the LLM, get sales figures; off unless an admin turns them on. Blocking."""
+    return db.run(_sales_figures)
+
+
+def set_sales_figures(shown: bool) -> None:
+    """Blocking."""
+    db.run(lambda con: con.execute(
+        "INSERT INTO app_setting VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value,"
+        " updated_at = excluded.updated_at", (_SALES_KEY, json.dumps(shown), _now())))
+
+
+def _visible(con) -> str:
+    """The condition on `entity_event ev` that leaves out invoices and credit notes while sales figures are off."""
+    if _sales_figures(con):
+        return "1 = 1"
+    return f"coalesce(ev.category, '') NOT IN ({', '.join(repr(c) for c in SALES_CATEGORIES)})"
+
+
+def _category(value: str | None) -> str | None:
+    """A pushed category; the ones Lancy knows in any spelling ("Credit note") as their name."""
+    text = str(value or "").strip()
+    known = re.sub(r"[\s-]+", "_", text.lower())
+    return known if known in CATEGORIES else text or None
 
 
 def norm(text: str) -> str:
@@ -807,6 +846,31 @@ def _normalize_event_refs(refs: list[dict | str] | None) -> list[dict]:
     return out
 
 
+def _event_amounts(ext_id: str, raw: dict, targets: list[tuple[str, str]]) -> dict[str, Any]:
+    """An event's quantity with its unit and value with its currency, checked."""
+    out: dict[str, Any] = {}
+    for name in ("quantity", "value"):
+        n = raw.get(name)
+        if n is not None and (isinstance(n, bool) or not isinstance(n, int | float) or not math.isfinite(n)):
+            raise ValueError(f"{name} for event '{ext_id}' must be a number")
+        out[name] = float(n) if n is not None else None
+    out["unit"] = str(raw.get("unit") or "").strip() or None
+    out["currency"] = str(raw.get("currency") or "").strip().upper() or None
+    if out["unit"] and out["quantity"] is None:
+        raise ValueError(f"event '{ext_id}' has a unit but no quantity")
+    if (out["value"] is None) != (out["currency"] is None):
+        raise ValueError(f"value and currency for event '{ext_id}' go together")
+    if out["currency"] and not _CURRENCY_RE.match(out["currency"]):
+        raise ValueError(f"currency for event '{ext_id}' must be an ISO 4217 code such as CHF")
+    # With two projects on one event, each would count the whole quantity as its own.
+    types = [t for t, _ in targets]
+    if (out["quantity"] is not None or out["value"] is not None) and len(types) != len(set(types)):
+        raise ValueError(
+            f"event '{ext_id}' has a quantity or value but several entities of one type; push one event per order line"
+        )
+    return out
+
+
 def bulk_upsert_erp_events(items: list[dict]) -> dict:
     """Idempotent bulk upsert of ERP events (`origin='erp'`), keyed by
     `external_id`. Links each event to one or more master data objects and
@@ -826,7 +890,7 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
         if not summary:
             raise ValueError(f"summary for event '{ext_id}' must not be empty")
         ev_date = check_date(raw.get("event_date"))
-        category = str(raw["category"]).strip() if raw.get("category") is not None else None
+        category = _category(raw.get("category"))
         status = str(raw["status"]).strip() if raw.get("status") is not None else None
         kb = str(raw["kb"]).strip() if raw.get("kb") is not None else None
         attrs = raw.get("attributes") or {}
@@ -842,8 +906,9 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
         prepared.append({
             "external_id": ext_id,
             "event_date": ev_date,
-            "category": category or None,
+            "category": category,
             "summary": summary,
+            **_event_amounts(ext_id, raw, clean_targets),
             "status": status or None,
             "kb": kb or None,
             "attributes": _json(attrs),
@@ -867,7 +932,7 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
             resolved_ids.sort()
 
             existing = con.execute(
-                """SELECT id, kb, event_date, category, summary, status, attributes
+                """SELECT id, kb, event_date, category, summary, status, attributes, quantity, unit, value, currency
                    FROM entity_event WHERE origin = 'erp' AND external_id = ?""",
                 (item["external_id"],),
             ).fetchone()
@@ -876,8 +941,8 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
                 con.execute(
                     """INSERT INTO entity_event
                          (origin, external_id, kb, event_date, date_source, category, summary, status, attributes,
-                          created_at, updated_at)
-                       VALUES ('erp', ?, ?, ?, 'erp', ?, ?, ?, ?, ?, ?)""",
+                          quantity, unit, value, currency, created_at, updated_at)
+                       VALUES ('erp', ?, ?, ?, 'erp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         item["external_id"],
                         item["kb"],
@@ -886,6 +951,10 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
                         item["summary"],
                         item["status"],
                         item["attributes"],
+                        item["quantity"],
+                        item["unit"],
+                        item["value"],
+                        item["currency"],
                         now,
                         now,
                     ),
@@ -927,6 +996,7 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
                 and existing[4] == item["summary"]
                 and existing[5] == item["status"]
                 and existing[6] == item["attributes"]
+                and tuple(existing[7:]) == (item["quantity"], item["unit"], item["value"], item["currency"])
             )
             if same_fields and existing_entities == resolved_ids and existing_refs == item["references"]:
                 unchanged += 1
@@ -934,7 +1004,8 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
 
             con.execute(
                 """UPDATE entity_event
-                   SET kb = ?, event_date = ?, category = ?, summary = ?, status = ?, attributes = ?, updated_at = ?
+                   SET kb = ?, event_date = ?, category = ?, summary = ?, status = ?, attributes = ?,
+                       quantity = ?, unit = ?, value = ?, currency = ?, updated_at = ?
                    WHERE id = ?""",
                 (
                     item["kb"],
@@ -943,6 +1014,10 @@ def bulk_upsert_erp_events(items: list[dict]) -> dict:
                     item["summary"],
                     item["status"],
                     item["attributes"],
+                    item["quantity"],
+                    item["unit"],
+                    item["value"],
+                    item["currency"],
                     now,
                     event_id,
                 ),
@@ -996,6 +1071,8 @@ def list_events(
     kb: str | None = None,
     allowed_kbs: list[str] | None = None,
     limit: int = 100,
+    from_year: int | None = None,
+    to_year: int | None = None,
 ) -> list[dict]:
     if (entity_type is None) != (entity_key is None):
         raise ValueError("provide both entity_type and entity_key, or neither")
@@ -1025,13 +1102,21 @@ def list_events(
                 params.extend(allowed_kbs)
             else:
                 where.append("ev.kb IS NULL")
+        if from_year is not None:
+            # Undated events come with the open-ended range, so they show once.
+            where.append("ev.event_date >= ?" if to_year else "(ev.event_date >= ? OR ev.event_date IS NULL)")
+            params.append(f"{from_year:04d}")
+        if to_year is not None:
+            where.append("ev.event_date < ?")
+            params.append(f"{to_year + 1:04d}")
 
-        clause = f" WHERE {' AND '.join(where)}" if where else ""
+        figures = _sales_figures(con)
+        where.append(_visible(con))
         rows = con.execute(
             f"""SELECT ev.id, ev.origin, ev.external_id, ev.kb, ev.doc, ev.chunk_id,
                        ev.event_date, ev.date_source, ev.category, ev.summary, ev.status,
-                       ev.attributes, ev.created_at, ev.updated_at
-                FROM entity_event ev{join}{clause}
+                       ev.attributes, ev.created_at, ev.updated_at, ev.quantity, ev.unit, ev.value, ev.currency
+                FROM entity_event ev{join} WHERE {' AND '.join(where)}
                 ORDER BY ev.event_date DESC, ev.id DESC
                 LIMIT ?""",
             [*params, cap],
@@ -1070,6 +1155,10 @@ def list_events(
                 "date_source": r[7],
                 "category": r[8],
                 "summary": r[9],
+                "quantity": r[14],
+                "unit": r[15],
+                "value": r[16] if figures else None,
+                "currency": r[17] if figures else None,
                 "status": r[10],
                 "attributes": json.loads(r[11]),
                 "created_at": r[12],
@@ -1304,9 +1393,9 @@ def suggest(kb: str, query: str = "", type_: str | None = None, limit: int = 12)
         ev_counts = {
             r[0]: r[1]
             for r in con.execute(
-                """SELECT ee.entity_id, count(*)
+                f"""SELECT ee.entity_id, count(*)
                    FROM entity_event_entity ee JOIN entity_event ev ON ev.id = ee.event_id
-                   WHERE ev.kb IS NULL OR ev.kb = ?
+                   WHERE (ev.kb IS NULL OR ev.kb = ?) AND {_visible(con)}
                    GROUP BY ee.entity_id""",
                 (kb,),
             ).fetchall()
@@ -1376,16 +1465,157 @@ def suggest(kb: str, query: str = "", type_: str | None = None, limit: int = 12)
     return [item[3] for item in scored[:cap]]
 
 
+def objects_for_search(kb: str, query: str, docs: list[str], limit: int = 6) -> list[dict[str, Any]]:
+    """The objects a document search shows: first those the query names (a key,
+    alias, label or ERP reference among its words, or the query as part of one),
+    then the subjects of the documents found, by how many of them. Blocking."""
+    words = _WORD_RE.findall(query)[:40]
+    # Runs of up to four words, as names and spaced numbers ("M 47119") have several.
+    grams = {norm(" ".join(words[i : i + n])) for n in range(1, 5) for i in range(len(words) - n + 1)} - {""}
+    partial = suggest(kb, query, limit=limit) if len(norm(query)) >= 3 else []
+
+    def tx(con):
+        ids: list[int] = []
+        if grams:
+            marks = ",".join("?" for _ in grams)
+            ids += [r[0] for r in con.execute(
+                f"SELECT id FROM entity WHERE key_norm IN ({marks}) AND match_mode != 'metadata_only' ORDER BY key",
+                [*grams]).fetchall()]
+            ids += [r[0] for r in con.execute(
+                f"SELECT entity_id FROM entity_alias WHERE alias_norm IN ({marks}) AND match_mode != 'metadata_only'"
+                " ORDER BY alias", [*grams]).fetchall()]
+            ids += [r[0] for r in con.execute(
+                "SELECT id, label FROM entity WHERE active = 1 AND label IS NOT NULL ORDER BY key"
+                ).fetchall() if norm(r[1]) in grams]
+            ids += [r[0] for r in con.execute(
+                f"""SELECT ee.entity_id FROM entity_event_ref r
+                    JOIN entity_event ev ON ev.id = r.event_id
+                    JOIN entity_event_entity ee ON ee.event_id = r.event_id
+                    WHERE r.ref_norm IN ({marks}) AND (ev.kb IS NULL OR ev.kb = ?) AND {_visible(con)}
+                    ORDER BY ee.entity_id""",
+                [*grams, kb]).fetchall()]
+        for s in partial:
+            ids += [r[0] for r in con.execute(
+                "SELECT id FROM entity WHERE type = ? AND key = ?", (s["type"], s["key"])).fetchall()]
+        named = set(ids)
+        if docs:
+            marks = ",".join("?" for _ in docs)
+            ids += [r[0] for r in con.execute(
+                f"""SELECT entity_id, count(*) AS n FROM entity_document
+                    WHERE kb = ? AND role = 'subject' AND doc IN ({marks})
+                    GROUP BY entity_id ORDER BY n DESC, entity_id""", [kb, *docs]).fetchall()]
+        out: list[dict[str, Any]] = []
+        for eid in dict.fromkeys(ids):
+            row = con.execute(
+                f"""SELECT e.type, t.label, e.key, e.label, e.status,
+                          (SELECT count(*) FROM entity_document d WHERE d.kb = ? AND d.entity_id = e.id),
+                          (SELECT count(*) FROM entity_event_entity ee JOIN entity_event ev ON ev.id = ee.event_id
+                           WHERE ee.entity_id = e.id AND ev.origin = 'erp' AND (ev.kb IS NULL OR ev.kb = ?)
+                             AND {_visible(con)})
+                   FROM entity e JOIN entity_type t ON t.type = e.type WHERE e.id = ? AND e.active = 1""",
+                (kb, kb, eid)).fetchone()
+            if row is None:
+                continue
+            fields = ("type", "type_label", "key", "label", "status", "documents", "events")
+            out.append({**dict(zip(fields, row)), "named": eid in named})
+            if len(out) == limit:
+                break
+        return out
+
+    return db.run(tx)
+
+
+def years(kb: str, entity_id: int, include_mentions: bool = True) -> list[dict[str, Any]]:
+    """An entity's timeline per year, the latest first, counted over everything
+    in the KB: its ERP events, documents and extracted events, and its sales
+    orders (lines of one order count once). `quantities` per unit are what was
+    delivered less what came back, `sales` per currency what was invoiced less
+    what was credited, each in the year it happened; neither adds up across
+    units or currencies. The categories give the direction, so a credit note
+    pushed as a negative amount counts the same. `without_quantity` counts the
+    deliveries and returns the quantities leave out. A year without anything
+    between two others is listed too; undated entries are not. Blocking."""
+
+    def load(con):
+        events = con.execute(
+            f"""SELECT ev.event_date, ev.origin, ev.category, ev.quantity, ev.unit, ev.value, ev.currency,
+                       coalesce((SELECT min(r.ref) FROM entity_event_ref r
+                                 WHERE r.event_id = ev.id AND r.ref_type = 'sales_order'), ev.external_id)
+                FROM entity_event ev JOIN entity_event_entity ee ON ee.event_id = ev.id
+                WHERE ee.entity_id = ? AND ev.event_date IS NOT NULL AND (ev.kb IS NULL OR ev.kb = ?)
+                  AND {_visible(con)}""",
+            (entity_id, kb),
+        ).fetchall()
+        documents = con.execute(
+            f"""SELECT substr(doc_date, 1, 4), count(*) FROM entity_document
+                WHERE entity_id = ? AND kb = ? AND doc_date IS NOT NULL
+                {"" if include_mentions else "AND role = 'subject'"} GROUP BY 1""",
+            (entity_id, kb),
+        ).fetchall()
+        return events, documents, _sales_figures(con)
+
+    events, documents, figures = db.run(load)
+    found: dict[int, dict[str, Any]] = {}
+
+    def of(year: str) -> dict[str, Any]:
+        return found.setdefault(int(year), {"erp": 0, "document": 0, "linked": 0, "orders": set(), "without": 0,
+                                            "quantities": {}, "sales": {}})
+
+    for year, n in documents:
+        of(year)["linked"] = n
+    for day, origin, category, quantity, unit, value, currency, order in events:
+        y = of(day[:4])
+        y[origin] += 1
+        if origin != "erp":
+            continue
+        match category:
+            case "sales_order":
+                y["orders"].add(order)
+            case "delivery" | "rma" if quantity is None:
+                y["without"] += 1
+            case "delivery" | "rma":
+                y["quantities"].setdefault(unit, {"delivery": 0, "rma": 0})[category] += abs(quantity)
+            case "invoice" | "credit_note" if figures and value is not None:
+                y["sales"].setdefault(currency, {"invoice": 0, "credit_note": 0})[category] += abs(value)
+
+    out = []
+    for year in range(max(found, default=0), min(found, default=1) - 1, -1):
+        y = of(str(year))
+        out.append({
+            "year": year,
+            "erp_events": y["erp"],
+            "documents": y["linked"],
+            "doc_events": y["document"],
+            "orders": len(y["orders"]),
+            "quantities": [
+                {"unit": u, "delivered": round(q["delivery"], 3), "returned": round(q["rma"], 3),
+                 "net": round(q["delivery"] - q["rma"], 3)}
+                for u, q in sorted(y["quantities"].items(), key=lambda i: i[0] or "")
+            ],
+            "sales": [
+                {"currency": c, "invoiced": round(v["invoice"], 2), "credited": round(v["credit_note"], 2),
+                 "net": round(v["invoice"] - v["credit_note"], 2)}
+                for c, v in sorted(y["sales"].items())
+            ],
+            "without_quantity": y["without"],
+        })
+    return out
+
+
 def timeline(
     kb: str,
     type_: str,
     key: str,
     include_mentions: bool = True,
     limit: int = 200,
+    from_year: int | None = None,
+    to_year: int | None = None,
 ) -> dict[str, Any]:
     """Full KB-scoped Entity Timeline: master data header, aliases, relations,
     precomputed per-KB brief, ERP + document events, and linked documents
-    enriched with DMS metadata. Blocking."""
+    enriched with DMS metadata. `from_year` and `to_year` narrow the events
+    and documents (undated ones come when `to_year` is open); the counts and
+    `years` always cover everything. Blocking."""
     cap = max(1, min(limit, 500))
 
     def tx(con):
@@ -1465,6 +1695,10 @@ def timeline(
         for r in doc_rows:
             if not include_mentions and r[2] != "subject":
                 continue
+            if from_year is not None and (r[7] < f"{from_year:04d}" if r[7] else to_year is not None):
+                continue
+            if to_year is not None and (r[7] or "") >= f"{to_year + 1:04d}":
+                continue
             vinfo = ver_by_doc.get(r[0], {})
             documents.append({
                 "doc": r[0],
@@ -1486,30 +1720,26 @@ def timeline(
                 "updated_at": r[8],
             })
 
-        return ent, brief, subj_count, ment_count, documents[:cap]
+        event_counts = dict(con.execute(
+            f"""SELECT ev.origin, count(*) FROM entity_event ev JOIN entity_event_entity ee ON ee.event_id = ev.id
+               WHERE ee.entity_id = ? AND (ev.kb IS NULL OR ev.kb = ?) AND {_visible(con)} GROUP BY 1""",
+            (eid, kb),
+        ).fetchall())
+        return ent, brief, subj_count, ment_count, documents[:cap], event_counts
 
-    ent, brief, subj_count, ment_count, documents = db.run(tx)
+    ent, brief, subj_count, ment_count, documents, event_counts = db.run(tx)
     # Query ERP and document events with separate caps so high-volume extracted
     # document events can never truncate older ERP transactions out of the timeline.
-    erp_ev_list = list_events(entity_type=type_, entity_key=key, origin="erp", kb=kb, limit=cap)
-    doc_ev_list = list_events(entity_type=type_, entity_key=key, origin="document", kb=kb, limit=cap)
+    erp_ev_list = list_events(entity_type=type_, entity_key=key, origin="erp", kb=kb, limit=cap,
+                              from_year=from_year, to_year=to_year)
+    doc_ev_list = list_events(entity_type=type_, entity_key=key, origin="document", kb=kb, limit=cap,
+                              from_year=from_year, to_year=to_year)
     ev_list = sorted(
         erp_ev_list + doc_ev_list,
         key=lambda e: (e["event_date"] or "", e["id"]),
         reverse=True,
     )
-    erp_count = len(erp_ev_list)
-    doc_ev_count = len(doc_ev_list)
-
-    year_counts: dict[int, int] = {}
-    for d in documents:
-        if d["doc_date"] and len(d["doc_date"]) >= 4 and d["doc_date"][:4].isdigit():
-            y = int(d["doc_date"][:4])
-            year_counts[y] = year_counts.get(y, 0) + 1
-    for e in ev_list:
-        if e["event_date"] and len(e["event_date"]) >= 4 and e["event_date"][:4].isdigit():
-            y = int(e["event_date"][:4])
-            year_counts[y] = year_counts.get(y, 0) + 1
+    per_year = years(kb, ent["id"], include_mentions)
 
     return {
         "kb": kb,
@@ -1518,10 +1748,12 @@ def timeline(
         "counts": {
             "documents_subject": subj_count,
             "documents_mention": ment_count,
-            "erp_events": erp_count,
-            "doc_events": doc_ev_count,
-            "per_year": [{"year": y, "count": c} for y, c in sorted(year_counts.items(), reverse=True)],
+            "erp_events": event_counts.get("erp", 0),
+            "doc_events": event_counts.get("document", 0),
+            "per_year": [{"year": y["year"], "count": n} for y in per_year
+                         if (n := y["erp_events"] + y["documents"] + y["doc_events"])],
         },
+        "years": per_year,
         "documents": documents,
         "events": ev_list,
     }

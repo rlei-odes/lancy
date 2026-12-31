@@ -262,10 +262,29 @@ export type EntityTimelineEvent = {
     date_source: string | null;
     category: string | null;
     summary: string;
+    quantity: number | null;
+    unit: string | null;
+    value: number | null;
+    currency: string | null;
     status: string | null;
     attributes: Record<string, unknown>;
     entities: { type: string; key: string; label: string | null }[];
     references: { ref: string; ref_type: string | null; match_mode: string }[];
+};
+
+/** One year of a timeline, counted over everything (lancy.entities.years). */
+export type EntityYear = {
+    year: number;
+    erp_events: number;
+    documents: number;
+    doc_events: number;
+    orders: number;
+    /** Delivered less returned. */
+    quantities: { unit: string | null; delivered: number; returned: number; net: number }[];
+    /** Invoiced less credited; empty while an admin leaves sales figures out. */
+    sales: { currency: string; invoiced: number; credited: number; net: number }[];
+    /** Deliveries and returns without a quantity, missing from `quantities`. */
+    without_quantity: number;
 };
 
 export type EntityTimeline = {
@@ -300,6 +319,7 @@ export type EntityTimeline = {
         doc_events: number;
         per_year: { year: number; count: number }[];
     };
+    years: EntityYear[];
     documents: EntityTimelineDocument[];
     events: EntityTimelineEvent[];
 };
@@ -416,7 +436,9 @@ export type ProbePassage = Schemas["ProbePassage"];
 export type ProbeResult = Schemas["RetrieveResponse"];
 /** A document a search found: its metadata, how it was found, its passages best first (none for a name match). */
 export type DocumentHit = Schemas["DocumentHit"];
-export type DocumentSearch = Schemas["DocumentSearchResponse"];
+/** The app's search result: the documents, and the master data objects beside them. */
+export type DocumentSearch = Schemas["SavedSearchResult"];
+export type ObjectHit = Schemas["ObjectHit"];
 export type ScopeSize = Schemas["ScopeSize"];
 /** A saved document search: its query and options, the documents checked, and (opened) its result as found. */
 export type SearchSummary = Schemas["SearchSummary"];
@@ -787,10 +809,12 @@ export const api = {
         if (type) params.set("type", type);
         return request<EntitySuggestion[]>(`${kbPath(kb)}/entities/suggest?${params}`);
     },
-    entityTimeline: (kb: string, type: string, key: string, includeMentions = true) =>
-        request<EntityTimeline>(
-            `${kbPath(kb)}/entities/${encodeURIComponent(type)}/${encodeURIComponent(key)}/timeline?include_mentions=${includeMentions}`,
-        ),
+    /** An object's timeline, its events and documents from one year on, or up to another; `years` covers them all. */
+    entityTimeline: (kb: string, type: string, key: string, includeMentions: boolean, years: { from: number; to?: number }) => {
+        const q = new URLSearchParams({ include_mentions: String(includeMentions), limit: "500", from_year: String(years.from) });
+        if (years.to) q.set("to_year", String(years.to));
+        return request<EntityTimeline>(`${kbPath(kb)}/entities/${encodeURIComponent(type)}/${encodeURIComponent(key)}/timeline?${q}`);
+    },
     /** A document scope's size before its first question, and whether it will be read in full. */
     scopeSize: (kb: string, documents: string[]) => post<ScopeSize>(`/kbs/${encodeURIComponent(kb)}/scope`, { documents }),
     kbFilters: (kb: string) => request<Facet[]>(`${kbPath(kb)}/filters`),
@@ -867,7 +891,7 @@ export const api = {
             method: "DELETE",
         }),
     searchDocuments: (query: string, kb: string, includeSuperseded: boolean, filters: Filters) =>
-        post<DocumentSearch>("/search/documents", { query, kb, include_superseded: includeSuperseded, filters }),
+        post<Schemas["DocumentSearchResponse"]>("/search/documents", { query, kb, include_superseded: includeSuperseded, filters }),
     saveSearch: (query: string, kb: string, includeSuperseded: boolean, filters: Filters) =>
         post<SavedSearch>("/searches", { query, kb, include_superseded: includeSuperseded, filters }),
     searches: () => request<SearchSummary[]>("/searches"),
@@ -971,6 +995,9 @@ export const api = {
     runEntityQueueNow: () => post<{ run_now: boolean }>("/admin/entity-queue/run-now", {}),
     retryFailedEntityJobs: () => post<{ requeued: number }>("/admin/entity-queue/retry-failed", {}),
     cancelEntityJob: (id: string) => post<EntityQueueJob>(`/admin/entity-queue/jobs/${encodeURIComponent(id)}/cancel`, {}),
+    entitySettings: () => request<Schemas["EntitySettings"]>("/admin/entity-settings"),
+    setEntitySettings: (settings: Schemas["EntitySettings"]) =>
+        request<Schemas["EntitySettings"]>("/admin/entity-settings", { method: "PUT", body: JSON.stringify(settings) }),
     nightWindow: () => request<NightWindowStatus>("/admin/night-window"),
     setNightWindow: (cfg: NightWindowConfig) =>
         request<NightWindowStatus>("/admin/night-window", { method: "PUT", body: JSON.stringify(cfg) }),

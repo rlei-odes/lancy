@@ -22,6 +22,45 @@ const splitList = (raw: string) =>
         .map((s) => s.trim())
         .filter(Boolean);
 
+/** What readers get to see of the ERP data: sales figures or not. Saved at once. */
+function EntitySettingsCard() {
+    const { t } = useI18n();
+    const [shown, setShown] = useState<boolean | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        api.entitySettings()
+            .then((s) => setShown(s.sales_figures))
+            .catch((e) => setError(errorText(e)));
+    }, []);
+    const save = (sales_figures: boolean) => {
+        setShown(sales_figures);
+        setError(null);
+        api.setEntitySettings({ sales_figures }).catch((e) => {
+            setShown(!sales_figures);
+            setError(errorText(e));
+        });
+    };
+    return (
+        <Card>
+            <h2 className="font-semibold">{t("adminEntities.erpData")}</h2>
+            <label className="flex items-start gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 accent-primary"
+                    checked={shown ?? false}
+                    disabled={shown === null}
+                    onChange={(e) => save(e.target.checked)}
+                />
+                <span className="flex flex-col gap-0.5">
+                    {t("adminEntities.salesFigures")}
+                    <span className="text-[13px] text-muted-foreground">{t("adminEntities.salesFiguresHint")}</span>
+                </span>
+            </label>
+            {error && <p className="text-sm text-destructive">{error}</p>}
+        </Card>
+    );
+}
+
 /** Inline form to create or edit an entity type, including an example-driven regex helper & live tester. */
 function EntityTypeForm({
     initial,
@@ -334,6 +373,7 @@ export default function AdminEntitiesPage() {
         <>
             <PageTitle title={t("adminEntities.title")} hint={t("adminEntities.hint")} />
             <Notice notice={notice} />
+            <EntitySettingsCard />
 
             <Card>
                 <div className="flex flex-wrap items-center justify-between gap-3">

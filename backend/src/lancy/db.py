@@ -348,6 +348,10 @@ _SCHEMA = [
         date_source TEXT,                           -- erp, event, released, created, filename, indexed
         category TEXT,                              -- sales_order, delivery, batch, complaint, milestone
         summary TEXT NOT NULL,
+        quantity REAL,                              -- ERP events: units ordered, produced, delivered, returned
+        unit TEXT,
+        value REAL,
+        currency TEXT,                              -- ISO 4217; set whenever value is
         status TEXT,
         attributes TEXT NOT NULL DEFAULT '{}',
         source_hash TEXT,
@@ -431,6 +435,10 @@ _ADDED_COLUMNS = [
     ("intake_job", "pages_done", "INTEGER"),
     ("intake_job", "pages_total", "INTEGER"),
     ("conversation", "entities", "TEXT"),  # JSON: [{type, key, label}] entity scope (ADR 0005); NULL: none
+    ("entity_event", "quantity", "REAL"),
+    ("entity_event", "unit", "TEXT"),
+    ("entity_event", "value", "REAL"),
+    ("entity_event", "currency", "TEXT"),
     ("conversation", "include_entity_mentions", "INTEGER"),  # 1: include chunk-level mentions; NULL/0: subjects only
 ]
 

@@ -102,8 +102,9 @@ and `match_mode` (below).
 
 - `external_id`: idempotent key (e.g. `SO-2025-88412`)
 - `event_date`: `YYYY-MM-DD`
-- `category`: e.g. `sales_order`, `delivery`, `production_batch`, `complaint`
+- `category`: `sales_order`, `production_batch`, `delivery`, `rma`, `complaint`, `invoice`, `credit_note`; others are kept as pushed
 - `summary`: human-readable line (e.g. `"200 pcs of M47119 sold to ACME GmbH (SO-2025-88412, Batch B-2025-041)"`)
+- `quantity` with `unit`, `value` with `currency`: optional amounts as numbers, from which each year's deliveries less returns and invoices less credit notes are summed (never across units or currencies)
 - `entities`: one or more linked objects (e.g. `[{"type": "project", "key": "M47119"}, {"type": "customer", "key": "C-0042"}]`)
 - `references`: optional transaction identifiers (`[{"ref": "SO-2025-88412", "ref_type": "sales_order"}, {"ref": "B-2025-041", "ref_type": "batch"}]`)
 
@@ -273,11 +274,15 @@ on real/synthetic data.
   1. Master data header (key, type, label, status, aliases, attributes, related
      entities).
   2. Precomputed context brief (when generated) with clickable citations.
-  3. Unified chronological timeline combining **ERP events** (orders,
-     deliveries, batches) and **linked documents / extracted events**, showing
-     match role/confidence (`subject` / `mention`, source) and opening the
-     Citation Viewer on click.
-  4. **"Ask about `@M47119`"** action starting a scoped chat.
+  3. The last two years on one track: **ERP events** on the line, **documents**
+     above it. Choosing one marks the events of the same order, found through
+     the ERP references they share.
+  4. The timeline in two lanes, ERP events beside documents, month by month.
+     The last two years are open; every earlier year is one line with its
+     quantities, and opens to the same view. Years without entries keep their line,
+     so distances in time stay visible. Facts extracted from documents are
+     folded per month, since a document yields many.
+  5. **"Ask about `@M47119`"** action starting a scoped chat.
 
 ### 6. Access control
 
@@ -289,6 +294,10 @@ on real/synthetic data.
 - ERP events and master data records are visible to authenticated readers of a
   KB (with optional future `kb` restriction on sensitive types such as
   `customer` if multiple KBs with different groups are introduced).
+- Sales figures (invoices, credit notes, event values) are left out of every
+  response, answer and brief unless an admin turns them on: Lancy is no sales
+  report, and its readers are not chosen for access to sales data. The filter is
+  in the event queries (`lancy.entities._visible`), not in the UI.
 - Extracted summaries and ERP event text are treated as untrusted data inside
   delimited prompt blocks.
 
@@ -389,6 +398,10 @@ CREATE TABLE IF NOT EXISTS entity_event (
     date_source TEXT,                           -- erp, event, released, created, filename, indexed
     category    TEXT,                           -- sales_order, delivery, batch, complaint, milestone, ...
     summary     TEXT NOT NULL,
+    quantity    REAL,                           -- ERP events: units ordered, produced, delivered, returned
+    unit        TEXT,
+    value       REAL,
+    currency    TEXT,                           -- ISO 4217; set whenever value is
     status      TEXT,
     attributes  TEXT NOT NULL DEFAULT '{}',
     source_hash TEXT,                           -- document content_hash when extracted

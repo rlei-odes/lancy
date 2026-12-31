@@ -493,6 +493,7 @@ export function Chat() {
                         <div className="mx-auto flex max-w-[860px] flex-col gap-7">
                             {me.kbs.length === 0 && <p className="text-center text-muted-foreground">{t("chat.noKb")}</p>}
                             <SearchResults
+                                kb={options.kb}
                                 result={search.result}
                                 busy={search.busy}
                                 error={search.error}

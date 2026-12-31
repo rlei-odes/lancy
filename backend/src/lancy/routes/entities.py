@@ -72,6 +72,11 @@ class ErpEventIn(BaseModel):
     event_date: str | None = None
     category: str | None = None
     summary: str
+    # Units ordered, produced, delivered or returned, and what they are worth.
+    quantity: float | None = Field(default=None, allow_inf_nan=False)
+    unit: str | None = None
+    value: float | None = Field(default=None, allow_inf_nan=False)
+    currency: str | None = None  # ISO 4217, with `value`
     status: str | None = None
     kb: str | None = None
     attributes: dict[str, Any] = {}
@@ -306,6 +311,10 @@ async def bulk_erp_events(
             "event_date": item.event_date,
             "category": item.category,
             "summary": item.summary,
+            "quantity": item.quantity,
+            "unit": item.unit,
+            "value": item.value,
+            "currency": item.currency,
             "status": item.status,
             "kb": item.kb,
             "attributes": item.attributes,
@@ -446,14 +455,16 @@ async def get_entity_timeline(
     key: str,
     include_mentions: bool = Query(True, description="Include documents that only mention the entity"),
     limit: int = Query(200, ge=1, le=500),
+    from_year: int | None = Query(None, ge=1, le=9998, description="Events and documents from this year on"),
+    to_year: int | None = Query(None, ge=1, le=9998, description="Up to and with this year; leaves out undated ones"),
     user: auth.User = Depends(caller("entities:read")),
 ) -> dict:
     """Chronological Entity Timeline within one KB: master data header,
-    aliases, relations, precomputed brief, ERP + document events, and linked
-    documents."""
+    aliases, relations, precomputed brief, ERP + document events, linked
+    documents, and the counts and sales of every year (`years`)."""
     await readable_kb(kb, user)
     try:
-        return await asyncio.to_thread(entities.timeline, kb, type, key, include_mentions, limit)
+        return await asyncio.to_thread(entities.timeline, kb, type, key, include_mentions, limit, from_year, to_year)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

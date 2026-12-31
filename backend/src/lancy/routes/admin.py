@@ -624,6 +624,26 @@ async def admin_queue_kb_summaries(kb: str, user: auth.User = Depends(admin_user
     return {"kb": kb, **counts}
 
 
+class EntitySettings(BaseModel):
+    # Invoices, credit notes and every event's value, for readers and the LLM.
+    sales_figures: bool
+
+
+@router.get("/api/v1/admin/entity-settings", dependencies=ADMIN)
+async def admin_entity_settings() -> EntitySettings:
+    """What readers get to see of master data objects and their ERP events."""
+    return EntitySettings(sales_figures=await asyncio.to_thread(entities.sales_figures))
+
+
+@router.put("/api/v1/admin/entity-settings")
+async def admin_set_entity_settings(request: EntitySettings, user: auth.User = Depends(admin_user)) -> EntitySettings:
+    """Show or leave out sales figures, from the next request on."""
+    await asyncio.to_thread(entities.set_sales_figures, request.sales_figures)
+    await asyncio.to_thread(events.record, "admin", "entity_settings_updated", user_id=user.id, username=user.username,
+                            detail=request.model_dump())
+    return request
+
+
 @router.get("/api/v1/admin/entities/overview", dependencies=ADMIN)
 async def admin_entities_overview(
     kb: str | None = None,
